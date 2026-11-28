@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..database import rows_affected
 from ..models import Job, JobItemFailure, PartWaiver, Printer, ProjectItem, QueueConfig, UploadedFile
 
 DEFAULT_WAIVE_AFTER = 2
@@ -124,7 +125,7 @@ async def clear(session: AsyncSession, printer_id: int, waiver_id: int | None = 
     stmt = update(PartWaiver).where(PartWaiver.printer_id == printer_id, _ACTIVE)
     if waiver_id is not None:
         stmt = stmt.where(PartWaiver.id == waiver_id)
-    return (await session.execute(stmt.values(cleared_at=datetime.now(timezone.utc).isoformat()))).rowcount or 0
+    return rows_affected(await session.execute(stmt.values(cleared_at=datetime.now(timezone.utc).isoformat()))) or 0
 
 
 async def end_stale_test_print(session: AsyncSession, printer: Printer) -> None:

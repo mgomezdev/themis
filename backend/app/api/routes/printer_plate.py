@@ -92,7 +92,6 @@ async def test_print_waiver(printer_id: int, waiver_id: int, session: AsyncSessi
     await session.execute(_delete(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id))
     from ._filament_ask import tuple_columns, row_tuple
     session.add(JobPrinterConfig(job_id=job_id, printer_id=printer_id, print_profile=profile, **tuple_columns(row_tuple(item))))
-    printer = await session.get(Printer, printer_id)
     printer.test_print_job_id, printer.test_print_waiver_id = job_id, waiver_id
     await session.commit()
     _printers.queue_engine.wake()
@@ -138,7 +137,7 @@ async def plate_results(printer_id: int, session: AsyncSession = Depends(get_ses
     if job is None:
         return {"job_id": None, "project_id": None, "parts": [], "test_print_waiver_id": None, "print_failed": False}
     parts = []
-    for key, qty in _json.loads(job.project_item_quantities).items():
+    for key, qty in _json.loads(job.project_item_quantities or "{}").items():
         item = await session.get(ProjectItem, int(key))
         if item is None or int(qty) <= 0:
             continue
@@ -177,12 +176,13 @@ async def plate_cleared(
     async with lock:
         job, recorded, assumed = await _save_plate_clear(printer_id, body, key, session)
     outcome: dict = {}
-    if recorded:
+    if recorded and job is not None:
         requeued = await print_results.requeue_reported(session, job, recorded["requeue"])
         outcome = {**requeued, "held": recorded["held"] + requeued["held"]}
     for a in assumed:                      # a plate counted as failed by default: its parts are packed again
-        if a["requeue"]:
-            again = await print_results.requeue_reported(session, await session.get(Job, a["job_id"]), a["requeue"])
+        source_job = await session.get(Job, a["job_id"]) if a["requeue"] else None
+        if source_job is not None:
+            again = await print_results.requeue_reported(session, source_job, a["requeue"])
             a["requeued_job_ids"] = again["requeued_job_ids"]
             for key in ("held", "requeue_errors"):          # a repack that could not be built holds the parts for a person
                 if again.get(key):

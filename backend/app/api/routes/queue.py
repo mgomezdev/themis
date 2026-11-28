@@ -91,8 +91,9 @@ async def _enrich(
         eligible.append({"id": p.id, "name": p.name})
         if low_stock_warning is None:
             slot = _slot_for_config(c, p.loaded_filaments or [])
-            if inventory_refs.slot_spool_ref(slot) is not None:
-                spool = spools_by_id.get(inventory_refs.slot_spool_ref(slot))
+            slot_ref = inventory_refs.slot_spool_ref(slot)
+            if slot_ref is not None:
+                spool = spools_by_id.get(slot_ref)
                 if spool is not None:
                     low_stock_warning = check_spool_sufficiency(needed_g, spool)
     d["eligible_printers"] = eligible
@@ -125,8 +126,9 @@ async def _active_jobs_enriched(session: AsyncSession) -> list[dict]:
             if not p:
                 continue
             slot = _slot_for_config(c, p.loaded_filaments or [])
-            if inventory_refs.slot_spool_ref(slot) is not None:
-                spool_ids_needed.add(inventory_refs.slot_spool_ref(slot))
+            slot_ref = inventory_refs.slot_spool_ref(slot)
+            if slot_ref is not None:
+                spool_ids_needed.add(slot_ref)
 
     spools_by_id: dict[str, InvSpool] = {}
     if spool_ids_needed:

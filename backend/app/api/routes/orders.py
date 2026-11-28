@@ -1,6 +1,7 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
+from typing import TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
@@ -21,7 +22,10 @@ PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
 CUSTOMER_WORK_MESSAGE = "Customer work is recorded as a project, not an order — create a project for this customer"
 
 
-def _validate_payment_status(v: str | None) -> str | None:
+_PaymentStatus = TypeVar("_PaymentStatus", bound="str | None")
+
+
+def _validate_payment_status(v: _PaymentStatus) -> _PaymentStatus:
     if v is not None and v not in PAYMENT_STATUSES:
         raise ValueError(f"payment_status must be one of {sorted(PAYMENT_STATUSES)}")
     return v
@@ -105,7 +109,7 @@ async def _derive(session: AsyncSession, order: Order) -> tuple[str, float, int,
     else:
         status = "in_progress"
     progress = (len(completed) / len(active)) if active else 0.0
-    cost_values = [r[1] for r in rows if r[1] is not None]
+    cost_values = [cost for r in rows if (cost := r[1]) is not None]
     filament_cost_total = round(sum(cost_values), 2) if cost_values else None
     return status, round(progress, 4), len(active), filament_cost_total
 

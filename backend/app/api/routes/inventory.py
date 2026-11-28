@@ -4,7 +4,7 @@ plugin host and the neutral DTOs; a route that needs a capability the provider l
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Literal
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -83,6 +83,8 @@ async def list_spools(include_archived: bool = False):
     reading = _serve(await inventory_read.spools_reading())
     pending = await inventory_read.pending_targets(pid)
     provider = inventory_provider.active_provider()
+    if provider is None:                 # the provider went away since `require`
+        raise inventory_provider.CapabilityUnavailable()
     items = []
     for s in sorted(inventory_read.effective(reading.items, pending), key=_ref_order):
         if include_archived or not s.archived:
@@ -194,7 +196,7 @@ def _patch(body: BaseModel) -> dict:
     return changes
 
 
-async def _write(method: str, *args):
+async def _write(method: str, *args) -> Any:
     """A contained provider write; maps NotSupported -> 409 and the provider's own status (404/422) through."""
     result = await inventory_provider.call(method, *args)
     if result.ok:
@@ -210,7 +212,7 @@ async def _write(method: str, *args):
 
 
 _PASSTHROUGH = {404, 409, 422}
-_LIBRARY_RESPONSES = {409: {"description": "The provider does not manage its own library"},
+_LIBRARY_RESPONSES: dict[int | str, dict[str, Any]] = {409: {"description": "The provider does not manage its own library"},
                       404: {"description": "Unknown ref"}, 422: {"description": "Invalid input"}}
 
 
@@ -260,7 +262,7 @@ async def archive_spool(ref: str, body: ArchiveBody | None = None):
 async def _weight_corrected(session: AsyncSession, ref: str) -> bool:
     """A user-set weight is authoritative: drop queued writes for the spool (they were computed from the old weight) and
     clear a tracking suspension. Returns whether tracking was suspended."""
-    pid = inventory_provider.provider_id()
+    pid = inventory_provider.require()
     await session.execute(update(InventoryPendingWrite).where(
         InventoryPendingWrite.provider == pid, InventoryPendingWrite.spool_ref == ref,
         InventoryPendingWrite.status.in_(("pending", "conflict"))).values(status="superseded"))
@@ -420,6 +422,8 @@ class LabelBody(BaseModel):
 async def resolve_label(body: LabelBody):
     inventory_provider.require(LABEL_SCAN)
     provider = inventory_provider.active_provider()
+    if provider is None:                 # the provider went away since `require`
+        raise inventory_provider.CapabilityUnavailable(LABEL_SCAN)
     try:
         ref = provider.parse_label(body.text)
     except Exception:
@@ -441,7 +445,7 @@ async def set_profile_links(ref: str, body: LinksBody):
         exc = result.exception
         status = exc.status if isinstance(exc, InventoryProviderError) and exc.status else 503
         raise HTTPException(status_code=status, detail=inventory_provider.describe_failure(result)[1])
-    return material_out(result.value)
+    return material_out(cast("InvMaterial", result.value))
 
 
 class SettingsIn(BaseModel):

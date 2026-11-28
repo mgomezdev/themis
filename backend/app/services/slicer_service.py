@@ -131,6 +131,7 @@ def resolve_preset_uuids(
             f"the affected preset(s)."
         )
 
+    assert machine_uuid and process_uuid           # `missing` named any that were unresolved above
     return machine_uuid, process_uuid, filament_uuids
 
 

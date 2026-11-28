@@ -10,7 +10,7 @@ from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_customer
-from ...database import get_session
+from ...database import get_session, rows_affected
 from ...models import Job, Project, ProjectItem, ProjectPayment, UploadedFile
 from ...services import project_events, project_groups
 from ...services.library_scanner import is_presliced_name
@@ -133,7 +133,7 @@ async def accept_quote(project_id: int, customer_id: int = Depends(require_custo
             .execution_options(synchronize_session=False))
         await session.commit()
         await session.refresh(p)
-        if accepted.rowcount != 1 and (p.quote_accepted_at is None or p.price != seen_price or not p.price_visible
+        if rows_affected(accepted) != 1 and (p.quote_accepted_at is None or p.price != seen_price or not p.price_visible
                                        or p.customer_id != customer_id):
             raise HTTPException(409, "The quote changed while you were accepting it: review the current quote")
     return await _project_dict(p, session)

@@ -14,6 +14,7 @@ from typing import Any, Mapping, Sequence
 from sqlalchemy import func, select, update
 from pydantic import ValidationError
 
+from ..database import rows_affected
 from ..models import Job, Printer
 from . import job_details
 from .filament_usage import UsageReport
@@ -67,7 +68,7 @@ class JobReporter:
             guard = await session.execute(update(Job).where(Job.id == job_id, Job.status == "printing",
                 func.coalesce(Job.assigned_printer_id, Job.printed_on_printer_id) == printer_id).values(updated_at=Job.updated_at))
             context = (await job_details.get_details_in(session, job_id, ["filament_usage_context"], origin="core"))["filament_usage_context"]["value"]
-            if guard.rowcount == 0 and not await _in_cancel_grace(session, job_id, printer_id, context, parsed.attempt_id):
+            if rows_affected(guard) == 0 and not await _in_cancel_grace(session, job_id, printer_id, context, parsed.attempt_id):
                 job = await session.get(Job, job_id)
                 raise JobReportError(f"job {job_id} is no longer printing on printer {printer_id} "
                                      f"(status {getattr(job, 'status', None)!r}): its usage was already settled from the estimate "

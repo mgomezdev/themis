@@ -148,5 +148,5 @@ def conflicts(slot: FilamentTuple, spool: FilamentTuple) -> bool:
 
 def describe(t: FilamentTuple) -> str:
     """Human text for reasons: "Acme PLA silk #FF0000"; undefined parts are left out."""
-    parts = [t.manufacturer, t.type, t.subtype, f"#{norm_color(t.color).upper()}" if t.color and norm_color(t.color) and re.fullmatch(r"[0-9a-fA-F]{3,8}", norm_color(t.color) or "") else t.color]
+    parts = [t.manufacturer, t.type, t.subtype, f"#{color.upper()}" if t.color and (color := norm_color(t.color)) and re.fullmatch(r"[0-9a-fA-F]{3,8}", color) else t.color]
     return " ".join(p for p in parts if p) or "any filament"

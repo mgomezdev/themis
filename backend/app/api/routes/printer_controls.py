@@ -7,6 +7,8 @@ point covers every printers route.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
+
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -252,7 +254,7 @@ def _ok_or_502(result) -> dict:
     return {"ok": True}
 
 
-_CONSOLE_RESPONSES = {
+_CONSOLE_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"description": "Printer not found"},
     409: {"description": "Not supported by this printer, or the printer is printing"},
     502: {"description": "Printer rejected the command"},

@@ -149,7 +149,7 @@ async def _check_gcode_printers(
         if cfg.printer_id in seen:
             raise HTTPException(422, f"Printer {cfg.printer_id} is listed more than once")
         seen.add(cfg.printer_id)
-    if not is_presliced_file(uploaded_file):
+    if uploaded_file is None or not is_presliced_file(uploaded_file):
         return
     filename = uploaded_file.original_filename
     if file_kind(filename) == "gcode_3mf":
@@ -233,7 +233,7 @@ async def _check_version_printers(
                                      f"{label}")
 
 
-async def _target_label(session: AsyncSession, model_uuid: str | None) -> str:
+async def _target_label(session: AsyncSession, model_uuid: str | None) -> str | None:
     return "Any printer" if model_uuid is None else await slicer_profiles.model_display_name(session, model_uuid)
 
 
@@ -611,7 +611,7 @@ async def check_overrides(
     return _inspection_json(inspection)
 
 
-async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[int, str]:
+async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[int | None, str]:
     """`{id: name}` for the rows of `model` among `ids` (None/absent ids are skipped), in one query."""
     wanted = {i for i in ids if i is not None}
     if not wanted:
@@ -777,8 +777,9 @@ async def get_job_details(
         fit = filament_matching.evaluate_for_printer(cfg, p, conflicts)          # why this printer does / does not match
         slot = _slot_for_config(cfg, loaded, conflicts) if p else None
         resolved.append((cfg, p, slot, fit))
-        if inventory_refs.slot_spool_ref(slot) is not None:
-            spool_ids_needed.add(inventory_refs.slot_spool_ref(slot))
+        slot_ref = inventory_refs.slot_spool_ref(slot)
+        if slot_ref is not None:
+            spool_ids_needed.add(slot_ref)
 
     spools_by_id: dict[str, InvSpool] = {}
     if spool_ids_needed:
@@ -787,8 +788,9 @@ async def get_job_details(
     printer_configs = []
     for cfg, p, slot, fit in resolved:
         spool_warning = None
-        if inventory_refs.slot_spool_ref(slot) is not None:
-            spool = spools_by_id.get(inventory_refs.slot_spool_ref(slot))
+        slot_ref = inventory_refs.slot_spool_ref(slot)
+        if slot_ref is not None:
+            spool = spools_by_id.get(slot_ref)
             if spool is not None:
                 spool_warning = check_spool_sufficiency(needed_g, spool)
         printer_configs.append({

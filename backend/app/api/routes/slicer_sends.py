@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 from hashlib import sha256
 import json
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -172,13 +172,16 @@ async def _send(body,request,response,session,cleanup):
             raise HTTPException(409,"A send cannot change between job and project. Send as new instead.")
         response.status_code = 200
     session.info["slicer_transaction"] = True
-    atomic = AtomicSession(session)
+    # AtomicSession duck-types an AsyncSession (it forwards every attribute but `commit`), so the helpers that take one accept it
+    atomic = cast("AsyncSession", AtomicSession(session))
+    sent_job = None
     if body.kind == "job":
         created = await create_job(body.job,atomic)
         fresh = await session.get(Job,created["id"])
         jid = await _replace_job(session,await session.get(Job,old_result["job_id"]),fresh) if old_result else fresh.id
         job = await session.get(Job,jid)
         job.source_app,job.send_id = body.source_app,sid
+        sent_job = job
         result = {"job_id":jid,"file_id":body.job.uploaded_file_id,"item_ids":[]}
     else:
         replaced_jobs = []
@@ -235,7 +238,7 @@ async def _send(body,request,response,session,cleanup):
     record.request_hash,record.result = fingerprint,result
     estimate_ids = []
     config = await session.get(QueueConfig,1)
-    candidates = [job] if body.kind == "job" else [await session.get(Job,jid) for jid in result.get("job_ids",[])]
+    candidates = [sent_job] if sent_job is not None else [await session.get(Job,jid) for jid in result.get("job_ids",[])]
     for candidate in candidates:
         file = await session.get(UploadedFile,candidate.uploaded_file_id)
         if config is not None and config.estimates_enabled and not is_presliced_file(file):

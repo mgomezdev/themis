@@ -1,9 +1,9 @@
 from __future__ import annotations
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 @dataclass
@@ -110,6 +110,11 @@ class AbstractPrinterClient(ABC):
     # True for tool-changer printers whose filament->tool routing is baked into the 3MF at slice time (Snapmaker U1).
     # The rewrite itself is the slicing provider's job (SlicingProvider.apply_tool_mapping); the vendor only declares the need.
     slice_tool_mapping: ClassVar[bool] = False
+    # Event callbacks the printer manager wires after construction (clients call them via run_coroutine_threadsafe). Annotations
+    # only: a client that never sets one simply lacks the attribute, as before.
+    _on_state_change: Callable[..., Any] | None
+    _on_print_complete: Callable[..., Any] | None
+    _on_filament_change: Callable[..., Any] | None
 
     @classmethod
     def slice_tool_for_position(cls, pinned_position, plan, loaded, multicolor=False):

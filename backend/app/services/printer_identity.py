@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from collections.abc import Mapping
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, cast
 
 from ..plugins import get_plugin, registered_plugins
 from ..plugins.host import plugin_host
@@ -64,11 +65,12 @@ def dormant_reason(plugin_id: str | None) -> str | None:
 
 def _connection_fields(manifest: PluginManifest, model: PrinterModel | None = None) -> list[dict[str, Any]]:
     """The form for a plugin's printers; a client may tailor it per declared model (`connection_fields_for(model)`)."""
-    per_model = getattr(manifest.factory, "connection_fields_for", None)
-    factory_fields = per_model if (model is not None and callable(per_model)) else getattr(manifest.factory, "connection_fields", None)
+    per_model: Any = getattr(manifest.factory, "connection_fields_for", None)
+    factory_fields: Any = per_model if (model is not None and callable(per_model)) else getattr(manifest.factory, "connection_fields", None)
     if not callable(factory_fields):
         return []
-    return [asdict(f) for f in (factory_fields(model) if factory_fields is per_model else factory_fields())]
+    fields = cast("Iterable[Any]", factory_fields(model) if factory_fields is per_model else factory_fields())   # `callable()` narrowed it to `-> object`
+    return [asdict(f) for f in fields]
 
 
 def printer_model_catalog() -> list[dict]:

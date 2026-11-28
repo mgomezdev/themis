@@ -18,6 +18,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
+from typing import Literal, overload
 from urllib.parse import urlsplit, urlunsplit
 from datetime import datetime, timezone
 
@@ -190,10 +191,16 @@ async def dispatch(session: AsyncSession, event: str, job_id: int | None = None,
     event_id = event_id or uuid.uuid4().hex
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
     for d in destinations:
+        if d.url is None:                    # `destinations_for` already drops these
+            continue
         schedule(d.url, d.secret, event, job_id, extra, destination_id=d.id, event_id=event_id, factory=factory)
     return len(destinations)
 
 
+@overload
+async def default_destination(session: AsyncSession, *, create: Literal[True]) -> WebhookDestination: ...
+@overload
+async def default_destination(session: AsyncSession, *, create: bool = False) -> WebhookDestination | None: ...
 async def default_destination(session: AsyncSession, *, create: bool = False) -> WebhookDestination | None:
     row = (await session.execute(select(WebhookDestination).where(WebhookDestination.name == DEFAULT_DESTINATION))).scalar_one_or_none()
     if row is None and create:

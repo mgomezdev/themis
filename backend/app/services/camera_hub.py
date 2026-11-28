@@ -13,7 +13,7 @@ import asyncio
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -97,7 +97,7 @@ class CameraHub:
 
     # ---- streaming ----
     async def subscribe(self, key: int, source: Source, on_keepalive: Callable[[], None] | None = None
-                        ) -> AsyncIterator[bytes]:
+                        ) -> AsyncGenerator[bytes, None]:
         """Yield multipart parts for printer `key`, starting (or joining) its single shared upstream."""
         stream = self._streams.get(key)
         if stream is None:

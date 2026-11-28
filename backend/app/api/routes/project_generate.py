@@ -14,7 +14,8 @@ import json
 import tempfile
 import uuid as _uuid
 from pathlib import Path
-from typing import Literal, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, Optional
 from fastapi import Depends, Header, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
@@ -144,7 +145,11 @@ def _stored_plate_nums(store: ArtifactStore, key: str) -> list[int]:
         return _parse_plate_nums(local)
 
 
-def _construct_stored_models(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str]],
+# One pack input: (key, quantity, ref), plus a per-input selection (`object_id` / `plate` / `rule`) for a 3MF item.
+_Wanted = tuple[str, int, str] | tuple[str, int, str, dict[str, Any]]
+
+
+def _construct_stored_models(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[_Wanted],
                              target: TargetPrinter, cancel: CancelToken | None = None) -> bytes:
     """Build one project from the stored STLs `wanted` = (key, quantity, ref), each passed once. The constructor takes paths,
     so each artifact is materialized for the duration of the call. Blocking: call from a worker thread."""
@@ -164,7 +169,7 @@ async def _require_ready(constructor: ProjectConstructor) -> None:
         raise HTTPException(503, f"The project builder is unavailable: {status.detail or status.state.value}")
 
 
-async def _construct_in_thread(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str]],
+async def _construct_in_thread(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[_Wanted],
                                target: TargetPrinter) -> bytes:
     """`_construct_stored_models` in a worker thread. If the request is cancelled meanwhile, the thread runs on, so the
     provider is told to stop (and discard its result) through the cancel token."""
@@ -254,16 +259,18 @@ async def generate_project(
         if replay is not None:
             response.status_code, response.headers["Idempotent-Replay"] = replay.status_code, "true"
             return replay.response
-    record_pack = None
+    record_pack: Callable[[AsyncSession, dict], Awaitable[None]] | None = None
+    packs_done = {"n": 0}
     if idempotency_key:
-        packs_done = {"n": 0}
 
-        async def record_pack(sess: AsyncSession, _packed: dict) -> None:
+        async def _record_pack(sess: AsyncSession, _packed: dict) -> None:
             # GH #258: each pack's jobs commit with a note on the key, so a stale takeover re-checks progress made after
             # it read the claim, and a request whose claim was taken over (409 here) rolls this pack back.
             await idempotency.note_progress(sess, scope, idempotency_key, owner,
                                             {"jobs_before": jobs_before, "packs_committed": packs_done["n"] + 1})
             packs_done["n"] += 1
+
+        record_pack = _record_pack
 
     try:
         result = await _generate_project(project_id, body, session, on_pack_jobs=record_pack)
@@ -369,7 +376,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
     # Resolve model keys per ask (+ what each pack is made from, for pack reuse). BIZ-356: Locked plates and gcode are fixed
     # jobs; a plain split STL merges with other copies of its file; every other item is its own input (object / plate + rule).
     for ask, ask_items in by_ask.items():
-        wanted: dict[str, tuple] = {}
+        wanted: dict[str, _Wanted] = {}
         recipe: list[tuple] = []
         packed: list = []
         for item in ask_items:
@@ -400,7 +407,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
                 recipe.append((content, item.quantity))
             else:
                 select = {"object_id": item.source_ref if kind == "3mf_object" else None,
-                          "plate": int(item.source_ref) if kind == "3mf_plate" else None, "rule": rule}
+                          "plate": int(item.source_ref or 1) if kind == "3mf_plate" else None, "rule": rule}
                 wanted[f"item-{item.id}"] = (f.relative_path, item.quantity, f"item-{item.id}", select)
                 recipe.append((content, item.quantity, kind, item.source_ref, rule))
         if packed:
@@ -479,6 +486,9 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
     for pack in packs:
         ask, stl_wanted, group_items, target = pack["ask"], pack["wanted"], pack["items"], pack["target"]
         fixed = pack.get("fixed")     # BIZ-356: a Locked plate or gcode item prints its own file as is, one job per copy
+        recipe_hash: str | None = None                  # set only when this pack is built or reused (not a fixed file)
+        out_filename: str | None = None
+        tmp_key: str | None = None
         if fixed is not None:
             reused = new_file = fixed["file"]          # never packed, moved or deleted
             plate_nums = [fixed["plate"]] * fixed["copies"]
@@ -586,7 +596,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
         intent = {t.target_key:t for t in await project_groups.targets_of(session,pack["group_id"])}
         pgroup = await session.get(ProjectGroup,pack["group_id"])
         for j in new_jobs:
-            j.printer_preference = pgroup.printer_preference
+            j.printer_preference = pgroup.printer_preference if pgroup is not None else None
             for p, profile in resolved.printers:
                 chosen = intent.get(str(p.id))
                 session.add(JobPrinterConfig(
@@ -623,6 +633,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
         staged.clear()                 # its jobs reference it now: never discarded
 
         if reused is None:
+            assert out_filename is not None and tmp_key is not None   # a new pack always staged one
             # Rename temp dir to the job-ID subfolder now that IDs are known.
             job_id_label = str(new_jobs[0].id) if len(new_jobs) == 1 else f"{new_jobs[0].id}-{new_jobs[-1].id}"
             final_key = f"{PACK_FOLDER}/{job_id_label}/{out_filename}"

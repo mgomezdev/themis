@@ -209,7 +209,7 @@ async def update_job_configs(
     await session.refresh(job)
     _jobs.queue_engine.wake()
 
-    if gcode_job:
+    if gcode_job and uploaded_file is not None:
         _apply_gcode_estimate(job, uploaded_file)
         await session.commit()
         return _to_dict(job)
@@ -305,7 +305,7 @@ async def reorder_job(
     if idx is None:
         raise HTTPException(422, "Job not found in reorderable queue")
 
-    positions = [j.queue_position for j in ordered]
+    positions = [j.queue_position or 0.0 for j in ordered]
 
     if body.action == "front":
         new_pos = (positions[0] or 1.0) - 1.0

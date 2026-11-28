@@ -136,7 +136,7 @@ async def materialize_job(session: AsyncSession, job_id: int) -> None:
                 continue
             if not accepts_file(printer.printer_type, filename):
                 continue
-            if await bed_requirement.reason(session, job.min_bed_mm, printer):
+            if await bed_requirement.reason(session, job.min_bed_mm if job is not None else None, printer):
                 continue
             if not (await gcode_eligibility.evaluate(session, file, printer, confirmed=confirmed)).allowed:
                 continue   # BIZ-263: the file's machine eligibility excludes this printer

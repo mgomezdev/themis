@@ -45,8 +45,11 @@ class NozzleVariant:
         """From a stored/posted `{diameter_mm, flow}`; None for NULL or anything malformed (treated as 'the default')."""
         if not isinstance(raw, dict):
             return None
+        diameter = raw.get("diameter_mm")
+        if diameter is None:
+            return None
         try:
-            d = float(raw.get("diameter_mm"))
+            d = float(diameter)
         except (TypeError, ValueError):
             return None
         flow = raw.get("flow") or "standard"
@@ -136,7 +139,7 @@ async def resolve_for_printer(session: AsyncSession, printer: Printer, provider_
     return _resolve_printer(printer, rec, rows, provider_id, brand=brand, route=route)
 
 
-def _resolve_printer(printer, model, rows, provider_id=..., *, brand=None, route=None) -> MachineProfileResolution:
+def _resolve_printer(printer, model, rows, provider_id: str | None | EllipsisType = ..., *, brand=None, route=None) -> MachineProfileResolution:
     model_provider_id = model.default_slicer_plugin_id if model else None
     brand_provider_id = brand.provider_plugin_id if brand else None
     conversion_default_id = route.provider_plugin_id if route else None
@@ -161,14 +164,14 @@ async def resolve_many(session: AsyncSession, printers: list[Printer]) -> dict[i
     """Resolution for many printers with two queries (list routes are polled; never per-printer)."""
     uuids = {p.model_uuid for p in printers if p.model_uuid}
     rows = [r for r in await mapping_rows(session) if r.model_uuid in uuids] if uuids else []
-    recs = {}
+    recs: dict[str | None, PrinterModelRecord] = {}
     if uuids:
         recs = {rec.id: rec for rec in (await session.execute(
             select(PrinterModelRecord).where(PrinterModelRecord.id.in_(uuids)))).scalars()}
     brands = {p.id: p.manufacturer_id or (recs[p.model_uuid].manufacturer_id if p.model_uuid in recs else None)
               for p in printers}
     brand_ids = {brand for brand in brands.values() if brand}
-    preferences = {r.manufacturer_id: r for r in (await session.execute(
+    preferences: dict[str | None, BrandConversionPreference] = {r.manufacturer_id: r for r in (await session.execute(
         select(BrandConversionPreference).where(BrandConversionPreference.manufacturer_id.in_(brand_ids)))).scalars()} if brand_ids else {}
     return {p.id: _resolve_printer(p, recs.get(p.model_uuid), rows, brand=preferences.get(brands[p.id])) for p in printers}
 

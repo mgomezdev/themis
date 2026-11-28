@@ -5,7 +5,8 @@ import logging
 import re
 import secrets
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from collections.abc import Sequence
+from typing import Literal, Optional, TypeVar
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -37,7 +38,10 @@ router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
 
 
-def _validate_payment_status(v: str | None) -> str | None:
+_PaymentStatus = TypeVar("_PaymentStatus", bound="str | None")
+
+
+def _validate_payment_status(v: _PaymentStatus) -> _PaymentStatus:
     if v is not None and v not in PAYMENT_STATUSES:
         raise ValueError(f"payment_status must be one of {sorted(PAYMENT_STATUSES)}")
     return v
@@ -316,7 +320,7 @@ async def _load_items(session: AsyncSession, project_id: int) -> list[dict]:
 _TERMINAL = {"complete", "failed", "cancelled"}
 
 
-def _project_progress(job_rows: list[Job]) -> dict:
+def _project_progress(job_rows: Sequence[Job]) -> dict:
     jobs_total = len(job_rows)
     jobs_complete = sum(1 for j in job_rows if j.status == "complete")
 
@@ -441,7 +445,8 @@ async def list_projects(
     jobs_by_project: dict[int, list[Job]] = {i: [] for i in ids}
     if ids:
         for j in (await session.execute(select(Job).where(Job.project_id.in_(ids)))).scalars().all():
-            jobs_by_project[j.project_id].append(j)
+            if j.project_id is not None:
+                jobs_by_project[j.project_id].append(j)
     costs = await job_costs.costs_by_project(session, ids, jobs_by_project)
     return [await _project_dict(p, session, costs[p.id]) for p in rows]
 
@@ -508,7 +513,8 @@ async def _create_project(body: ProjectCreate, session: AsyncSession, progress: 
     if progress.get("idempotency"):        # GH #245: the key learns of the project in the same commit that creates it
         await session.flush()
         try:
-            await idempotency.note_progress(session, *progress["idempotency"], {"created_id": proj.id})
+            id_scope, id_key, id_owner = progress["idempotency"]
+            await idempotency.note_progress(session, id_scope, id_key, id_owner, {"created_id": proj.id})
         except HTTPException:
             await session.rollback()           # taken over while this request stalled: the retry's project is the one
             raise

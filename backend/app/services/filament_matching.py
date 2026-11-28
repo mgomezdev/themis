@@ -66,7 +66,8 @@ def _label(i: int) -> str:
 
 def _slot_text(slot: dict) -> str:
     t = ft.slot_tuple(slot)
-    return " ".join(p for p in (t.manufacturer, t.type, t.subtype, f"#{ft.norm_color(t.color).upper()}" if t.color else None) if p) \
+    color = ft.norm_color(t.color) if t.color else None
+    return " ".join(p for p in (t.manufacturer, t.type, t.subtype, f"#{color.upper()}" if color else None) if p) \
         or "unknown filament"
 
 
@@ -177,7 +178,7 @@ def evaluate_for_printer(config, printer, conflicts: AbstractSet[int] = frozense
     return evaluate(config, (printer.loaded_filaments if printer is not None else None) or [], conflicts)
 
 
-def slot_for_config(config, loaded: list | None, conflicts=frozenset(), plan: list | None = None) -> dict | None:
+def slot_for_config(config, loaded: list | None, conflicts: AbstractSet[int] = frozenset(), plan: list | None = None) -> dict | None:
     """The slot the config prints with (its first colour's), or None. With a stored `plan` (claim time) that wins."""
     loaded = list(loaded or [])
     if plan is None:
