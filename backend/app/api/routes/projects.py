@@ -27,6 +27,7 @@ from ...services.queue_engine import queue_engine
 from ...services.providers.construction import get_project_constructor
 from ...services.library_store import get_library_store
 from ...services.library_scanner import is_presliced_name, refresh_content_hash
+from ...enums import JobStatus
 
 # Collaborators project_children.py / project_generate.py call as `_projects.<name>` rather than importing themselves:
 # tests swap them out on THIS module (`patch("app.api.routes.projects.get_project_constructor")`).
@@ -317,12 +318,12 @@ async def _load_items(session: AsyncSession, project_id: int) -> list[dict]:
     return result
 
 
-_TERMINAL = {"complete", "failed", "cancelled"}
+_TERMINAL = {JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED}
 
 
 def _project_progress(job_rows: Sequence[Job]) -> dict:
     jobs_total = len(job_rows)
-    jobs_complete = sum(1 for j in job_rows if j.status == "complete")
+    jobs_complete = sum(1 for j in job_rows if j.status == JobStatus.COMPLETE)
 
     estimate_filament_grams_total = (
         sum(j.estimate_filament_grams for j in job_rows if j.estimate_filament_grams is not None) or None

@@ -18,6 +18,7 @@ from ..database import rows_affected
 from ..models import Job, Printer
 from . import job_details
 from .filament_usage import UsageReport
+from ..enums import JobStatus
 
 KINDS = ("started", "complete", "failed", "blocked")
 REPORT_FIELD = "filament_usage_report"     # the plugin's latest usage report for the current attempt (BIZ-366 v2)
@@ -33,7 +34,7 @@ async def _in_cancel_grace(session, job_id: int, printer_id: int, context, attem
     so the plugin's final summary, sent once the printer stopped, still counts)."""
     from ..models import EventOutbox
     job = await session.get(Job, job_id)
-    if job is None or job.status != "cancelled" or not isinstance(context, dict) or context.get("attempt_id") != attempt_id \
+    if job is None or job.status != JobStatus.CANCELLED or not isinstance(context, dict) or context.get("attempt_id") != attempt_id \
             or context.get("printer_id") != printer_id:
         return False
     accounting = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
@@ -65,7 +66,7 @@ class JobReporter:
         async with hub.session_factory() as session:
             # A conditional write serializes this report with completion and other reports on SQLite.
             # No state/timestamp change: retain the physical attempt's identity.
-            guard = await session.execute(update(Job).where(Job.id == job_id, Job.status == "printing",
+            guard = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING,
                 func.coalesce(Job.assigned_printer_id, Job.printed_on_printer_id) == printer_id).values(updated_at=Job.updated_at))
             context = (await job_details.get_details_in(session, job_id, ["filament_usage_context"], origin="core"))["filament_usage_context"]["value"]
             if rows_affected(guard) == 0 and not await _in_cancel_grace(session, job_id, printer_id, context, parsed.attempt_id):
@@ -123,7 +124,7 @@ class JobReporter:
             return await queue_engine.complete_job(job_id, printer_id, origin=origin, details=details)
         if kind == "started":
             return await queue_engine.mark_printing(job_id, printer_id, origin=origin, details=details,
-                                                    only_from=("slicing", "sliced", "uploading"))
+                                                    only_from=(JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING))
         if kind == "failed":
             return await queue_engine.fail_started_job(job_id, printer_id, origin=origin, details=details, fire_notices=True,
                                                        reason=reason or "the printer reported the print failed")

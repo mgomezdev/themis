@@ -16,6 +16,7 @@ from typing import Callable, ClassVar
 import paho.mqtt.client as mqtt
 
 from . import camera, rfid
+from ...enums import PrinterState as NormState
 from ...services.filament_tuple import split_type
 
 from ...services.abstract_printer_client import (
@@ -450,15 +451,15 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
 
     @property
     def is_idle(self) -> bool:
-        if self.state.state == "IDLE":
+        if self.state.state == NormState.IDLE:
             return True
-        if self.state.state == "FINISH" and self.state.stg_cur == 255:
+        if self.state.state == NormState.FINISH and self.state.stg_cur == 255:
             return True
         return False
 
     @property
     def is_printing(self) -> bool:
-        return self.state.state in ("RUNNING", "PAUSE")
+        return self.state.state in (NormState.RUNNING, NormState.PAUSE)
 
     def get_alarms(self) -> list[Alarm]:
         from .alarms import hms_alarms
@@ -647,12 +648,12 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         if "gcode_state" in p:
             raw = p["gcode_state"]
             self.state.state = {
-                "IDLE": "IDLE",
-                "RUNNING": "RUNNING",
-                "PAUSE": "PAUSE",
-                "FINISH": "FINISH",
-                "FAILED": "FAILED",
-            }.get(raw, "unknown")
+                "IDLE": NormState.IDLE,
+                "RUNNING": NormState.RUNNING,
+                "PAUSE": NormState.PAUSE,
+                "FINISH": NormState.FINISH,
+                "FAILED": NormState.FAILED,
+            }.get(raw, NormState.UNKNOWN)
         if "hms" in p and isinstance(p["hms"], list):
             self.state.hms_errors = p["hms"]          # present = the full current list (empty list = all cleared)
         if "stg_cur" in p:
@@ -709,7 +710,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             asyncio.run_coroutine_threadsafe(
                 self._on_state_change(self.state), self._loop
             )
-        if self._on_print_complete and self._loop and self.state.state == "FINISH" and prev_state != "FINISH":
+        if self._on_print_complete and self._loop and self.state.state == NormState.FINISH and prev_state != NormState.FINISH:
             import asyncio
             asyncio.run_coroutine_threadsafe(
                 self._on_print_complete(self.state), self._loop

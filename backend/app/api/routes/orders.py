@@ -12,6 +12,7 @@ from ._filament_ask import AskFields, FIELDS as ASK_FIELDS
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Order, Project
+from ...enums import JobStatus
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
@@ -97,14 +98,14 @@ async def _derive(session: AsyncSession, order: Order) -> tuple[str, float, int,
     )
     rows = result.all()
     statuses = [r[0] for r in rows]
-    active = [s for s in statuses if s != "cancelled"]
-    completed = [s for s in active if s == "complete"]
+    active = [s for s in statuses if s != JobStatus.CANCELLED]
+    completed = [s for s in active if s == JobStatus.COMPLETE]
     # Manual hold overrides derived state (per spec).
     if order.on_hold:
         status = "hold"
     elif not active:
         status = "queued"
-    elif all(s == "complete" for s in active):
+    elif all(s == JobStatus.COMPLETE for s in active):
         status = "complete"
     else:
         status = "in_progress"
@@ -136,7 +137,7 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
     }
     if with_jobs:
         result = await session.execute(
-            select(Job).where(Job.order_id == o.id, Job.status != "cancelled")
+            select(Job).where(Job.order_id == o.id, Job.status != JobStatus.CANCELLED)
             .order_by(Job.queue_position)
         )
         data["jobs"] = [

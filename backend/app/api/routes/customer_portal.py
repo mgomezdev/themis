@@ -16,6 +16,7 @@ from ...services import project_events, project_groups
 from ...services.library_scanner import is_presliced_name
 from ...services.payments import outstanding, paid_amount
 from .files import upload_file
+from ...enums import JobStatus
 
 router = APIRouter(prefix="/api/v1/customer", tags=["customer"])
 
@@ -67,7 +68,7 @@ async def _project_dict(p: Project, session: AsyncSession) -> dict:
         "items": [{"id": i.id, "filename": f.original_filename, "quantity": i.quantity} for i, f in items],
         "jobs": [_job_dict(j) for j in jobs],
         "jobs_total": len(jobs),
-        "jobs_complete": sum(1 for j in jobs if j.status == "complete"),
+        "jobs_complete": sum(1 for j in jobs if j.status == JobStatus.COMPLETE),
         "quote": await _quote(p, session),
     }
 

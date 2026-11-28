@@ -26,6 +26,7 @@ from .projects import ProjectItemCreate
 from .project_children import add_item
 from .project_groups import GroupPatch, patch_group
 from . import projects as project_routes
+from ...enums import EstimateStatus, JobStatus
 
 router = APIRouter(prefix="/api/v1/slicer-sends", tags=["slicer-sends"],
                    dependencies=[Depends(require_scope("jobs:read"))])
@@ -68,7 +69,7 @@ class AtomicSession:
 async def _can_update(session, result):
     if result.get("job_id"):
         job = await session.get(Job,result["job_id"])
-        return job is not None and job.status in ("queued","blocked") and job.printed_on_printer_id is None
+        return job is not None and job.status in (JobStatus.QUEUED,JobStatus.BLOCKED) and job.printed_on_printer_id is None
     item_ids = set(result.get("item_ids",[]))
     if not item_ids:
         return False
@@ -80,14 +81,14 @@ async def _can_update(session, result):
         return False
     for job in await _item_jobs(session,result):
         quantities = {int(k) for k in json.loads(job.project_item_quantities or "{}")}
-        if job.status not in ("queued","blocked") or job.printed_on_printer_id is not None or not quantities <= item_ids:
+        if job.status not in (JobStatus.QUEUED,JobStatus.BLOCKED) or job.printed_on_printer_id is not None or not quantities <= item_ids:
             return False
     return True
 
 
 async def _item_jobs(session,result):
     ids = set(result.get("item_ids",[]))
-    jobs = (await session.execute(select(Job).where(Job.project_id == result["project_id"],Job.status != "cancelled"))).scalars()
+    jobs = (await session.execute(select(Job).where(Job.project_id == result["project_id"],Job.status != JobStatus.CANCELLED))).scalars()
     return [job for job in jobs if ids & {int(k) for k in json.loads(job.project_item_quantities or "{}")}]
 
 
@@ -126,7 +127,7 @@ async def _replace_job(session, old, fresh):
               "estimate_seconds","estimate_filament_grams","estimate_filament_breakdown","estimate_preset_label","filament_cost")
     for field in fields:
         setattr(old,field,getattr(fresh,field))
-    old.status,old.assigned_printer_id,old.block_reason,old.unmatched_filaments = "queued",None,None,None
+    old.status,old.assigned_printer_id,old.block_reason,old.unmatched_filaments = JobStatus.QUEUED,None,None,None
     old.estimate_status = None
     old.estimate_token = (old.estimate_token or 0) + 1
     old.updated_at = datetime.now(timezone.utc).isoformat()
@@ -191,7 +192,7 @@ async def _send(body,request,response,session,cleanup):
                 raise HTTPException(409,"An update cannot move work to another project")
             replaced_jobs = await _item_jobs(session,old_result)
             for job in replaced_jobs:
-                job.status = "cancelled"
+                job.status = JobStatus.CANCELLED
                 job.updated_at = datetime.now(timezone.utc).isoformat()
             await session.execute(delete(ProjectItem).where(ProjectItem.id.in_(old_result["item_ids"])))
         else:
@@ -243,7 +244,7 @@ async def _send(body,request,response,session,cleanup):
         file = await session.get(UploadedFile,candidate.uploaded_file_id)
         if config is not None and config.estimates_enabled and not is_presliced_file(file):
             candidate.estimate_token = (candidate.estimate_token or 0)+1
-            candidate.estimate_status = "pending"
+            candidate.estimate_status = EstimateStatus.PENDING
             estimate_ids.append(candidate.id)
     await session.commit()
     session.info.pop("slicer_transaction",None)

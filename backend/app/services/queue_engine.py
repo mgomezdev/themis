@@ -48,6 +48,7 @@ from .queue.slicing import SlicingMixin
 from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
 from .queue import preference
+from ..enums import JobStatus
 
 # Collaborators the mixins call as `_qe.<name>` rather than importing themselves: tests swap them out on THIS module
 # (`patch("app.services.queue_engine.notify")`), so this is the one place they are looked up.
@@ -338,11 +339,11 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # queued immediately so they re-enter the queue on this boot.
         async with self._factory() as session:
             result = await session.execute(
-                select(Job).where(Job.status.in_(["slicing", "uploading"]))
+                select(Job).where(Job.status.in_([JobStatus.SLICING, JobStatus.UPLOADING]))
             )
             orphans = result.scalars().all()
             for job in orphans:
-                job.status = "queued"
+                job.status = JobStatus.QUEUED
                 job.assigned_printer_id = None
             if orphans:
                 await session.commit()
@@ -356,12 +357,12 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             sliced_result = await session.execute(
                 select(Job, GcodeFile)
                 .join(GcodeFile, and_(GcodeFile.job_id == Job.id))
-                .where(Job.status == "sliced")
+                .where(Job.status == JobStatus.SLICED)
             )
             stale = [(j, g) for j, g in sliced_result.all() if not os.path.exists(g.path)]
             for job, gcode in stale:
                 await session.delete(gcode)
-                job.status = "queued"
+                job.status = JobStatus.QUEUED
                 job.assigned_printer_id = None
                 job.updated_at = _now()
             if stale:
@@ -425,7 +426,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             async with self._factory() as session:
                 nxt = (await session.execute(
                     select(func.min(Job.not_before)).where(
-                        Job.status.in_(["queued", "blocked", "sliced"]), Job.not_before > _now())
+                        Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.SLICED]), Job.not_before > _now())
                 )).scalar()
             if nxt:
                 delta = (datetime.fromisoformat(nxt) - datetime.now(timezone.utc)).total_seconds()
@@ -501,7 +502,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             )
             # Jobs of a project only become claimable once the project is promoted to "queued".
             .outerjoin(Project, Project.id == Job.project_id)
-            .where(Job.status.in_(["queued", "blocked"]))
+            .where(Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
             .where(or_(Job.project_id.is_(None), Project.stage == "queued"))
             # A scheduled job that isn't due yet is skipped (not head-of-line): jobs behind it can still run.
             .where(or_(Job.not_before.is_(None), Job.not_before <= _now()))
@@ -615,8 +616,8 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         config.slot_plan = filament_matching.plan_to_json(filament_matching.pin_identities(fit.plan, printer.loaded_filaments))
         result = cast("CursorResult[Any]", await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_(["queued", "blocked"]))
-            .values(status="slicing", assigned_printer_id=printer_id, block_reason=None, unmatched_filaments=None, updated_at=_now())
+            .where(Job.id == job_id, Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
+            .values(status=JobStatus.SLICING, assigned_printer_id=printer_id, block_reason=None, unmatched_filaments=None, updated_at=_now())
         ))
         if result.rowcount == 0:
             return  # no longer claimable — bail without starting the slice/print
@@ -711,16 +712,16 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
 
     async def _block_job(self, session: AsyncSession, job: Job, reason: str, *, notify: bool = False, unmatched_filaments: dict | None = None) -> None:
         job_id = job.id
-        already = job.status == "blocked" and job.block_reason == reason
+        already = job.status == JobStatus.BLOCKED and job.block_reason == reason
         # Conditional UPDATE, mirroring the claim guard above: some call sites reach
         # here after an await (the Laminus health probe), so a concurrent status
         # change (e.g. a user cancel) may have committed in the gap. Only overwrite
         # if the job is still in a blockable state.
         result = cast("CursorResult[Any]", await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_(["queued", "blocked"]))
+            .where(Job.id == job_id, Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
             # BIZ-362: a pool plate is bound to one printer; it is cancelled instead, so its parts go back into the pool.
-            .values(status="cancelled" if job.pool_group_id is not None else "blocked", block_reason=reason,
+            .values(status=JobStatus.CANCELLED if job.pool_group_id is not None else JobStatus.BLOCKED, block_reason=reason,
                     unmatched_filaments=unmatched_filaments, assigned_printer_id=None, updated_at=_now())
         ))
         if result.rowcount == 0:

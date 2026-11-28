@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.providers.slicing import Catalog
 from app.plugins.capabilities.filament_inventory import PROFILE_LINKS_READ, InvMaterial
 from app.services.inventory import provider as inventory_provider
+from ..enums import JobStatus
 
 logger = logging.getLogger("app.catalog_utils")
 
@@ -134,7 +135,7 @@ async def compute_drift(
     # Jobs: queued + blocked only; group by (field, stale_value)
     job_groups: dict[tuple[str, str], dict] = {}
     live_jobs = (await session.execute(
-        select(Job).where(Job.status.in_(["queued", "blocked"]))
+        select(Job).where(Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
     )).scalars().all()
     for job in live_jobs:
         configs = (await session.execute(

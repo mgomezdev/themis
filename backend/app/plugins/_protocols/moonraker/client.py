@@ -10,6 +10,7 @@ Authoritative signals: `print_stats.state` (standby/printing/paused/complete/can
 `complete` fires the print-complete callback exactly once; `webhooks.state` + `print_stats.message` feed the normalised alarms."""
 from __future__ import annotations
 
+from ....enums import PrinterState
 from ..gcode_controls import GcodeControls
 
 import asyncio
@@ -36,12 +37,12 @@ DEFAULT_PORT = 7125
 RECONNECT_DELAY = 5.0
 # Klipper print_stats.state -> Themis normalized state string.
 NORM_STATE = {
-    "standby": "IDLE",
-    "printing": "RUNNING",
-    "paused": "PAUSE",
-    "complete": "FINISH",
-    "cancelled": "FAILED",
-    "error": "FAILED",
+    "standby": PrinterState.IDLE,
+    "printing": PrinterState.RUNNING,
+    "paused": PrinterState.PAUSE,
+    "complete": PrinterState.FINISH,
+    "cancelled": PrinterState.FAILED,
+    "error": PrinterState.FAILED,
 }
 MAX_EXTRUDERS = 8
 

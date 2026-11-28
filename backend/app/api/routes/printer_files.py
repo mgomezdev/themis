@@ -30,6 +30,7 @@ from .printers import (  # noqa: I001
     router,
 )
 from .printer_controls import _CONSOLE_RESPONSES, _ok_or_502, _require_capability
+from ...enums import JobStatus
 
 
 async def _check_start_client(session, client, printer_id: int) -> Printer:
@@ -72,7 +73,7 @@ async def _direct_start(session: AsyncSession, client, printer_id: int, file_id:
 
 _UPLOAD_EXTENSIONS = (".gcode", ".gcode.3mf", ".3mf", ".bgcode")
 _MAX_DIRECT_UPLOAD_BYTES = 300 * 1024 * 1024
-_BUSY_JOB_STATUSES = ("slicing", "sliced", "uploading", "printing", "paused")
+_BUSY_JOB_STATUSES = (JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED)
 
 
 @router.post(

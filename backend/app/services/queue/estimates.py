@@ -23,6 +23,7 @@ from .. import filament_matching
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
+from ...enums import EstimateStatus, JobStatus
 
 
 class EstimatesMixin(EngineContract):
@@ -83,9 +84,9 @@ class EstimatesMixin(EngineContract):
 
         async with self._factory() as session:
             job = await session.get(Job, job_id)
-            if job is None or job.status in ("cancelled", "complete", "failed"):
+            if job is None or job.status in (JobStatus.CANCELLED, JobStatus.COMPLETE, JobStatus.FAILED):
                 return
-            if job.estimate_status != "pending":
+            if job.estimate_status != EstimateStatus.PENDING:
                 return
             token = job.estimate_token
 
@@ -183,11 +184,11 @@ class EstimatesMixin(EngineContract):
             try:
                 async with self._factory() as s:
                     j = await s.get(Job, job_id)
-                    if j is None or j.status in ("cancelled", "complete", "failed"):
+                    if j is None or j.status in (JobStatus.CANCELLED, JobStatus.COMPLETE, JobStatus.FAILED):
                         if not fut.cancelled():
                             fut.cancel()
                         return
-                    if j.estimate_status != "pending":
+                    if j.estimate_status != EstimateStatus.PENDING:
                         if not fut.cancelled():
                             fut.cancel()
                         return

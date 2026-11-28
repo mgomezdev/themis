@@ -32,6 +32,7 @@ from .. import filament_matching
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
+from ...enums import JobStatus
 
 
 class SlicingMixin(EngineContract):
@@ -214,7 +215,7 @@ class SlicingMixin(EngineContract):
                         # Skip the slice if the job was cancelled while waiting in the queue.
                         async with self._factory() as s:
                             j = await s.get(Job, job_id)
-                            if j is None or j.status == "cancelled" or token.cancelled:
+                            if j is None or j.status == JobStatus.CANCELLED or token.cancelled:
                                 if not fut.cancelled():
                                     fut.cancel()
                                 return
@@ -251,7 +252,7 @@ class SlicingMixin(EngineContract):
         # Store gcode record; park as "sliced" if the printer isn't ready to receive.
         async with self._factory() as session:
             job = await session.get(Job, job_id)
-            if job is None or job.status == "cancelled":
+            if job is None or job.status == JobStatus.CANCELLED:
                 # No GcodeFile row will exist to reference this artifact — nothing
                 # else will ever clean it up, so remove it here.
                 try:
@@ -281,7 +282,7 @@ class SlicingMixin(EngineContract):
                     for i, g in enumerate(extruder_grams)
                 ]
             if slice_only or not self._mgr.is_printer_ready(printer_id):
-                job.status = "sliced"
+                job.status = JobStatus.SLICED
                 job.assigned_printer_id = None
                 job.updated_at = _qe._now()
                 await session.commit()
@@ -290,7 +291,7 @@ class SlicingMixin(EngineContract):
                 await self._broadcast_job(job_id)
                 self.wake()
                 return
-            job.status = "uploading"
+            job.status = JobStatus.UPLOADING
             job.updated_at = _qe._now()
             await session.commit()
         if want_save:
@@ -395,8 +396,8 @@ class SlicingMixin(EngineContract):
         async with self._factory() as session:
             result = await session.execute(
                 update(Job)
-                .where(Job.id == job_id, Job.status == "slicing", Job.assigned_printer_id == printer_id)
-                .values(status="blocked", block_reason=reason, assigned_printer_id=None, updated_at=_qe._now())
+                .where(Job.id == job_id, Job.status == JobStatus.SLICING, Job.assigned_printer_id == printer_id)
+                .values(status=JobStatus.BLOCKED, block_reason=reason, assigned_printer_id=None, updated_at=_qe._now())
             )
             await session.commit()
         slice_cache.log_event("gate_bypass_released", job_id=job_id, printer_id=printer_id, reason=reason)
@@ -443,7 +444,7 @@ class SlicingMixin(EngineContract):
         # A job cancelled meanwhile stays cancelled and its config unmarked (the cancel won the race).
         async with self._factory() as session:
             job = await session.get(Job, job_id)
-            if job is not None and job.status == "cancelled":
+            if job is not None and job.status == JobStatus.CANCELLED:
                 return
             result = await session.execute(
                 select(JobPrinterConfig).where(
@@ -457,7 +458,7 @@ class SlicingMixin(EngineContract):
                 config.slice_error = error
 
             if job:
-                job.status = "cancelled" if job.pool_group_id is not None else "blocked"   # pool plate: parts back to the pool
+                job.status = JobStatus.CANCELLED if job.pool_group_id is not None else JobStatus.BLOCKED   # pool plate: parts back to the pool
                 job.block_reason = f"slicing failed: {error}"
                 job.assigned_printer_id = None
                 job.updated_at = _qe._now()
@@ -475,7 +476,7 @@ class SlicingMixin(EngineContract):
             job = await session.get(Job, job_id)
             if job:
                 # Nothing printed: a pool plate is cancelled instead, so its parts go back into the pool (BIZ-362).
-                job.status = "cancelled" if job.pool_group_id is not None else "failed"
+                job.status = JobStatus.CANCELLED if job.pool_group_id is not None else JobStatus.FAILED
                 job.completed_at = _qe._now()
                 job.block_reason = reason
                 job.assigned_printer_id = None

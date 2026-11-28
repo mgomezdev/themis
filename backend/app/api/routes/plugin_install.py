@@ -20,6 +20,7 @@ from ...plugins import installer, migrations as plugin_migrations
 from ...plugins.host import plugin_host
 from ...services import audit
 from .plugins import install_info
+from ...enums import JobStatus
 
 logger = logging.getLogger("app")
 router = APIRouter(prefix="/api/v1", tags=["plugin-install"])
@@ -191,7 +192,7 @@ def exit_process() -> None:                      # tests replace this: it ends t
 
 async def _printing(session: AsyncSession) -> list[str]:
     rows = (await session.execute(select(Printer.name).join(Job, Job.assigned_printer_id == Printer.id)
-                                  .where(Job.status == "printing"))).scalars().all()
+                                  .where(Job.status == JobStatus.PRINTING))).scalars().all()
     return sorted(set(rows))
 
 

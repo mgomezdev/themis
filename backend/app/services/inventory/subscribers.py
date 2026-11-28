@@ -23,6 +23,7 @@ from ...models import EventOutbox, Job, JobPrinterConfig
 from .. import filament_usage, job_details
 from ..job_reporter import REPORT_FIELD, REPORTS_FIELD
 from . import config, deduction, outbox, provider, refs, snapshots
+from ...enums import JobStatus
 
 
 # Settling an attempt is read-modify-write of the job's `filament_accounting`; `job_complete.inventory` and
@@ -71,7 +72,7 @@ async def snapshot_on_start(envelope: EventEnvelope) -> None:
         else:
             spool_refs = deduction.snapshot_refs(cfg, envelope.payload.get("loaded_filaments") or []) if cfg is not None else []
         pid = provider.provider_id()
-        if job is None or job.status != "printing" or pid is None:
+        if job is None or job.status != JobStatus.PRINTING or pid is None:
             return                                    # delivered late (the print already ended): the weight now is not the start weight
         previous = context["value"].get("previous_attempt_id") if context["status"] == "ok" else None
         if previous and await _awaiting_settlement(session, job_id, previous):

@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import CostConfig, Job, Printer, ProjectLabor, ProjectPart
+from ..enums import JobStatus
 
 CATEGORIES = ("filament", "machine", "labour", "parts")
 
@@ -51,7 +52,7 @@ def compute(jobs: Iterable[Job], labor: Iterable[ProjectLabor], parts: Iterable[
     machine_seconds = 0
     machine = 0.0
     for j in jobs:
-        if j.status == "complete" and j.actual_seconds:
+        if j.status == JobStatus.COMPLETE and j.actual_seconds:
             machine_seconds += j.actual_seconds
             machine += j.actual_seconds / 3600 * rates.machine_for(j.assigned_printer_id)
     labour_minutes = sum(l.minutes for l in labor)

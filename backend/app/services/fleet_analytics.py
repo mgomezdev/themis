@@ -26,8 +26,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Job, JobPrinterConfig, Printer
+from ..enums import JobStatus
 
-_TERMINAL = ("complete", "failed", "cancelled")
+_TERMINAL = (JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED)
 _MATERIAL_RE = re.compile(r"\b(PETG|PLA|ABS|ASA|TPU|PVA|HIPS|PET|PA|PC|NYLON)\b", re.IGNORECASE)
 UNKNOWN_MATERIAL = "Unknown"
 MAX_RANGE_DAYS = 366
@@ -60,14 +61,14 @@ class _Bucket:
     cost_jobs: int = 0
 
     def add(self, job) -> None:
-        if job.status == "complete":
+        if job.status == JobStatus.COMPLETE:
             self.completed += 1
             self.seconds += job.actual_seconds or 0
             self.grams += job.actual_filament_grams or 0.0
             if job.filament_cost is not None:
                 self.cost += job.filament_cost
                 self.cost_jobs += 1
-        elif job.status == "failed":
+        elif job.status == JobStatus.FAILED:
             self.failed += 1
         else:
             self.cancelled += 1
@@ -112,7 +113,7 @@ async def compute(session: AsyncSession, start: date, end: date) -> dict:
         rows = (await session.execute(
             select(JobPrinterConfig).where(
                 JobPrinterConfig.job_id.in_(
-                    select(Job.id).where(Job.status == "complete", Job.completed_at >= lo, Job.completed_at < hi))
+                    select(Job.id).where(Job.status == JobStatus.COMPLETE, Job.completed_at >= lo, Job.completed_at < hi))
             ).order_by(JobPrinterConfig.id)
         )).scalars().all()
         for c in rows:
@@ -128,7 +129,7 @@ async def compute(session: AsyncSession, start: date, end: date) -> dict:
         pid = j.printed_on_printer_id if j.printed_on_printer_id is not None else j.assigned_printer_id
         if pid is not None:
             per_printer[pid].add(j)
-        if j.status == "complete":
+        if j.status == JobStatus.COMPLETE:
             config = configs.get((j.id, pid)) if pid is not None else None
             for material, grams in _job_material_grams(j, config):
                 material_grams[material] += grams

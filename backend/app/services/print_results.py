@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import rows_affected
 from ..models import Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, UploadedFile
 from . import project_groups
+from ..enums import JobStatus
 
 DEFAULT_RETRY_LIMIT = 2
 logger = logging.getLogger(__name__)
@@ -350,7 +351,7 @@ async def awaiting_results(session: AsyncSession, printer_id: int) -> list[Job]:
     seen = select(JobItemFailure.job_id)
     stmt = select(Job).where(
         Job.assigned_printer_id == printer_id, Job.project_id.is_not(None), Job.project_item_quantities.is_not(None),
-        Job.status.in_(["complete", "failed"]), Job.outcome.is_(None), Job.id.not_in(seen))
+        Job.status.in_([JobStatus.COMPLETE, JobStatus.FAILED]), Job.outcome.is_(None), Job.id.not_in(seen))
     cfg = await session.get(QueueConfig, 1)
     if cfg is not None and cfg.plate_clear_since:
         stmt = stmt.where(Job.completed_at >= cfg.plate_clear_since)
@@ -367,10 +368,10 @@ async def apply_clear_defaults(session: AsyncSession, printer: Printer) -> list[
         if job.id == printer.test_print_job_id:
             continue
         on_plate = {int(k): int(n) for k, n in json.loads(job.project_item_quantities or "{}").items() if int(n) > 0}
-        if job.status == "complete" and on_complete == "assume_good":
+        if job.status == JobStatus.COMPLETE and on_complete == "assume_good":
             await record_and_restore(session, job, printer.id, {}, assumed=ASSUMED_GOOD)
             applied.append({"job_id": job.id, "result": ASSUMED_GOOD, "requeue": {}})
-        elif job.status == "failed" and on_failed == "assume_failed":
+        elif job.status == JobStatus.FAILED and on_failed == "assume_failed":
             recorded = await record_and_restore(session, job, printer.id, on_plate, assumed=ASSUMED_FAILED)
             applied.append({"job_id": job.id, "result": ASSUMED_FAILED, "requeue": recorded["requeue"]})
     return applied

@@ -14,9 +14,10 @@ from ..models import Job, JobModelTarget, JobPrinterConfig, Printer, PrinterMode
 from . import gcode_eligibility, bed_requirement
 from .library_scanner import file_kind
 from .print_artifacts import accepts_output
+from ..enums import JobStatus
 
 # Only waiting jobs are re-synced: a job that is slicing/printing keeps the config it is running with.
-_SYNCABLE = ("queued", "blocked")
+_SYNCABLE = (JobStatus.QUEUED, JobStatus.BLOCKED)
 
 
 def accepts_file(printer_type: str, filename: str | None) -> bool:
