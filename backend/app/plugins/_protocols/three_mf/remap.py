@@ -168,6 +168,7 @@ def remap_3mf(
                 )
             )
         else:
+            assert tool_index is not None       # guarded above: no tool_index and no filament_map raised
             ext = tool_index + 1
             ms = (
                 _patch_model_settings_extruder(src_ms, ext)

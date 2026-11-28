@@ -90,6 +90,7 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
     slice_tool_mapping = True    # filament->tool routing is baked into the 3MF at slice time (the slicing provider rewrites it)
     printer_type: ClassVar[str] = "snapmaker_extended"
     label = "Snapmaker"
+    state: SnapmakerState
 
     def __init__(self, ip_address: str, port: int | str = DEFAULT_PORT, api_key: str | None = None,
                  on_state_change=None, on_print_complete=None) -> None:

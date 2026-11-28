@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import hashlib
+import io
 import importlib.util
 import json
 import os
@@ -206,14 +207,15 @@ def _extract_zip(path: Path, dest: Path) -> None:
                 _write(dest, rel, src, budget)
 
 
-class _Limited:
+class _Limited(io.BufferedIOBase):
     """Read-through wrapper that refuses to hand out more than `limit` decompressed bytes: tar headers (GNU long names, PAX
     records, directory entries) are not file bytes, so the per-file budget alone cannot bound them."""
-    def __init__(self, raw: IO[bytes], limit: int) -> None:
+    def __init__(self, raw: io.BufferedIOBase, limit: int) -> None:
+        super().__init__()
         self.raw, self.left = raw, limit
 
-    def read(self, n: int = -1) -> bytes:
-        data = self.raw.read(n)
+    def read(self, n: int | None = -1) -> bytes:
+        data = self.raw.read(-1 if n is None else n)
         self.left -= len(data)
         if self.left < 0:
             raise InstallError(f"archive expands to more than {MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB")
@@ -458,22 +460,23 @@ async def resolve_ref(owner: str, repo: str, ref: str | None) -> tuple[str, str]
         raise InstallError("invalid ref")
     api = f"https://api.github.com/repos/{owner}/{repo}"
     hdr = {"Accept": "application/vnd.github+json"}
+    resolved = ref
     try:
         async with _client() as c:
-            if not ref:
+            if not resolved:
                 r = await c.get(api, headers=hdr)
                 if r.status_code != 200:
                     raise _gh_error(r, "repository")
-                ref = r.json()["default_branch"]
-            r = await c.get(f"{api}/commits/{quote(ref, safe='/')}", headers=hdr)
+                resolved = r.json()["default_branch"]
+            r = await c.get(f"{api}/commits/{quote(resolved, safe='/')}", headers=hdr)
             if r.status_code != 200:
-                raise _gh_error(r, f"ref {ref!r}")
+                raise _gh_error(r, f"ref {resolved!r}")
             sha = r.json()["sha"]
     except httpx.HTTPError as e:
         raise InstallError(f"could not reach GitHub: {e}") from e
     if not _SHA_RE.match(sha):
         raise InstallError("GitHub returned an unexpected commit id")
-    return ref, sha
+    return resolved, sha
 
 
 async def _download(owner: str, repo: str, sha: str, dest: Path) -> str:

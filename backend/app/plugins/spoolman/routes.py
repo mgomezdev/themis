@@ -52,7 +52,7 @@ async def get_filaments():
     result = await inventory_provider.call("list_materials")
     if not result.ok:
         raise _unavailable(result)
-    return [m.raw for m in result.value]
+    return [m.raw for m in result.value or []]
 
 
 @router.get(
@@ -67,7 +67,7 @@ async def get_spools():
     result = await inventory_provider.call("list_spools")
     if not result.ok:
         raise _unavailable(result)
-    return [s.raw for s in result.value]
+    return [s.raw for s in result.value or []]
 
 
 class SyncNowResponse(BaseModel):
@@ -135,6 +135,7 @@ async def patch_filament(filament_id: int, body: FilamentPatchBody):
         if isinstance(exc, InventoryProviderError):
             raise HTTPException(status_code=exc.status or 503, detail=inventory_provider.describe_failure(result)[1])
         raise _unavailable(result)
+    assert result.value is not None         # an ok `set_profile_links` returns the updated material
     return result.value.raw
 
 

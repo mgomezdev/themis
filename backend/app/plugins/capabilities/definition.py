@@ -47,8 +47,9 @@ def required_operations(d: CapabilityDef) -> tuple[str, ...]:
     import typing
     members: set[str] = set()
     if d.protocol is not None:
-        if hasattr(typing, "get_protocol_members"):                       # Python 3.13+
-            members = set(typing.get_protocol_members(d.protocol))
+        get_members = getattr(typing, "get_protocol_members", None)       # Python 3.13+
+        if get_members is not None:
+            members = set(get_members(d.protocol))
         else:                                                             # 3.11 / 3.12
             members = set(getattr(d.protocol, "__protocol_attrs__", None) or typing._get_protocol_attrs(d.protocol))  # type: ignore[attr-defined]
     return tuple(sorted(members | set(d.required_methods)))

@@ -36,9 +36,10 @@ async def _list(method: str, kind: str) -> Reading | None:
         return None
     result = await provider.call(method)
     if result.ok:
+        items = result.value or []
         if cache.cacheable():
-            await cache.store(pid, kind, result.value)
-        return Reading(result.value)
+            await cache.store(pid, kind, items)
+        return Reading(items)
     message = provider.describe_failure(result)[1]
     if cache.cacheable():
         cached = await cache.load(pid, kind)

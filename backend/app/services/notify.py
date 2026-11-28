@@ -5,12 +5,11 @@ at-least-once) does not notify twice."""
 from __future__ import annotations
 
 import logging
-from typing import cast
 from collections import OrderedDict
 from datetime import datetime, timezone
 
 from ..eventing.redaction import redact_error
-from ..plugins.capabilities.notify_channel import NOTIFY_CHANNEL, ChannelMessage, ChannelResult
+from ..plugins.capabilities.notify_channel import NOTIFY_CHANNEL, ChannelMessage
 from ..plugins.host import plugin_host
 
 logger = logging.getLogger("app")
@@ -46,7 +45,7 @@ async def notify(event: str, job_id: int | None, title: str, message: str, *, me
         for plugin_id, res in results.items():
             if not res.ok:
                 outcome[plugin_id] = redact_error(res.error or "failed")
-            elif (delivered := cast("ChannelResult | None", res.value)) is not None and not delivered.ok:   # `fan_out` awaits what `deliver` returns
+            elif (delivered := res.value) is not None and not delivered.ok:
                 outcome[plugin_id] = delivered.error or "failed"
             else:
                 outcome[plugin_id] = "skipped" if getattr(res.value, "skipped", False) else "ok"

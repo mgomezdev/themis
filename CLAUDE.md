@@ -48,6 +48,9 @@ pytest -n auto
 # Lint (CI runs it; rules in pyproject.toml [tool.ruff])
 ruff check .
 
+# Type-check app/ (CI requires zero errors)
+pyright
+
 # Run a single test
 pytest tests/api/test_printers_api.py::test_create_printer -v
 ```

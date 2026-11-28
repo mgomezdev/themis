@@ -8,7 +8,7 @@ on the plugin page calls it). `ChannelMessage.message_id` is stable for a given 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Generic, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, Field
 
@@ -60,9 +60,12 @@ class ChannelSettings(BaseModel):
     events: list[str] = events_field()          # type: ignore[assignment]
 
 
-class FilteredChannel:
+S = TypeVar("S", bound=ChannelSettings)
+
+
+class FilteredChannel(Generic[S]):
     """Base for channels with an `events` allow-list: subclasses set `self.settings`, implement `configured()` and `send()`."""
-    settings: ChannelSettings
+    settings: S
     secrets: tuple[str, ...] = ()
 
     def configured(self) -> bool:

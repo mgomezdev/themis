@@ -146,7 +146,7 @@ class _ImplicitFTP_TLS(ftplib.FTP_TLS):
         return self._sock
 
     @sock.setter
-    def sock(self, value):
+    def sock(self, value):  # pyright: ignore[reportIncompatibleVariableOverride] -- deliberately replaces FTP's plain `sock` attribute (wrap on assign)
         if value is not None and not isinstance(value, ssl.SSLSocket):
             value = self.context.wrap_socket(value, server_hostname=None)
         self._sock = value

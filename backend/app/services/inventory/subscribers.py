@@ -39,6 +39,12 @@ class PreviousAttemptPending(Exception):
     """`job.started` arrived before the job's previous attempt was settled: retried by the hub (its writes must exist first)."""
 
 
+def _job_and_printer(envelope: EventEnvelope) -> tuple[int, int | None]:
+    """The job (and, when present, printer) the event is about; entity references are typed `int | str`, ids are ints."""
+    printer_id = envelope.entities.get("printer_id")
+    return int(envelope.entities["job_id"]), None if printer_id is None else int(printer_id)
+
+
 async def _config_for(session, job_id: int, printer_id: int | None) -> JobPrinterConfig | None:
     if printer_id is None:
         return None
@@ -48,7 +54,7 @@ async def _config_for(session, job_id: int, printer_id: int | None) -> JobPrinte
 
 async def snapshot_on_start(envelope: EventEnvelope) -> None:
     from ...eventing.hub import hub
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    job_id, printer_id = _job_and_printer(envelope)
     factory = hub.session_factory
     async with factory() as session:
         if not (deduction.can_deduct() and await config.deduct_enabled(session)):
@@ -174,7 +180,7 @@ async def _deduct(factory, job_id: int, printer_id: int | None, uses: list, note
 async def _settle_and_deduct(envelope: EventEnvelope, *, ended: str, context: dict | None) -> bool:
     """Settle `context`'s attempt; False when there is no attempt context (the caller then takes the legacy path)."""
     from ...eventing.hub import hub
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    job_id, printer_id = _job_and_printer(envelope)
     factory = hub.session_factory
     async with _lock(job_id):
         async with factory() as session:
@@ -213,7 +219,7 @@ async def deduct_on_attempt_ended(envelope: EventEnvelope) -> None:
     if context is None:                           # an event without its context: only the saved one can be this attempt's
         from ...eventing.hub import hub
         async with hub.session_factory() as session:
-            saved = (await job_details.get_details_in(session, envelope.entities["job_id"], ["filament_usage_context"], origin="core"))
+            saved = (await job_details.get_details_in(session, _job_and_printer(envelope)[0], ["filament_usage_context"], origin="core"))
             value = saved["filament_usage_context"]["value"]
             context = value if isinstance(value, dict) and value.get("attempt_id") == envelope.payload.get("attempt_id") else None
         if context is None:
@@ -227,7 +233,7 @@ async def deduct_on_complete(envelope: EventEnvelope) -> None:
     legacy = "inventory" in payload or "deduction_notes" in payload            # written before inventory subscribed: spools already resolved
     if not legacy and await _settle_and_deduct(envelope, ended="complete", context=None):
         return
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    job_id, printer_id = _job_and_printer(envelope)
     factory = hub.session_factory
     raw = payload.get("inventory")
     uses = [raw] if isinstance(raw, dict) else list(raw or [])
@@ -243,7 +249,7 @@ async def deduct_on_complete(envelope: EventEnvelope) -> None:
             if grams is None:
                 return
             cfg = await _config_for(session, job_id, printer_id) if job is not None else None
-            if cfg is None or not (deduction.can_deduct() and await config.deduct_enabled(session)):
+            if job is None or cfg is None or not (deduction.can_deduct() and await config.deduct_enabled(session)):
                 return
             uses, notes = deduction.completion_uses(cfg, payload.get("loaded_filaments") or [], float(grams),
                                                     breakdown if breakdown is not None else job.actual_filament_breakdown)

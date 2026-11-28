@@ -99,10 +99,11 @@ class LaminusConnection:
         return LaminusProjectConstructor(url, version=PLUGIN_VERSION, request_timeout_s=self.request_timeout_s)
 
     async def test_connection(self) -> dict:
-        if not self.url:
+        slicing = self.slicing_provider()
+        if slicing is None:
             raise NotConfigured("Not configured: set the Laminus service URL.")
         try:
-            info = await asyncio.to_thread(self.slicing_provider().health, self.health_timeout_s)
+            info = await asyncio.to_thread(slicing.health, self.health_timeout_s)
         except SlicingProviderError as e:                  # includes "not ready" (still starting / building its catalog)
             raise Unavailable(f"Unavailable: {e}") from e
         return {"state": HEALTHY, "version": info.get("version") if isinstance(info, dict) else None}

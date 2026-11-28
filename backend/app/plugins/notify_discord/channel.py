@@ -9,7 +9,7 @@ from .settings import DiscordSettings
 _TIMEOUT = 5.0
 
 
-class DiscordChannel(FilteredChannel):
+class DiscordChannel(FilteredChannel[DiscordSettings]):
     def __init__(self, settings: DiscordSettings) -> None:
         self.settings = settings
         self.secrets = (settings.webhook_url or "",)

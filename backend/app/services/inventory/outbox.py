@@ -141,7 +141,7 @@ async def _flush_chain(factory: async_sessionmaker[AsyncSession], pid: str, ref:
                 return "held"
     result = None if already_there else await provider.call("set_remaining", ref, target)
     async with factory() as session:
-        if already_there or (result is not None and result.ok):
+        if result is None or result.ok:               # no call was made only when the spool already holds the target
             await session.execute(update(InventoryPendingWrite).where(
                 InventoryPendingWrite.id == newest_id, InventoryPendingWrite.status == "pending")
                 .values(status="applied", last_attempt_at=_now(), last_error=None))

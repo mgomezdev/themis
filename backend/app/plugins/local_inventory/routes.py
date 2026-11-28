@@ -20,8 +20,11 @@ async def weight_log(spool_ref: str | None = None, limit: int = Query(default=10
     if spool_ref is not None and not is_ref(spool_ref):
         return []
     where = "WHERE spool_id = :s" if spool_ref is not None else ""
+    params: dict[str, int] = {"n": limit}
+    if spool_ref is not None:
+        params["s"] = int(spool_ref)
     rows = (await session.execute(text(
         f"SELECT id, spool_id, old_g, new_g, source, at FROM local_inv_weight_log {where} ORDER BY id DESC LIMIT :n"),
-        {"n": limit, **({"s": int(spool_ref)} if where else {})})).mappings().all()
+        params)).mappings().all()
     return [{"id": r["id"], "spool_ref": str(r["spool_id"]), "old_g": r["old_g"], "new_g": r["new_g"],
              "source": r["source"], "at": r["at"]} for r in rows]

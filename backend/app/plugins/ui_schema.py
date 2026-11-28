@@ -137,7 +137,7 @@ def _check_fields(fields: Any, where: str) -> None:
     keys = [f.get("key") for f in fields if isinstance(f, dict)]
     _need(len(keys) == len(set(keys)), where, "field keys must be unique")
     for i, f in enumerate(fields):
-        _check_field(f, f"{where}[{i}]", set(keys))
+        _check_field(f, f"{where}[{i}]", {k for k in keys if k is not None})
 
 
 def _check_block(b: Any, where: str) -> None:

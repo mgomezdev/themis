@@ -78,11 +78,10 @@ jobs:
         working-directory: backend
         run: ruff check .
 
-      # Per-file error counts may only fall: backend/pyright-baseline.json is the committed ceiling.
-      # No .venv in CI, so pyright is pointed at the runner's interpreter (where the deps were pip-installed).
+      # Zero errors required. No .venv in CI, so pyright is pointed at the runner's interpreter (where the deps were pip-installed).
       - name: Type-check backend
         working-directory: backend
-        run: python scripts/pyright_ratchet.py --pythonpath "$(which python)"
+        run: pyright --pythonpath "$(which python)"
 
       # No services needed: backend/tests/conftest.py runs against a per-test SQLite
       # file over an ASGI transport, so there is no DB server, network or sidecar.

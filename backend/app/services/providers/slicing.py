@@ -199,7 +199,7 @@ def provider_url(plugin_id: str | None) -> str | None:
     from ...plugins.host import plugin_host
 
     manifest = get_plugin(plugin_id) if plugin_id else None
-    if manifest is None or _CAP not in manifest.provides or not plugin_host.is_enabled(plugin_id):
+    if not plugin_id or manifest is None or _CAP not in manifest.provides or not plugin_host.is_enabled(plugin_id):
         return None
     return clean_url(plugin_host.effective_settings(plugin_id).get("url"))
 
