@@ -30,6 +30,7 @@ from ..database import rows_affected
 from ..models import Job, JobPrinterConfig, Printer
 from . import filament_matching, job_details
 from .inventory import subscribers as inventory_subscribers
+from ..enums import JobStatus
 
 logger = logging.getLogger("app")
 
@@ -116,7 +117,7 @@ async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: int 
 async def accrue_maintenance(envelope: EventEnvelope) -> None:
     job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
     async with hub.session_factory() as session:
-        claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == "complete", Job.maintenance_accrued == 0)
+        claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.COMPLETE, Job.maintenance_accrued == 0)
                                       .values(maintenance_accrued=True))
         if rows_affected(claim) == 0:                                  # redelivery (already counted) or the job no longer exists
             return

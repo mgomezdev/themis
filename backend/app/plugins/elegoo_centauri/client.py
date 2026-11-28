@@ -15,6 +15,7 @@ from typing import Callable, ClassVar
 import httpx
 import websocket
 
+from ...enums import PrinterState
 from ...services.abstract_printer_client import (
     AbstractPrinterClient,
     ConnectionField,
@@ -72,14 +73,14 @@ _PRINT_INFO_STATE: dict[int, str] = {
 
 # Normalized state strings used by the rest of the app (matches Bambu convention)
 _NORM_STATE: dict[str, str] = {
-    "standby":   "IDLE",
-    "printing":  "RUNNING",
-    "warming_up":"RUNNING",
-    "leveling":  "RUNNING",
-    "pausing":   "RUNNING",
-    "paused":    "PAUSE",
-    "complete":  "FINISH",
-    "cancelled": "FAILED",
+    "standby":   PrinterState.IDLE,
+    "printing":  PrinterState.RUNNING,
+    "warming_up":PrinterState.RUNNING,
+    "leveling":  PrinterState.RUNNING,
+    "pausing":   PrinterState.RUNNING,
+    "paused":    PrinterState.PAUSE,
+    "complete":  PrinterState.FINISH,
+    "cancelled": PrinterState.FAILED,
 }
 
 _TEMP_MAP = {

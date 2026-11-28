@@ -3,6 +3,7 @@ import asyncio
 from weakref import WeakValueDictionary
 from sqlalchemy import select
 from ..models import Printer, JobPrinterConfig, Job
+from ..enums import JobStatus
 
 _locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int], asyncio.Lock] = WeakValueDictionary()
 _refresh_generations: dict[int, int] = {}
@@ -45,7 +46,7 @@ async def check_assignment(session, job_id: int, printer_id: int):
         if problem:
             raise ValueError(problem)
     job = await session.get(Job, job_id)
-    if job is None or job.status != 'uploading' or job.assigned_printer_id != printer_id:
+    if job is None or job.status != JobStatus.UPLOADING or job.assigned_printer_id != printer_id:
         raise ValueError('Print assignment was cancelled or changed')
     return printer
 

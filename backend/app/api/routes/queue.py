@@ -16,12 +16,13 @@ from ...services.model_targets import target_dicts_by_job
 from ...plugins.capabilities.filament_inventory import InvSpool
 from ...services.inventory import read as inventory_read, refs as inventory_refs
 from ...services.inventory.preflight import check_spool_sufficiency
+from ...enums import JobStatus
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/queue", tags=["queue"])
 
-_ACTIVE_STATUSES = {"queued", "slicing", "sliced", "uploading", "printing", "paused", "blocked", "failed"}
+_ACTIVE_STATUSES = {JobStatus.QUEUED, JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.BLOCKED, JobStatus.FAILED}
 
 
 class PositionUpdate(BaseModel):

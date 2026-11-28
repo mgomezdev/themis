@@ -22,6 +22,7 @@ from .printers import (  # noqa: I001
     _get_or_404,
     router,
 )
+from ...enums import JobStatus
 
 
 @router.get("/{printer_id}/waivers", summary="Parts this printer is waived for (BIZ-365)",
@@ -106,8 +107,8 @@ async def cancel_test_print(printer_id: int, session: AsyncSession = Depends(get
     printer = await _get_or_404(printer_id, session)
     if printer.test_print_job_id is not None:
         job = await session.get(Job, printer.test_print_job_id)
-        if job is not None and job.status in ("queued", "blocked"):
-            job.status = "cancelled"
+        if job is not None and job.status in (JobStatus.QUEUED, JobStatus.BLOCKED):
+            job.status = JobStatus.CANCELLED
         printer.test_print_job_id = printer.test_print_waiver_id = None
         await session.commit()
         _printers.queue_engine.wake()
@@ -131,7 +132,7 @@ async def plate_results(printer_id: int, session: AsyncSession = Depends(get_ses
     printer = await session.get(Printer, printer_id)
     job = (await session.execute(
         _select(Job).where(Job.assigned_printer_id == printer_id, Job.project_id.is_not(None),
-                           Job.project_item_quantities.is_not(None), Job.status.in_(["complete", "failed"]),
+                           Job.project_item_quantities.is_not(None), Job.status.in_([JobStatus.COMPLETE, JobStatus.FAILED]),
                            Job.id.not_in(reported), Job.outcome.is_(None))
         .order_by(Job.updated_at.desc(), Job.id.desc()).limit(1))).scalar_one_or_none()
     if job is None:
@@ -147,7 +148,7 @@ async def plate_results(printer_id: int, session: AsyncSession = Depends(get_ses
     test_waiver = printer.test_print_waiver_id if printer is not None and printer.test_print_job_id == job.id else None
     # `print_failed`: the dialog opens on "whole plate failed" for a print that ended in failure, "nothing failed" otherwise.
     return {"job_id": job.id, "project_id": job.project_id, "parts": parts, "test_print_waiver_id": test_waiver,
-            "print_failed": job.status == "failed"}
+            "print_failed": job.status == JobStatus.FAILED}
 
 
 @router.post(
@@ -230,7 +231,7 @@ async def _save_plate_clear(printer_id: int, body: PlateResults | None, key, ses
         job = await session.get(Job, body.job_id)
         if job is None or job.assigned_printer_id != printer_id:
             raise HTTPException(422, f"Job {body.job_id} did not print on {printer.name}")
-        if job.project_id is None or job.status not in ("complete", "failed"):
+        if job.project_id is None or job.status not in (JobStatus.COMPLETE, JobStatus.FAILED):
             raise HTTPException(409, f"Job {body.job_id} is not a finished project job")
         if printer.test_print_job_id == job.id:
             job.outcome = "reviewed"           # a test print (BIZ-365) is an extra copy: it credits nothing to the project
@@ -251,7 +252,7 @@ async def _save_plate_clear(printer_id: int, body: PlateResults | None, key, ses
         assumed = []
     if job is None and printer.test_print_job_id is not None:          # a plain clear (QR / home automation) after a test print
         test_job = await session.get(Job, printer.test_print_job_id)
-        if test_job is not None and test_job.status in ("complete", "failed"):
+        if test_job is not None and test_job.status in (JobStatus.COMPLETE, JobStatus.FAILED):
             test_job.outcome = test_job.outcome or "reviewed"
             printer.test_print_job_id = printer.test_print_waiver_id = None
     if job is not None and printer.test_print_job_id == job.id:       # BIZ-365: the test print is done

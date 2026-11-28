@@ -29,6 +29,7 @@ from ...services.inventory.preflight import check_spool_sufficiency
 from ...services.providers.contract import OverrideInspection, PlateEstimate
 from ...services.providers.slicing import get_format_provider
 from ...services.printer_manager import printer_manager
+from ...enums import EstimateStatus, JobStatus
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ def _clean_overrides(o: dict | None) -> dict | None:
 
 
 # Statuses where a printer is physically working on the job and must be told to stop.
-_PRINTER_ACTIVE_STATUSES = {"printing", "paused", "uploading"}
+_PRINTER_ACTIVE_STATUSES = {JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING}
 
 
 # Collaborators the modules imported at the bottom of this file call as `_jobs.<name>` rather than importing
@@ -58,7 +59,7 @@ _PATCH_POINTS = (queue_engine, printer_manager, get_format_provider)
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
-_CANCELLABLE_STATUSES = {"queued", "blocked", "slicing", "sliced", "uploading", "printing", "paused", "failed"}
+_CANCELLABLE_STATUSES = {JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.FAILED}
 
 
 class FilamentMapEntry(AskFields):
@@ -127,7 +128,7 @@ def _apply_gcode_estimate(job: Job, uploaded_file: UploadedFile) -> None:
     if grams is None and secs is None:
         job.estimate_status = None
         return
-    job.estimate_status = "done"
+    job.estimate_status = EstimateStatus.DONE
     job.estimate_seconds = secs
     job.estimate_filament_grams = grams
     job.estimate_filament_breakdown = (
@@ -376,7 +377,7 @@ async def _get_or_404(job_id: int, session: AsyncSession) -> Job:
 async def _next_queue_position(session: AsyncSession) -> float:
     result = await session.execute(
         select(func.max(Job.queue_position)).where(
-            Job.status.not_in(["complete", "failed", "cancelled"])
+            Job.status.not_in([JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED])
         )
     )
     current_max = result.scalar()
@@ -387,7 +388,7 @@ async def _front_queue_position(session: AsyncSession) -> float:
     """Position just ahead of the current queue front (for re-queueing at the top)."""
     result = await session.execute(
         select(func.min(Job.queue_position)).where(
-            Job.status.in_(["queued", "blocked"])
+            Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED])
         )
     )
     current_min = result.scalar()
@@ -462,7 +463,7 @@ async def create_job(
         # Slicing overrides mean nothing to pre-sliced gcode; they are dropped, not stored.
         overrides=None if is_presliced_file(uploaded_file) else _clean_overrides(body.overrides),
         queue_position=pos,
-        status="queued",
+        status=JobStatus.QUEUED,
         not_before=body.not_before,
         save_slice=body.save_slice,
         save_slice_name=_clean_save_name(body.save_slice_name) if body.save_slice else None,
@@ -515,7 +516,7 @@ async def create_job(
     estimates_enabled = queue_cfg is not None and queue_cfg.estimates_enabled
     if estimates_enabled and not session.info.get("slicer_transaction"):
         job.estimate_token = (job.estimate_token or 0) + 1
-        job.estimate_status = "pending"
+        job.estimate_status = EstimateStatus.PENDING
         await session.commit()
         queue_engine.spawn_estimate(job.id)
 

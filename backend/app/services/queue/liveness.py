@@ -25,6 +25,7 @@ from .. import filament_matching, filament_tuple
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
+from ...enums import JobStatus
 
 
 class LivenessMixin(EngineContract):
@@ -78,9 +79,9 @@ class LivenessMixin(EngineContract):
         reason = f"printer offline for more than {cutoff_minutes} minutes"
         _qe.logger.warning("Printer %s is dead (%s)", printer_id, reason)
         async with self._factory() as session:
-            printing = (await session.execute(select(Job.id).where(Job.status == "printing", Job.assigned_printer_id == printer_id))).scalars().all()
+            printing = (await session.execute(select(Job.id).where(Job.status == JobStatus.PRINTING, Job.assigned_printer_id == printer_id))).scalars().all()
             sliced = (await session.execute(select(Job.id).join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
-                                            .where(Job.status == "sliced"))).scalars().all()
+                                            .where(Job.status == JobStatus.SLICED))).scalars().all()
         for job_id in printing:
             await self.requeue_dead_print(job_id, printer_id, reason)
         for job_id in sliced:
@@ -91,9 +92,9 @@ class LivenessMixin(EngineContract):
         async with self._factory() as session:
             now = _qe._now()
             top = (await session.execute(select(func.min(Job.queue_position)).where(
-                Job.status.in_(("queued", "blocked", "sliced", "slicing", "uploading"))))).scalar()
-            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == "printing").values(
-                status="queued", queue_position=(top if top is not None else 1.0) - 1.0, assigned_printer_id=None,
+                Job.status.in_((JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.SLICED, JobStatus.SLICING, JobStatus.UPLOADING))))).scalar()
+            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING).values(
+                status=JobStatus.QUEUED, queue_position=(top if top is not None else 1.0) - 1.0, assigned_printer_id=None,
                 completed_at=None, block_reason=None, updated_at=now))
             if claim.rowcount == 0:
                 return False                                   # a late completion won: nothing to requeue
@@ -113,8 +114,8 @@ class LivenessMixin(EngineContract):
 
     async def _release_sliced_job(self, job_id: int, printer_id: int) -> None:
         async with self._factory() as session:
-            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == "sliced").values(
-                status="queued", assigned_printer_id=None, updated_at=_qe._now()))
+            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.SLICED).values(
+                status=JobStatus.QUEUED, assigned_printer_id=None, updated_at=_qe._now()))
             if claim.rowcount == 0:
                 return
             await self._cleanup_gcode(session, job_id, printer_id)
@@ -202,7 +203,7 @@ class LivenessMixin(EngineContract):
         async with self._factory() as session:
             jobs = (await session.execute(
                 select(Job).outerjoin(Project, Project.id == Job.project_id)
-                .where(or_(Job.status == "queued", and_(Job.status == "blocked", Job.block_reason.like(f"{_qe.NO_MATCH_PREFIX}%"))))
+                .where(or_(Job.status == JobStatus.QUEUED, and_(Job.status == JobStatus.BLOCKED, Job.block_reason.like(f"{_qe.NO_MATCH_PREFIX}%"))))
                 .where(or_(Job.project_id.is_(None), Project.stage == "queued"))
                 .where(or_(Job.not_before.is_(None), Job.not_before <= now))
                 .order_by(Job.queue_position.asc()))).scalars().all()
@@ -224,19 +225,19 @@ class LivenessMixin(EngineContract):
             for job in jobs:
                 reason, unmatched = await self._no_match_reason(session, job, by_job.get(job.id, []), printers, counted, conflicts)
                 if reason is None:
-                    if job.status == "blocked":
+                    if job.status == JobStatus.BLOCKED:
                         released = await session.execute(update(Job).where(
-                            Job.id == job.id, Job.status == "blocked", Job.block_reason.like(f"{_qe.NO_MATCH_PREFIX}%")).values(
-                            status="queued", block_reason=None, unmatched_filaments=None, updated_at=_qe._now()))
+                            Job.id == job.id, Job.status == JobStatus.BLOCKED, Job.block_reason.like(f"{_qe.NO_MATCH_PREFIX}%")).values(
+                            status=JobStatus.QUEUED, block_reason=None, unmatched_filaments=None, updated_at=_qe._now()))
                         await session.commit()
                         if released.rowcount:
                             await self._broadcast_job(job.id)
-                elif job.status == "queued":
+                elif job.status == JobStatus.QUEUED:
                     await self._block_job(session, job, reason, notify=True, unmatched_filaments=unmatched)
                 elif job.block_reason != reason or job.unmatched_filaments != unmatched:
                     # Already ours and still blocked, only the wording moved (a slot changed, reasons reordered): update it quietly, one
                     # announcement per block, not one per cycle.
-                    await session.execute(update(Job).where(Job.id == job.id, Job.status == "blocked",
+                    await session.execute(update(Job).where(Job.id == job.id, Job.status == JobStatus.BLOCKED,
                                                             Job.block_reason.like(f"{_qe.NO_MATCH_PREFIX}%")).values(block_reason=reason, unmatched_filaments=unmatched, updated_at=_qe._now()))
                     await session.commit()
                     await self._broadcast_job(job.id)

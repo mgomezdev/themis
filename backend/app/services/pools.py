@@ -23,6 +23,7 @@ from ..models import Job, JobItemFailure, JobPrinterConfig, Printer, Project, Pr
 from . import filament_matching, part_waivers, project_groups
 from .library_store import get_library_store
 from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter
+from ..enums import JobStatus
 
 POOL = "pool"
 
@@ -38,9 +39,9 @@ async def items_of(session: AsyncSession, group: ProjectGroup) -> list[ProjectIt
 
 
 async def _reserved(session: AsyncSession, group_id: int, live_only: bool) -> dict[int, int]:
-    stmt = select(Job).where(Job.pool_group_id == group_id, Job.status != "cancelled")
+    stmt = select(Job).where(Job.pool_group_id == group_id, Job.status != JobStatus.CANCELLED)
     if live_only:
-        stmt = stmt.where(Job.status.not_in(["complete", "failed"]))
+        stmt = stmt.where(Job.status.not_in([JobStatus.COMPLETE, JobStatus.FAILED]))
     out: dict[int, int] = {}
     for j in (await session.execute(stmt)).scalars():
         for k, n in json.loads(j.project_item_quantities or "{}").items():
@@ -192,7 +193,7 @@ async def pack_plate(factory, group_id: int, printer_id: int, constructor, skip_
         session.add(f)
         await session.flush()
         job = Job(uploaded_file_id=f.id, plate_number=1, project_id=project_id, order_id=order_id, queue_position=position,
-                  status="queued", created_at=now, updated_at=now, project_item_quantities=json.dumps(quantities),
+                  status=JobStatus.QUEUED, created_at=now, updated_at=now, project_item_quantities=json.dumps(quantities),
                   pool_group_id=group_id, overrides=overrides, printer_preference=preference)
         session.add(job)
         await session.flush()

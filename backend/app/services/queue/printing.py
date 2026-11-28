@@ -24,6 +24,7 @@ from .. import filament_matching
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
+from ...enums import JobStatus, PrinterState
 
 
 class PrintingMixin(EngineContract):
@@ -43,7 +44,7 @@ class PrintingMixin(EngineContract):
         awaiting_plate_clear gate still holds the printer until the user clears the plate.
         """
         async with self._factory() as session:
-            result = await session.execute(select(Job).where(Job.status == "printing"))
+            result = await session.execute(select(Job).where(Job.status == JobStatus.PRINTING))
             jobs_to_check = [
                 (job.id, job.assigned_printer_id)
                 for job in result.scalars().all()
@@ -61,7 +62,7 @@ class PrintingMixin(EngineContract):
             ended_in_failure = False
             try:
                 normalized = self._mgr.get_normalized_state(printer_id)
-                ended_in_failure = normalized.get("state") == "FAILED"
+                ended_in_failure = normalized.get("state") == PrinterState.FAILED
             except Exception:
                 _qe.logger.exception("Reconcile: could not get state for printer %s", printer_id)
                 continue
@@ -87,7 +88,7 @@ class PrintingMixin(EngineContract):
         stmt = (
             select(Job.id)
             .join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
-            .where(Job.status == "sliced")
+            .where(Job.status == JobStatus.SLICED)
             .limit(1)
         )
         return (await session.execute(stmt)).first() is not None
@@ -97,7 +98,7 @@ class PrintingMixin(EngineContract):
         stmt = (
             select(Job, GcodeFile)
             .join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
-            .where(Job.status == "sliced")
+            .where(Job.status == JobStatus.SLICED)
             .order_by(Job.queue_position.asc())
             .limit(1)
         )
@@ -109,7 +110,7 @@ class PrintingMixin(EngineContract):
         if not os.path.exists(gcode.path):
             _qe.logger.warning("Sliced gcode missing for job %s (printer %s); re-queuing", job.id, printer_id)
             await session.delete(gcode)
-            job.status = "queued"
+            job.status = JobStatus.QUEUED
             job.assigned_printer_id = None
             job.updated_at = _qe._now()
             await session.commit()
@@ -142,8 +143,8 @@ class PrintingMixin(EngineContract):
         # committed during the DB round-trips above (config/printer lookups).
         result = cast("CursorResult[Any]", await session.execute(
             update(Job)
-            .where(Job.id == job.id, Job.status == "sliced")
-            .values(status="uploading", assigned_printer_id=printer_id, printed_on_printer_id=printer_id,
+            .where(Job.id == job.id, Job.status == JobStatus.SLICED)
+            .values(status=JobStatus.UPLOADING, assigned_printer_id=printer_id, printed_on_printer_id=printer_id,
                     updated_at=_qe._now())
         ))
         if result.rowcount == 0:
@@ -174,7 +175,7 @@ class PrintingMixin(EngineContract):
             except ValueError as exc:
                 async with self._factory() as session:
                     current = await session.get(Job, job_id)
-                    still_assigned = current is not None and current.status == 'uploading' and current.assigned_printer_id == printer_id
+                    still_assigned = current is not None and current.status == JobStatus.UPLOADING and current.assigned_printer_id == printer_id
                 if still_assigned:
                     await self._handle_slice_failure(job_id, printer_id, str(exc))
 
@@ -231,8 +232,8 @@ class PrintingMixin(EngineContract):
             await self._broadcast_job(job_id)
 
     async def _park_upload(self, session: AsyncSession, job_id: int, printer_id: int) -> None:
-        await session.execute(update(Job).where(Job.id == job_id, Job.status == "uploading", Job.assigned_printer_id == printer_id)
-                              .values(status="sliced", assigned_printer_id=None, updated_at=_qe._now()))
+        await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.UPLOADING, Job.assigned_printer_id == printer_id)
+                              .values(status=JobStatus.SLICED, assigned_printer_id=None, updated_at=_qe._now()))
         await session.commit()
         await self._broadcast_job(job_id)
         self.wake()
@@ -285,15 +286,15 @@ class PrintingMixin(EngineContract):
             now = _qe._now()
             if only_from is not None:
                 claim = await session.execute(update(Job).where(Job.id == job_id, Job.status.in_(only_from))
-                                              .values(status="printing", printed_on_printer_id=printer_id, updated_at=now))
+                                              .values(status=JobStatus.PRINTING, printed_on_printer_id=printer_id, updated_at=now))
                 if claim.rowcount == 0:
                     return False
                 job = await session.get(Job, job_id)
             else:
                 job = await session.get(Job, job_id)
-                if job is None or job.status in ("cancelled", "complete"):
+                if job is None or job.status in (JobStatus.CANCELLED, JobStatus.COMPLETE):
                     return False
-                job.status = "printing"
+                job.status = JobStatus.PRINTING
                 job.printed_on_printer_id = printer_id
                 job.updated_at = now
             printer = await self._hold_plate_gate(session, printer_id)
@@ -308,7 +309,7 @@ class PrintingMixin(EngineContract):
     async def handle_print_complete(self, printer_id: int) -> None:
         """Called by PrinterManager when the printer's vendor client signals print done: the printer's plugin reporting `complete`."""
         async with self._factory() as session:
-            job = (await session.execute(select(Job).where(Job.status == "printing", Job.assigned_printer_id == printer_id))
+            job = (await session.execute(select(Job).where(Job.status == JobStatus.PRINTING, Job.assigned_printer_id == printer_id))
                    ).scalar_one_or_none()
             if job is None:
                 return
@@ -324,8 +325,8 @@ class PrintingMixin(EngineContract):
             # _reconcile_printing_jobs can both observe status=="printing" for the same job (several awaits separate that read
             # from this commit); without the guard both would proceed and double the inventory deduction, lifetime counters, and
             # job.complete webhook. Only the caller that flips the row wins.
-            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == "printing")
-                                          .values(status="complete", completed_at=now, updated_at=now))
+            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING)
+                                          .values(status=JobStatus.COMPLETE, completed_at=now, updated_at=now))
             if claim.rowcount == 0:
                 return False
             # The wear counters, the spool deduction and the notices are effects of the durable `job.complete` event written below,
@@ -353,8 +354,8 @@ class PrintingMixin(EngineContract):
         deduction, the failure details, and a best-effort `job.failed`. False when the job is not `printing` any more."""
         async with self._factory() as session:
             now = _qe._now()
-            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == "printing")
-                                          .values(status="failed", completed_at=now, updated_at=now, block_reason=reason,
+            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING)
+                                          .values(status=JobStatus.FAILED, completed_at=now, updated_at=now, block_reason=reason,
                                                   deduction_skipped=True))
             if claim.rowcount == 0:
                 return False
@@ -393,7 +394,7 @@ class PrintingMixin(EngineContract):
                 # not a failed print.
                 started = select(JobDetail.job_id).where(JobDetail.field == "print_start_time")
                 last = (await session.execute(
-                    select(Job.status).where(Job.printed_on_printer_id == printer_id, Job.status.in_(["complete", "failed"]),
+                    select(Job.status).where(Job.printed_on_printer_id == printer_id, Job.status.in_([JobStatus.COMPLETE, JobStatus.FAILED]),
                                              Job.id.in_(started))
                     .order_by(Job.completed_at.desc(), Job.id.desc()).limit(limit))).scalars().all()
                 if len(last) < limit or any(s != "failed" for s in last):
@@ -418,7 +419,7 @@ class PrintingMixin(EngineContract):
         `failed`, which clear it. False for a job that is not `printing` or a repeated reason."""
         async with self._factory() as session:
             job = await session.get(Job, job_id)
-            if job is None or job.status != "printing":
+            if job is None or job.status != JobStatus.PRINTING:
                 return False
             who = origin or "core"
             known = (await session.execute(select(JobDetail).where(JobDetail.job_id == job_id, JobDetail.field == "blocked_reason",

@@ -16,6 +16,7 @@ from ...models import ApiKey, Customer, Job, Project, ProjectPayment
 from ...services import job_costs
 from ...services.payments import outstanding, paid_amount, payment_dict
 from ...services.password import hash_password
+from ...enums import JobStatus
 
 router = APIRouter(prefix="/api/v1/customers", tags=["customers"])
 
@@ -111,7 +112,7 @@ async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> 
 
 def _project_summary(p: Project, jobs: list[Job], costs: dict | None = None) -> dict:
     jobs_total = len(jobs)
-    jobs_complete = sum(1 for j in jobs if j.status == "complete")
+    jobs_complete = sum(1 for j in jobs if j.status == JobStatus.COMPLETE)
     filament = [j.filament_cost for j in jobs if j.filament_cost is not None]
     return {
         "id": p.id,

@@ -19,6 +19,7 @@ from .artifact_store import (
 )
 from .providers.slicing import get_format_provider
 from .three_mf_parser import parse_sliced_archive, parse_three_mf, PlateInfo
+from ..enums import JobStatus
 
 MODEL_EXTS = {".3mf", ".stl", ".gcode"}
 SLICED_ARCHIVE_SUFFIX = ".gcode.3mf"   # Bambu's sliced archive: ends in .3mf but is NOT a sliceable model (BIZ-190)
@@ -51,7 +52,7 @@ def is_presliced_file(uploaded_file) -> bool:
     (BIZ-188, BIZ-190)."""
     return bool(uploaded_file) and is_presliced_name(uploaded_file.original_filename)
 # Statuses where a job still needs its source file present.
-ACTIVE_JOB_STATUSES = {"queued", "slicing", "uploading", "printing", "paused", "blocked"}
+ACTIVE_JOB_STATUSES = {JobStatus.QUEUED, JobStatus.SLICING, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.BLOCKED}
 
 
 def sha256_file(path: Path) -> str:

@@ -156,3 +156,10 @@ npx playwright test             # e2e specs (mocked API; `e2e/mock-api.ts`)
 Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` § Git workflow);
 `Co-Authored-By` trailer. Update the relevant `docs/agent/*` doc in the same change (or run the
 `themis-docs-sync` skill) so the reference doesn't drift.
+
+## Types
+
+- **Closed string sets are `StrEnum`s** in `backend/app/enums.py` (`JobStatus`, `EstimateStatus`, `PrinterState`). Compare and assign
+  members, never literals; a member equals its stored string, so DB values and JSON are unchanged. ORM columns stay `String`
+  (annotated `Mapped[JobStatus]`, never SQLAlchemy `Enum`: no CHECK, no migration) and read back as plain `str`. Raw SQL text still
+  spells the literal. `tests/test_enums.py` pins every value; changing one needs a data migration.

@@ -48,6 +48,7 @@ from .projects import (  # noqa: I001
     logger,
     router,
 )
+from ...enums import EstimateStatus, JobStatus
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +574,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
                 project_id=proj.id,
                 order_id=proj.order_id,
                 queue_position=next_pos,
-                status="queued",
+                status=JobStatus.QUEUED,
                 created_at=now,
                 updated_at=now,
                 project_item_quantities=json.dumps(plate_item_qtys[plate_idx]),
@@ -672,7 +673,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
         if est_enabled and not session.info.get("slicer_transaction"):
             for j in new_jobs:
                 j.estimate_token = (j.estimate_token or 0) + 1
-                j.estimate_status = "pending"
+                j.estimate_status = EstimateStatus.PENDING
             await session.commit()
             for j in new_jobs:
                 _projects.queue_engine.spawn_estimate(j.id)

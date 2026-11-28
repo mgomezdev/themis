@@ -30,6 +30,7 @@ from .printers import (  # noqa: I001
     _get_or_404,
     router,
 )
+from ...enums import JobStatus
 
 
 @router.post(
@@ -121,17 +122,17 @@ async def stop_printer(
     result = await session.execute(
         select(Job).where(
             Job.assigned_printer_id == printer_id,
-            Job.status.in_(["slicing", "printing", "paused", "uploading"]),
+            Job.status.in_([JobStatus.SLICING, JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING]),
         )
     )
     now = datetime.now(timezone.utc).isoformat()
     printer = await session.get(Printer, printer_id)
     for job in result.scalars().all():
-        if job.status in ("printing", "paused"):     # a started print: settle the attempt's usage (BIZ-366 v2)
+        if job.status in (JobStatus.PRINTING, JobStatus.PAUSED):     # a started print: settle the attempt's usage (BIZ-366 v2)
             from ...services import completion_events
             await completion_events.enqueue_attempt_ended(session, job.id, printer_id, result="cancelled",
                                                           loaded_filaments=printer.loaded_filaments if printer else None)
-        job.status = "cancelled"
+        job.status = JobStatus.CANCELLED
         job.assigned_printer_id = None
         job.queue_position = None
         job.updated_at = now

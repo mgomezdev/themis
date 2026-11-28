@@ -2,6 +2,7 @@ from typing import Any, Optional
 from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
+from .enums import EstimateStatus, JobStatus
 
 
 class SlicerSend(Base):
@@ -265,7 +266,7 @@ class Job(Base):
     order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
     assigned_printer_id: Mapped[Optional[int]] = mapped_column(ForeignKey("printers.id"), nullable=True)
     queue_position: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="queued")
+    status: Mapped[JobStatus] = mapped_column(String(20), default=JobStatus.QUEUED)
     project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     block_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Printer id -> all unmatched model filament numbers, captured by the fleet-wide block sweep.
@@ -292,7 +293,7 @@ class Job(Base):
     maintenance_accrued: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # --- Estimate values (set after background test slice) ---
     estimate_token: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    estimate_status: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    estimate_status: Mapped[Optional[EstimateStatus]] = mapped_column(String(20), nullable=True)
     estimate_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     estimate_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     estimate_filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)

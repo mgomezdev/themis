@@ -35,6 +35,7 @@ from ...services import filament_matching, print_start, printer_setup, schedulin
 from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
+from ...enums import JobStatus
 
 async def _fetch_sidecar_catalog() -> Catalog | None:
     """Return the Themis-side catalog cache (never calls the slicing provider directly)."""
@@ -914,7 +915,7 @@ async def delete_printer(
     active = (await session.execute(
         select(Job.id).where(
             Job.assigned_printer_id == printer_id,
-            Job.status.in_(["printing", "paused", "uploading"]),
+            Job.status.in_([JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING]),
         ).limit(1)
     )).first()
     if active is not None:
@@ -957,9 +958,9 @@ async def delete_printer(
         if orphaned_ids:
             await session.execute(
                 update(Job)
-                .where(Job.id.in_(orphaned_ids), Job.status.in_(["queued", "blocked"]))
+                .where(Job.id.in_(orphaned_ids), Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
                 .values(
-                    status="blocked",
+                    status=JobStatus.BLOCKED,
                     block_reason="No printer configured for this job",
                     updated_at=datetime.now(timezone.utc).isoformat(),
                 )

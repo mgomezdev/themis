@@ -4,6 +4,7 @@ from sqlalchemy import select
 from ...models import Job, JobPrinterConfig, Printer, UploadedFile
 from .. import filament_matching, gcode_eligibility, scheduling, slicer_intent
 from ..library_scanner import is_presliced_file
+from ...enums import JobStatus
 
 
 def allowed(preference, printer):
@@ -35,7 +36,7 @@ async def defer(engine, session, job, printer):
         if scheduling.in_quiet_hours(candidate.quiet_start,candidate.quiet_end):
             continue
         if (await session.execute(select(Job.id).where(Job.assigned_printer_id == candidate.id,
-            Job.status.in_(["slicing","sliced","uploading","printing","paused"])).limit(1))).first():
+            Job.status.in_([JobStatus.SLICING,JobStatus.SLICED,JobStatus.UPLOADING,JobStatus.PRINTING,JobStatus.PAUSED])).limit(1))).first():
             continue
         if await qe.bed_requirement.reason(session,job.min_bed_mm,candidate):
             continue

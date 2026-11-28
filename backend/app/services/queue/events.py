@@ -19,6 +19,7 @@ from ...eventing.registry import CORE_EVENTS
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
+from ...enums import JobStatus
 
 
 class EventsMixin(EngineContract):
@@ -103,7 +104,7 @@ class EventsMixin(EngineContract):
                 # Full queue broadcast (active jobs only)
                 result = await session.execute(
                     select(Job)
-                    .where(Job.status.not_in(["complete", "cancelled"]))
+                    .where(Job.status.not_in([JobStatus.COMPLETE, JobStatus.CANCELLED]))
                     .order_by(Job.queue_position.asc())
                 )
                 all_jobs = result.scalars().all()

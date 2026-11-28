@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import rows_affected
 from ..models import Job, JobItemFailure, PartWaiver, Printer, ProjectItem, QueueConfig, UploadedFile
+from ..enums import JobStatus
 
 DEFAULT_WAIVE_AFTER = 2
 
@@ -134,7 +135,7 @@ async def end_stale_test_print(session: AsyncSession, printer: Printer) -> None:
     if printer.test_print_job_id is None:
         return
     job = await session.get(Job, printer.test_print_job_id)
-    if job is None or job.status in ("cancelled", "failed") or (job.status == "complete" and job.outcome is not None):
+    if job is None or job.status in (JobStatus.CANCELLED, JobStatus.FAILED) or (job.status == JobStatus.COMPLETE and job.outcome is not None):
         printer.test_print_job_id = printer.test_print_waiver_id = None
 
 

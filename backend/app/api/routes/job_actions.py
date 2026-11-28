@@ -49,6 +49,7 @@ from .jobs import (  # noqa: I001
     logger,
     router,
 )
+from ...enums import EstimateStatus, JobStatus
 
 
 @router.post(
@@ -76,7 +77,7 @@ async def cancel_job(
         if job.status in _PRINTER_ACTIVE_STATUSES else None
     )
     # "sliced" jobs have a parked gcode file on disk; clean it up.
-    if job.status == "sliced":
+    if job.status == JobStatus.SLICED:
         gcode_row = (await session.execute(
             select(GcodeFile).where(GcodeFile.job_id == job_id)
         )).scalar_one_or_none()
@@ -87,15 +88,15 @@ async def cancel_job(
                 pass
             await session.delete(gcode_row)
 
-    if getattr(job, "estimate_status", None) == "pending":
+    if getattr(job, "estimate_status", None) == EstimateStatus.PENDING:
         job.estimate_status = None
-    if job.status in ("printing", "paused"):
+    if job.status in (JobStatus.PRINTING, JobStatus.PAUSED):
         # A started print stopped mid-way still used filament: the attempt is settled from what the plugin reported (BIZ-366 v2).
         from ...services import completion_events
         printer = await session.get(Printer, job.assigned_printer_id) if job.assigned_printer_id is not None else None
         await completion_events.enqueue_attempt_ended(session, job.id, job.assigned_printer_id, result="cancelled",
                                                       loaded_filaments=printer.loaded_filaments if printer else None)
-    job.status = "cancelled"
+    job.status = JobStatus.CANCELLED
     job.completed_at = datetime.now(timezone.utc).isoformat()
     job.assigned_printer_id = None
     job.queue_position = None
@@ -144,7 +145,7 @@ async def update_job_configs(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Replace printer configs for a queued/blocked/failed job and re-queue it."""
-    _EDITABLE = {"queued", "blocked", "failed"}
+    _EDITABLE = {JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.FAILED}
     job = await _get_or_404(job_id, session)
     if job.status not in _EDITABLE:
         raise HTTPException(422, f"Job in status {job.status!r} cannot be edited")
@@ -197,7 +198,7 @@ async def update_job_configs(
     await session.flush()
     await model_targets.materialize_job(session, job_id)
 
-    job.status = "queued"
+    job.status = JobStatus.QUEUED
     job.block_reason = None
     job.unmatched_filaments = None
     job.assigned_printer_id = None
@@ -218,7 +219,7 @@ async def update_job_configs(
     estimates_enabled = queue_cfg is not None and queue_cfg.estimates_enabled
     if estimates_enabled:
         job.estimate_token = (job.estimate_token or 0) + 1
-        job.estimate_status = "pending"
+        job.estimate_status = EstimateStatus.PENDING
         await session.commit()
         _jobs.queue_engine.spawn_estimate(job.id)
 
@@ -244,7 +245,7 @@ async def unblock_job(
     config left with ``slice_failed`` would otherwise be re-blocked on the next
     claim with its stale error, never retrying."""
     job = await _get_or_404(job_id, session)
-    if job.status != "blocked":
+    if job.status != JobStatus.BLOCKED:
         raise HTTPException(422, f"Job {job_id} has status {job.status!r} — only blocked jobs can be unblocked")
     configs = await session.execute(
         select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id)
@@ -252,7 +253,7 @@ async def unblock_job(
     for cfg in configs.scalars().all():
         cfg.slice_failed = False
         cfg.slice_error = None
-    job.status = "queued"
+    job.status = JobStatus.QUEUED
     job.block_reason = None
     job.unmatched_filaments = None
     job.assigned_printer_id = None
@@ -264,7 +265,7 @@ async def unblock_job(
     return _to_dict(job)
 
 
-_REORDERABLE_STATUSES = {"queued", "blocked"}
+_REORDERABLE_STATUSES = {JobStatus.QUEUED, JobStatus.BLOCKED}
 
 
 class ReorderBody(BaseModel):
@@ -425,7 +426,7 @@ async def verify_slice(
         shutil.rmtree(output_dir, ignore_errors=True)
 
 
-_MANUAL_COMPLETE_TERMINAL_STATUSES = {"complete", "cancelled", "failed"}
+_MANUAL_COMPLETE_TERMINAL_STATUSES = {JobStatus.COMPLETE, JobStatus.CANCELLED, JobStatus.FAILED}
 _manual_complete_in_flight: set[int] = set()
 
 
@@ -527,7 +528,7 @@ async def complete_job_manually(
             }
             for i, g in enumerate(extruder_grams)
         ]
-    job.status = "complete"
+    job.status = JobStatus.COMPLETE
     job.completed_at = datetime.now(timezone.utc).isoformat()
     job.outcome = None
     job.updated_at = datetime.now(timezone.utc).isoformat()
@@ -602,7 +603,7 @@ async def set_job_schedule(
 ) -> dict:
     """Hold a queued/blocked job until `not_before` (UTC ISO; null clears it and releases the job now)."""
     job = await _get_or_404(job_id, session)
-    if job.status not in ("queued", "blocked"):
+    if job.status not in (JobStatus.QUEUED, JobStatus.BLOCKED):
         raise HTTPException(409, f"Job is {job.status}; only queued or blocked jobs can be rescheduled")
     job.not_before = body.not_before
     job.updated_at = datetime.now(timezone.utc).isoformat()
@@ -621,7 +622,7 @@ class JobSaveSlicePatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
 
 
-_TERMINAL_STATUSES = ("complete", "failed", "cancelled")
+_TERMINAL_STATUSES = (JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED)
 
 
 class JobProjectLink(BaseModel):
@@ -781,7 +782,7 @@ async def report_job_results(job_id: int, body: JobResultsBody, session: AsyncSe
     exactly as at plate clear. A plate that was assumed failed is final (its parts are already being printed again)."""
     from ...services import print_results
     job = await _get_or_404(job_id, session)
-    if job.project_id is None or job.status not in ("complete", "failed"):
+    if job.project_id is None or job.status not in (JobStatus.COMPLETE, JobStatus.FAILED):
         raise HTTPException(409, f"Job {job_id} is not a finished project job")
     if await print_results.has_pending(session, job_id):   # GH #227: reported, but the repack was interrupted: finish it
         requeued = await print_results.requeue_reported(session, job)
