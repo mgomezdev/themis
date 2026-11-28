@@ -18,6 +18,9 @@ def ams_mapping(plan: list, loaded: list) -> list[int] | None:
         by_filament[mf] = int(position_id) if position_id is not None else slot.get("ams_tray_id")
     if all(t is None for t in by_filament.values()):
         return None  # this printer does not use AMS tray identifiers
-    if any(type(t) is not int or t < 0 for t in by_filament.values()):
-        raise ValueError("Every mapped filament needs a valid AMS tray identifier")
-    return [by_filament.get(n, -1) for n in range(1, max(by_filament) + 1)]
+    trays: dict[int, int] = {}
+    for mf, t in by_filament.items():
+        if type(t) is not int or t < 0:
+            raise ValueError("Every mapped filament needs a valid AMS tray identifier")
+        trays[mf] = t
+    return [trays.get(n, -1) for n in range(1, max(trays) + 1)]

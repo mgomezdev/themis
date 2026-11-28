@@ -16,7 +16,7 @@ import inspect
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Generic, Literal, TypeVar
+from typing import Any, Awaitable, Callable, Generic, Literal, TypeVar, cast
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -296,6 +296,7 @@ class PluginHost:
 
     async def _rebuild(self, plugin_id: str) -> None:
         manifest, cfg = get_plugin(plugin_id), self._configs[plugin_id]
+        assert manifest is not None                     # only enabled (hence registered) plugins are rebuilt
         previous = self._instances.get(plugin_id)
         migration_error = plugin_migrations.failed.get(plugin_id)
         try:
@@ -345,9 +346,11 @@ class PluginHost:
         if self._unselectable(cap):
             return None                                       # routed/fan-out: one provider per resource (or all), not one overall
         pid = self._selections.get(cap)
-        m = get_plugin(pid) if pid else None
+        if pid is None:
+            return None
+        m = get_plugin(pid)
         prov = m.provides.get(cap) if m else None
-        inst = self._instances.get(pid) if pid else None
+        inst = self._instances.get(pid)
         if m is None or prov is None or inst is None or cap not in capability_catalog() or not self._is_enabled(pid):
             return None
         if cap in self._rejected.get(pid, {}):
@@ -505,7 +508,7 @@ class PluginHost:
         """What a selection UI may offer: the enabled, built providers that pass `eligible`."""
         return [pid for pid in self.active_providers(cap) if eligible(pid)]
 
-    async def call_choose(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R], *, preferred: str | None = None,
+    async def call_choose(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R | Awaitable[R]], *, preferred: str | None = None,
                           eligible: Callable[[str], bool] = lambda plugin_id: True,
                           timeout: float = DEFAULT_TIMEOUT_S) -> CallResult[R]:
         """`resolve` then `call_for`. A blocked resolution is `reason="inactive"` with the outcome in `error`."""
@@ -515,7 +518,7 @@ class PluginHost:
             return CallResult(False, error=f"{cap_id}: {r.outcome}" + (f" ({r.requested})" if r.requested else ""), reason="inactive")
         return await self.call_for(cap_id, r.plugin_id, fn, timeout=timeout)
 
-    async def fan_out(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R], *,
+    async def fan_out(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R | Awaitable[R]], *,
                       timeout: float = DEFAULT_TIMEOUT_S, record: bool = True) -> dict[str, CallResult[R]]:
         """Deliver to every enabled provider of a fan-out capability concurrently. Each call is contained on its own, so a
         provider that fails or times out never blocks or fails the others. `record=False`: the caller records each provider's
@@ -574,7 +577,7 @@ class PluginHost:
             return CallResult(False, error=f"{active.manifest.id} has no method {method!r}", reason="inactive")
         return await self._contained(active.manifest.id, active.instance, method, lambda: fn(*args, **kwargs), timeout)
 
-    async def call_for(self, cap: RoutedCapability[P] | str, plugin_id: str, fn: Callable[[P], R], *,
+    async def call_for(self, cap: RoutedCapability[P] | str, plugin_id: str, fn: Callable[[P], R | Awaitable[R]], *,
                        timeout: float = DEFAULT_TIMEOUT_S, record: bool = True) -> CallResult[R]:
         """Run `fn` against the routed capability `cap` as served by `plugin_id` (the provider bound to the resource).
 
@@ -589,7 +592,9 @@ class PluginHost:
 
         async def run() -> R:
             out = await asyncio.to_thread(fn, active.part)
-            return await out if inspect.isawaitable(out) else out
+            if inspect.isawaitable(out):         # TypeGuard[Awaitable[Any]] loses R, so state it
+                return await cast("Awaitable[R]", out)
+            return cast("R", out)
 
         return await self._contained(plugin_id, active.instance, cap_id, run, timeout, record=record)
 
@@ -692,7 +697,7 @@ class PluginHost:
                 return
             raise PluginError(f"unknown capability {cap!r}")
         if self._unselectable(cap):
-            raise PluginError(f"{cap} is {self._mode(cap).replace('_', '-')}: every enabled provider serves it; enable the plugin instead")
+            raise PluginError(f"{cap} is {(self._mode(cap) or '').replace('_', '-')}: every enabled provider serves it; enable the plugin instead")
         if plugin_id is not None:
             manifest = get_plugin(plugin_id)
             if manifest is None or cap not in manifest.provides:

@@ -53,6 +53,7 @@ async def stream_rtsp_ffmpeg(rtsp_url: str) -> AsyncGenerator[bytes, None]:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )
+    assert proc.stdout is not None      # stdout=PIPE above
     try:
         while True:
             chunk = await proc.stdout.read(CHUNK_SIZE)

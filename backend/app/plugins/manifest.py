@@ -127,7 +127,7 @@ class PluginManifest:
     version: str
     host_api: int
     settings_model: type[BaseModel]           # validation + generated settings form (JSON schema)
-    factory: Callable[[BaseModel], Any]       # settings -> provider instance
+    factory: Callable[..., Any]               # (settings[, context]) -> provider instance; each plugin takes its own settings model
     provides: dict[str, Provide] = field(default_factory=dict)       # capability id -> how this plugin serves it
     requires: tuple[Requirement, ...] = ()                            # unmet => the plugin waits and offers nothing
     optional: tuple[Requirement, ...] = ()                            # resolved at call time

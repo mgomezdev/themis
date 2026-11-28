@@ -41,6 +41,11 @@ def rows_affected(result: Result[Any]) -> int:
     return cast("CursorResult[Any]", result).rowcount
 
 
+def last_insert_id(result: Result[Any]) -> int:
+    """`.lastrowid` of an INSERT result (typed `Result` lacks it; the runtime object is a `CursorResult`)."""
+    return cast("CursorResult[Any]", result).lastrowid
+
+
 async def init_db() -> None:
     from .migrations.runner import run_migrations
     async with engine.begin() as conn:

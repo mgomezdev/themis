@@ -7,6 +7,7 @@ import json
 import math
 import time
 from contextlib import asynccontextmanager
+from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
@@ -106,7 +107,7 @@ class ManyfoldSource:
                 f"Manyfold request failed (HTTP {response.status_code})"
             )
 
-    async def _response(self, client, method, url, **kwargs):
+    async def _response(self, client, method, url, **kwargs) -> tuple[int, Any]:     # body is None for a non-2xx status
         # Bound decompressed JSON as well as file bytes; do not retain error bodies
         # that may echo credentials, tokens or signed URLs.
         async with client.stream(method, url, **kwargs) as response:

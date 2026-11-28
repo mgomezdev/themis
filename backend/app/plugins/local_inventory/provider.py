@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from ...database import last_insert_id
 from ...plugins.host import plugin_host
 from ..capabilities.filament_inventory import (
     LABEL_SCAN, MANAGE_MATERIALS, MANAGE_SPOOLS, MATERIAL_FIELDS, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, SPOOL_FIELDS,
@@ -175,7 +176,7 @@ class LocalInventoryProvider(FilamentInventoryProvider):
                 {"name": draft.name.strip(), "material": material, "subtype": subtype, "vendor": draft.vendor, "color_hex": draft.color_hex,
                  "density": draft.density, "diameter": draft.diameter, "t": now})
             await session.commit()
-            return await self._one_material(session, str(res.lastrowid))
+            return await self._one_material(session, str(last_insert_id(res)))
 
     async def update_material(self, ref: str, patch: dict) -> InvMaterial:
         bad = sorted(set(patch) - set(MATERIAL_FIELDS))
@@ -227,11 +228,11 @@ class LocalInventoryProvider(FilamentInventoryProvider):
                     "VALUES (:m, :label, :loc, :i, :r, :t, :t)"),
                     {"m": int(material.ref), "label": label or "spool", "loc": draft.location, "i": initial, "r": remaining, "t": now})
                 await session.execute(text("INSERT INTO local_inv_weight_log (spool_id, old_g, new_g, source, at) "
-                                           "VALUES (:i, NULL, :n, 'create', :t)"), {"i": res.lastrowid, "n": remaining, "t": now})
+                                           "VALUES (:i, NULL, :n, 'create', :t)"), {"i": last_insert_id(res), "n": remaining, "t": now})
                 await session.commit()
             except IntegrityError:
                 raise _err(f"Material {draft.material_ref} not found", 404)
-            return await self._one_spool(session, str(res.lastrowid))
+            return await self._one_spool(session, str(last_insert_id(res)))
 
     async def update_spool(self, ref: str, patch: dict) -> InvSpool:
         bad = sorted(set(patch) - set(SPOOL_FIELDS))

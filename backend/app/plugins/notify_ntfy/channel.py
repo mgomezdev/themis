@@ -9,7 +9,7 @@ from .settings import NtfySettings
 _TIMEOUT = 5.0
 
 
-class NtfyChannel(FilteredChannel):
+class NtfyChannel(FilteredChannel[NtfySettings]):
     def __init__(self, settings: NtfySettings) -> None:
         self.settings = settings
 

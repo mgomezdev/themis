@@ -1,5 +1,12 @@
 """Opt-in G-code command recipes, owned by plugin implementations."""
+from typing import TYPE_CHECKING
+
+
 class GcodeControls:
+    if TYPE_CHECKING:
+        def send_gcode(self, gcode: str) -> bool:     # supplied by the mixed-in printer client; declared for the checker only
+            ...
+
     @property
     def gcode_supported(self):
         return True

@@ -615,15 +615,15 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 "From": 1,
             },
         }
-        if wait_ack:
-            event = threading.Event()
+        event = threading.Event() if wait_ack else None
+        if event is not None:
             self._pending_acks[request_id] = event
         try:
             ws.send(json.dumps(payload))
         except Exception:
             self._pending_acks.pop(request_id, None)
             return False
-        if not wait_ack:
+        if event is None:
             return True
         fired = event.wait(timeout=_ACK_TIMEOUT)
         result = self._ack_results.pop(request_id, -1)
