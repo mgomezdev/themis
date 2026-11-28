@@ -29,16 +29,17 @@ class FleetPrinterOut(OpenModel):
     plugin_id: str | None
     dormant: bool
     dormant_reason: str | None
-    # live telemetry (offline printers report the first nine only)
-    connected: bool
-    state: str                  # normally a `PrinterState` value, but a plugin's own string must not turn the fleet into a 500
-    progress: Number
-    remaining_time: Number
-    layer_num: Number | None
-    total_layers: Number | None
-    temperatures: JsonObject
-    capabilities: dict[str, bool]
-    current_print: str | None
+    # live telemetry. Every key is optional: a printer with no live status yet (just added, still connecting) reports only
+    # `connected` and `capabilities`, an offline one a few more, and an absent key must stay absent (exclude_unset), never 500.
+    connected: bool | None = None
+    state: str | None = None    # normally a `PrinterState` value, but a plugin's own string must not turn the fleet into a 500
+    progress: Number | None = None
+    remaining_time: Number | None = None
+    layer_num: Number | None = None
+    total_layers: Number | None = None
+    temperatures: JsonObject | None = None
+    capabilities: dict[str, bool] | None = None
+    current_print: str | None = None
     fan_model: Number | None = None
     fan_aux: Number | None = None
     fan_box: Number | None = None

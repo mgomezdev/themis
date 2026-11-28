@@ -14166,11 +14166,25 @@
             "title": "Dormant Reason"
           },
           "connected": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Connected"
           },
           "state": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "State"
           },
           "progress": {
@@ -14180,6 +14194,9 @@
               },
               {
                 "type": "number"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Progress"
@@ -14191,6 +14208,9 @@
               },
               {
                 "type": "number"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Remaining Time"
@@ -14224,17 +14244,31 @@
             "title": "Total Layers"
           },
           "temperatures": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "type": "object",
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Temperatures"
           },
           "capabilities": {
-            "additionalProperties": {
-              "type": "boolean"
-            },
-            "type": "object",
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Capabilities"
           },
           "current_print": {
@@ -14376,15 +14410,6 @@
           "plugin_id",
           "dormant",
           "dormant_reason",
-          "connected",
-          "state",
-          "progress",
-          "remaining_time",
-          "layer_num",
-          "total_layers",
-          "temperatures",
-          "capabilities",
-          "current_print",
           "alarm_count",
           "alarm_severity",
           "waived_parts",
