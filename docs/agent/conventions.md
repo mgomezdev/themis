@@ -163,3 +163,25 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   members, never literals; a member equals its stored string, so DB values and JSON are unchanged. ORM columns stay `String`
   (annotated `Mapped[JobStatus]`, never SQLAlchemy `Enum`: no CHECK, no migration) and read back as plain `str`. Raw SQL text still
   spells the literal. `tests/test_enums.py` pins every value; changing one needs a data migration.
+- **Every route declares its response** (type-safety track R): a pydantic model in `backend/app/api/schemas/<area>.py` (shared
+  pieces in `schemas/common.py`), set as `response_model=` on the route, or `status_code=204` with no body.
+  `tests/api/test_routes_have_response_models.py` fails for a route without one (a `-> dict` annotation does not count: it declares
+  nothing) unless it is in `tests/api/response_model_allowlist.txt`, which only shrinks and gives a reason per line. Binary/stream
+  routes (`FileResponse`, `StreamingResponse`) stay on it with that reason.
+- **A model reproduces today's body exactly.** FastAPI validates the returned dict against the model and drops undeclared keys, so:
+  - Declare every key the route returns. No `extra="forbid"` on a response model (that is a request-side check); the guard is the
+    parity recording below. A shape a plugin extends (live printer state) uses `OpenModel` (`extra="allow"`).
+  - Numbers whose Python type varies use `Number` (`int | float`): a plain `float` field turns `1` into `1.0`. Use `float`/`int` only when
+    the value is always that type.
+  - Free-form objects (a plugin's config, a JSON column) are `JsonObject` (`dict[str, JsonValue]`); do not force a model on them.
+  - A key that is sometimes absent (not `null`) needs `response_model_exclude_unset=True` on the route: unset fields are skipped,
+    explicit `None`s stay. Give those fields a `= None` default. `exclude_none` is wrong for a key that must stay `null`.
+  - Status strings stay `str` where a plugin may return its own value (fleet `state`); use the `StrEnum`s only where the backend owns the set.
+  - No datetime fields yet: routes return stored ISO strings and the models keep them `str`. A `datetime` field would re-render
+    (`Z` vs `+00:00`, microseconds), so add one only with a parity run proving the bytes are unchanged.
+- **Parity check** (run for any route you give a model): record the unchanged branch with `THEMIS_RECORD_RESPONSES=<dir> pytest -n auto`,
+  make the change, record again into another dir, then `python backend/scripts/response_parity.py <before> <after> --routes "* /api/v1/area*"`
+  must report 0 differences. The recorder (`tests/response_recorder.py`) is inert unless the env var is set, writes one
+  `<dir>/<worker>.jsonl` per xdist worker, and masks test IPs, UUIDs, API keys and datetime digits (the zone suffix is kept, so a
+  `Z`/`+00:00` change shows). A few responses depend on timing (a mock printer's `connected` right after create): record the
+  baseline twice and pass the second as `--also-before`.

@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_scope
+from ..schemas.fleet import FleetAnalyticsOut, FleetPrinterOut
 from ...database import get_session
 from ...models import Printer
 from ...services import fleet_analytics
@@ -67,7 +68,7 @@ def _fleet_dict(p: Printer) -> dict:
     return {**base, **live}
 
 
-@router.get("", summary="Fleet live state")
+@router.get("", summary="Fleet live state", response_model=list[FleetPrinterOut], response_model_exclude_unset=True)
 async def list_fleet(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All printers with live telemetry (temperatures, progress, print state) merged in.
     Offline or disconnected printers return a zeroed-out state block."""
@@ -98,6 +99,7 @@ async def list_fleet(session: AsyncSession = Depends(get_session)) -> list[dict]
 @router.get(
     "/analytics",
     summary="Fleet analytics over a date range",
+    response_model=FleetAnalyticsOut,
     responses={422: {"description": "Inverted or over-long date range"}},
 )
 async def fleet_analytics_summary(
