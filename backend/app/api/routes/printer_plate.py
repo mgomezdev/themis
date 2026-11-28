@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
+from ..schemas.printers import PlateClearedOut, PlateResultsOut, TestPrintOut, WaiverOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer
 from ...services import print_start, print_results
@@ -25,7 +26,7 @@ from .printers import (  # noqa: I001
 from ...enums import JobStatus
 
 
-@router.get("/{printer_id}/waivers", summary="Parts this printer is waived for (BIZ-365)",
+@router.get("/{printer_id}/waivers", summary="Parts this printer is waived for (BIZ-365)", response_model=list[WaiverOut],
             responses={404: {"description": "Printer not found"}}, dependencies=[Depends(require_scope("printers:read"))])
 async def list_waivers(printer_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Each part this printer keeps failing and no longer gets: failures here, last failure, projects it failed in."""
@@ -59,6 +60,7 @@ async def clear_waiver(printer_id: int, waiver_id: int, session: AsyncSession = 
 
 
 @router.post("/{printer_id}/waivers/{waiver_id}/test-print", summary="Test-print a waived part on this printer (BIZ-365)",
+             response_model=TestPrintOut,
              description="One copy of the part, on this printer only (its default process profile + loaded filament). The printer "
                          "claims nothing else until it has printed it; its plate-clear dialog then offers to clear the waiver.",
              responses={404: {"description": "Printer or waiver not found"}, 409: {"description": "A test print is already pending"}},
@@ -118,6 +120,7 @@ async def cancel_test_print(printer_id: int, session: AsyncSession = Depends(get
 @router.get(
     "/{printer_id}/plate-results",
     summary="The project job whose print results are still to report on this plate (BIZ-364)",
+    response_model=PlateResultsOut,
     responses={404: {"description": "Printer not found"}},
     dependencies=[Depends(require_scope("printers:read"))],
 )
@@ -154,6 +157,8 @@ async def plate_results(printer_id: int, session: AsyncSession = Depends(get_ses
 @router.post(
     "/{printer_id}/plate-cleared",
     summary="Confirm plate cleared",
+    response_model=PlateClearedOut,
+    response_model_exclude_unset=True,      # each outcome key is present only when that step produced it
     responses={
         404: {"description": "Printer not found"},
         409: {"description": "Printer is busy or the supplied job is not a finished project job"},

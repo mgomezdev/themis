@@ -15,6 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 from ...auth import require_scope
+from ..schemas.printers import (
+    AllPrinterFilesOut, DiscoverOut, OrcaMachineOut, PrinterOut, PrinterProfilesOut, PrinterTypeOut, RescanOut, SavedPrinterTestOut,
+    SlotConflictsOut, TestConnectionOut,
+)
 from ...database import get_session
 from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile
 from ...plugins import providers_of
@@ -366,7 +370,7 @@ def _identity_for_create(body: PrinterCreate, registered=None):
     return plugin_id, manufacturer_id, model_id, printer_type, model
 
 
-@router.get("/types", summary="List printer models every plugin declares", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("/types", summary="List printer models every plugin declares", response_model=list[PrinterTypeOut], dependencies=[Depends(require_scope("printers:read"))])
 async def list_printer_types(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Available printer driver types with display name and required connection config fields. Each entry carries the
     registry's stable `model_uuid` and whether the user has `model_enabled` it for setup (the add-printer flow offers only those)."""
@@ -407,6 +411,7 @@ async def _list_printer_files(client, directory: str) -> list[dict]:
 @router.get(
     "/files/all",
     summary="Files stored on every printer",
+    response_model=AllPrinterFilesOut,
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def list_all_printer_files(session: AsyncSession = Depends(get_session)) -> dict:
@@ -440,7 +445,7 @@ async def list_all_printer_files(session: AsyncSession = Depends(get_session)) -
     return {"printers": [e for e in await asyncio.gather(*(one(p) for p in printers)) if e is not None]}
 
 
-@router.get("", summary="List printers", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("", summary="List printers", response_model=list[PrinterOut], dependencies=[Depends(require_scope("printers:read"))])
 async def list_printers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All configured printers with their current connection status."""
     printers = list((await session.execute(select(Printer))).scalars().all())
@@ -452,6 +457,7 @@ async def list_printers(session: AsyncSession = Depends(get_session)) -> list[di
     "",
     status_code=201,
     summary="Create printer",
+    response_model=PrinterOut,
     responses={
         422: {"description": "Unknown printer_type"},
     },
@@ -516,7 +522,7 @@ async def create_printer(
     return _to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer))
 
 
-@router.get("/orca-presets", summary="List OrcaSlicer machine preset names",
+@router.get("/orca-presets", summary="List OrcaSlicer machine preset names", response_model=list[str],
            dependencies=[Depends(require_scope("printers:read"))])
 async def list_orca_printer_presets() -> list[str]:
     """Sorted list of all OrcaSlicer machine preset names available in the sidecar catalog."""
@@ -526,7 +532,7 @@ async def list_orca_printer_presets() -> list[str]:
     return sorted(cat.names("machine"))
 
 
-@router.get("/orca-machine-catalog", summary="OrcaSlicer machine catalog",
+@router.get("/orca-machine-catalog", summary="OrcaSlicer machine catalog", response_model=list[OrcaMachineOut],
            dependencies=[Depends(require_scope("printers:read"))])
 async def orca_machine_catalog(provider_plugin_id: str | None = None) -> list[dict]:
     """Selectable OrcaSlicer machine presets [{name, vendor, printer_model, nozzle,
@@ -554,6 +560,7 @@ async def orca_machine_catalog(provider_plugin_id: str | None = None) -> list[di
 @router.post(
     "/rescan-profiles",
     summary="Rescan OrcaSlicer profiles",
+    response_model=RescanOut,
     responses={
         502: {"description": "Laminus sidecar unreachable"},
     },
@@ -594,6 +601,7 @@ def _discovery_network():
 @router.post(
     "/discover",
     summary="Scan the network for printers",
+    response_model=DiscoverOut,
     responses={422: {"description": "Malformed, oversized or non-private range"}},
     dependencies=[Depends(require_scope("printers:write"))],
 )
@@ -662,6 +670,8 @@ async def discover_printers(body: DiscoverRequest, session: AsyncSession = Depen
 @router.post(
     "/test-connection",
     summary="Test printer connection",
+    response_model=TestConnectionOut,
+    response_model_exclude_unset=True,      # `error` is absent on success
     responses={
         422: {"description": "Unknown printer_type"},
     },
@@ -679,6 +689,7 @@ async def test_connection(body: TestConnectionRequest) -> dict:
 @router.get(
     "/{printer_id}/profiles",
     summary="Get printer profiles",
+    response_model=PrinterProfilesOut,
     responses={
         404: {"description": "Printer not found"},
     },
@@ -707,6 +718,7 @@ async def get_profiles(
 @router.get(
     "/{printer_id}",
     summary="Get printer",
+    response_model=PrinterOut,
     responses={
         404: {"description": "Printer not found"},
     },
@@ -723,6 +735,7 @@ async def get_printer(
 @router.get(
     "/{printer_id}/slot-conflicts",
     summary="Slots whose bound spool differs from what the printer reports",
+    response_model=SlotConflictsOut,
     responses={
         404: {"description": "Printer not found"},
     },
@@ -742,6 +755,7 @@ async def slot_conflicts(
 @router.patch(
     "/{printer_id}",
     summary="Update printer",
+    response_model=PrinterOut,
     responses={
         404: {"description": "Printer not found"},
     },
@@ -879,6 +893,7 @@ async def _save_printer_edit(printer_id: int, body: PrinterUpdate, session: Asyn
 @router.post(
     "/{printer_id}/test",
     summary="Test a saved printer's connection",
+    response_model=SavedPrinterTestOut,
     responses={404: {"description": "Printer not found"}},
     dependencies=[Depends(require_scope("printers:control"))],
 )
