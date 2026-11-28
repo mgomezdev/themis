@@ -119,4 +119,4 @@ def _estimate(context: dict, grams, breakdown: list | None) -> Allocation:
         if target is None or at(target) is None:
             return Allocation(reason=f"Estimated filament {index + 1} has no planned slot")
         by_index[target] = by_index.get(target, 0.0) + float(used)
-    return Allocation([(at(i), g) for i, g in by_index.items()])
+    return Allocation([(slot, g) for i, g in by_index.items() if (slot := at(i)) is not None])

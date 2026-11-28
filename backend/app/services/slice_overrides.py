@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Mapping
+from typing import Any, Mapping, cast
 
 from .library_scanner import is_presliced_file
 from .library_store import get_library_store, with_local_path
@@ -58,4 +58,4 @@ async def embedded_for(uploaded_file) -> dict:
     except Exception:
         logger.warning("could not read the project file's own settings from %s", uploaded_file.relative_path, exc_info=True)
         return {}
-    return {} if found is _MISSING else dict(found or {})
+    return {} if found is _MISSING else dict(cast("Mapping[str, Any] | None", found) or {})

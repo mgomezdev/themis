@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Awaitable, Callable
+from typing import Any
+
 from fastapi import Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -118,7 +120,7 @@ class FileRef(BaseModel):
     file_id: str = Field(..., min_length=1, max_length=1024)
 
 
-_FILE_RESPONSES = {
+_FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_CONSOLE_RESPONSES,
     409: {"description": "Not supported by this printer, or the printer/queue state forbids it"},
 }
@@ -216,6 +218,5 @@ async def copy_stored_file_to_library(
     if data is None:
         raise HTTPException(502, "The printer would not hand over the file")
     from io import BytesIO
-    from starlette.datastructures import UploadFile as StarletteUpload
     from .files import upload_file as library_upload
-    return await library_upload(StarletteUpload(file=BytesIO(data), filename=name), "/From Printers", session)
+    return await library_upload(UploadFile(file=BytesIO(data), filename=name), "/From Printers", session)

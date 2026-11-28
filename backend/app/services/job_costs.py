@@ -29,7 +29,7 @@ CATEGORIES = ("filament", "machine", "labour", "parts")
 class Rates:
     machine: float = 0.0
     labour: float = 0.0
-    printer_machine: dict = None   # printer id -> override rate
+    printer_machine: dict | None = None   # printer id -> override rate
 
     def machine_for(self, printer_id: int | None) -> float:
         override = (self.printer_machine or {}).get(printer_id) if printer_id is not None else None

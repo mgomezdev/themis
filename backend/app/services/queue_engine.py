@@ -9,6 +9,7 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from collections.abc import Set as AbstractSet
 from typing import Any, Callable, cast
 
 from sqlalchemy import and_, func, or_, select, update
@@ -65,7 +66,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _slot_for_config(config, loaded: list, conflicts=frozenset(), plan: list | None = None) -> dict | None:
+def _slot_for_config(config, loaded: list, conflicts: AbstractSet[int] = frozenset(), plan: list | None = None) -> dict | None:
     """The loaded slot this config prints with (its first colour's): the stored claim-time `plan` when given, else the pinned
     tool slot or the first slot satisfying the ask (filament_matching). None when nothing qualifies."""
     if plan is None and isinstance(getattr(config, "slot_plan", None), list):

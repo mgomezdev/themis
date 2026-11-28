@@ -16,12 +16,15 @@ class Network(Protocol):
 
     async def udp_request(self, ip: str, port: int, payload: bytes, timeout: float) -> bytes | None:
         """Send one datagram, return the first reply (None on silence)."""
+        ...
 
     async def http_get_json(self, url: str, timeout: float) -> tuple[int, dict | None]:
         """(status, parsed JSON body or None). Status 0 = no HTTP answer at all."""
+        ...
 
     async def ssdp_listen(self, ports: tuple[int, ...], timeout: float) -> list[tuple[str, bytes]]:
         """Passively collect multicast announcements: [(sender ip, datagram)]."""
+        ...
 
 
 class RealNetwork:

@@ -28,7 +28,7 @@ class ScanResult:
     truncated: bool = False          # the deadline hit before every address was probed
 
 
-_ALLOWED = [ipaddress.ip_network(n) for n in (
+_ALLOWED = [ipaddress.IPv4Network(n) for n in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10")]   # RFC1918, link-local, CGNAT
 
 
@@ -47,7 +47,7 @@ def parse_range(text: str) -> ipaddress.IPv4Network:
         net = ipaddress.ip_network(text.strip(), strict=False)
     except ValueError as e:
         raise ScanRangeError(f"{text!r} is not an IP range ({e})") from e
-    if net.version != 4:
+    if not isinstance(net, ipaddress.IPv4Network):
         raise ScanRangeError("Only IPv4 ranges are supported")
     if not any(net.subnet_of(a) for a in _ALLOWED):
         raise ScanRangeError(f"{net} is not a private LAN network (allowed: 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10)")

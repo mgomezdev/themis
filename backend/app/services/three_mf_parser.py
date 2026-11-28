@@ -61,13 +61,13 @@ def _plates_from_model_settings(names: set[str], zf: zipfile.ZipFile) -> set[int
             # OrcaSlicer native format
             for md in p.findall("metadata"):
                 if md.get("key") == "plater_id":
-                    ids.add(int(md.get("value")))
+                    ids.add(int(md.attrib["value"]))
                     break
             else:
                 # Simplified format: <id value="N"/>
                 id_el = p.find("id")
                 if id_el is not None:
-                    ids.add(int(id_el.get("value")))
+                    ids.add(int(id_el.attrib["value"]))
         return ids
     except Exception:
         return set()
@@ -225,7 +225,10 @@ def _sliced_plate_meta(zf: zipfile.ZipFile, names: set[str]) -> dict[int, tuple[
     for plate in root.iter("plate"):
         meta = {m.get("key"): m.get("value") for m in plate.findall("metadata")}
         try:
-            out[int(meta["index"])] = (int(float(meta.get("prediction") or 0)), float(meta.get("weight") or 0))
+            index = meta["index"]
+            if index is None:
+                continue
+            out[int(index)] = (int(float(meta.get("prediction") or 0)), float(meta.get("weight") or 0))
         except (KeyError, TypeError, ValueError):
             continue
     return out

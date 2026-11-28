@@ -1,7 +1,9 @@
 import os
 from pathlib import Path
 from collections.abc import AsyncGenerator
-from sqlalchemy import event, text
+from typing import Any, cast
+from sqlalchemy import Result, event, text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -32,6 +34,11 @@ def _set_sqlite_pragmas(dbapi_conn, _):
 
 class Base(DeclarativeBase):
     pass
+
+
+def rows_affected(result: Result[Any]) -> int:
+    """`.rowcount` of an UPDATE/DELETE result (typed `Result` lacks it; the runtime object is a `CursorResult`)."""
+    return cast("CursorResult[Any]", result).rowcount
 
 
 async def init_db() -> None:

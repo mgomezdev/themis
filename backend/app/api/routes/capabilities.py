@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
-from starlette.routing import compile_path
+from starlette.routing import Route, compile_path
 
 from ...auth import require_any_key, require_scope
 from ...plugins import PluginError, capability_catalog, definer_of, get_plugin, providers_of, registered_plugins
@@ -107,6 +107,8 @@ def mount_plugin(app: FastAPI, manifest: PluginManifest) -> None:
         exposed = []
         for r in provide.routers:
             for route in r.routes:
+                if not isinstance(route, Route):         # websocket / mount routes have no HTTP methods to expose
+                    continue
                 methods = frozenset(route.methods or ())
                 if route.path == "/provider" and "PUT" in methods:   # PUT /capabilities/{cap}/provider is the selection route
                     logger.warning("Plugin %s route PUT /provider is not exposed through /capabilities/%s (reserved)", manifest.id, cap)

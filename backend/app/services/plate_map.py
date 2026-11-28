@@ -209,6 +209,7 @@ def compute_layout(plate: dict) -> dict:
 
     state_index = {s["id"]: i for i, s in enumerate(plate["states"])}
     has_geometry = bool(bed) and any(o.get("footprint") for o in plate["objects"])
+    geo_bed: dict = bed or {}                 # only read where `has_geometry` (which needs a bed)
     m_dim = max(bed["width"], bed["depth"]) if bed else 0.0
     min_hit = MIN_HIT_RATIO * m_dim
 
@@ -226,20 +227,20 @@ def compute_layout(plate: dict) -> dict:
             if bw < min_hit or bh < min_hit:
                 w, h = max(bw, min_hit), max(bh, min_hit)
                 hit = [bx + bw / 2 - w / 2, by + bh / 2 - h / 2, w, h]
-            off = any(x < -_EPS or x > bed["width"] + _EPS or y < -_EPS or y > bed["depth"] + _EPS for x, y in pts)
+            off = any(x < -_EPS or x > geo_bed["width"] + _EPS or y < -_EPS or y > geo_bed["depth"] + _EPS for x, y in pts)
             entry.update(points=pts, hit=hit, anchor=_anchor(pts), off_bed=off, area=abs(_polygon_area(pts)))
         objects.append(entry)
 
     drawn = sorted((o for o in objects if o["points"]), key=lambda o: (-o["area"], o["index"]))
     if not has_geometry:
         return {"geometry": None, "objects": objects, "draw_order": [], "drawn": []}
-    x0, y0, x1, y1 = 0.0, 0.0, float(bed["width"]), float(bed["depth"])
+    x0, y0, x1, y1 = 0.0, 0.0, float(geo_bed["width"]), float(geo_bed["depth"])
     for o in drawn:
         bx, by, bw, bh = _bbox(o["points"])
         x0, y0, x1, y1 = min(x0, bx), min(y0, by), max(x1, bx + bw), max(y1, by + bh)
     m = MARGIN_RATIO * m_dim
     geometry = {"view_box": [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m],
-                "bed": [0, 0, bed["width"], bed["depth"]], "scale": m_dim}
+                "bed": [0, 0, geo_bed["width"], geo_bed["depth"]], "scale": m_dim}
     return {"geometry": geometry, "objects": objects, "draw_order": [o["label"] for o in drawn], "drawn": drawn}
 
 

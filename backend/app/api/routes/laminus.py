@@ -234,7 +234,7 @@ async def confirm_remap(
             # One read for the whole remap (not one per filament); the local copy follows our own writes, so several
             # entries touching the same material see each other's changes.
             fetched = await inventory_provider.call("list_materials")
-            materials = {m.ref: m for m in fetched.value} if fetched.ok else {}
+            materials = {m.ref: m for m in (fetched.value or [])} if fetched.ok else {}
             load_error = None if fetched.ok else inventory_provider.describe_failure(fetched)[1]
             for entry in pending["inventory_filaments"]:
                 printer_preset = entry["printer_preset"]

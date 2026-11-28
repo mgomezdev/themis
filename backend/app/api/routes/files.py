@@ -193,7 +193,7 @@ async def list_files(
     `tags` (all supplied tags must be present), `search` (filename substring),
     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
     `sort` accepts `updated` (default), `name`, or `size`."""
-    rows = (await session.execute(select(UploadedFile))).scalars().all()
+    rows = list((await session.execute(select(UploadedFile))).scalars().all())
     if kind != "all":
         want_sliced = kind == "sliced"
         rows = [r for r in rows if is_presliced_name(r.original_filename) == want_sliced]
@@ -724,10 +724,10 @@ async def list_sliced_versions(
             models_by_profile[m.machine_profile].append(m.model_uuid)
     providers = {pid: slicing_provider_for(pid) for pid in {v.provider_plugin_id for v, _ in rows} if pid}
     fkeys = list(dict.fromkeys((v.provider_plugin_id, v.machine_preset, v.process_preset, tuple(v.filament_presets or []))
-                              for v, _ in rows if providers.get(v.provider_plugin_id) is not None))
+                              for v, _ in rows if v.provider_plugin_id is not None and providers.get(v.provider_plugin_id) is not None))
     results = await asyncio.gather(*(asyncio.to_thread(slice_cache.cached_fingerprint, m, pr, list(fl), providers[pid],
                                                        provider_id=pid) for pid, m, pr, fl in fkeys))
-    fingerprints = dict(zip(fkeys, results))
+    fingerprints: dict[tuple, slice_cache.SlicerFingerprint] = dict(zip(fkeys, results))
     unknown = slice_cache.SlicerFingerprint(None, None)
     out = []
     for v, f in rows:
@@ -807,7 +807,7 @@ async def get_model_objects(file_id: int, session: AsyncSession = Depends(get_se
     if constructor is None:
         raise HTTPException(503, "No project builder is configured (Settings -> Plugins)")
     try:
-        objects = await asyncio.to_thread(with_local_path, get_library_store(), record.relative_path, constructor.list_objects, None)
+        objects = await asyncio.to_thread(with_local_path, get_library_store(), record.relative_path, lambda p: constructor.list_objects(Path(p)), None)
     except ProviderError as e:
         raise HTTPException(503 if e.code in (ErrorCode.UNREACHABLE, ErrorCode.NOT_READY) else 422, str(e)) from e
     if objects is None:

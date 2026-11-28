@@ -22,6 +22,7 @@ from sqlalchemy import String, cast, delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ..database import rows_affected
 from ..models import IdempotencyKey
 
 STALE_AFTER = timedelta(minutes=15)
@@ -98,7 +99,7 @@ async def claim(factory: async_sessionmaker[AsyncSession], scope: str, key: str,
                 raise HTTPException(409, done)
             taken = await session.execute(update(IdempotencyKey).where(*same_claim).values(created_at=_iso(now), claim_token=owner))
             await session.commit()
-            if taken.rowcount == 1:
+            if rows_affected(taken) == 1:
                 return None
             raise HTTPException(409, "A request with this Idempotency-Key is still being processed")
         await session.commit()
@@ -114,7 +115,7 @@ async def note_progress(session: AsyncSession, scope: str, key: str, owner: str 
         IdempotencyKey.scope == scope, IdempotencyKey.key == check_key(key), IdempotencyKey.state == "in_progress",
         IdempotencyKey.claim_token.is_(None) if owner is None else IdempotencyKey.claim_token == owner)
         .values(response=progress).execution_options(synchronize_session=False))
-    if noted.rowcount != 1:
+    if rows_affected(noted) != 1:
         raise HTTPException(409, "This request's Idempotency-Key claim was taken over by a retry while it was running; "
                                  "the retry's result stands")
 

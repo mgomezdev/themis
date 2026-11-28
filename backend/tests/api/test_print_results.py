@@ -514,3 +514,20 @@ async def test_a_plain_clear_leaves_parts_pending_while_the_builder_is_still_sta
     assert await _pending(session_factory, job_id) == 2
     async with session_factory() as s:
         assert (await s.get(ProjectItem, item)).quantity_held == 0
+
+
+async def test_recording_failures_for_a_job_with_no_printer_waives_nobody(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    """A manually-completed job may name no printer: its failures are logged, but there is no printer to waive the part for."""
+    from app.models import PartWaiver, QueueConfig
+    from app.services import print_results
+    pid, item, job_id, a, b = await _setup(client, upload_3mf, create_printer, tmp_path)
+    async with session_factory() as s:
+        cfg = await s.get(QueueConfig, 1)
+        cfg.waive_after = 1                                   # the very first failure would waive a printer
+        job = await s.get(Job, job_id)
+        job.status = "complete"
+        await s.commit()
+        await print_results.record_and_restore(s, job, None, {item: 1})
+        await s.commit()                                      # no PartWaiver(printer_id=None) to trip the NOT NULL on commit
+        assert (await s.execute(select(PartWaiver))).scalars().all() == []

@@ -175,7 +175,7 @@ async def compute_drift(
     if inventory_provider.has(PROFILE_LINKS_READ) and removed_filaments:
         fetched = await inventory_provider.call("list_materials")
         if fetched.ok:
-            inventory_groups = stale_binding_groups(fetched.value, lambda name: name in removed_filaments)
+            inventory_groups = stale_binding_groups(fetched.value or [], lambda name: name in removed_filaments)
         else:
             inventory_error = inventory_provider.describe_failure(fetched)[1]
             logger.warning("Inventory fetch failed during drift check: %s", inventory_error)

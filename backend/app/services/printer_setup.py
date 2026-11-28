@@ -6,7 +6,7 @@ import asyncio
 import logging
 import socket
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, cast
 
 from .abstract_printer_client import ConnectionField
 from .printer_client_factory import client_class, create_client_from_config
@@ -30,7 +30,7 @@ def fields_for(printer) -> list[ConnectionField]:
         except IdentityError:
             model = None
         if model is not None:
-            return per_model(model)
+            return cast("list[ConnectionField]", per_model(model))     # `callable()` narrowed it to `-> object`
     return cls.connection_fields()
 
 
@@ -270,6 +270,8 @@ async def _evaluate(printer_id: int, session_factory, tested: dict | None = None
             tested["current"] = current
     printer_manager.connect_printer(printer_id, client)
     connected = await wait_connected(client, TEST_CONNECT_POLL_S)
+    hint: str | None = None
+    reachable: bool | None = None
     if not connected:
         hint, reachable = await failure_hint(client)
         connected = client.connected                        # it came up while the port was probed

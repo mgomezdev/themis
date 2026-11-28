@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..database import rows_affected
 from ..models import Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, UploadedFile
 from . import project_groups
 
@@ -110,7 +111,7 @@ async def record_and_restore(session: AsyncSession, job: Job, printer_id: int | 
     from . import part_waivers           # BIZ-365: a printer that keeps failing a part is waived for it
     for item_id in ({} if assumed else {**requeue, **{h["project_item_id"]: h["quantity"] for h in held}}):
         pi = await session.get(ProjectItem, item_id)
-        if pi is not None:
+        if pi is not None and printer_id is not None:      # a job with no printer has no one to waive
             await part_waivers.after_failure(session, printer_id, pi)
     return {"held": held, "requeue": requeue}
 
@@ -167,11 +168,14 @@ async def requeue_reported(session: AsyncSession, job: Job, requeue: dict[int, i
                 claimed = await sess.execute(update(JobItemFailure).where(
                     JobItemFailure.id == row_id, JobItemFailure.requeue_pending >= qty)
                     .values(requeue_pending=JobItemFailure.requeue_pending - qty).execution_options(synchronize_session=False))
-                if claimed.rowcount != 1:
+                if rows_affected(claimed) != 1:
                     raise _AlreadyRepacked
 
             try:
-                job_ids += await requeue_parts(session, await session.get(Job, job_id), {item_id: row.requeue_pending},
+                source_job = await session.get(Job, job_id)
+                if source_job is None:                       # the job went away mid-requeue: nothing to repack from
+                    continue
+                job_ids += await requeue_parts(session, source_job, {item_id: row.requeue_pending},
                                                on_pack_jobs=packed)
                 row = await _failure_row(session, job_id, item_id)
                 if row is not None and row.requeue_pending:     # a pool job (its parts go back into the pool) or a short pack
@@ -300,7 +304,7 @@ async def failure_log(session: AsyncSession, project_id: int) -> list[dict]:
         .join(Job, Job.id == JobItemFailure.job_id)
         .where(ProjectItem.project_id == project_id, JobItemFailure.quantity_failed > 0)
         .order_by(JobItemFailure.id))).all()
-    names = {p.id: p.name for p in (await session.execute(select(Printer))).scalars()}
+    names: dict[int | None, str] = {p.id: p.name for p in (await session.execute(select(Printer))).scalars()}
     files = {f.id: f.original_filename for f in (await session.execute(
         select(UploadedFile).where(UploadedFile.id.in_({pi.file_id for _, pi, _ in rows})))).scalars()} if rows else {}
     return [{
@@ -362,7 +366,7 @@ async def apply_clear_defaults(session: AsyncSession, printer: Printer) -> list[
     for job in await awaiting_results(session, printer.id):
         if job.id == printer.test_print_job_id:
             continue
-        on_plate = {int(k): int(n) for k, n in json.loads(job.project_item_quantities).items() if int(n) > 0}
+        on_plate = {int(k): int(n) for k, n in json.loads(job.project_item_quantities or "{}").items() if int(n) > 0}
         if job.status == "complete" and on_complete == "assume_good":
             await record_and_restore(session, job, printer.id, {}, assumed=ASSUMED_GOOD)
             applied.append({"job_id": job.id, "result": ASSUMED_GOOD, "requeue": {}})

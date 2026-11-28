@@ -67,7 +67,7 @@ async def stream_camera(
 
     # One upstream connection / transcoder per printer however many viewers (camera wall, several browsers);
     # Elegoo drops the MJPEG stream after 60 s of silence, so the hub pings it every 45 s.
-    ping = client.ping_video_stream if hasattr(client, "ping_video_stream") else None
+    ping = getattr(client, "ping_video_stream", None)
     if camera_hub.hub.is_full_for(printer_id):
         raise HTTPException(429, "Too many camera streams open")
 

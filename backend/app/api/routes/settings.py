@@ -51,6 +51,8 @@ async def get_print_conversion(session: AsyncSession = Depends(get_session)) -> 
     providers = []
     for plugin_id in enabled_provider_ids():
         plugin = get_plugin(plugin_id)
+        if plugin is None:
+            continue
         producer = gcode_producer_for(plugin_id)
         providers.append({"id": plugin_id, "name": plugin.name, "inputs": sorted(producer.accepted_inputs) if producer else [],
                           "outputs": sorted(producer.output_kinds) if producer else []})
@@ -508,7 +510,8 @@ async def fleet_import(
         loaded: list[dict] = pr.get("loaded_filaments") or []
         conn_cfg: dict = pr.get("connection_config") or {}
 
-        secret_names = {f.name for f in client_class(ptype).connection_fields() if f.field_type == "password"}
+        client_cls = client_class(ptype)
+        secret_names = {f.name for f in client_cls.connection_fields() if f.field_type == "password"} if client_cls else set()
         blank_secrets = sorted(n for n in secret_names if not conn_cfg.get(n))
         if blank_secrets:
             warnings.append(
@@ -532,17 +535,20 @@ async def fleet_import(
         if pr.get("plugin_id") and pr.get("manufacturer_id") and pr.get("model_id"):
             # a backup's own identity is kept as written: if its plugin is not installed here the printer is imported dormant
             # (plugin_removed) rather than lost or guessed
-            identity = (pr["plugin_id"], pr["manufacturer_id"], pr["model_id"])
+            identity: tuple[str | None, str | None, str | None] = (pr["plugin_id"], pr["manufacturer_id"], pr["model_id"])
         else:                                   # an older backup only has the legacy printer_type
             try:
                 identity = resolve_legacy(ptype)
             except IdentityError:               # a type with no legacy mapping (only a hand-edited file): no identity to invent
                 identity = (None, None, None)
-        model_uuid = await model_registry.model_uuid_for(session, *identity) if identity[0] else None
+        id_plugin, id_manufacturer, id_model = identity
+        model_uuid = (await model_registry.model_uuid_for(session, id_plugin, id_manufacturer, id_model)
+                      if id_plugin and id_manufacturer and id_model else None)
         preferred_slicer = pr.get("preferred_slicer_plugin_id")
         if preferred_slicer is not None and (not isinstance(preferred_slicer, str) or not 0 < len(preferred_slicer) <= 64):
             warnings.append(f"'{pname}': invalid preferred slicer ignored")
             preferred_slicer = None
+        nozzle = slicer_profiles.NozzleVariant.parse(pr.get("nozzle_variant"))
         printer = Printer(
             name=pname,
             printer_type=ptype,
@@ -554,8 +560,7 @@ async def fleet_import(
             orca_printer_profiles=orca_profiles,
             machine_profile_override=current_profile,
             preferred_slicer_plugin_id=preferred_slicer,
-            nozzle_variant=slicer_profiles.NozzleVariant.parse(pr.get("nozzle_variant")).as_dict()
-            if slicer_profiles.NozzleVariant.parse(pr.get("nozzle_variant")) else None,
+            nozzle_variant=nozzle.as_dict() if nozzle else None,
             topology_config=pr.get("topology_config") or {},
             loaded_filaments=inventory_refs.normalize_slots(loaded),
             build_plate_type=pr.get("build_plate_type"),

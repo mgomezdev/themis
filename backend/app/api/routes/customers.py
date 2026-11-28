@@ -104,7 +104,8 @@ async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> 
             select(Job).where(Job.project_id.in_([p.id for p in projects]))
         )).scalars().all()
         for j in jobs:
-            jobs_by_project[j.project_id].append(j)
+            if j.project_id is not None:
+                jobs_by_project[j.project_id].append(j)
     return list(projects), jobs_by_project
 
 
@@ -195,6 +196,8 @@ async def list_customers(session: AsyncSession = Depends(get_session)) -> list[d
     projects, jobs_by_project = await _customer_projects(session, [c.id for c in rows])
     by_customer: dict[int, list[dict]] = defaultdict(list)
     for p in projects:
+        if p.customer_id is None:
+            continue
         by_customer[p.customer_id].append(_project_summary(p, jobs_by_project.get(p.id, [])))
     out = []
     for c in rows:

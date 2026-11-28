@@ -2,6 +2,8 @@
 connection, see capabilities.py for choosing providers. Gated on `settings:read` / `settings:write`."""
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -200,7 +202,7 @@ async def test_plugin(plugin_id: str, body: PluginTest):
         state = getattr(e, "state", None)             # a plugin may name the failure (e.g. unconfigured / unavailable)
         return {"ok": False, "message": plugin_host.redact(plugin_id, str(e), tuple((body.secrets or {}).values())),
                 **({"state": state} if state else {})}
-    out = {"ok": True}
+    out: dict[str, Any] = {"ok": True}
     if isinstance(info, dict):
         out["version"] = info.get("version")
         if info.get("state"):

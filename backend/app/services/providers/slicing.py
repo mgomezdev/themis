@@ -97,7 +97,7 @@ class SliceSpec:
     prepared: bool = False   # source_file is a ready-to-slice project (needs PREPARED_PROJECT)
 
 
-def default_compatible_presets(catalog: Catalog, machine_preset: str, kind: str) -> list[Preset]:
+def default_compatible_presets(catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
     """The default compatibility rule: presets of `kind` whose `compatible_printers` names the machine. Pure function of
     a (cached) catalog, so it works with no live server; `SlicingProvider.compatible_presets` delegates to it."""
     return [p for p in catalog.presets_of(kind) if machine_preset in p.compatible_printers]
@@ -154,7 +154,7 @@ class SlicingProvider(ABC):
         """Slice and write the artifact into `output_dir`; returns its path. `should_stop` is polled while waiting: once it returns
         True the provider abandons the slice and raises SlicingProviderError (the neutral producer reports CANCELLED)."""
 
-    def compatible_presets(self, catalog: Catalog, machine_preset: str, kind: str) -> list[Preset]:
+    def compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
         """Presets of `kind` ("process" | "filament") usable with `machine_preset`. Default: the preset names the
         machine in its `compatible_printers`; a provider with richer rules overrides this."""
         return default_compatible_presets(catalog, machine_preset, kind)
