@@ -97,6 +97,10 @@ questions.
   - `npm run test:e2e -- --trace off`
 - **Contract:** `python scripts/export_openapi.py && git diff --exit-code openapi.json`. Run it after committing the regenerated
   file.
+- **Real-backend e2e** (every R phase; CI runs it, and R1's first push failed it): `cd frontend && npm run build`, then run
+  `playwright.real.config.ts` with `THEMIS_TEST_PYTHON=../backend/.venv/bin/python`. The pinned Playwright browser isn't
+  installed here, so use a scratch config (do not commit it) that sets
+  `launchOptions: { executablePath: '/opt/pw-browsers/chromium' }` on its project.
 
 Each phase names the gate sets it must pass.
 
@@ -165,8 +169,12 @@ All R phases follow the same recipe. For each route in scope:
 **Parity rule:**
 - Pydantic drops undeclared keys. It may also change how datetimes render (`Z` vs `+00:00`) and int vs float, and it emits
   `None` for optional keys that were absent before.
-- Every model must reproduce today's body exactly. Use `model_config = ConfigDict(extra="forbid")` on the models, and the
-  serializer settings R1 picks.
+- Every model must reproduce today's body exactly. Use the base classes and serializer settings in `app/api/schemas/common.py`
+  (R1): no `extra="forbid"`.
+- **States the tests don't reach:** the parity check only sees bodies the suite produces. Before marking a field required, read
+  the code that builds the dict and check every state it can be in: no live status yet, offline, dormant, a plugin that omits
+  keys. In R1, the fleet model required live-telemetry keys that a freshly added printer doesn't have, so `GET /fleet` returned
+  a 500 in e2e. A field that can be absent is `X | None = None`, served with `response_model_exclude_unset=True`.
 - Run the parity check below before committing.
 
 **Parity check:** R1 builds it, and later phases reuse it.
