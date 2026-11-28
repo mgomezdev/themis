@@ -92,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     args = parser.parse_args(argv)
 
-    counts = count_errors(run_pyright(args.pythonpath), BACKEND_DIR)
+    report = run_pyright(args.pythonpath)
+    # A misconfigured run (wrong include/cwd) analyses nothing and would pass with zero errors.
+    if not report.get("summary", {}).get("filesAnalyzed"):
+        print("pyright analysed no files: check [tool.pyright] include and the working directory")
+        return 1
+    counts = count_errors(report, BACKEND_DIR)
     baseline: dict[str, int] = json.loads(args.baseline.read_text())
     regressions, improvements = compare(counts, baseline)
 

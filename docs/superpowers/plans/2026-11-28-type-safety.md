@@ -11,7 +11,7 @@ Catch contract drift and ID or None mix-ups at type-check time, not in review or
 ## Baseline (measured 2026-11-28 on `develop`)
 | What | Count |
 |---|---|
-| pyright 1.1.414 `standard` errors in `backend/app` | 450 (services/queue 172, api/routes 97, services/* 68, services/inventory 28, plugins ~85) |
+| pyright 1.1.414 `standard` errors in `backend/app` | 449 (services/queue 172, api/routes 97, services/* 68, services/inventory 28, plugins ~85) |
 | Routes with `response_model` | 16 of 260 (settings 7, library_catalog 6, projects 3) |
 | `dict[str, Any]`-style returns in `app/` | ~400 |
 | Frontend: hand-written API modules in `src/api/` | 29 files, ~6k lines |

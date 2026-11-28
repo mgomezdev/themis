@@ -18,7 +18,7 @@ def _report(root: Path, errors: dict[str, int], severity: str = "error") -> dict
         for rel, n in errors.items()
         for _ in range(n)
     ]
-    return {"generalDiagnostics": diags}
+    return {"generalDiagnostics": diags, "summary": {"filesAnalyzed": 10}}
 
 
 @pytest.fixture
@@ -79,3 +79,11 @@ def test_update_never_raises_a_count_or_adds_a_file(run):
 
 def test_lowered_baseline_never_raises():
     assert ratchet.lowered_baseline({"a": 5, "n": 1}, {"a": 2, "b": 1}) == {"a": 2}
+
+
+def test_run_that_analysed_no_files_fails(tmp_path, monkeypatch, capsys):
+    base = tmp_path / "baseline.json"
+    base.write_text(json.dumps({"app/a.py": 3}))
+    monkeypatch.setattr(ratchet, "run_pyright", lambda _p: {"generalDiagnostics": [], "summary": {"filesAnalyzed": 0}})
+    assert ratchet.main(["--baseline", str(base)]) == 1
+    assert "analysed no files" in capsys.readouterr().out
