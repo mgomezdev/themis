@@ -9,9 +9,10 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Callable
+from typing import Any, Callable, cast
 
 from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import (
@@ -516,17 +517,21 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         only_job = printer.test_print_job_id
         if only_job is None and part_waivers.stopped(printer, len(waived), await part_waivers.fleet_limits(session)):
             return
-        job = config = fit = None
-        rows = (await session.execute(stmt)).all()
+        job: Job | None = None
+        config: JobPrinterConfig | None = None
+        fit = None
+        # The inner join means every row has both; the trailing (None, None) is the sentinel that lets pools queued after the last job run.
+        candidates: list[tuple[Job | None, JobPrinterConfig | None]] = [(j, c) for j, c in (await session.execute(stmt)).all()]
+        candidates.append((None, None))
         # BIZ-362: pools take their place in the queue by position; a pool this printer can use packs its next plate (in the
         # background) and the printer waits for it; any pool problem is a skip, never a block.
         pools_left = [] if only_job is not None or slice_only else [     # an offline printer never reserves pool parts
             g for g in await pools.active_pools(session) if await pools.eligible_on(session, g, printer)]
-        for cand_job, cand_config in rows + [(None, None)]:
-            while pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):
+        for cand_job, cand_config in candidates:
+            while pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):  # pyright: ignore[reportOperatorIssue] -- queue_position is nullable only for rows outside the queue; every queued job and active pool has one
                 if await self._pool_turn(session, pools_left.pop(0), printer, conflicts):
                     return
-            if cand_job is None:
+            if cand_job is None or cand_config is None:
                 break
             if only_job is not None and cand_job.id != only_job:
                 continue
@@ -548,7 +553,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     await session.get(UploadedFile, cand_job.uploaded_file_id), cand_config, printer):
                 job, config, fit = cand_job, cand_config, cand_fit
                 break
-        if job is None:
+        if job is None or config is None or fit is None:
             return
         job_id = job.id
 
@@ -594,11 +599,11 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             decision = await resolve_slicing(PrinterView.of(printer, resolution), source_file.original_filename if source_file else "")
             provider_id = decision.provider_id
             if decision.blocked:
-                if decision.recoverable and job.allow_cached_slice:
+                if decision.recoverable and job.allow_cached_slice and source_file is not None:
                     cache_only_version = await self._cached_version_for_claim(
                         session, job, config, printer, source_file, provider_id, fit.plan)
                 if cache_only_version is None:
-                    await self._block_job(session, job, decision.message)
+                    await self._block_job(session, job, decision.message or "slicing paused")
                     return
 
         # Claim → slice. Conditional UPDATE guards against a status change (e.g. a
@@ -607,11 +612,11 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # The slots this print uses (slicing and deduction follow it), with what each holds now: dispatch re-checks that.
         config.topology_revision = printer.topology_revision
         config.slot_plan = filament_matching.plan_to_json(filament_matching.pin_identities(fit.plan, printer.loaded_filaments))
-        result = await session.execute(
+        result = cast("CursorResult[Any]", await session.execute(
             update(Job)
             .where(Job.id == job_id, Job.status.in_(["queued", "blocked"]))
             .values(status="slicing", assigned_printer_id=printer_id, block_reason=None, unmatched_filaments=None, updated_at=_now())
-        )
+        ))
         if result.rowcount == 0:
             return  # no longer claimable — bail without starting the slice/print
         await session.commit()
@@ -710,13 +715,13 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # here after an await (the Laminus health probe), so a concurrent status
         # change (e.g. a user cancel) may have committed in the gap. Only overwrite
         # if the job is still in a blockable state.
-        result = await session.execute(
+        result = cast("CursorResult[Any]", await session.execute(
             update(Job)
             .where(Job.id == job_id, Job.status.in_(["queued", "blocked"]))
             # BIZ-362: a pool plate is bound to one printer; it is cancelled instead, so its parts go back into the pool.
             .values(status="cancelled" if job.pool_group_id is not None else "blocked", block_reason=reason,
                     unmatched_filaments=unmatched_filaments, assigned_printer_id=None, updated_at=_now())
-        )
+        ))
         if result.rowcount == 0:
             return  # no longer blockable — don't resurrect a cancelled job
         await session.commit()

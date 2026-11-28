@@ -8,6 +8,7 @@ import asyncio
 import os
 import re
 import shutil
+from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...models import (
@@ -30,9 +31,10 @@ from .. import slice_cache, slicer_profiles
 from .. import filament_matching
 
 import app.services.queue_engine as _qe
+from ._engine_api import EngineContract
 
 
-class SlicingMixin:
+class SlicingMixin(EngineContract):
     async def _cached_version_for_claim(
         self, session: AsyncSession, job: Job, config: JobPrinterConfig, printer: Printer, source_file: UploadedFile,
         provider_id: str | None = None,
@@ -131,7 +133,6 @@ class SlicingMixin:
                 filament_selection, selection_error = _qe._filament_selection(plan, loaded), None
             except ValueError as exc:
                 filament_selection, selection_error = None, str(exc)
-            source_key = uploaded_file.relative_path if uploaded_file else None
             original_filename = uploaded_file.original_filename if uploaded_file else None
             is_gcode = is_presliced_file(uploaded_file)
             resolution = (await slicer_profiles.resolve_for_printer(
@@ -160,6 +161,7 @@ class SlicingMixin:
             # with unblock), not a mismatch (a mismatch keeps the job queued).
             await self._handle_slice_failure(job_id, printer_id, plan_gone)
             return
+        req: SliceRequest | None = None          # set below unless the file is pre-sliced
         slice_presets: list = []
         slice_inputs: slice_cache.CacheKeyInputs | None = None   # what this slice was made from (slicing cache)
         cache_hit = False   # printing a cached version instead of a fresh slice
@@ -168,7 +170,7 @@ class SlicingMixin:
             # which must never be the library's own copy) and carry on to upload + print.
             try:
                 gcode_path = await asyncio.to_thread(
-                    self._stage_gcode, job_id, source_key, original_filename or "model.gcode"
+                    self._stage_gcode, job_id, uploaded_file.relative_path, original_filename or "model.gcode"
                 )
             except OSError as exc:
                 await self._handle_slice_failure(job_id, printer_id, f"could not read the uploaded gcode: {exc}")
@@ -181,7 +183,7 @@ class SlicingMixin:
                 return
 
             try:
-                req, cfg_filament_map = self._slice_request(job_id, printer_id, plate_number, params, resolution.provider_id)
+                req, cfg_filament_map = self._slice_request(job_id, printer_id, plate_number, params, resolution.provider_id if resolution else None)
             except ValueError as exc:   # a catalog filament in the map isn't loaded
                 await self._handle_slice_failure(job_id, printer_id, f"printer {printer_id}: {exc}")
                 return
@@ -257,7 +259,7 @@ class SlicingMixin:
                 except OSError:
                     pass
                 return
-            est = _qe.get_format_provider(req.provider_id if not is_gcode else None).parse_estimates(gcode_path, plate_number)
+            est = _qe.get_format_provider(req.provider_id if req is not None else None).parse_estimates(gcode_path, plate_number)
             grams, secs, extruder_grams = est.grams, est.seconds, est.per_extruder_grams
             gcode_rec = GcodeFile(
                 job_id=job_id, printer_id=printer_id, path=gcode_path,
@@ -360,7 +362,7 @@ class SlicingMixin:
                   "preset_content_hash_current": current.preset_content_hash,
                   "slicer_version_stored": version.slicer_version, "slicer_version_current": current.slicer_version,
                   "stale": "unknown" if stale is None else stale, "stale_reasons": reasons, "policy": policy}
-        info_kw = dict(cache_key=key, inputs=inputs, version=version, cached_file_hash=cached_file.content_hash,
+        info_kw: dict[str, Any] = dict(cache_key=key, inputs=inputs, version=version, cached_file_hash=cached_file.content_hash,
                        current=current, stale=stale, stale_reasons=reasons, policy=policy,
                        gate=gate)
         if stale and use_latest:

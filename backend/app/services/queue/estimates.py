@@ -7,7 +7,9 @@ from __future__ import annotations
 import asyncio
 import shutil
 from pathlib import Path
+from typing import Any, cast
 from sqlalchemy import select
+from sqlalchemy.engine import CursorResult
 from ...models import (
     Job,
     JobPrinterConfig,
@@ -20,9 +22,10 @@ from .. import slice_cache, slice_saver, slicer_profiles
 from .. import filament_matching
 
 import app.services.queue_engine as _qe
+from ._engine_api import EngineContract
 
 
-class EstimatesMixin:
+class EstimatesMixin(EngineContract):
     def spawn_save_slice(
         self, job_id: int, printer_id: int, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
     ) -> None:
@@ -152,7 +155,7 @@ class EstimatesMixin:
         if not machine_preset or not source_key or not filament_profiles:
             await self._fail_estimate(job_id, token, "missing machine preset, file, or filament profile")
             return
-        if provider_id is None:
+        if provider_id is None or printer is None:      # a provider is only resolved for a printer; this narrows `printer`
             await self._fail_estimate(job_id, token, "no slicing provider is configured")
             return
 
@@ -247,16 +250,16 @@ class EstimatesMixin:
 
         await self._broadcast_job(job_id)
 
-    async def _fail_estimate(self, job_id: int, token: int, reason: str) -> None:
+    async def _fail_estimate(self, job_id: int, token: int | None, reason: str) -> None:
         from sqlalchemy import text as _text
         async with self._factory() as session:
-            result = await session.execute(
+            result = cast("CursorResult[Any]", await session.execute(
                 _text(
                     "UPDATE jobs SET estimate_status='failed', updated_at=:now "
                     "WHERE id=:id AND estimate_status='pending' AND estimate_token=:token"
                 ),
                 {"now": _qe._now(), "id": job_id, "token": token}
-            )
+            ))
             if result.rowcount > 0:
                 await session.commit()
         _qe.logger.warning("Estimate failed for job %s: %s", job_id, reason)

@@ -18,9 +18,10 @@ from ...eventing.hub import hub as event_hub
 from ...eventing.registry import CORE_EVENTS
 
 import app.services.queue_engine as _qe
+from ._engine_api import EngineContract
 
 
-class EventsMixin:
+class EventsMixin(EngineContract):
     async def _publish_job_event(self, name: str, job_id: int, printer_id: int | None, origin: str | None, payload: dict, *, dedup: str) -> None:
         """Best-effort notice for a job transition (`job.failed` / `job.blocked`): core publishes, the origin says who reported it. A
         publication error is a bug in core, logged and never raised into the state change that already committed."""

@@ -7,6 +7,7 @@ async helper, `conflicts_for`, asks the inventory *capability* for the spools bo
 from __future__ import annotations
 
 import logging
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 
 from . import filament_tuple as ft
@@ -101,7 +102,7 @@ def _pinned(i: int, loaded: list, conflicts, prefix: str = "") -> str | None:
     return None
 
 
-def evaluate(config, loaded: list | None, conflicts=frozenset()) -> Verdict:
+def evaluate(config, loaded: list | None, conflicts: AbstractSet[int] = frozenset()) -> Verdict:
     """Can the printer holding `loaded` print `config`'s filament? `conflicts` = slot indexes in conflict with their bound spool
     (see `conflicts_for`); such a slot satisfies no ask and a pinned conflicting slot makes the printer ineligible."""
     loaded = list(loaded or [])
@@ -158,7 +159,7 @@ def is_multicolour(config) -> bool:
     return len(getattr(config, "filament_map", None) or []) >= 2
 
 
-def evaluate_for_printer(config, printer, conflicts=frozenset()) -> Verdict:
+def evaluate_for_printer(config, printer, conflicts: AbstractSet[int] = frozenset()) -> Verdict:
     """`evaluate` against `printer`'s loaded slots, plus the printer's own policy: a "single colour only" printer never takes
     multicolour work (BIZ-358). `printer` None = no slots on record."""
     topology = getattr(printer, 'topology', None) if printer is not None else None
