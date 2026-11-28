@@ -12,6 +12,7 @@ Pure helpers + small async loaders; nothing here names a slicer or a vendor. Pro
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from types import EllipsisType
 from typing import Iterable
 
 from sqlalchemy import select
@@ -122,7 +123,7 @@ async def mapping_rows(session: AsyncSession, model_uuid: str | None = None) -> 
     return list((await session.execute(q)).scalars().all())
 
 
-async def resolve_for_printer(session: AsyncSession, printer: Printer, provider_id: str | None = ...,  # type: ignore[assignment]
+async def resolve_for_printer(session: AsyncSession, printer: Printer, provider_id: str | None | EllipsisType = ...,   # `...` = the printer's/model's/brand's own default
                               *, source_filename: str | None = None) -> MachineProfileResolution:
     """Resolve the chosen service's profile. For a job, include the source filename to apply format-pair defaults."""
     rows = await mapping_rows(session, printer.model_uuid) if printer.model_uuid else []

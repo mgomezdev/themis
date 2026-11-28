@@ -11,6 +11,7 @@ import json
 import re
 import tempfile
 import uuid
+from collections.abc import Set as AbstractSet
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,7 +86,7 @@ async def process_for(session: AsyncSession, group: ProjectGroup, printer: Print
     return ""
 
 
-async def takeable(session: AsyncSession, group: ProjectGroup, printer: Printer, conflicts=frozenset()) -> dict[int, int]:
+async def takeable(session: AsyncSession, group: ProjectGroup, printer: Printer, conflicts: AbstractSet[int] = frozenset()) -> dict[int, int]:
     """The remaining parts `printer` could take: loaded filament fits the item's ask and the printer isn't waived for it."""
     left = await remaining(session, group)
     waived = await part_waivers.waived_keys(session, printer.id)

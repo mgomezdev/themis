@@ -6,8 +6,9 @@ module defines, and the collaborators tests replace there, are read as `_qe.<nam
 from __future__ import annotations
 import asyncio
 import os
-from typing import Any, Mapping
+from typing import Any, Mapping, cast
 from sqlalchemy import and_, delete, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...models import (
     JobDetail,
@@ -22,9 +23,10 @@ from ...eventing.hub import hub as event_hub
 from .. import filament_matching
 
 import app.services.queue_engine as _qe
+from ._engine_api import EngineContract
 
 
-class PrintingMixin:
+class PrintingMixin(EngineContract):
     async def _reconcile_printing_jobs(self) -> None:
         """Reconcile jobs stuck in 'printing' against live printer state.
 
@@ -138,12 +140,12 @@ class PrintingMixin:
 
         # Conditional UPDATE guards against a status change (e.g. a user cancel) that
         # committed during the DB round-trips above (config/printer lookups).
-        result = await session.execute(
+        result = cast("CursorResult[Any]", await session.execute(
             update(Job)
             .where(Job.id == job.id, Job.status == "sliced")
             .values(status="uploading", assigned_printer_id=printer_id, printed_on_printer_id=printer_id,
                     updated_at=_qe._now())
-        )
+        ))
         if result.rowcount == 0:
             return False  # no longer claimable
         await session.commit()

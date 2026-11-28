@@ -1,0 +1,54 @@
+"""What a mixin may assume about `self`: the attributes `QueueEngine.__init__` sets and the methods that live in a sibling mixin
+or in `queue_engine.py`. A type-checker-only declaration (the mixins are never used alone; see README.md). At runtime
+`EngineContract` is an empty class, so nothing here is inherited or shadows a real method. Keep each signature identical to the
+method it describes: pyright checks the real override against it.
+"""
+from __future__ import annotations
+import asyncio
+import itertools
+from typing import TYPE_CHECKING, Any, Callable, Coroutine
+
+if TYPE_CHECKING:
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from ...models import Job
+    from ..printer_manager import PrinterManager
+    from ..providers.contract import CancelToken
+    from ..slicer_service import SlicerService
+    from .. import slice_cache
+
+    class EngineContract:
+        _factory: async_sessionmaker
+        _mgr: PrinterManager
+        _slicer: SlicerService
+        _broadcast_cb: Callable | None
+        _executor: ThreadPoolExecutor
+        _slice_queue: asyncio.PriorityQueue
+        _slice_seq: itertools.count
+        _slice_cancels: dict[int, tuple[int, CancelToken]]
+        _estimate_tasks: set[asyncio.Task]
+
+        def _spawn(self, coro: Coroutine[Any, Any, Any], *, name: str | None = None) -> asyncio.Task: ...
+        def wake(self) -> None: ...
+        async def _pool_plate_dropped(self, job_id: int, printer_id: int | None = None) -> None: ...
+        async def _block_job(self, session: AsyncSession, job: Job, reason: str, *, notify: bool = False, unmatched_filaments: dict | None = None) -> None: ...
+        def spawn_save_slice(
+            self, job_id: int, printer_id: int, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
+        ) -> None: ...
+        async def _publish_job_event(self, name: str, job_id: int, printer_id: int | None, origin: str | None, payload: dict, *, dedup: str) -> None: ...
+        async def _fire_webhooks(self, job_id: int, event: str, event_id: str | None = None) -> None: ...
+        async def _fire_notifications(
+            self, job_id: int, event: str, printer_id: int | None = None, reason: str | None = None, event_id: str | None = None,
+            origin: str | None = None,
+        ) -> None: ...
+        async def _broadcast_job(self, job_id: int | None) -> None: ...
+        async def _has_pending_sliced_job(self, session: AsyncSession, printer_id: int) -> bool: ...
+        async def _do_upload_and_print(
+            self, job_id: int, printer_id: int, gcode_path: str, plate_number: int, filament_selection
+        ) -> None: ...
+        async def _cleanup_gcode(self, session: AsyncSession, job_id: int, printer_id: int) -> None: ...
+        async def _handle_slice_failure(self, job_id: int, printer_id: int, error: str) -> None: ...
+        async def _fail_job_post_slice(self, job_id: int, printer_id: int, reason: str | None = None) -> None: ...
+else:
+    class EngineContract:
+        pass

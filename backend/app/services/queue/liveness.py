@@ -24,9 +24,10 @@ from ...eventing.hub import hub as event_hub
 from .. import filament_matching, filament_tuple
 
 import app.services.queue_engine as _qe
+from ._engine_api import EngineContract
 
 
-class LivenessMixin:
+class LivenessMixin(EngineContract):
     # --- printer liveness: a printer offline past the user's cutoff is dead -------------------------------------------
 
     async def _dead_after_minutes(self) -> int:
