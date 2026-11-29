@@ -31,6 +31,7 @@ from .printers import (  # noqa: I001
 )
 from .printer_controls import _CONSOLE_RESPONSES, _ok_or_502, _require_capability
 from ...enums import JobStatus
+from ..schemas.printer_controls import OkOut, PrinterFileListOut, PrinterUploadOut, StoredFilePrintOut
 
 
 async def _check_start_client(session, client, printer_id: int) -> Printer:
@@ -79,6 +80,7 @@ _BUSY_JOB_STATUSES = (JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING, 
 @router.post(
     "/{printer_id}/upload",
     summary="Upload a file to the printer, bypassing the queue",
+    response_model=PrinterUploadOut,
     responses={
         **_CONSOLE_RESPONSES,
         413: {"description": "File too large"},
@@ -130,6 +132,7 @@ _FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.get(
     "/{printer_id}/files",
     summary="List files stored on a printer",
+    response_model=PrinterFileListOut,
     responses=_FILE_RESPONSES,
     dependencies=[Depends(require_scope("printers:read"))],
 )
@@ -157,6 +160,7 @@ async def list_files_on_printer(
 @router.post(
     "/{printer_id}/files/print",
     summary="Print a file already stored on the printer",
+    response_model=StoredFilePrintOut,
     responses=_FILE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
@@ -176,6 +180,7 @@ async def print_stored_file(printer_id: int, body: FileRef, session: AsyncSessio
 @router.delete(
     "/{printer_id}/files",
     summary="Delete a file from the printer",
+    response_model=OkOut,
     responses=_FILE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )

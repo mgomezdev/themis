@@ -31,11 +31,13 @@ from .printers import (  # noqa: I001
     router,
 )
 from ...enums import JobStatus
+from ..schemas.printer_controls import OkOut
 
 
 @router.post(
     "/{printer_id}/reconnect",
     summary="Reconnect printer",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Connection attempt failed"},
@@ -64,6 +66,7 @@ async def reconnect_printer(
 @router.post(
     "/{printer_id}/pause",
     summary="Pause print",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -83,6 +86,7 @@ async def pause_printer(
 @router.post(
     "/{printer_id}/resume",
     summary="Resume print",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -102,6 +106,7 @@ async def resume_printer(
 @router.post(
     "/{printer_id}/stop",
     summary="Stop print",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -146,6 +151,7 @@ async def stop_printer(
 @router.post(
     "/{printer_id}/light",
     summary="Set chamber light",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -166,6 +172,7 @@ async def set_light(
 @router.post(
     "/{printer_id}/jog-z",
     summary="Jog Z axis",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -186,6 +193,7 @@ async def jog_z(
 @router.post(
     "/{printer_id}/fan",
     summary="Set fan speed",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         422: {"description": "Invalid fan name"},
@@ -220,6 +228,7 @@ async def set_fan(
 @router.post(
     "/{printer_id}/bed-temp",
     summary="Set bed temperature",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -266,6 +275,7 @@ _CONSOLE_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.post(
     "/{printer_id}/jog",
     summary="Jog an axis",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
@@ -285,6 +295,7 @@ async def jog_axis(printer_id: int, body: JogBody, session: AsyncSession = Depen
 @router.post(
     "/{printer_id}/home",
     summary="Home axes",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
@@ -302,6 +313,7 @@ async def home_printer(printer_id: int, body: HomeBody, session: AsyncSession = 
 @router.post(
     "/{printer_id}/nozzle-temp",
     summary="Set nozzle temperature",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
@@ -316,6 +328,7 @@ async def set_nozzle_temp(printer_id: int, body: NozzleTempBody, session: AsyncS
 @router.post(
     "/{printer_id}/chamber-temp",
     summary="Set chamber temperature",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
