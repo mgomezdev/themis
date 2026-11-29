@@ -30,6 +30,9 @@ from ...services.providers.contract import OverrideInspection, PlateEstimate
 from ...services.providers.slicing import get_format_provider
 from ...services.printer_manager import printer_manager
 from ...enums import EstimateStatus, JobStatus
+from ..schemas.jobs import (
+    JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -399,6 +402,7 @@ async def _front_queue_position(session: AsyncSession) -> float:
     "",
     status_code=201,
     summary="Create job",
+    response_model=JobOut,
     responses={
         404: {"description": "File, printer, or order not found"},
         422: {"description": "Neither printer_configs nor model_targets given, a bad or duplicate target/printer, a gcode file on a printer that can't take raw gcode, or a customer order"},
@@ -523,7 +527,7 @@ async def create_job(
     return _to_dict(job)
 
 
-@router.get("/override-settings", summary="Overridable slicer settings", dependencies=[Depends(require_scope("jobs:read"))])
+@router.get("/override-settings", summary="Overridable slicer settings", response_model=list[OverrideSettingOut], dependencies=[Depends(require_scope("jobs:read"))])
 async def override_settings() -> list[dict]:
     """The settings a job (or a printer) may override, in display order: `key`, `label`, `kind` ("bool" | "enum" | "text")
     and, for bool/enum, the accepted `options`. Precedence when slicing: job > the 3MF's own changes > printer."""
@@ -534,6 +538,8 @@ async def override_settings() -> list[dict]:
 @router.post(
     "/check-overrides",
     summary="Check embedded settings vs presets",
+    response_model=OverrideCheckOut,
+    response_model_exclude_unset=True,      # `error` is present only when the check could not run
     responses={
         404: {"description": "File or printer not found"},
     },
@@ -621,7 +627,8 @@ async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[i
     return {row_id: value for row_id, value in await session.execute(select(model.id, name).where(model.id.in_(wanted)))}
 
 
-@router.get("", summary="List active jobs", dependencies=[Depends(require_scope("jobs:read"))])
+@router.get("", summary="List active jobs", response_model=list[JobListOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("jobs:read"))])
 async def list_jobs(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All jobs ordered by queue position. Includes jobs in all statuses."""
     result = await session.execute(select(Job).order_by(Job.queue_position))
@@ -647,7 +654,8 @@ async def list_jobs(session: AsyncSession = Depends(get_session)) -> list[dict]:
     return out
 
 
-@router.get("/history", summary="List job history", dependencies=[Depends(require_scope("jobs:read"))])
+@router.get("/history", summary="List job history", response_model=list[JobHistoryOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("jobs:read"))])
 async def list_history(
     status: str = "complete,cancelled,failed",
     project_id: Optional[int] = None,
@@ -680,6 +688,7 @@ async def list_history(
 @router.get(
     "/{job_id}",
     summary="Get job",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
     },
@@ -698,6 +707,7 @@ MAX_DETAIL_FIELDS = 50
 @router.get(
     "/{job_id}/detail-fields",
     summary="Get generic job detail fields",
+    response_model=JobDetailFieldsOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "No field names, or more than 50"},
@@ -722,6 +732,8 @@ async def get_job_detail_fields(
 @router.get(
     "/{job_id}/details",
     summary="Get job details",
+    response_model=JobDetailsOut,
+    response_model_exclude_unset=True,      # nested `overrides` of a target / printer config is absent when none
     responses={
         404: {"description": "Job not found"},
     },

@@ -17,6 +17,7 @@ from ...plugins.capabilities.filament_inventory import InvSpool
 from ...services.inventory import read as inventory_read, refs as inventory_refs
 from ...services.inventory.preflight import check_spool_sufficiency
 from ...enums import JobStatus
+from ..schemas.jobs import QueueJobOut, QueuePoolOut
 
 logger = logging.getLogger(__name__)
 
@@ -140,14 +141,15 @@ async def _active_jobs_enriched(session: AsyncSession) -> list[dict]:
     return [await _enrich(j, session, spools_by_id, targets_by_job[j.id]) for j in jobs]
 
 
-@router.get("", summary="Get active queue", dependencies=[Depends(require_scope("queue:read"))])
+@router.get("", summary="Get active queue", response_model=list[QueueJobOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("queue:read"))])
 async def get_queue(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All jobs in an active status (queued, slicing, uploading, printing, paused, blocked, failed)
     ordered by queue position ascending."""
     return await _active_jobs_enriched(session)
 
 
-@router.get("/pools", summary="Active print pools", dependencies=[Depends(require_scope("queue:read"))])
+@router.get("/pools", summary="Active print pools", response_model=list[QueuePoolOut], dependencies=[Depends(require_scope("queue:read"))])
 async def get_queue_pools(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Pooled print groups of queued projects (BIZ-362), in queue order: each is one queue entry that idle printers pack their
     next plate from. `warning` says why one is stuck (no eligible printer can take its remaining parts)."""
@@ -165,6 +167,8 @@ async def get_queue_pools(session: AsyncSession = Depends(get_session)) -> list[
 @router.patch(
     "/reorder",
     summary="Reorder queue",
+    response_model=list[QueueJobOut],
+    response_model_exclude_unset=True,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is not in an active status and cannot be reordered"},
