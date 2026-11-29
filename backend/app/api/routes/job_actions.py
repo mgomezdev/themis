@@ -50,11 +50,13 @@ from .jobs import (  # noqa: I001
     router,
 )
 from ...enums import EstimateStatus, JobStatus
+from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut, VerifySliceOut
 
 
 @router.post(
     "/{job_id}/cancel",
     summary="Cancel job",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is in a non-cancellable status"},
@@ -133,6 +135,7 @@ class JobConfigsUpdate(BaseModel):
 @router.patch(
     "/{job_id}/configs",
     summary="Update job configs",
+    response_model=JobOut,
     responses={
         404: {"description": "Job or printer not found"},
         422: {"description": "Job is not in an editable status, or no printer_configs/model_targets given"},
@@ -229,6 +232,7 @@ async def update_job_configs(
 @router.post(
     "/{job_id}/unblock",
     summary="Unblock job",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is not in blocked status"},
@@ -275,6 +279,7 @@ class ReorderBody(BaseModel):
 @router.post(
     "/{job_id}/reorder",
     summary="Reorder job in queue",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is not in a reorderable status or action is invalid"},
@@ -365,6 +370,7 @@ def _build_slice_request(
 @router.post(
     "/{job_id}/verify-slice",
     summary="Test-slice job",
+    response_model=VerifySliceOut,
     responses={
         404: {"description": "Job, printer, file, or printer config not found"},
     },
@@ -433,6 +439,7 @@ _manual_complete_in_flight: set[int] = set()
 @router.post(
     "/{job_id}/complete-manually",
     summary="Manually complete a job without printing it",
+    response_model=JobOut,
     responses={
         404: {"description": "Job, printer, or printer config not found"},
         409: {"description": "Job is terminal, or already being manually completed"},
@@ -550,6 +557,7 @@ async def complete_job_manually(
 @router.get(
     "/{job_id}/slice-failures",
     summary="Get slice failures",
+    response_model=list[SliceFailureOut],
     responses={
         404: {"description": "Job not found"},
     },
@@ -590,6 +598,7 @@ class JobSchedulePatch(BaseModel):
 @router.patch(
     "/{job_id}/schedule",
     summary="Set or clear a job's earliest start time",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         409: {"description": "Job already started or finished"},
@@ -632,6 +641,7 @@ class JobProjectLink(BaseModel):
 @router.patch(
     "/{job_id}/project",
     summary="Link or unlink a job's project",
+    response_model=JobOut,
     responses={
         404: {"description": "Job or project not found"},
         409: {"description": "The job already belongs to another project, or the project is still a draft"},
@@ -670,6 +680,7 @@ async def set_job_project(
 @router.patch(
     "/{job_id}/save-slice",
     summary="Save (or stop saving) a job's slice to the library",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         409: {"description": "Job already finished (its slice is gone)"},
@@ -732,6 +743,7 @@ class JobCostPatch(BaseModel):
 @router.patch(
     "/{job_id}/cost",
     summary="Set job filament cost",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
     },
@@ -768,6 +780,8 @@ class JobResultsBody(BaseModel):
 @router.post(
     "/{job_id}/results",
     summary="Report (or correct) what a finished project plate printed",
+    response_model=JobResultsOut,
+    response_model_exclude_unset=True,      # `requeue_errors` is present only when a repack failed
     responses={
         400: {"description": "Job has no project items"},
         404: {"description": "Job not found"},
@@ -806,6 +820,7 @@ def _now() -> str:
 @router.put(
     "/{job_id}/outcome",
     summary="Mark job outcome",
+    response_model=JobOutcomeOut,
     responses={
         400: {"description": "Job has no project items to mark"},
         404: {"description": "Job not found"},

@@ -1063,7 +1063,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SlicerSendOut"
+                }
               }
             }
           },
@@ -1102,7 +1104,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SlicerSendOut"
+                }
               }
             }
           },
@@ -5251,8 +5255,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/JobListOut"
                   },
                   "type": "array",
                   "title": "Response List Jobs Api V1 Jobs Get"
@@ -5285,9 +5288,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Job Api V1 Jobs Post"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5316,8 +5317,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/OverrideSettingOut"
                   },
                   "type": "array",
                   "title": "Response Override Settings Api V1 Jobs Override Settings Get"
@@ -5352,9 +5352,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Check Overrides Api V1 Jobs Check Overrides Post"
+                  "$ref": "#/components/schemas/OverrideCheckOut"
                 }
               }
             }
@@ -5429,8 +5427,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/JobHistoryOut"
                   },
                   "title": "Response List History Api V1 Jobs History Get"
                 }
@@ -5474,9 +5471,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Job Api V1 Jobs  Job Id  Get"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5551,9 +5546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Job Detail Fields Api V1 Jobs  Job Id  Detail Fields Get"
+                  "$ref": "#/components/schemas/JobDetailFieldsOut"
                 }
               }
             }
@@ -5592,9 +5585,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Job Details Api V1 Jobs  Job Id  Details Get"
+                  "$ref": "#/components/schemas/JobDetailsOut"
                 }
               }
             }
@@ -5640,9 +5631,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Cancel Job Api V1 Jobs  Job Id  Cancel Post"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5691,9 +5680,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Job Configs Api V1 Jobs  Job Id  Configs Patch"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5732,9 +5719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Unblock Job Api V1 Jobs  Job Id  Unblock Post"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5783,9 +5768,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Reorder Job Api V1 Jobs  Job Id  Reorder Post"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5834,9 +5817,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Verify Slice Api V1 Jobs  Job Id  Verify Slice Post"
+                  "$ref": "#/components/schemas/VerifySliceOut"
                 }
               }
             }
@@ -5892,9 +5873,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Complete Job Manually Api V1 Jobs  Job Id  Complete Manually Post"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -5938,8 +5917,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/SliceFailureOut"
                   },
                   "title": "Response Get Slice Failures Api V1 Jobs  Job Id  Slice Failures Get"
                 }
@@ -5997,9 +5975,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Job Schedule Api V1 Jobs  Job Id  Schedule Patch"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -6058,9 +6034,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Job Project Api V1 Jobs  Job Id  Project Patch"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -6119,9 +6093,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Job Save Slice Api V1 Jobs  Job Id  Save Slice Patch"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -6173,9 +6145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Job Cost Api V1 Jobs  Job Id  Cost Patch"
+                  "$ref": "#/components/schemas/JobOut"
                 }
               }
             }
@@ -6231,9 +6201,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Report Job Results Api V1 Jobs  Job Id  Results Post"
+                  "$ref": "#/components/schemas/JobResultsOut"
                 }
               }
             }
@@ -6288,9 +6256,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Mark Job Outcome Api V1 Jobs  Job Id  Outcome Put"
+                  "$ref": "#/components/schemas/JobOutcomeOut"
                 }
               }
             }
@@ -6329,8 +6295,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/JobFieldOut"
                   },
                   "type": "array",
                   "title": "Response List Job Fields Api V1 Job Fields Get"
@@ -9285,8 +9250,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/QueueJobOut"
                   },
                   "type": "array",
                   "title": "Response Get Queue Api V1 Queue Get"
@@ -9312,8 +9276,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/QueuePoolOut"
                   },
                   "type": "array",
                   "title": "Response Get Queue Pools Api V1 Queue Pools Get"
@@ -9349,8 +9312,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/QueueJobOut"
                   },
                   "type": "array",
                   "title": "Response Reorder Queue Api V1 Queue Reorder Patch"
@@ -11376,8 +11338,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EventClassOut"
                   },
                   "type": "array",
                   "title": "Response Catalog Api V1 Events Catalog Get"
@@ -11403,8 +11364,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/EventSubscriberOut"
                   },
                   "type": "array",
                   "title": "Response Subscribers Api V1 Events Subscribers Get"
@@ -11537,8 +11497,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/EventDeliveryOut"
                   },
                   "title": "Response Deliveries Api V1 Events Deliveries Get"
                 }
@@ -11582,9 +11541,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Retry Delivery Api V1 Events Deliveries  Delivery Id  Retry Post"
+                  "$ref": "#/components/schemas/DeliveryRetryOut"
                 }
               }
             }
@@ -12834,6 +12791,29 @@
         ],
         "title": "ArtifactKind"
       },
+      "AssignedPrinterOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "printer_type": {
+            "type": "string",
+            "title": "Printer Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "printer_type"
+        ],
+        "title": "AssignedPrinterOut"
+      },
       "AssumedPlate": {
         "properties": {
           "job_id": {
@@ -13404,6 +13384,24 @@
         "type": "object",
         "title": "CustomerPatch"
       },
+      "DeliveryRetryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "DeliveryRetryOut"
+      },
       "DestinationIn": {
         "properties": {
           "name": {
@@ -13521,6 +13519,48 @@
         },
         "type": "object",
         "title": "DestinationPatch"
+      },
+      "DetailFieldOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "value",
+          "origin",
+          "updated_at"
+        ],
+        "title": "DetailFieldOut",
+        "description": "One job detail field (`job_details.DetailResult`): `status` is ok | unsupported | unavailable | unknown_field."
       },
       "DiscoverOut": {
         "properties": {
@@ -13844,6 +13884,324 @@
         ],
         "title": "EligibilityBody"
       },
+      "EligiblePrinterOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "EligiblePrinterOut"
+      },
+      "EstimateStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "done",
+          "failed"
+        ],
+        "title": "EstimateStatus",
+        "description": "`jobs.estimate_status` (NULL = no estimate requested)."
+      },
+      "EventClassOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "durability": {
+            "type": "string",
+            "enum": [
+              "best_effort",
+              "durable"
+            ],
+            "title": "Durability"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "durability",
+          "description",
+          "source"
+        ],
+        "title": "EventClassOut"
+      },
+      "EventDeliveryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dedup_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dedup Key"
+          },
+          "occurred_at": {
+            "type": "string",
+            "title": "Occurred At"
+          },
+          "entities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Entities"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "subscriber": {
+            "type": "string",
+            "title": "Subscriber"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "title": "Next Attempt At"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "name",
+          "dedup_key",
+          "occurred_at",
+          "entities",
+          "correlation_id",
+          "subscriber",
+          "status",
+          "attempts",
+          "next_attempt_at",
+          "last_attempt_at",
+          "delivered_at",
+          "last_error"
+        ],
+        "title": "EventDeliveryOut"
+      },
+      "EventSubscriberOut": {
+        "properties": {
+          "subscriber": {
+            "type": "string",
+            "title": "Subscriber"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plugin Id"
+          },
+          "delivered": {
+            "type": "integer",
+            "title": "Delivered"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "timed_out": {
+            "type": "integer",
+            "title": "Timed Out"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          },
+          "skipped_inactive": {
+            "type": "integer",
+            "title": "Skipped Inactive"
+          },
+          "queue_depth": {
+            "type": "integer",
+            "title": "Queue Depth"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_error_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error At"
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At"
+          },
+          "last_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event Id"
+          },
+          "durable_pending": {
+            "type": "integer",
+            "title": "Durable Pending"
+          },
+          "durable_dead": {
+            "type": "integer",
+            "title": "Durable Dead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subscriber",
+          "event",
+          "kind",
+          "plugin_id",
+          "delivered",
+          "failed",
+          "timed_out",
+          "dropped",
+          "skipped_inactive",
+          "queue_depth",
+          "last_error",
+          "last_error_at",
+          "last_ok_at",
+          "last_event_id",
+          "durable_pending",
+          "durable_dead"
+        ],
+        "title": "EventSubscriberOut"
+      },
       "FanBody": {
         "properties": {
           "fan": {
@@ -13861,6 +14219,35 @@
           "speed_pct"
         ],
         "title": "FanBody"
+      },
+      "FilamentMatchOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "slots": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Slots"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "slots",
+          "reasons"
+        ],
+        "title": "FilamentMatchOut"
       },
       "FilamentPatchBody": {
         "properties": {
@@ -15053,6 +15440,2542 @@
         ],
         "title": "JobCreate"
       },
+      "JobDetailFieldsOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DetailFieldOut"
+            },
+            "type": "object",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "fields"
+        ],
+        "title": "JobDetailFieldsOut"
+      },
+      "JobDetailsOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "min_bed_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bed Mm"
+          },
+          "printer_preference": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Preference"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "send_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "project_item_quantities": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Item Quantities"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "actual_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Grams"
+          },
+          "actual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Seconds"
+          },
+          "actual_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Breakdown"
+          },
+          "deduction_skipped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Skipped"
+          },
+          "deduction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Note"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "estimate_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams"
+          },
+          "estimate_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Breakdown"
+          },
+          "estimate_preset_label": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Preset Label"
+          },
+          "filament_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "save_slice": {
+            "type": "boolean",
+            "title": "Save Slice"
+          },
+          "save_slice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Slice Name"
+          },
+          "allow_cached_slice": {
+            "type": "boolean",
+            "title": "Allow Cached Slice"
+          },
+          "sliced_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Version Id"
+          },
+          "slice_cache_info": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Cache Info"
+          },
+          "block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Reason"
+          },
+          "unmatched_filaments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Unmatched Filaments"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPlateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "printer_configs": {
+            "items": {
+              "$ref": "#/components/schemas/JobPrinterConfigOut"
+            },
+            "type": "array",
+            "title": "Printer Configs"
+          },
+          "model_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTargetOut"
+            },
+            "type": "array",
+            "title": "Model Targets"
+          },
+          "assigned_printer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignedPrinterOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filament_grams_live": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Grams Live"
+          },
+          "estimated_seconds_live": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Seconds Live"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uploaded_file_id",
+          "plate_number",
+          "order_id",
+          "project_id",
+          "assigned_printer_id",
+          "queue_position",
+          "status",
+          "overrides",
+          "min_bed_mm",
+          "printer_preference",
+          "source_app",
+          "send_id",
+          "outcome",
+          "project_item_quantities",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "actual_filament_grams",
+          "actual_seconds",
+          "actual_filament_breakdown",
+          "deduction_skipped",
+          "deduction_note",
+          "estimate_status",
+          "estimate_seconds",
+          "estimate_filament_grams",
+          "estimate_filament_breakdown",
+          "estimate_preset_label",
+          "filament_cost",
+          "not_before",
+          "save_slice",
+          "save_slice_name",
+          "allow_cached_slice",
+          "sliced_version_id",
+          "slice_cache_info",
+          "block_reason",
+          "unmatched_filaments",
+          "file",
+          "plate",
+          "printer_configs",
+          "model_targets",
+          "assigned_printer",
+          "filament_grams_live",
+          "estimated_seconds_live"
+        ],
+        "title": "JobDetailsOut",
+        "description": "`GET /jobs/{id}/details`: the job screen's shape. Serve with `response_model_exclude_unset=True` (nested `overrides`)."
+      },
+      "JobFieldOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/JobFieldSourceOut"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "sources"
+        ],
+        "title": "JobFieldOut"
+      },
+      "JobFieldSourceOut": {
+        "properties": {
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "type_hint": {
+            "type": "string",
+            "title": "Type Hint"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugin_id",
+          "description",
+          "type_hint",
+          "supported"
+        ],
+        "title": "JobFieldSourceOut"
+      },
+      "JobFileOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "original_filename": {
+            "type": "string",
+            "title": "Original Filename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "original_filename"
+        ],
+        "title": "JobFileOut"
+      },
+      "JobHistoryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "min_bed_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bed Mm"
+          },
+          "printer_preference": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Preference"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "send_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "project_item_quantities": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Item Quantities"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "actual_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Grams"
+          },
+          "actual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Seconds"
+          },
+          "actual_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Breakdown"
+          },
+          "deduction_skipped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Skipped"
+          },
+          "deduction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Note"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "estimate_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams"
+          },
+          "estimate_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Breakdown"
+          },
+          "estimate_preset_label": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Preset Label"
+          },
+          "filament_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "save_slice": {
+            "type": "boolean",
+            "title": "Save Slice"
+          },
+          "save_slice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Slice Name"
+          },
+          "allow_cached_slice": {
+            "type": "boolean",
+            "title": "Allow Cached Slice"
+          },
+          "sliced_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Version Id"
+          },
+          "slice_cache_info": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Cache Info"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uploaded_file_id",
+          "plate_number",
+          "order_id",
+          "project_id",
+          "assigned_printer_id",
+          "queue_position",
+          "status",
+          "overrides",
+          "min_bed_mm",
+          "printer_preference",
+          "source_app",
+          "send_id",
+          "outcome",
+          "project_item_quantities",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "actual_filament_grams",
+          "actual_seconds",
+          "actual_filament_breakdown",
+          "deduction_skipped",
+          "deduction_note",
+          "estimate_status",
+          "estimate_seconds",
+          "estimate_filament_grams",
+          "estimate_filament_breakdown",
+          "estimate_preset_label",
+          "filament_cost",
+          "not_before",
+          "save_slice",
+          "save_slice_name",
+          "allow_cached_slice",
+          "sliced_version_id",
+          "slice_cache_info",
+          "file_name",
+          "printer_name",
+          "project_name"
+        ],
+        "title": "JobHistoryOut",
+        "description": "`GET /jobs/history`: a job plus the names of its file, printer and project (null when gone)."
+      },
+      "JobListOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "min_bed_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bed Mm"
+          },
+          "printer_preference": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Preference"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "send_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "project_item_quantities": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Item Quantities"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "actual_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Grams"
+          },
+          "actual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Seconds"
+          },
+          "actual_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Breakdown"
+          },
+          "deduction_skipped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Skipped"
+          },
+          "deduction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Note"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "estimate_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams"
+          },
+          "estimate_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Breakdown"
+          },
+          "estimate_preset_label": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Preset Label"
+          },
+          "filament_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "save_slice": {
+            "type": "boolean",
+            "title": "Save Slice"
+          },
+          "save_slice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Slice Name"
+          },
+          "allow_cached_slice": {
+            "type": "boolean",
+            "title": "Allow Cached Slice"
+          },
+          "sliced_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Version Id"
+          },
+          "slice_cache_info": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Cache Info"
+          },
+          "materials": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Materials"
+          },
+          "eligible_printers": {
+            "items": {
+              "$ref": "#/components/schemas/EligiblePrinterOut"
+            },
+            "type": "array",
+            "title": "Eligible Printers"
+          },
+          "model_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTargetOut"
+            },
+            "type": "array",
+            "title": "Model Targets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uploaded_file_id",
+          "plate_number",
+          "order_id",
+          "project_id",
+          "assigned_printer_id",
+          "queue_position",
+          "status",
+          "overrides",
+          "min_bed_mm",
+          "printer_preference",
+          "source_app",
+          "send_id",
+          "outcome",
+          "project_item_quantities",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "actual_filament_grams",
+          "actual_seconds",
+          "actual_filament_breakdown",
+          "deduction_skipped",
+          "deduction_note",
+          "estimate_status",
+          "estimate_seconds",
+          "estimate_filament_grams",
+          "estimate_filament_breakdown",
+          "estimate_preset_label",
+          "filament_cost",
+          "not_before",
+          "save_slice",
+          "save_slice_name",
+          "allow_cached_slice",
+          "sliced_version_id",
+          "slice_cache_info",
+          "materials",
+          "eligible_printers",
+          "model_targets"
+        ],
+        "title": "JobListOut",
+        "description": "`GET /jobs`: a job plus its materials, eligible printers and make/model targets."
+      },
+      "JobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "min_bed_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bed Mm"
+          },
+          "printer_preference": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Preference"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "send_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "project_item_quantities": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Item Quantities"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "actual_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Grams"
+          },
+          "actual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Seconds"
+          },
+          "actual_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Breakdown"
+          },
+          "deduction_skipped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Skipped"
+          },
+          "deduction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Note"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "estimate_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams"
+          },
+          "estimate_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Breakdown"
+          },
+          "estimate_preset_label": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Preset Label"
+          },
+          "filament_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "save_slice": {
+            "type": "boolean",
+            "title": "Save Slice"
+          },
+          "save_slice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Slice Name"
+          },
+          "allow_cached_slice": {
+            "type": "boolean",
+            "title": "Allow Cached Slice"
+          },
+          "sliced_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Version Id"
+          },
+          "slice_cache_info": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Cache Info"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uploaded_file_id",
+          "plate_number",
+          "order_id",
+          "project_id",
+          "assigned_printer_id",
+          "queue_position",
+          "status",
+          "overrides",
+          "min_bed_mm",
+          "printer_preference",
+          "source_app",
+          "send_id",
+          "outcome",
+          "project_item_quantities",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "actual_filament_grams",
+          "actual_seconds",
+          "actual_filament_breakdown",
+          "deduction_skipped",
+          "deduction_note",
+          "estimate_status",
+          "estimate_seconds",
+          "estimate_filament_grams",
+          "estimate_filament_breakdown",
+          "estimate_preset_label",
+          "filament_cost",
+          "not_before",
+          "save_slice",
+          "save_slice_name",
+          "allow_cached_slice",
+          "sliced_version_id",
+          "slice_cache_info"
+        ],
+        "title": "JobOut",
+        "description": "A job as `jobs._to_dict` returns it: every key is always present, a value may be null."
+      },
+      "JobOutcomeOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "min_bed_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bed Mm"
+          },
+          "printer_preference": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Preference"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "send_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "project_item_quantities": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Item Quantities"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "actual_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Grams"
+          },
+          "actual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Seconds"
+          },
+          "actual_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Breakdown"
+          },
+          "deduction_skipped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Skipped"
+          },
+          "deduction_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduction Note"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "estimate_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams"
+          },
+          "estimate_filament_breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Breakdown"
+          },
+          "estimate_preset_label": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Preset Label"
+          },
+          "filament_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "save_slice": {
+            "type": "boolean",
+            "title": "Save Slice"
+          },
+          "save_slice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Slice Name"
+          },
+          "allow_cached_slice": {
+            "type": "boolean",
+            "title": "Allow Cached Slice"
+          },
+          "sliced_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Version Id"
+          },
+          "slice_cache_info": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Cache Info"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/OutcomeFailureOut"
+            },
+            "type": "array",
+            "title": "Failures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uploaded_file_id",
+          "plate_number",
+          "order_id",
+          "project_id",
+          "assigned_printer_id",
+          "queue_position",
+          "status",
+          "overrides",
+          "min_bed_mm",
+          "printer_preference",
+          "source_app",
+          "send_id",
+          "outcome",
+          "project_item_quantities",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "actual_filament_grams",
+          "actual_seconds",
+          "actual_filament_breakdown",
+          "deduction_skipped",
+          "deduction_note",
+          "estimate_status",
+          "estimate_seconds",
+          "estimate_filament_grams",
+          "estimate_filament_breakdown",
+          "estimate_preset_label",
+          "filament_cost",
+          "not_before",
+          "save_slice",
+          "save_slice_name",
+          "allow_cached_slice",
+          "sliced_version_id",
+          "slice_cache_info",
+          "failures"
+        ],
+        "title": "JobOutcomeOut"
+      },
+      "JobPlateOut": {
+        "properties": {
+          "estimated_time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Time"
+          },
+          "filament_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament G"
+          },
+          "thumbnail_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estimated_time",
+          "filament_g",
+          "thumbnail_path"
+        ],
+        "title": "JobPlateOut"
+      },
+      "JobPrinterConfigOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "printer_type": {
+            "type": "string",
+            "title": "Printer Type"
+          },
+          "print_profile": {
+            "type": "string",
+            "title": "Print Profile"
+          },
+          "filament_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profile"
+          },
+          "filament_manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Manufacturer"
+          },
+          "filament_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Type"
+          },
+          "filament_subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Subtype"
+          },
+          "filament_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Color"
+          },
+          "tool_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Index"
+          },
+          "filament_map": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Map"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "slice_failed": {
+            "type": "boolean",
+            "title": "Slice Failed"
+          },
+          "slice_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Error"
+          },
+          "filament_match": {
+            "$ref": "#/components/schemas/FilamentMatchOut"
+          },
+          "from_model_target": {
+            "type": "boolean",
+            "title": "From Model Target"
+          },
+          "low_stock_warning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpoolWarningOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "printer_type",
+          "print_profile",
+          "filament_profile",
+          "filament_manufacturer",
+          "filament_type",
+          "filament_subtype",
+          "filament_color",
+          "tool_index",
+          "filament_map",
+          "slice_failed",
+          "slice_error",
+          "filament_match",
+          "from_model_target",
+          "low_stock_warning"
+        ],
+        "title": "JobPrinterConfigOut",
+        "description": "`overrides` is absent (not null) when the config has none: serve with `response_model_exclude_unset=True`."
+      },
       "JobProjectLink": {
         "properties": {
           "project_id": {
@@ -15084,6 +18007,50 @@
         "type": "object",
         "title": "JobResultsBody",
         "description": "Per part, how many failed; parts not listed all succeeded."
+      },
+      "JobResultsOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "requeued_job_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Requeued Job Ids"
+          },
+          "held": {
+            "items": {
+              "$ref": "#/components/schemas/HeldPart"
+            },
+            "type": "array",
+            "title": "Held"
+          },
+          "requeue_errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requeue Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "requeued_job_ids",
+          "held"
+        ],
+        "title": "JobResultsOut",
+        "description": "`requeue_errors` is absent unless a repack failed (serve with `response_model_exclude_unset=True`)."
       },
       "JobSaveSlicePatch": {
         "properties": {
@@ -15126,6 +18093,23 @@
         },
         "type": "object",
         "title": "JobSchedulePatch"
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "blocked",
+          "slicing",
+          "sliced",
+          "uploading",
+          "printing",
+          "paused",
+          "complete",
+          "failed",
+          "cancelled"
+        ],
+        "title": "JobStatus",
+        "description": "`jobs.status`."
       },
       "JogBody": {
         "properties": {
@@ -15969,6 +18953,133 @@
         "title": "ModelTargetInput",
         "description": "Eligible on *any* printer of the registry model `model_uuid` (BIZ-294); null = any printer at all (BIZ-357).\nNo `tool_index` / slot-based `filament_map`: slot numbers differ from printer to printer."
       },
+      "ModelTargetOut": {
+        "properties": {
+          "model_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Uuid"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "print_profile": {
+            "type": "string",
+            "title": "Print Profile"
+          },
+          "filament_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profile"
+          },
+          "filament_manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Manufacturer"
+          },
+          "filament_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Type"
+          },
+          "filament_subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Subtype"
+          },
+          "filament_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Color"
+          },
+          "filament_map": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Map"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_uuid",
+          "model_label",
+          "print_profile",
+          "filament_profile",
+          "filament_manufacturer",
+          "filament_type",
+          "filament_subtype",
+          "filament_color",
+          "filament_map"
+        ],
+        "title": "ModelTargetOut",
+        "description": "`overrides` is absent (not null) when the target has none: serve with `response_model_exclude_unset=True`."
+      },
       "NozzleTempBody": {
         "properties": {
           "celsius": {
@@ -16370,6 +19481,73 @@
         ],
         "title": "OutcomeFailureItem"
       },
+      "OutcomeFailureOut": {
+        "properties": {
+          "project_item_id": {
+            "type": "integer",
+            "title": "Project Item Id"
+          },
+          "quantity_failed": {
+            "type": "integer",
+            "title": "Quantity Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_item_id",
+          "quantity_failed"
+        ],
+        "title": "OutcomeFailureOut"
+      },
+      "OverrideCheckOut": {
+        "properties": {
+          "has_embedded_settings": {
+            "type": "boolean",
+            "title": "Has Embedded Settings"
+          },
+          "has_findings": {
+            "type": "boolean",
+            "title": "Has Findings"
+          },
+          "setting_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChangeOut"
+            },
+            "type": "array",
+            "title": "Setting Changes"
+          },
+          "slot_warning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlotWarningOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "has_embedded_settings",
+          "has_findings",
+          "setting_changes",
+          "slot_warning"
+        ],
+        "title": "OverrideCheckOut",
+        "description": "`error` is absent unless the check could not run (serve with `response_model_exclude_unset=True`)."
+      },
       "OverrideCheckRequest": {
         "properties": {
           "uploaded_file_id": {
@@ -16426,6 +19604,37 @@
           "print_profile"
         ],
         "title": "OverrideCheckRequest"
+      },
+      "OverrideSettingOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "options"
+        ],
+        "title": "OverrideSettingOut"
       },
       "PartResult": {
         "properties": {
@@ -19465,6 +22674,289 @@
         ],
         "title": "QueueConfigOut"
       },
+      "QueueJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "save_slice": {
+            "type": "boolean",
+            "title": "Save Slice"
+          },
+          "save_slice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Slice Name"
+          },
+          "allow_cached_slice": {
+            "type": "boolean",
+            "title": "Allow Cached Slice"
+          },
+          "sliced_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Version Id"
+          },
+          "slice_cache_info": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Cache Info"
+          },
+          "pool_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Group Id"
+          },
+          "materials": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Materials"
+          },
+          "eligible_printers": {
+            "items": {
+              "$ref": "#/components/schemas/EligiblePrinterOut"
+            },
+            "type": "array",
+            "title": "Eligible Printers"
+          },
+          "model_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTargetOut"
+            },
+            "type": "array",
+            "title": "Model Targets"
+          },
+          "low_stock_warning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpoolWarningOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uploaded_file_id",
+          "plate_number",
+          "order_id",
+          "assigned_printer_id",
+          "queue_position",
+          "status",
+          "block_reason",
+          "created_at",
+          "updated_at",
+          "save_slice",
+          "save_slice_name",
+          "allow_cached_slice",
+          "sliced_version_id",
+          "slice_cache_info",
+          "pool_group_id",
+          "materials",
+          "eligible_printers",
+          "model_targets",
+          "low_stock_warning"
+        ],
+        "title": "QueueJobOut",
+        "description": "An active job (`queue._enrich`): fewer job keys than `JobOut`, plus its materials, eligible printers and low-stock warning."
+      },
+      "QueuePoolOut": {
+        "properties": {
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Done"
+          },
+          "printing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Printing"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Left"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "name",
+          "project_id",
+          "project_name",
+          "queue_position",
+          "done",
+          "printing",
+          "left",
+          "warning"
+        ],
+        "title": "QueuePoolOut"
+      },
       "RecoverConfirm": {
         "properties": {
           "code": {
@@ -19726,6 +23218,29 @@
         ],
         "title": "SavedPrinterTestOut"
       },
+      "SettingChangeOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "from": {
+            "type": "string",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "from",
+          "to"
+        ],
+        "title": "SettingChangeOut"
+      },
       "SettingsIn": {
         "properties": {
           "deduct_on_complete": {
@@ -19752,6 +23267,48 @@
         },
         "type": "object",
         "title": "SettingsIn"
+      },
+      "SliceFailureOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "print_profile": {
+            "type": "string",
+            "title": "Print Profile"
+          },
+          "filament_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profile"
+          },
+          "slice_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "print_profile",
+          "filament_profile",
+          "slice_error"
+        ],
+        "title": "SliceFailureOut"
       },
       "SlicerMappingOut": {
         "properties": {
@@ -19802,6 +23359,86 @@
           "is_default"
         ],
         "title": "SlicerMappingOut"
+      },
+      "SlicerSendCreated": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "job_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Ids"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "SlicerSendCreated",
+        "description": "What a send created: a job (`job_id`, `file_id`) or project work (`project_id`, `group_id`, `job_ids`). Each key is present\nonly for its kind (serve with `response_model_exclude_unset=True`); a stored record may carry more, which pass through."
       },
       "SlicerSendInput": {
         "properties": {
@@ -19890,6 +23527,46 @@
         ],
         "title": "SlicerSendInput"
       },
+      "SlicerSendOut": {
+        "properties": {
+          "send_id": {
+            "type": "string",
+            "title": "Send Id"
+          },
+          "source_app": {
+            "type": "string",
+            "title": "Source App"
+          },
+          "created": {
+            "$ref": "#/components/schemas/SlicerSendCreated"
+          },
+          "can_update": {
+            "type": "boolean",
+            "title": "Can Update"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "send_id",
+          "source_app",
+          "created",
+          "can_update",
+          "status"
+        ],
+        "title": "SlicerSendOut",
+        "description": "`status` is the job's status, `deleted` when the job is gone, null for a project send."
+      },
       "SlicerSuggestionsOut": {
         "properties": {
           "provider_plugin_id": {
@@ -19958,6 +23635,24 @@
           "conflicts"
         ],
         "title": "SlotConflictsOut"
+      },
+      "SlotWarningOut": {
+        "properties": {
+          "used_slots": {
+            "type": "integer",
+            "title": "Used Slots"
+          },
+          "printer_slots": {
+            "type": "integer",
+            "title": "Printer Slots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "used_slots",
+          "printer_slots"
+        ],
+        "title": "SlotWarningOut"
       },
       "SourceOut": {
         "properties": {
@@ -20120,6 +23815,66 @@
         },
         "type": "object",
         "title": "SpoolPatch"
+      },
+      "SpoolWarningOut": {
+        "properties": {
+          "spool_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Spool Id"
+          },
+          "spool_ref": {
+            "type": "string",
+            "title": "Spool Ref"
+          },
+          "spool_label": {
+            "type": "string",
+            "title": "Spool Label"
+          },
+          "remaining_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Remaining G"
+          },
+          "needed_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Needed G"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spool_id",
+          "spool_ref",
+          "spool_label",
+          "remaining_g",
+          "needed_g",
+          "message"
+        ],
+        "title": "SpoolWarningOut",
+        "description": "`inventory.preflight.check_spool_sufficiency`: the spool is short of what the job needs."
       },
       "SpoolmanConfigIn": {
         "properties": {
@@ -20574,6 +24329,31 @@
           "printer_id"
         ],
         "title": "VerifySliceBody"
+      },
+      "VerifySliceOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "error"
+        ],
+        "title": "VerifySliceOut"
       },
       "WaiverOut": {
         "properties": {

@@ -27,6 +27,7 @@ from .project_children import add_item
 from .project_groups import GroupPatch, patch_group
 from . import projects as project_routes
 from ...enums import EstimateStatus, JobStatus
+from ..schemas.jobs import SlicerSendOut
 
 router = APIRouter(prefix="/api/v1/slicer-sends", tags=["slicer-sends"],
                    dependencies=[Depends(require_scope("jobs:read"))])
@@ -102,7 +103,8 @@ async def _reply(session, record):
             "can_update":await _can_update(session,result),"status":status}
 
 
-@router.get("/{send_id}",summary="Look up a slicer send and whether it can still be updated")
+@router.get("/{send_id}",summary="Look up a slicer send and whether it can still be updated",response_model=SlicerSendOut,
+            response_model_exclude_unset=True)
 async def get_send(send_id: UUID, request: Request, session: AsyncSession = Depends(get_session)):
     # Require authentication before revealing whether a UUID exists.
     await require_scope("jobs:read")(request,session)
@@ -137,7 +139,8 @@ async def _replace_job(session, old, fresh):
     return old_id
 
 
-@router.post("",status_code=201,summary="Create, retry or update an atomic slicer send",
+@router.post("",status_code=201,summary="Create, retry or update an atomic slicer send",response_model=SlicerSendOut,
+             response_model_exclude_unset=True,
              responses={409:{"description":"Different payload or work already generated/started"}})
 async def send(body: SlicerSendInput, request: Request, response: Response, session: AsyncSession = Depends(get_session)):
     cleanup = []

@@ -31,9 +31,6 @@ GET /api/v1/customers                                                    # R5: c
 GET /api/v1/customers/unlinked-projects                                  # R5: customers.py not converted yet
 GET /api/v1/customers/{customer_id}                                      # R5: customers.py not converted yet
 GET /api/v1/customers/{customer_id}/payments                             # R5: customers.py not converted yet
-GET /api/v1/events/catalog                                               # R3: events.py not converted yet
-GET /api/v1/events/deliveries                                            # R3: events.py not converted yet
-GET /api/v1/events/subscribers                                           # R3: events.py not converted yet
 GET /api/v1/files                                                        # R6: files.py not converted yet
 GET /api/v1/files/dirs                                                   # R6: files.py not converted yet
 GET /api/v1/files/tree                                                   # R6: files.py not converted yet
@@ -52,14 +49,6 @@ GET /api/v1/inventory/settings                                           # R7: i
 GET /api/v1/inventory/spools                                             # R7: inventory.py not converted yet
 GET /api/v1/inventory/sync-status                                        # R7: inventory.py not converted yet
 GET /api/v1/inventory/tracking                                           # R7: inventory.py not converted yet
-GET /api/v1/job-fields                                                   # R3: job_fields.py not converted yet
-GET /api/v1/jobs                                                         # R3: jobs.py not converted yet
-GET /api/v1/jobs/history                                                 # R3: jobs.py not converted yet
-GET /api/v1/jobs/override-settings                                       # R3: jobs.py not converted yet
-GET /api/v1/jobs/{job_id}                                                # R3: jobs.py not converted yet
-GET /api/v1/jobs/{job_id}/detail-fields                                  # R3: jobs.py not converted yet
-GET /api/v1/jobs/{job_id}/details                                        # R3: jobs.py not converted yet
-GET /api/v1/jobs/{job_id}/slice-failures                                 # R3: job_actions.py not converted yet
 GET /api/v1/laminus/catalog                                              # R8: laminus.py not converted yet
 GET /api/v1/laminus/catalog/status                                       # R8: laminus.py not converted yet
 GET /api/v1/maintenance/items                                            # R9: maintenance.py not converted yet
@@ -87,11 +76,8 @@ GET /api/v1/projects/{project_id}/parts                                  # R4: p
 GET /api/v1/projects/{project_id}/payments                               # R5: payments.py not converted yet
 GET /api/v1/projects/{project_id}/review                                 # R4: project_generate.py not converted yet
 GET /api/v1/public/projects/{token}                                      # R5: public.py not converted yet
-GET /api/v1/queue                                                        # R3: queue.py not converted yet
-GET /api/v1/queue/pools                                                  # R3: queue.py not converted yet
 GET /api/v1/settings/fleet-backup                                        # R8: settings.py not converted yet
 GET /api/v1/settings/print-conversion                                    # R8: settings.py not converted yet
-GET /api/v1/slicer-sends/{send_id}                                       # R3: slicer_sends.py not converted yet
 GET /api/v1/spoolman/filaments                                           # R8: plugin-mounted router, not converted yet
 GET /api/v1/spoolman/spools                                              # R8: plugin-mounted router, not converted yet
 GET /api/v1/system/restart                                               # R8: plugin_install.py not converted yet
@@ -106,17 +92,11 @@ PATCH /api/v1/files/{file_id}                                            # R6: f
 PATCH /api/v1/inventory/materials/{ref}                                  # R7: inventory.py not converted yet
 PATCH /api/v1/inventory/materials/{ref}/profile-links                    # R7: inventory.py not converted yet
 PATCH /api/v1/inventory/spools/{ref}                                     # R7: inventory.py not converted yet
-PATCH /api/v1/jobs/{job_id}/configs                                      # R3: job_actions.py not converted yet
-PATCH /api/v1/jobs/{job_id}/cost                                         # R3: job_actions.py not converted yet
-PATCH /api/v1/jobs/{job_id}/project                                      # R3: job_actions.py not converted yet
-PATCH /api/v1/jobs/{job_id}/save-slice                                   # R3: job_actions.py not converted yet
-PATCH /api/v1/jobs/{job_id}/schedule                                     # R3: job_actions.py not converted yet
 PATCH /api/v1/maintenance/items/{item_id}                                # R9: maintenance.py not converted yet
 PATCH /api/v1/orders/{order_id}                                          # R5: orders.py not converted yet
 PATCH /api/v1/projects/{project_id}                                      # R4: projects.py not converted yet
 PATCH /api/v1/projects/{project_id}/groups/{group_id}                    # R4: project_groups.py not converted yet
 PATCH /api/v1/projects/{project_id}/payments/{payment_id}                # R5: payments.py not converted yet
-PATCH /api/v1/queue/reorder                                              # R3: queue.py not converted yet
 PATCH /api/v1/spoolman/filaments/{filament_id}                           # R8: plugin-mounted router, not converted yet
 PATCH /api/v1/tags/{tag_id}                                              # R6: tags.py not converted yet
 PATCH /api/v1/webhooks/{destination_id}                                  # R9: webhooks.py not converted yet
@@ -133,7 +113,6 @@ POST /api/v1/customer/projects/{project_id}/files                        # R5: c
 POST /api/v1/customer/projects/{project_id}/quote/accept                 # R5: customer_portal.py not converted yet
 POST /api/v1/customers                                                   # R5: customers.py not converted yet
 POST /api/v1/customers/link-projects                                     # R5: customers.py not converted yet
-POST /api/v1/events/deliveries/{delivery_id}/retry                       # R3: events.py not converted yet
 POST /api/v1/files/folders                                               # R6: files.py not converted yet
 POST /api/v1/files/rescan                                                # R6: files.py not converted yet
 POST /api/v1/files/upload                                                # R6: files.py not converted yet
@@ -149,14 +128,6 @@ POST /api/v1/inventory/spools                                            # R7: i
 POST /api/v1/inventory/spools/{ref}/archive                              # R7: inventory.py not converted yet
 POST /api/v1/inventory/spools/{ref}/resume-tracking                      # R7: inventory.py not converted yet
 POST /api/v1/inventory/sync-now                                          # R7: inventory.py not converted yet
-POST /api/v1/jobs                                                        # R3: jobs.py not converted yet
-POST /api/v1/jobs/check-overrides                                        # R3: jobs.py not converted yet
-POST /api/v1/jobs/{job_id}/cancel                                        # R3: job_actions.py not converted yet
-POST /api/v1/jobs/{job_id}/complete-manually                             # R3: job_actions.py not converted yet
-POST /api/v1/jobs/{job_id}/reorder                                       # R3: job_actions.py not converted yet
-POST /api/v1/jobs/{job_id}/results                                       # R3: job_actions.py not converted yet
-POST /api/v1/jobs/{job_id}/unblock                                       # R3: job_actions.py not converted yet
-POST /api/v1/jobs/{job_id}/verify-slice                                  # R3: job_actions.py not converted yet
 POST /api/v1/laminus/catalog/confirm-remap                               # R8: laminus.py not converted yet
 POST /api/v1/laminus/catalog/refresh                                     # R8: laminus.py not converted yet
 POST /api/v1/laminus/catalog/rescan                                      # R8: laminus.py not converted yet
@@ -181,7 +152,6 @@ POST /api/v1/projects/{project_id}/parts                                 # R4: p
 POST /api/v1/projects/{project_id}/payments                              # R5: payments.py not converted yet
 POST /api/v1/projects/{project_id}/promote                               # R4: projects.py not converted yet
 POST /api/v1/settings/spoolman/test                                      # R8: plugin-mounted router, not converted yet
-POST /api/v1/slicer-sends                                                # R3: slicer_sends.py not converted yet
 POST /api/v1/spoolman/sync-now                                           # R8: plugin-mounted router, not converted yet
 POST /api/v1/system/restart                                              # R8: plugin_install.py not converted yet
 POST /api/v1/tags                                                        # R6: tags.py not converted yet
@@ -194,7 +164,6 @@ PUT /api/v1/capabilities/{cap}/{rest:path}                               # R8: c
 PUT /api/v1/files/{file_id}/eligibility                                  # R6: files.py not converted yet
 PUT /api/v1/inventory/settings                                           # R7: inventory.py not converted yet
 PUT /api/v1/inventory/spools/{ref}/remaining                             # R7: inventory.py not converted yet
-PUT /api/v1/jobs/{job_id}/outcome                                        # R3: job_actions.py not converted yet
 PUT /api/v1/maintenance/items/{item_id}/triggers                         # R9: maintenance.py not converted yet
 PUT /api/v1/plugins/{plugin_id}                                          # R8: plugins.py not converted yet
 PUT /api/v1/projects/{project_id}/groups/order                           # R4: project_groups.py not converted yet
