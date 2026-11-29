@@ -9,7 +9,6 @@ DELETE /api/v1/files/{file_id}                                           # R6: f
 DELETE /api/v1/files/{file_id}/tags/{tag_id}                             # R6: files.py not converted yet
 DELETE /api/v1/maintenance/items/{item_id}                               # R9: maintenance.py not converted yet
 DELETE /api/v1/plugins/{plugin_id}                                       # R8: plugin_install.py not converted yet
-DELETE /api/v1/printers/{printer_id}/files                               # R2: printer_files.py not converted yet
 DELETE /api/v1/projects/{project_id}                                     # R4: projects.py not converted yet
 DELETE /api/v1/projects/{project_id}/items/{item_id}                     # R4: project_children.py not converted yet
 DELETE /api/v1/projects/{project_id}/labor/{labor_id}                    # R5: labor.py not converted yet
@@ -24,7 +23,6 @@ GET /api/v1/alarms/summary                                               # R9: a
 GET /api/v1/api-keys                                                     # R9: api_keys.py not converted yet
 GET /api/v1/api-keys/scopes                                              # R9: api_keys.py not converted yet
 GET /api/v1/auth/me                                                      # R9: session.py not converted yet
-GET /api/v1/cameras/stats                                                # R2: cameras.py not converted yet
 GET /api/v1/capabilities                                                 # R8: capabilities.py not converted yet
 GET /api/v1/capabilities/{cap}/{rest:path}                               # R8: capabilities.py not converted yet
 GET /api/v1/customer/projects                                            # R5: customer_portal.py not converted yet
@@ -74,13 +72,9 @@ GET /api/v1/plugins/local_inventory/weight-log                           # R8: p
 GET /api/v1/plugins/{plugin_id}                                          # R8: plugins.py not converted yet
 GET /api/v1/plugins/{plugin_id}/ui/{tab_id}                              # R8: plugins.py not converted yet
 GET /api/v1/plugins/{plugin_id}/updates                                  # R8: plugin_install.py not converted yet
-GET /api/v1/printer-models                                               # R2: printer_models.py not converted yet
-GET /api/v1/printer-models/{model_uuid}/slicer-profiles                  # R2: printer_model_slicer_profiles.py not converted yet
-GET /api/v1/printer-models/{model_uuid}/slicer-profiles/suggestions      # R2: printer_model_slicer_profiles.py not converted yet
-GET /api/v1/printers/{printer_id}/camera                                 # R2: printer_camera.py not converted yet
-GET /api/v1/printers/{printer_id}/files                                  # R2: printer_files.py not converted yet
+GET /api/v1/printers/{printer_id}/camera                                 # binary/stream: StreamingResponse (MJPEG)
 GET /api/v1/printers/{printer_id}/image                                  # binary image: FileResponse (response_class), no JSON body
-GET /api/v1/printers/{printer_id}/snapshot                               # R2: printer_camera.py not converted yet
+GET /api/v1/printers/{printer_id}/snapshot                               # binary/stream: image/jpeg Response
 GET /api/v1/projects                                                     # R4: projects.py not converted yet
 GET /api/v1/projects/{project_id}                                        # R4: projects.py not converted yet
 GET /api/v1/projects/{project_id}/failures                               # R4: project_generate.py not converted yet
@@ -119,8 +113,6 @@ PATCH /api/v1/jobs/{job_id}/save-slice                                   # R3: j
 PATCH /api/v1/jobs/{job_id}/schedule                                     # R3: job_actions.py not converted yet
 PATCH /api/v1/maintenance/items/{item_id}                                # R9: maintenance.py not converted yet
 PATCH /api/v1/orders/{order_id}                                          # R5: orders.py not converted yet
-PATCH /api/v1/printer-models/{model_uuid}                                # R2: printer_models.py not converted yet
-PATCH /api/v1/printer-models/{model_uuid}/slicer-profiles/{mapping_id}   # R2: printer_model_slicer_profiles.py not converted yet
 PATCH /api/v1/projects/{project_id}                                      # R4: projects.py not converted yet
 PATCH /api/v1/projects/{project_id}/groups/{group_id}                    # R4: project_groups.py not converted yet
 PATCH /api/v1/projects/{project_id}/payments/{payment_id}                # R5: payments.py not converted yet
@@ -177,22 +169,7 @@ POST /api/v1/plugins/install/{token}/commit                              # R8: p
 POST /api/v1/plugins/{plugin_id}/rollback                                # R8: plugin_install.py not converted yet
 POST /api/v1/plugins/{plugin_id}/test                                    # R8: plugins.py not converted yet
 POST /api/v1/plugins/{plugin_id}/upgrade                                 # R8: plugin_install.py not converted yet
-POST /api/v1/printer-models/{model_uuid}/slicer-profiles                 # R2: printer_model_slicer_profiles.py not converted yet
-POST /api/v1/printers/{printer_id}/bed-temp                              # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/chamber-temp                          # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/fan                                   # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/files/print                           # R2: printer_files.py not converted yet
-POST /api/v1/printers/{printer_id}/files/to-library                      # R2: printer_files.py not converted yet
-POST /api/v1/printers/{printer_id}/home                                  # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/jog                                   # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/jog-z                                 # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/light                                 # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/nozzle-temp                           # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/pause                                 # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/reconnect                             # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/resume                                # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/stop                                  # R2: printer_controls.py not converted yet
-POST /api/v1/printers/{printer_id}/upload                                # R2: printer_files.py not converted yet
+POST /api/v1/printers/{printer_id}/files/to-library                      # R6: returns the library upload dict (files.py upload_file), modelled with files.py
 POST /api/v1/projects                                                    # R4: projects.py not converted yet
 POST /api/v1/projects/{project_id}/generate                              # R4: project_generate.py not converted yet
 POST /api/v1/projects/{project_id}/groups                                # R4: project_groups.py not converted yet

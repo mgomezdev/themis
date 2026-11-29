@@ -20,6 +20,7 @@ from ...models import Printer, PrinterModelRecord, PrinterModelSlicerProfile
 from ...plugins import providers_of
 from ...services import slicer_profiles
 from ...services.providers.slicing import SlicingProviderError, default_provider_id, slicing_provider_for
+from ..schemas.printer_models import SlicerMappingOut, SlicerSuggestionsOut
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/printer-models/{model_uuid}/slicer-profiles", tags=["printers"])
@@ -89,7 +90,7 @@ async def _make_default(session: AsyncSession, row: PrinterModelSlicerProfile) -
     await session.flush()
 
 
-@router.get("", summary="List a model's slicer profile mappings", responses={404: {"description": "Unknown model"}},
+@router.get("", summary="List a model's slicer profile mappings", response_model=list[SlicerMappingOut], responses={404: {"description": "Unknown model"}},
             dependencies=[Depends(require_scope("printers:read"))])
 async def list_mappings(model_uuid: str, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _model_or_404(session, model_uuid)
@@ -97,6 +98,7 @@ async def list_mappings(model_uuid: str, session: AsyncSession = Depends(get_ses
 
 
 @router.post("", status_code=201, summary="Map a nozzle variant of a model to a slicer machine profile",
+             response_model=SlicerMappingOut,
              responses={404: {"description": "Unknown model"}, 409: {"description": "That variant is already mapped"},
                         422: {"description": "Not a slicing provider, or a bad variant/profile"}},
              dependencies=[Depends(require_scope("printers:write"))])
@@ -121,6 +123,7 @@ async def create_mapping(model_uuid: str, body: MappingCreate, session: AsyncSes
 
 
 @router.patch("/{mapping_id}", summary="Change a mapping's machine profile or make it the default",
+              response_model=SlicerMappingOut,
               responses={404: {"description": "Unknown mapping"}, 422: {"description": "A default cannot be unset directly"}},
               dependencies=[Depends(require_scope("printers:write"))])
 async def patch_mapping(model_uuid: str, mapping_id: int, body: MappingPatch,
@@ -200,6 +203,7 @@ async def _delete_refusal(session: AsyncSession, model_uuid: str, row: PrinterMo
 
 
 @router.get("/suggestions", summary="Ask a slicing provider which profile and nozzle variants fit this model",
+            response_model=SlicerSuggestionsOut,
             responses={404: {"description": "Unknown model"}}, dependencies=[Depends(require_scope("printers:read"))])
 async def suggestions(model_uuid: str, provider_plugin_id: str | None = None,
                       session: AsyncSession = Depends(get_session)) -> dict:

@@ -283,9 +283,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Camera Stats Api V1 Cameras Stats Get"
+                  "$ref": "#/components/schemas/CameraStatsOut"
                 }
               }
             }
@@ -2258,9 +2256,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Reconnect Printer Api V1 Printers  Printer Id  Reconnect Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2308,9 +2304,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Pause Printer Api V1 Printers  Printer Id  Pause Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2358,9 +2352,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Resume Printer Api V1 Printers  Printer Id  Resume Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2409,9 +2401,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Stop Printer Api V1 Printers  Printer Id  Stop Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2469,9 +2459,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Light Api V1 Printers  Printer Id  Light Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2529,9 +2517,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Jog Z Api V1 Printers  Printer Id  Jog Z Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2590,9 +2576,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Fan Api V1 Printers  Printer Id  Fan Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2643,9 +2627,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Bed Temp Api V1 Printers  Printer Id  Bed Temp Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2704,9 +2686,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Jog Axis Api V1 Printers  Printer Id  Jog Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2771,9 +2751,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Home Printer Api V1 Printers  Printer Id  Home Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2837,9 +2815,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Nozzle Temp Api V1 Printers  Printer Id  Nozzle Temp Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2903,9 +2879,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Chamber Temp Api V1 Printers  Printer Id  Chamber Temp Post"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -2970,9 +2944,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Upload To Printer Api V1 Printers  Printer Id  Upload Post"
+                  "$ref": "#/components/schemas/PrinterUploadOut"
                 }
               }
             }
@@ -3033,9 +3005,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response List Files On Printer Api V1 Printers  Printer Id  Files Get"
+                  "$ref": "#/components/schemas/PrinterFileListOut"
                 }
               }
             }
@@ -3097,9 +3067,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Stored File Api V1 Printers  Printer Id  Files Delete"
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -3164,9 +3132,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Print Stored File Api V1 Printers  Printer Id  Files Print Post"
+                  "$ref": "#/components/schemas/StoredFilePrintOut"
                 }
               }
             }
@@ -3508,8 +3474,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/PrinterModelListItem"
                   },
                   "title": "Response List Printer Models Api V1 Printer Models Get"
                 }
@@ -3563,9 +3528,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Printer Model Api V1 Printer Models  Model Uuid  Patch"
+                  "$ref": "#/components/schemas/PrinterModelOut"
                 }
               }
             }
@@ -3612,8 +3575,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/SlicerMappingOut"
                   },
                   "title": "Response List Mappings Api V1 Printer Models  Model Uuid  Slicer Profiles Get"
                 }
@@ -3669,9 +3631,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Create Mapping Api V1 Printer Models  Model Uuid  Slicer Profiles Post"
+                  "$ref": "#/components/schemas/SlicerMappingOut"
                 }
               }
             }
@@ -3731,9 +3691,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Mapping Api V1 Printer Models  Model Uuid  Slicer Profiles  Mapping Id  Patch"
+                  "$ref": "#/components/schemas/SlicerMappingOut"
                 }
               }
             }
@@ -3836,9 +3794,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Suggestions Api V1 Printer Models  Model Uuid  Slicer Profiles Suggestions Get"
+                  "$ref": "#/components/schemas/SlicerSuggestionsOut"
                 }
               }
             }
@@ -13040,6 +12996,87 @@
         ],
         "title": "Body_upload_to_printer_api_v1_printers__printer_id__upload_post"
       },
+      "CameraStatsOut": {
+        "properties": {
+          "streams": {
+            "items": {
+              "$ref": "#/components/schemas/CameraStreamStats"
+            },
+            "type": "array",
+            "title": "Streams"
+          },
+          "viewers": {
+            "type": "integer",
+            "title": "Viewers"
+          },
+          "max_streams": {
+            "type": "integer",
+            "title": "Max Streams"
+          },
+          "snapshot_hits": {
+            "type": "integer",
+            "title": "Snapshot Hits"
+          },
+          "snapshot_grabs": {
+            "type": "integer",
+            "title": "Snapshot Grabs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "streams",
+          "viewers",
+          "max_streams",
+          "snapshot_hits",
+          "snapshot_grabs"
+        ],
+        "title": "CameraStatsOut"
+      },
+      "CameraStreamStats": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "viewers": {
+            "type": "integer",
+            "title": "Viewers"
+          },
+          "frames": {
+            "type": "integer",
+            "title": "Frames"
+          },
+          "bytes_in": {
+            "type": "integer",
+            "title": "Bytes In"
+          },
+          "bytes_out": {
+            "type": "integer",
+            "title": "Bytes Out"
+          },
+          "uptime_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Uptime S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "viewers",
+          "frames",
+          "bytes_in",
+          "bytes_out",
+          "uptime_s"
+        ],
+        "title": "CameraStreamStats"
+      },
       "CatalogEntryOut": {
         "properties": {
           "id": {
@@ -15302,6 +15339,61 @@
         "title": "LowStockConfig",
         "description": "Grams below which a spool raises a `spool.low` event. `overrides` maps a Spoolman filament id (as a\nstring) to its own threshold and wins over `default_g`; with neither set nothing alerts."
       },
+      "MachineCandidateOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "nozzle_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nozzle Diameter Mm"
+          },
+          "flow": {
+            "type": "string",
+            "title": "Flow"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "match_reason": {
+            "type": "string",
+            "title": "Match Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "nozzle_diameter_mm",
+          "flow",
+          "ref",
+          "confidence",
+          "match_reason"
+        ],
+        "title": "MachineCandidateOut"
+      },
       "MaintenanceItemCreate": {
         "properties": {
           "name": {
@@ -15891,6 +15983,62 @@
           "celsius"
         ],
         "title": "NozzleTempBody"
+      },
+      "NozzleVariantOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "nozzle_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nozzle Diameter Mm"
+          },
+          "flow": {
+            "type": "string",
+            "title": "Flow"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "is_default_guess": {
+            "type": "boolean",
+            "title": "Is Default Guess"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "nozzle_diameter_mm",
+          "flow",
+          "ref",
+          "is_default_guess"
+        ],
+        "title": "NozzleVariantOut"
+      },
+      "OkOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "OkOut"
       },
       "OrcaMachineOut": {
         "properties": {
@@ -17022,6 +17170,42 @@
         ],
         "title": "PrinterCreate"
       },
+      "PrinterFileListOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "directory": {
+            "type": "string",
+            "title": "Directory"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterFileOut"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
+          },
+          "can_download": {
+            "type": "boolean",
+            "title": "Can Download"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "directory",
+          "files",
+          "can_delete",
+          "can_download"
+        ],
+        "title": "PrinterFileListOut"
+      },
       "PrinterFileOut": {
         "properties": {
           "id": {
@@ -17129,6 +17313,206 @@
           "can_download"
         ],
         "title": "PrinterFilesEntry"
+      },
+      "PrinterModelListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "title": "Manufacturer Id"
+          },
+          "manufacturer_name": {
+            "type": "string",
+            "title": "Manufacturer Name"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "bed_mm": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Bed Mm"
+          },
+          "toolheads": {
+            "type": "integer",
+            "title": "Toolheads"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "dormant": {
+            "type": "boolean",
+            "title": "Dormant"
+          },
+          "dormant_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dormant Reason"
+          },
+          "printer_count": {
+            "type": "integer",
+            "title": "Printer Count"
+          },
+          "default_slicer_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Slicer Plugin Id"
+          },
+          "slicer_profile_count": {
+            "type": "integer",
+            "title": "Slicer Profile Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "plugin_id",
+          "manufacturer_id",
+          "manufacturer_name",
+          "model_id",
+          "display_name",
+          "bed_mm",
+          "toolheads",
+          "enabled",
+          "dormant",
+          "dormant_reason",
+          "printer_count",
+          "default_slicer_plugin_id",
+          "slicer_profile_count"
+        ],
+        "title": "PrinterModelListItem",
+        "description": "The list adds the number of slicer profile mappings; the PATCH response does not carry it."
+      },
+      "PrinterModelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "title": "Manufacturer Id"
+          },
+          "manufacturer_name": {
+            "type": "string",
+            "title": "Manufacturer Name"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "bed_mm": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Bed Mm"
+          },
+          "toolheads": {
+            "type": "integer",
+            "title": "Toolheads"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "dormant": {
+            "type": "boolean",
+            "title": "Dormant"
+          },
+          "dormant_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dormant Reason"
+          },
+          "printer_count": {
+            "type": "integer",
+            "title": "Printer Count"
+          },
+          "default_slicer_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Slicer Plugin Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "plugin_id",
+          "manufacturer_id",
+          "manufacturer_name",
+          "model_id",
+          "display_name",
+          "bed_mm",
+          "toolheads",
+          "enabled",
+          "dormant",
+          "dormant_reason",
+          "printer_count",
+          "default_slicer_plugin_id"
+        ],
+        "title": "PrinterModelOut"
       },
       "PrinterOut": {
         "properties": {
@@ -18010,6 +18394,29 @@
         },
         "type": "object",
         "title": "PrinterUpdate"
+      },
+      "PrinterUploadOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "started": {
+            "type": "boolean",
+            "title": "Started"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "filename",
+          "started"
+        ],
+        "title": "PrinterUploadOut"
       },
       "ProjectCreate": {
         "properties": {
@@ -19346,6 +19753,56 @@
         "type": "object",
         "title": "SettingsIn"
       },
+      "SlicerMappingOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "model_uuid": {
+            "type": "string",
+            "title": "Model Uuid"
+          },
+          "provider_plugin_id": {
+            "type": "string",
+            "title": "Provider Plugin Id"
+          },
+          "nozzle_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Nozzle Diameter Mm"
+          },
+          "flow": {
+            "type": "string",
+            "title": "Flow"
+          },
+          "machine_profile": {
+            "type": "string",
+            "title": "Machine Profile"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "model_uuid",
+          "provider_plugin_id",
+          "nozzle_diameter_mm",
+          "flow",
+          "machine_profile",
+          "is_default"
+        ],
+        "title": "SlicerMappingOut"
+      },
       "SlicerSendInput": {
         "properties": {
           "send_id": {
@@ -19432,6 +19889,59 @@
           "kind"
         ],
         "title": "SlicerSendInput"
+      },
+      "SlicerSuggestionsOut": {
+        "properties": {
+          "provider_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Plugin Id"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/MachineCandidateOut"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/NozzleVariantOut"
+            },
+            "type": "array",
+            "title": "Variants"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_plugin_id",
+          "available",
+          "candidates",
+          "variants",
+          "error"
+        ],
+        "title": "SlicerSuggestionsOut"
       },
       "SlotConflictsOut": {
         "properties": {
@@ -19695,6 +20205,29 @@
           "sync_interval_minutes"
         ],
         "title": "SpoolmanConfigOut"
+      },
+      "StoredFilePrintOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "file_id": {
+            "type": "string",
+            "title": "File Id"
+          },
+          "started": {
+            "type": "boolean",
+            "title": "Started"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "file_id",
+          "started"
+        ],
+        "title": "StoredFilePrintOut"
       },
       "SyncOut": {
         "properties": {
