@@ -52,7 +52,9 @@ def effective_routes(app) -> list:
     for route in app.routes:
         contexts = getattr(route, "effective_route_contexts", None)
         out.extend(contexts() if contexts is not None else [route])
-    return [r for r in out if getattr(r, "methods", None) and hasattr(r, "endpoint")]
+    # API routes only: with a built frontend (`frontend/dist`), `register_spa` adds a catch-all `GET /{full_path:path}` that
+    # serves static files; it is not part of the API contract and would match every unknown path.
+    return [r for r in out if getattr(r, "methods", None) and hasattr(r, "endpoint") and r.path.startswith("/api")]
 
 
 def route_template(app, method: str, path: str) -> str:
