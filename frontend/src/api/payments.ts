@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 export const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -11,20 +12,11 @@ export type PaymentMethod = typeof PAYMENT_METHODS[number]['value'];
 
 export const methodLabel = (m: string): string => PAYMENT_METHODS.find(p => p.value === m)?.label ?? m;
 
-export interface ProjectPayment {
-  id: number;
-  project_id: number;
-  amount: number;
-  received_on: string;        // YYYY-MM-DD, the day the money arrived
-  method: PaymentMethod;
-  note: string | null;
-  created_at: string;
-}
+// `method` is a string the client narrows; `received_on` is YYYY-MM-DD, the day the money arrived.
+export type ProjectPayment = Refine<Omit<Schemas['PaymentOut'], 'project_name'>, { method: PaymentMethod }>;
 
 /** A payment in a customer's cross-project history (`GET /customers/{id}/payments`). */
-export interface CustomerPayment extends ProjectPayment {
-  project_name: string;
-}
+export type CustomerPayment = Refine<Schemas['PaymentOut'], { method: PaymentMethod; project_name: string }>;
 
 export interface NewPayment {
   amount: number;
@@ -54,7 +46,7 @@ export const addPayment = (projectId: number, body: NewPayment) =>
   });
 
 export const deletePayment = (projectId: number, paymentId: number) =>
-  request<{ deleted: number }>(`/api/v1/projects/${projectId}/payments/${paymentId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/payments/${paymentId}`, { method: 'DELETE' });
 
 export const getCustomerPayments = (customerId: number) =>
   request<CustomerPayment[]>(`/api/v1/customers/${customerId}/payments`);

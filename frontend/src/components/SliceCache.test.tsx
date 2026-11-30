@@ -45,7 +45,7 @@ function control(j: ApiJob, presliced = false) {
 }
 
 describe('SaveSliceControl', () => {
-  it.each(['complete', 'failed', 'cancelled'])('is hidden for a %s job', status => {
+  it.each(['complete', 'failed', 'cancelled'] as const)('is hidden for a %s job', status => {
     control(job({ status }));
     expect(screen.queryByTestId('save-slice-control')).toBeNull();
   });

@@ -31,6 +31,7 @@ vi.mock('../api/fleet', () => ({
 import * as queueApi from '../api/queue';
 import * as fleetApi from '../api/fleet';
 import * as projectsApi from '../api/projects';
+import { apiJobOut, lowStockWarning } from '../test/apiFixtures';
 
 const nullEstimate = {
   actual_filament_grams: null, actual_seconds: null, actual_filament_breakdown: null,
@@ -82,7 +83,7 @@ describe('QueueScreen', () => {
     const refetchProjects = vi.fn();
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: refetchProjects } as never);
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1], project_id: 4 }], refetch });
-    vi.mocked(queueApi.setJobProject).mockResolvedValue({ ...mockJobs[1], project_id: null });
+    vi.mocked(queueApi.setJobProject).mockResolvedValue(apiJobOut({ ...mockJobs[1], project_id: null }));
     render(<QueueScreen />, { wrapper });
     await user.click(screen.getByText('Plate 2'));
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
@@ -165,7 +166,7 @@ describe('QueueScreen', () => {
   ])('the remove button in the %s panel cancels job %i and only that job', async (plate, id) => {
     const user = userEvent.setup();
     vi.mocked(queueApi.cancelJob).mockClear();
-    vi.mocked(queueApi.cancelJob).mockResolvedValue(mockJobs[id - 1]);
+    vi.mocked(queueApi.cancelJob).mockResolvedValue(apiJobOut(mockJobs[id - 1]));
     render(<QueueScreen />, { wrapper });
 
     await user.click(screen.getByText(plate));                                   // open that job's detail panel
@@ -423,13 +424,13 @@ describe('QueueScreen', () => {
       created_at: '2026-05-27T00:00:00Z',
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
-      low_stock_warning: {
+      low_stock_warning: lowStockWarning({
         spool_id: 12,
         spool_label: 'Black PLA #12',
         remaining_g: 220,
         needed_g: 340,
         message: 'project needs ~340g PLA, spool Black PLA #12 has ~220g remaining',
-      },
+      }),
     };
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [warnedJob], refetch: vi.fn() });
 
@@ -476,13 +477,13 @@ describe('QueueScreen', () => {
       created_at: '2026-05-27T00:00:00Z',
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
-      low_stock_warning: {
+      low_stock_warning: lowStockWarning({
         spool_id: 12,
         spool_label: 'Black PLA #12',
         remaining_g: 220,
         needed_g: 340,
         message: 'project needs ~340g PLA, spool Black PLA #12 has ~220g remaining',
-      },
+      }),
     };
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [warnedJob], refetch: vi.fn() });
 

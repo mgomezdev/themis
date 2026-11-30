@@ -32,7 +32,7 @@ const MATERIALIZATION = { file_id: 1, fresh: 1, warning: 1 } satisfies Record<ke
 const CATALOG_ENTRY = { id: 1, provider_plugin_id: 1, source_file_id: 1, source_url: 1, name: 1, missing: 1, cached_file_id: 1, metadata: 1 } satisfies Record<keyof CatalogEntry, 1>;
 
 // Keys the generated types (`schema.gen.ts`, from openapi.json) carry that the UI never reads, so they are not in the contract JSON.
-type GeneratedOnlyKey = 'topology' | 'topology_revision' | 'topology_error' | 'quiet_start' | 'quiet_end' | 'speed_factor' | 'klippy_state' | 'cover_url';
+type GeneratedOnlyKey = 'min_bed_mm' | 'printer_preference' | 'source_app' | 'send_id' | 'outcome' | 'project_item_quantities' | 'completed_at' | 'topology' | 'topology_revision' | 'topology_error' | 'quiet_start' | 'quiet_end' | 'speed_factor' | 'klippy_state' | 'cover_url';
 
 const FLEET = {
   id: 1, name: 1, printer_type: 1, plugin_id: 1, dormant: 1, dormant_reason: 1, enabled: 1, queue_on: 1, queue_paused_reason: 1, configured: 1, config_error: 1, connected: 1, awaiting_plate_clear: 1, no_snapshots_while_idle: 1,
@@ -54,7 +54,7 @@ const JOB = {
   estimate_filament_breakdown: 1, estimate_preset_label: 1, created_at: 1, updated_at: 1, materials: 1,
   eligible_printers: 1, model_targets: 1, low_stock_warning: 1, filament_cost: 1, not_before: 1,
   save_slice: 1, save_slice_name: 1, allow_cached_slice: 1, sliced_version_id: 1, slice_cache_info: 1, pool_group_id: 1,
-} satisfies Record<keyof ApiJob, 1>;
+} satisfies Record<Exclude<keyof ApiJob, GeneratedOnlyKey>, 1>;
 
 const PROJECT_REVIEW = { checks: 1, open: 1 } satisfies Record<keyof ProjectReview, 1>;
 const REVIEW_CHECK = { level: 1, tab: 1, message: 1, group_id: 1, item_id: 1 } satisfies Record<keyof ReviewCheck, 1>;
@@ -63,9 +63,15 @@ const QUEUE_POOL = {
   group_id: 1, name: 1, project_id: 1, project_name: 1, queue_position: 1, done: 1, printing: 1, left: 1, warning: 1,
 } satisfies Record<keyof QueuePool, 1>;
 
+// `GET /jobs/{id}/details` carries the job row and its detail keys, but not the queue-only enrichments (materials, eligible_printers,
+// low_stock_warning, pool_group_id) that the pre-codegen `ApiJobDetails` declared by extending `ApiJob`.
 const JOB_DETAILS = {
-  ...JOB, unmatched_filaments: 1, file: 1, plate: 1, printer_configs: 1, assigned_printer: 1, filament_grams_live: 1, estimated_seconds_live: 1,
-} satisfies Record<keyof ApiJobDetails, 1>;
+  id: 1, uploaded_file_id: 1, plate_number: 1, order_id: 1, project_id: 1, assigned_printer_id: 1, queue_position: 1, status: 1,
+  overrides: 1, block_reason: 1, actual_filament_grams: 1, actual_seconds: 1, actual_filament_breakdown: 1,
+  deduction_skipped: 1, deduction_note: 1, estimate_status: 1, estimate_seconds: 1, estimate_filament_grams: 1,
+  estimate_filament_breakdown: 1, estimate_preset_label: 1, created_at: 1, updated_at: 1, filament_cost: 1, not_before: 1,
+  save_slice: 1, save_slice_name: 1, allow_cached_slice: 1, sliced_version_id: 1, slice_cache_info: 1, unmatched_filaments: 1, file: 1, plate: 1, printer_configs: 1, model_targets: 1, assigned_printer: 1, filament_grams_live: 1, estimated_seconds_live: 1,
+} satisfies Record<Exclude<keyof ApiJobDetails, GeneratedOnlyKey>, 1>;
 
 const FILAMENT_MATCH = { eligible: 1, slots: 1, reasons: 1 } satisfies Record<keyof FilamentMatch, 1>;
 const SLOT_CONFLICTS = { conflicts: 1 } satisfies Record<keyof SlotConflicts, 1>;
@@ -77,7 +83,7 @@ const PROJECT = {
   updated_at: 1, items: 1, links: 1, parts: 1, jobs_total: 1, jobs_complete: 1, estimate_filament_grams_total: 1,
   estimate_seconds_total: 1, estimate_filament_grams_remaining: 1, estimate_seconds_remaining: 1,
   actual_filament_grams: 1, actual_seconds: 1, filament_cost_total: 1, costs: 1, price_visible: 1, quote_accepted_at: 1,
-} satisfies Record<keyof Project, 1>;
+} satisfies Record<Exclude<keyof Project, 'external_ref'>, 1>;
 
 const PROJECT_FAILURE = {
   id: 1, project_item_id: 1, file_name: 1, job_id: 1, printer_id: 1, printer_name: 1, quantity_failed: 1, created_at: 1, resolution: 1,
@@ -90,7 +96,7 @@ const PART_WAIVER = { id: 1, part_key: 1, file_name: 1, failures: 1, last_failur
 const PROJECT_GROUP = {
   id: 1, project_id: 1, name: 1, sort_order: 1, is_default: 1, strategy: 1, envelope_x: 1, envelope_y: 1, mix_colours: 1, targets: 1,
   max_parts: 1, pool: 1, pool_warning: 1, overrides: 1,
-} satisfies Record<keyof ProjectGroup, 1>;
+} satisfies Record<Exclude<keyof ProjectGroup, 'printer_preference'>, 1>;
 
 const PROJECT_ITEM = {
   min_bed_mm: 1, source_app: 1, send_id: 1,
@@ -133,7 +139,7 @@ const PROFILE_VARIANT = {
 const MODEL_TARGET = {
   model_uuid: 1, model_label: 1, print_profile: 1, filament_profile: 1,
   filament_manufacturer: 1, filament_type: 1, filament_subtype: 1, filament_color: 1, filament_map: 1,
-} satisfies Record<keyof ApiModelTarget, 1>;
+} satisfies Record<Exclude<keyof ApiModelTarget, 'overrides'>, 1>;
 
 const ANALYTICS = { range: 1, totals: 1, printers: 1, materials: 1 } satisfies Record<keyof FleetAnalytics, 1>;
 const ANALYTICS_RANGE = { start: 1, end: 1, days: 1 } satisfies Record<keyof AnalyticsRange, 1>;
@@ -194,7 +200,7 @@ describe('contracts/response-keys.json matches the frontend interfaces', () => {
     ['fleet printer (offline keys + connected-only keys)', [...contract.fleet_printer, ...contract.fleet_printer_connected_only], keysOf(FLEET)],
     ['printer', contract.printer, keysOf(PRINTER)],
     ['queue rows + job details core cover every ApiJob key', [...contract.queue_job, ...contract.job_details_core], keysOf(JOB)],
-    ['job details (core + extra + queue-only enrichments)', [...contract.queue_job, ...contract.job_details_core, ...contract.job_details_extra], keysOf(JOB_DETAILS)],
+    ['job details (core + extra + the slicing-cache keys of the job row)', [...contract.job_details_core, ...contract.job_details_extra, 'save_slice', 'save_slice_name', 'allow_cached_slice', 'sliced_version_id', 'slice_cache_info'], keysOf(JOB_DETAILS)],
     ['filament match (job details printer_configs[].filament_match)', contract.filament_match, keysOf(FILAMENT_MATCH)],
     ['slot conflicts (GET /printers/{id}/slot-conflicts)', contract.slot_conflicts, keysOf(SLOT_CONFLICTS)],
     ['project', contract.project, keysOf(PROJECT)],

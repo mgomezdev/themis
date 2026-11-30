@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { setJobProject, type ApiJob } from '../api/queue';
+import { setJobProject, type ApiJobOut } from '../api/queue';
 import { createProject, getProjects, type Project } from '../api/projects';
 
 /** Show which project a job belongs to, and link it to an existing / new project or unlink it. */
@@ -8,7 +8,7 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
   jobId: number;
   projectId: number | null | undefined;
   projectName?: string | null;
-  onChanged: (job: ApiJob) => void;
+  onChanged: (job: ApiJobOut) => void;
 }) {
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
@@ -19,7 +19,7 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
   const [error, setError] = useState('');
   const created = useRef<{ name: string; id: number } | null>(null);   // survives a failed link so a retry doesn't duplicate
 
-  async function run(action: () => Promise<ApiJob>) {
+  async function run(action: () => Promise<ApiJobOut>) {
     setBusy(true);
     setError('');
     try {

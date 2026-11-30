@@ -2,6 +2,7 @@ import type { FilamentAsk } from '../lib/filamentAsk';
 import type { ProjectStage } from './customers';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
@@ -16,125 +17,31 @@ const json = (method: string, body: unknown): RequestInit => ({
   method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 
-export interface ProjectItem {
-  min_bed_mm?: { x: number; y: number; z?: number } | null;
-  source_app?: string | null;
-  send_id?: string | null;
-  id: number;
-  project_id: number;
-  file_id: number;
-  file_name: string;
-  quantity: number;
-  quantity_completed: number;
-  quantity_failed: number;
-  // The filament ask: manufacturer / type / subtype / color. null = undefined (matches anything); subtype "any" is a real value.
-  filament_manufacturer: string | null;
-  filament_type: string | null;
-  filament_subtype: string | null;
-  filament_color: string | null;
-  sort_order: number;
-  group_id: number | null;        // its print group (BIZ-360)
-  quantity_held: number;          // failed parts held for a person after too many printers (BIZ-364)
-  kind: 'stl' | '3mf_object' | '3mf_plate' | 'gcode';   // BIZ-356
-  source_ref: string | null;      // object id, or plate number
+// `min_bed_mm` is free-form JSON in the OpenAPI schema; `kind` (BIZ-356) and `pack_rule` are strings the client narrows. The filament ask is
+// manufacturer / type / subtype / color: null = undefined (matches anything); subtype "any" is a real value.
+export type ProjectItem = Refine<Schemas['ProjectItemOut'], {
+  min_bed_mm: { x: number; y: number; z?: number } | null;
+  kind: 'stl' | '3mf_object' | '3mf_plate' | 'gcode';
   pack_rule: 'split' | 'together' | 'solo' | 'locked';
-}
+}>;
 
-export interface ProjectLink {
-  id: number;
-  project_id: number;
-  url: string;
-  label: string | null;
-  sort_order: number;
-  created_at: string;
-}
+export type ProjectLink = Schemas['ProjectLinkOut'];
 
 /** Filament + machine time + labour + bought-in parts, at the *current* rates (see Settings → Costs). */
-export interface ProjectCosts {
-  filament: number;
-  machine: number;
-  labour: number;
-  parts: number;
-  machine_hours: number;
-  labour_hours: number;
-  total: number;
-}
+export type ProjectCosts = Schemas['ProjectCostsOut'];
 
-export interface ProjectPart {
-  id: number;
-  project_id: number;
-  name: string;
-  quantity: number;
-  allocated: boolean;
-  sort_order: number;
-  created_at: string;
-  unit_cost: number | null;   // cost of one unit; the parts expense is quantity × unit_cost
-}
+export type ProjectPart = Schemas['ProjectPartOut'];   // `unit_cost`: cost of one unit; the parts expense is quantity × unit_cost
 
 export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
 
-export interface Project {
-  id: number;
-  name: string;
-  customer: string;
-  order_type: string;       // "internal" | "customer"
-  on_hold: boolean;
-  due_date: string | null;
-  notes: string | null;
-  result_file_id: number | null;
-  source_app: string | null;
-  source_user: string | null;
-  source_layout_id: number | null;
-  amount_paid: number | null;
-  price: number | null;     // quoted total; outstanding = price - amount_paid
+// `order_type` is "internal" | "customer"; `payment_status` and `stage` are strings the client narrows.
+export type Project = Refine<Schemas['ProjectOut'], {
   payment_status: PaymentStatus;
-  costs: ProjectCosts;               // what it cost to make, at the current shop rates
-  price_visible: boolean;           // staff decide when the customer portal shows the quote
-  quote_accepted_at: string | null; // when the customer accepted the visible quote
   stage: ProjectStage;
-  customer_id: number | null;
-  customer_name: string | null;  // name of the linked customer account, if any
-  created_at: string;
-  updated_at: string;
   items: ProjectItem[];
-  links: ProjectLink[];
-  parts: ProjectPart[];
-  jobs_total: number;
-  jobs_complete: number;
-  estimate_filament_grams_total: number | null;
-  estimate_seconds_total: number | null;
-  estimate_filament_grams_remaining: number | null;
-  estimate_seconds_remaining: number | null;
-  actual_filament_grams: number | null;
-  actual_seconds: number | null;
-  filament_cost_total: number | null;
-}
+}>;
 
-export interface GenerateOut {
-  project_id: number;
-  jobs: {
-    id: number;
-    uploaded_file_id: number;
-    plate_number: number;
-    queue_position: number;
-    status: string;
-  }[];
-  files: {
-    id: number;
-    original_filename: string;
-    folder: string;
-    plate_count: number;
-    /** Slicing cache: an identical earlier pack was reused instead of re-packing. */
-    pack_reused: boolean;
-    /** Slicing cache: how many of its plates already have cached gcode (used if a printer's slice matches). */
-    cached_plates: number;
-  }[];
-  eligible_printer_ids: number[];
-  pack_bed_x: number;
-  pack_bed_y: number;
-  /** Per print group (BIZ-360): its pack bed (none for a pool), and why its jobs may sit unclaimed. */
-  groups?: { id: number; pack_bed_x?: number | null; pack_bed_y?: number | null; pool?: boolean; pool_parts?: number; warning?: string }[];
-}
+export type GenerateOut = Schemas['GenerateOut'];
 
 export interface ProjectCreate {
   name: string;
@@ -170,24 +77,9 @@ export interface ProjectGroupTarget {
   process_profile: string;
 }
 
-/** A print group (BIZ-360): its items print on its targets, packed for its envelope (null = auto), in group order. */
-export interface ProjectGroup {
-  id: number;
-  project_id: number;
-  name: string;
-  sort_order: number;
-  is_default: boolean;
-  strategy: string;
-  envelope_x: number | null;
-  envelope_y: number | null;
-  mix_colours: boolean;
-  targets: ProjectGroupTarget[];
-  max_parts: number | null;                 // pool: parts per claimed plate cap (null = as many as fit)
-  pool: { done: number; printing: number; left: number } | null;   // pool groups only (BIZ-362)
-  pool_warning: string | null;
-  /** Slicer setting overrides copied onto this group's future jobs (they win over the printer's own). */
-  overrides: Record<string, string> | null;
-}
+/** A print group (BIZ-360): its items print on its targets, packed for its envelope (null = auto), in group order. `overrides` are slicer
+ *  setting overrides copied onto the group's future jobs (they win over the printer's own); free-form JSON in the OpenAPI schema. */
+export type ProjectGroup = Refine<Schemas['GroupOut'], { overrides: Record<string, string> | null }>;
 
 export interface ProjectGroupPatch {
   name?: string;
@@ -200,22 +92,12 @@ export interface ProjectGroupPatch {
   overrides?: Record<string, string> | null;   // null/{} clears
 }
 
-/** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts. */
-export interface ProjectFailure {
-  id: number;
-  project_item_id: number;
-  file_name: string | null;
-  job_id: number;
-  printer_id: number | null;
-  printer_name: string | null;
-  quantity_failed: number;
-  created_at: string | null;
-  resolution: string | null;      // requeued | held | reprinted | dropped
-}
+/** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts (`resolution`: requeued | held | reprinted | dropped). */
+export type ProjectFailure = Schemas['FailureOut'];
 
 export const listProjectFailures = (projectId: number) => request<ProjectFailure[]>(`/api/v1/projects/${projectId}/failures`);
 export const resolveHeldParts = (projectId: number, itemId: number, action: 'reprint' | 'drop') =>
-  request<{ requeued_job_ids: number[] }>(`/api/v1/projects/${projectId}/items/${itemId}/held`, json('POST', { action }));
+  request<Schemas['HeldResolvedOut']>(`/api/v1/projects/${projectId}/items/${itemId}/held`, json('POST', { action }));
 
 export const listProjectGroups = (projectId: number) => request<ProjectGroup[]>(`/api/v1/projects/${projectId}/groups`);
 export const createProjectGroup = (projectId: number, name: string) =>
@@ -236,20 +118,15 @@ export const createProject = (body: ProjectCreate) =>
 export const patchProject = (id: number, body: Partial<ProjectCreate>) =>
   request<Project>(`/api/v1/projects/${id}`, json('PATCH', body));
 export const deleteProject = (id: number) =>
-  request<{ deleted: number }>(`/api/v1/projects/${id}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(`/api/v1/projects/${id}`, { method: 'DELETE' });
 /** One Builder Review check (BIZ-363): `error` blocks queueing; `tab` is the Builder tab that fixes it. */
-export interface ReviewCheck {
+export type ReviewCheck = Refine<Schemas['ReviewCheckOut'], {
   level: 'error' | 'note' | 'ok';
   tab: 'details' | 'items' | 'groups';
-  message: string;
-  group_id: number | null;
-  item_id: number | null;
-}
+}>;
 
-export interface ProjectReview {
-  checks: ReviewCheck[];
-  open: number;                   // errors still open: "Queue project" waits for 0
-}
+/** `open`: errors still open; "Queue project" waits for 0. */
+export type ProjectReview = Refine<Schemas['ReviewOut'], { checks: ReviewCheck[] }>;
 
 export const getProjectReview = (projectId: number) => request<ProjectReview>(`/api/v1/projects/${projectId}/review`);
 
@@ -259,7 +136,7 @@ export const updateProjectItem = (
   projectId: number, itemId: number, body: Partial<ProjectItemCreate>,
 ) => request<ProjectItem>(`/api/v1/projects/${projectId}/items/${itemId}`, json('PUT', body));
 export const deleteProjectItem = (projectId: number, itemId: number) =>
-  request<{ deleted: number }>(
+  request<Schemas['DeletedOut']>(
     `/api/v1/projects/${projectId}/items/${itemId}`, { method: 'DELETE' },
   );
 export const reorderProjectItems = (
@@ -290,29 +167,12 @@ export const generateProject = (
   save_slice: cache.saveSlice ?? false,
 }));
 
-export interface ProjectJob {
-  id: number;
-  plate_number: number;
-  status: string;
-  queue_position: number | null;
-  assigned_printer_id: number | null;
-  block_reason: string | null;
-  outcome: string | null;
-  created_at: string;
-  updated_at: string;
-  completed_at: string | null;
-  file_name: string | null;
-  total_parts: number;
-}
+export type ProjectJob = Schemas['ProjectJobOut'];
 
 export const getProjectJobs = (projectId: number) =>
   request<ProjectJob[]>(`/api/v1/projects/${projectId}/jobs`);
 
-export interface ProjectShare {
-  enabled: boolean;
-  token: string | null;
-  created_at: string | null;
-}
+export type ProjectShare = Schemas['ProjectShareOut'];
 
 export const getProjectShare = (projectId: number) =>
   request<ProjectShare>(`/api/v1/projects/${projectId}/share`);
@@ -334,7 +194,7 @@ export const addProjectLink = (projectId: number, body: ProjectLinkCreate) =>
 export const updateProjectLink = (projectId: number, linkId: number, body: Partial<ProjectLinkCreate>) =>
   request<ProjectLink>(`/api/v1/projects/${projectId}/links/${linkId}`, json('PUT', body));
 export const deleteProjectLink = (projectId: number, linkId: number) =>
-  request<{ deleted: number }>(`/api/v1/projects/${projectId}/links/${linkId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/links/${linkId}`, { method: 'DELETE' });
 
 export interface ProjectPartCreate {
   name: string;
@@ -351,7 +211,7 @@ export const addProjectPart = (projectId: number, body: ProjectPartCreate) =>
 export const updateProjectPart = (projectId: number, partId: number, body: Partial<ProjectPartCreate>) =>
   request<ProjectPart>(`/api/v1/projects/${projectId}/parts/${partId}`, json('PUT', body));
 export const deleteProjectPart = (projectId: number, partId: number) =>
-  request<{ deleted: number }>(`/api/v1/projects/${projectId}/parts/${partId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/parts/${partId}`, { method: 'DELETE' });
 
 export function useProjects() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -366,7 +226,7 @@ export function useProjects() {
 }
 
 /** What a generate queued besides jobs: pool groups wait for printers to pack their own plates (so "0 jobs" is not "nothing"). */
-export function pooledGroups(result: Pick<GenerateOut, 'groups'>): number {
+export function pooledGroups(result: { groups?: GenerateOut['groups'] }): number {
   return (result.groups ?? []).filter(g => g.pool || (g.pool_parts ?? 0) > 0).length;
 }
 
@@ -378,5 +238,5 @@ export function generateHeadline(jobCount: number, pools: number, verb: 'queued'
   return jobCount === 0 ? pooled : `${jobs} · ${pooled}`;
 }
 
-export const generateWarnings = (result: Pick<GenerateOut, 'groups'>): string[] =>
+export const generateWarnings = (result: { groups?: GenerateOut['groups'] }): string[] =>
   (result.groups ?? []).map(g => g.warning).filter((w): w is string => !!w);

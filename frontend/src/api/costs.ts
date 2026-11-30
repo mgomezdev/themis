@@ -1,19 +1,10 @@
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
 /** Shop-wide hourly rates behind every project's expenses; applied live, so a change re-prices past jobs. */
-export interface CostConfig {
-  machine_rate_per_hour: number;
-  labour_rate_per_hour: number;
-}
+export type CostConfig = Schemas['CostConfigModel'];
 
-export interface ProjectLabor {
-  id: number;
-  project_id: number;
-  minutes: number;
-  logged_on: string;          // YYYY-MM-DD
-  note: string | null;
-  created_at: string;
-}
+export type ProjectLabor = Schemas['LaborOut'];   // `logged_on` is YYYY-MM-DD
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
@@ -37,7 +28,7 @@ export const listLabor = (projectId: number) => request<ProjectLabor[]>(`/api/v1
 export const addLabor = (projectId: number, body: { minutes: number; logged_on?: string; note?: string | null }) =>
   request<ProjectLabor>(`/api/v1/projects/${projectId}/labor`, json('POST', body));
 export const deleteLabor = (projectId: number, laborId: number) =>
-  request<{ deleted: number }>(`/api/v1/projects/${projectId}/labor/${laborId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/labor/${laborId}`, { method: 'DELETE' });
 
 export function fmtMinutes(m: number): string {
   const h = Math.floor(m / 60);

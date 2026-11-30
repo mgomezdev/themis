@@ -60,9 +60,9 @@ export function platesToLocal(apiPlates: ApiPlate[], fileId: number): Plate[] {
     id: `plate-${p.plate_number}`,
     index: p.plate_number,
     name: `Plate ${p.plate_number}`,
-    estTime: Math.round(p.estimated_time / 60),
+    estTime: Math.round((p.estimated_time ?? 0) / 60),
     thumbColor: '#2a3552',
-    thumbnailPath: p.thumbnail_path,
+    thumbnailPath: p.thumbnail_path ?? null,
     fileId,
   }));
 }

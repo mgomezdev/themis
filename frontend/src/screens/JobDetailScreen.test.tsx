@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { JobDetailScreen } from './JobDetailScreen';
 import * as queueApi from '../api/queue';
+import { apiJobDetails, apiJobOut, apiJobPrinterConfig, lowStockWarning } from '../test/apiFixtures';
 
 vi.mock('../api/queue', async (importOriginal) => {
   const actual = await importOriginal<typeof queueApi>();
@@ -17,7 +18,7 @@ vi.mock('../api/queue', async (importOriginal) => {
   };
 });
 
-const BASE_JOB: queueApi.ApiJobDetails = {
+const BASE_JOB = apiJobDetails({
   id: 5,
   uploaded_file_id: 10,
   plate_number: 1,
@@ -43,15 +44,12 @@ const BASE_JOB: queueApi.ApiJobDetails = {
   estimate_filament_grams: null,
   estimate_filament_breakdown: null,
   estimate_preset_label: null,
-  materials: [],
-  eligible_printers: [],
   model_targets: [],
-  low_stock_warning: null,
   filament_cost: null,
   not_before: null,
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   printer_configs: [
-    {
+    apiJobPrinterConfig({
       printer_id: 3,
       printer_name: 'U1',
       printer_type: 'snapmaker_extended',
@@ -66,9 +64,9 @@ const BASE_JOB: queueApi.ApiJobDetails = {
       slice_failed: false,
       slice_error: null,
       low_stock_warning: null,
-    },
+    }),
   ],
-};
+});
 
 function renderJobDetail(jobId = 5) {
   return render(
@@ -91,13 +89,13 @@ describe('JobDetailScreen — low_stock_warning', () => {
       printer_configs: [
         {
           ...BASE_JOB.printer_configs[0],
-          low_stock_warning: {
+          low_stock_warning: lowStockWarning({
             spool_id: 12,
             spool_label: 'Black PLA #12',
             remaining_g: 220,
             needed_g: 340,
             message: 'project needs ~340g PLA, spool Black PLA #12 has ~220g remaining',
-          },
+          }),
         },
       ],
     };
@@ -149,7 +147,7 @@ describe('JobDetailScreen — manual completion', () => {
   it('pre-selects the single eligible printer and calls the API on confirm', async () => {
     const user = userEvent.setup();
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'queued' });
-    vi.mocked(queueApi.completeJobManually).mockResolvedValue({ ...BASE_JOB, status: 'complete' } as queueApi.ApiJob);
+    vi.mocked(queueApi.completeJobManually).mockResolvedValue(apiJobOut({ ...BASE_JOB, status: 'complete' }));
     renderJobDetail();
 
     await user.click(await screen.findByRole('button', { name: /mark as already completed/i }));
