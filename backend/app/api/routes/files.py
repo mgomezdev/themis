@@ -34,6 +34,10 @@ from ...services.library_store import (
 )
 from ...services.queue_engine import queue_engine
 from ...services.providers.slicing import slicing_provider_for
+from ..schemas.files import (
+    EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
+    FolderPathOut, LibraryFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +182,7 @@ def _tree_insert(root: dict, folder: str) -> None:
 
 # ---------- list / tree ----------
 
-@router.get("", summary="List files", dependencies=[Depends(require_scope("files:read"))])
+@router.get("", summary="List files", response_model=list[LibraryFileOut], dependencies=[Depends(require_scope("files:read"))])
 async def list_files(
     folder: str | None = None,
     tags: list[str] | None = Query(None),  # must be Query(): a bare list[str] is read as a JSON *body* on GET and silently ignored
@@ -221,7 +225,7 @@ async def list_files(
     return [_to_dict(r, tag_map.get(r.id, []), cache) for r in rows]
 
 
-@router.get("/tree", summary="Folder tree (index-derived)", dependencies=[Depends(require_scope("files:read"))])
+@router.get("/tree", summary="Folder tree (index-derived)", response_model=FolderNodeOut, dependencies=[Depends(require_scope("files:read"))])
 async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
     """Hierarchical folder tree derived from the file index. Each node has
     `name`, `path`, `count` (files in this folder and below), and `children`.
@@ -234,7 +238,7 @@ async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
     return root
 
 
-@router.get("/dirs", summary="Folder tree with empty dirs", dependencies=[Depends(require_scope("files:read"))])
+@router.get("/dirs", summary="Folder tree with empty dirs", response_model=FolderNodeOut, dependencies=[Depends(require_scope("files:read"))])
 async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
     """Folder hierarchy from the actual on-disk library directory — includes
     EMPTY folders (unlike /tree, which is index-derived) — with recursive file
@@ -269,6 +273,7 @@ async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
 @router.post(
     "/upload",
     status_code=201,
+    response_model=LibraryFileOut,
     summary="Upload a file",
     responses={
         422: {"description": "Unsupported file type (only .3mf, .stl and .gcode accepted)"},
@@ -376,7 +381,7 @@ class EligibilityBody(BaseModel):
     model_uuids: list[str]
 
 
-@router.get("/{file_id}/eligibility", summary="Machine eligibility of a pre-sliced G-code file",
+@router.get("/{file_id}/eligibility", summary="Machine eligibility of a pre-sliced G-code file", response_model=FileEligibilityOut,
             responses={404: {"description": "File not found"}}, dependencies=[Depends(require_scope("files:read"))])
 async def get_eligibility(file_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     """`{known, models: [{model_uuid, source, display_name, manufacturer_name}]}`. `known: false` = legacy/unknown: it is never
@@ -387,7 +392,7 @@ async def get_eligibility(file_id: int, session: AsyncSession = Depends(get_sess
     return await gcode_eligibility.eligibility_of(session, file_id)
 
 
-@router.put("/{file_id}/eligibility", summary="Set the printer models a pre-sliced G-code file may be sent to",
+@router.put("/{file_id}/eligibility", summary="Set the printer models a pre-sliced G-code file may be sent to", response_model=FileEligibilityOut,
             responses={404: {"description": "File not found"}, 422: {"description": "Not a pre-sliced file, or an unknown model"}},
             dependencies=[Depends(require_scope("files:write"))])
 async def put_eligibility(file_id: int, body: EligibilityBody, session: AsyncSession = Depends(get_session)) -> dict:
@@ -410,6 +415,7 @@ class FolderCreate(BaseModel):
 @router.post(
     "/folders",
     status_code=201,
+    response_model=FolderPathOut,
     summary="Create folder",
     responses={
         400: {"description": "Path escapes the library root"},
@@ -426,6 +432,7 @@ async def create_folder(body: FolderCreate) -> dict:
 
 @router.delete(
     "/folders",
+    response_model=FolderDeletedOut,
     summary="Delete empty folder",
     responses={
         400: {"description": "Cannot delete the library root or Job Uploads folder"},
@@ -460,6 +467,7 @@ class FilePatch(BaseModel):
 
 @router.patch(
     "/{file_id}",
+    response_model=LibraryFileOut,
     summary="Rename or move file",
     responses={
         400: {"description": "Invalid filename or path escapes the library root"},
@@ -549,6 +557,7 @@ async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model
 
 @router.delete(
     "/{file_id}",
+    response_model=FileDeletedOut,
     summary="Delete file",
     responses={
         404: {"description": "File not found"},
@@ -641,6 +650,7 @@ class TagAssign(BaseModel):
 
 @router.post(
     "/{file_id}/tags",
+    response_model=FileTagLinkOut,
     summary="Assign tag to file",
     responses={
         404: {"description": "File or tag not found"},
@@ -663,7 +673,7 @@ async def add_file_tag(file_id: int, body: TagAssign,
     return {"file_id": file_id, "tag_id": body.tag_id}
 
 
-@router.delete("/{file_id}/tags/{tag_id}", summary="Remove tag from file",
+@router.delete("/{file_id}/tags/{tag_id}", summary="Remove tag from file", response_model=FileTagLinkOut,
               dependencies=[Depends(require_scope("files:write"))])
 async def remove_file_tag(file_id: int, tag_id: int,
                           session: AsyncSession = Depends(get_session)) -> dict:
@@ -679,7 +689,7 @@ async def remove_file_tag(file_id: int, tag_id: int,
 
 # ---------- rescan ----------
 
-@router.post("/rescan", summary="Rescan library", dependencies=[Depends(require_scope("files:write"))])
+@router.post("/rescan", summary="Rescan library", response_model=RescanOut, dependencies=[Depends(require_scope("files:write"))])
 async def rescan(session: AsyncSession = Depends(get_session)) -> dict:
     """Walk the library directory and sync the file index — adds missing records,
     marks orphaned records as missing, and re-parses plate metadata."""
@@ -693,6 +703,7 @@ async def rescan(session: AsyncSession = Depends(get_session)) -> dict:
 @router.get(
     "/{file_id}/sliced-versions",
     summary="List a model's cached sliced versions",
+    response_model=list[SlicedVersionOut],
     responses={404: {"description": "File not found"}},
     dependencies=[Depends(require_scope("files:read"))],
 )
@@ -756,6 +767,8 @@ async def list_sliced_versions(
 
 @router.get(
     "/{file_id}/plates",
+    response_model=FilePlatesOut,
+    response_model_exclude_unset=True,
     summary="Get file plates",
     responses={
         404: {"description": "File not found"},
@@ -772,6 +785,7 @@ async def get_plates(file_id: int, session: AsyncSession = Depends(get_session))
 
 @router.get(
     "/{file_id}/model-filaments",
+    response_model=list[ModelFilamentOut],
     summary="Get 3MF model filaments",
     responses={
         404: {"description": "File not found"},
@@ -790,6 +804,7 @@ async def get_model_filaments(file_id: int, session: AsyncSession = Depends(get_
 @router.get(
     "/{file_id}/objects",
     summary="List a 3MF's objects (BIZ-356)",
+    response_model=list[ModelObjectOut],
     description="The objects of a .3mf, for picking project items: `[{id, name, instances}]`. Read by the 3mf.construct provider.",
     responses={404: {"description": "File not found"}, 422: {"description": "Not a 3MF, or the provider can't read it"},
                503: {"description": "No project builder is configured or it is unreachable"}},
@@ -817,6 +832,7 @@ async def get_model_objects(file_id: int, session: AsyncSession = Depends(get_se
 
 @router.get(
     "/{file_id}/embedded-settings",
+    response_model=list[EmbeddedSettingOut],
     summary="Get 3MF embedded settings",
     responses={
         404: {"description": "File not found"},

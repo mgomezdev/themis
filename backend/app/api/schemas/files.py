@@ -1,0 +1,161 @@
+"""Responses of the file library and its tags (files.py, tags.py, and printer_files.py's copy-to-library).
+
+The library file dict is built by `files._to_dict` (always every key, with `null` for a file that has no cached version, no
+eligibility, no thumbnail), a tag by `tags._to_dict` / `files._tags_for`. `plates` are stored JSON written by the scanner (a row
+indexed by an older build may lack a plate's estimate keys), so a plate's keys beyond `plate_number` default to `None` and
+`GET /files/{id}/plates` uses `response_model_exclude_unset=True`."""
+from __future__ import annotations
+
+from pydantic import JsonValue
+
+from .common import ApiModel, JsonObject, Number
+
+
+class TagOut(ApiModel):
+    id: int
+    name: str
+    color: str
+    category: str
+
+
+class TagWithUsageOut(TagOut):
+    usage_count: int
+
+
+class FileTagLinkOut(ApiModel):
+    file_id: int
+    tag_id: int
+
+
+class SlicedVersionSummaryOut(ApiModel):
+    id: int
+    source_file_id: int | None
+    source_filename: str | None
+    plate_number: int
+    machine_preset: str
+    process_preset: str
+    filament_presets: list[JsonValue] | None
+    filament_type: str
+    filament_color: str
+
+
+class FileEligibilitySummaryOut(ApiModel):
+    known: bool
+    model_uuids: list[str]
+
+
+class PlateThumbnailOut(ApiModel):
+    plate_number: int
+    thumbnail_url: str
+
+
+class LibraryFileOut(ApiModel):
+    id: int
+    original_filename: str
+    relative_path: str
+    folder: str
+    size_bytes: int
+    plate_count: int
+    uploaded_at: str
+    missing: bool
+    kind: str
+    sliced_version_count: int
+    sliced_version: SlicedVersionSummaryOut | None
+    eligibility: FileEligibilitySummaryOut | None
+    tags: list[TagOut]
+    thumbnail_url: str | None
+    plate_thumbnails: list[PlateThumbnailOut]
+
+
+class FolderNodeOut(ApiModel):
+    name: str
+    path: str
+    count: int
+    children: dict[str, FolderNodeOut]
+
+
+class EligibleModelOut(ApiModel):
+    model_uuid: str
+    source: str
+    display_name: str
+    manufacturer_name: str
+
+
+class FileEligibilityOut(ApiModel):
+    known: bool
+    models: list[EligibleModelOut]
+
+
+class FolderPathOut(ApiModel):
+    path: str
+
+
+class FolderDeletedOut(ApiModel):
+    deleted: str
+
+
+class FileDeletedOut(ApiModel):
+    deleted: int
+    deleted_versions: list[int]
+
+
+class RescanOut(ApiModel):
+    added: int
+    moved: int
+    removed: int
+    missing: int
+
+
+class SlicedVersionOut(ApiModel):
+    id: int
+    file_id: int
+    name: str
+    kind: str
+    plate_number: int
+    machine_preset: str
+    process_preset: str
+    filament_presets: list[JsonValue] | None
+    filament_type: str
+    filament_color: str
+    bed_type: JsonValue
+    overrides: JsonObject
+    estimated_seconds: Number | None
+    filament_grams: Number | None
+    created_at: str
+    provider_plugin_id: str | None
+    source_changed: bool
+    stale: bool | None
+    stale_reasons: list[str]
+    model_uuids: list[str]
+    printable_now: bool
+
+
+class PlateOut(ApiModel):
+    plate_number: int
+    thumbnail_path: str | None = None
+    estimated_time: Number | None = None
+    filament_g: Number | None = None
+
+
+class FilePlatesOut(ApiModel):
+    filename: str
+    plates: list[PlateOut]
+
+
+class ModelFilamentOut(ApiModel):
+    index: int
+    color: JsonValue
+    type: JsonValue
+
+
+class ModelObjectOut(ApiModel):
+    id: str
+    name: str
+    instances: int
+
+
+class EmbeddedSettingOut(ApiModel):
+    key: str
+    label: str
+    value: str
+    carried: bool

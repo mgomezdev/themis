@@ -32,6 +32,7 @@ from .printers import (  # noqa: I001
 from .printer_controls import _CONSOLE_RESPONSES, _ok_or_502, _require_capability
 from ...enums import JobStatus
 from ..schemas.printer_controls import OkOut, PrinterFileListOut, PrinterUploadOut, StoredFilePrintOut
+from ..schemas.files import LibraryFileOut
 
 
 async def _check_start_client(session, client, printer_id: int) -> Printer:
@@ -201,6 +202,7 @@ async def delete_stored_file(printer_id: int, file_id: str, session: AsyncSessio
 
 @router.post(
     "/{printer_id}/files/to-library",
+    response_model=LibraryFileOut,
     summary="Copy a file from the printer into the file library",
     responses={**_FILE_RESPONSES, 413: {"description": "File too large"}, 422: {"description": "Not a library file type"}},
     dependencies=[Depends(require_scope("files:write"))],
