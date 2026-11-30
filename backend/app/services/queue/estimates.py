@@ -24,11 +24,12 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import EstimateStatus, JobStatus
+from ...ids import JobId, PrinterId
 
 
 class EstimatesMixin(EngineContract):
     def spawn_save_slice(
-        self, job_id: int, printer_id: int, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
+        self, job_id: JobId, printer_id: PrinterId, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
     ) -> None:
         """Save a finished production slice to the library as a cached version (BIZ-192), in the background: the job
         carries on to upload/print meanwhile, and a failed save is logged and recorded, never raised into the job."""
@@ -41,7 +42,7 @@ class EstimatesMixin(EngineContract):
         self._estimate_tasks.add(task)
         task.add_done_callback(self._estimate_tasks.discard)
 
-    def spawn_estimate(self, job_id: int) -> None:
+    def spawn_estimate(self, job_id: JobId) -> None:
         """Create and track a background estimate task for job_id."""
         task = asyncio.create_task(
             self.run_estimate(job_id), name=f"estimate-{job_id}"
@@ -49,7 +50,7 @@ class EstimatesMixin(EngineContract):
         self._estimate_tasks.add(task)
         task.add_done_callback(self._estimate_tasks.discard)
 
-    async def run_estimate(self, job_id: int) -> None:
+    async def run_estimate(self, job_id: JobId) -> None:
         """Background test slice to populate estimate_* fields on the Job row.
 
         Wraps _do_run_estimate so an unexpected exception anywhere in the estimate
@@ -66,7 +67,7 @@ class EstimatesMixin(EngineContract):
                 token = job.estimate_token if job else None
             await self._fail_estimate(job_id, token, f"Unexpected error: {exc}")
 
-    async def _do_run_estimate(self, job_id: int) -> None:
+    async def _do_run_estimate(self, job_id: JobId) -> None:
         import json as _json
 
         # Step 1 — Load job and resolve config
@@ -251,7 +252,7 @@ class EstimatesMixin(EngineContract):
 
         await self._broadcast_job(job_id)
 
-    async def _fail_estimate(self, job_id: int, token: int | None, reason: str) -> None:
+    async def _fail_estimate(self, job_id: JobId, token: int | None, reason: str) -> None:
         from sqlalchemy import text as _text
         async with self._factory() as session:
             result = cast("CursorResult[Any]", await session.execute(

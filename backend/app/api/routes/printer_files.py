@@ -33,9 +33,10 @@ from .printer_controls import _CONSOLE_RESPONSES, _ok_or_502, _require_capabilit
 from ...enums import JobStatus
 from ..schemas.printer_controls import OkOut, PrinterFileListOut, PrinterUploadOut, StoredFilePrintOut
 from ..schemas.files import LibraryFileOut
+from ...ids import PrinterId
 
 
-async def _check_start_client(session, client, printer_id: int) -> Printer:
+async def _check_start_client(session, client, printer_id: PrinterId) -> Printer:
     try:
         printer = await check_device(session, printer_id)
         if _printers.printer_manager.get_client(printer_id) is not client or not client.connected:
@@ -47,7 +48,7 @@ async def _check_start_client(session, client, printer_id: int) -> Printer:
     return printer
 
 
-async def _direct_start(session: AsyncSession, client, printer_id: int, file_id: str, failure: str,
+async def _direct_start(session: AsyncSession, client, printer_id: PrinterId, file_id: str, failure: str,
                         *, upload: Callable[[], Awaitable[None]] | None = None) -> None:
     """Hold the topology lock through preparation and reserve the plate before submitting a start."""
     from ...services.abstract_printer_client import StartPrintOptions
@@ -90,7 +91,7 @@ _BUSY_JOB_STATUSES = (JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING, 
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def upload_to_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     file: UploadFile = File(...),
     start: bool = Form(False),
     session: AsyncSession = Depends(get_session),
@@ -138,7 +139,7 @@ _FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def list_files_on_printer(
-    printer_id: int, directory: str = "/", session: AsyncSession = Depends(get_session),
+    printer_id: PrinterId, directory: str = "/", session: AsyncSession = Depends(get_session),
 ) -> dict:
     """One directory of the printer's own storage (`directory` is an entry id from a previous listing, `/` for
     the root). Includes slicer metadata (print time, filament) where the protocol offers it."""
@@ -165,7 +166,7 @@ async def list_files_on_printer(
     responses=_FILE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def print_stored_file(printer_id: int, body: FileRef, session: AsyncSession = Depends(get_session)) -> dict:
+async def print_stored_file(printer_id: PrinterId, body: FileRef, session: AsyncSession = Depends(get_session)) -> dict:
     """Start a stored file. Same gate as a direct upload-and-print: the printer must be idle, its plate cleared
     and not held by a queue job; it is then marked not-ready like any started print."""
     await _get_or_404(printer_id, session)
@@ -185,7 +186,7 @@ async def print_stored_file(printer_id: int, body: FileRef, session: AsyncSessio
     responses=_FILE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def delete_stored_file(printer_id: int, file_id: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_stored_file(printer_id: PrinterId, file_id: str, session: AsyncSession = Depends(get_session)) -> dict:
     """Permanently remove a file from the printer's storage. Refused for the file currently being printed."""
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
@@ -208,7 +209,7 @@ async def delete_stored_file(printer_id: int, file_id: str, session: AsyncSessio
     dependencies=[Depends(require_scope("files:write"))],
 )
 async def copy_stored_file_to_library(
-    printer_id: int, body: FileRef, session: AsyncSession = Depends(get_session),
+    printer_id: PrinterId, body: FileRef, session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Download a stored .3mf / .stl from the printer and add it to the library (folder `/From Printers`,
     deduplicated by content like any upload). Sliced output (.gcode, .gcode.3mf) is refused: this adds models."""

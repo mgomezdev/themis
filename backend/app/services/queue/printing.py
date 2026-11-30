@@ -25,6 +25,7 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus, PrinterState
+from ...ids import JobId, PrinterId
 
 
 class PrintingMixin(EngineContract):
@@ -84,7 +85,7 @@ class PrintingMixin(EngineContract):
                 )
                 await self.handle_print_complete(printer_id)
 
-    async def _has_pending_sliced_job(self, session: AsyncSession, printer_id: int) -> bool:
+    async def _has_pending_sliced_job(self, session: AsyncSession, printer_id: PrinterId) -> bool:
         stmt = (
             select(Job.id)
             .join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
@@ -93,7 +94,7 @@ class PrintingMixin(EngineContract):
         )
         return (await session.execute(stmt)).first() is not None
 
-    async def _try_resume_sliced_job(self, session: AsyncSession, printer_id: int) -> bool:
+    async def _try_resume_sliced_job(self, session: AsyncSession, printer_id: PrinterId) -> bool:
         """Pick up a pre-sliced job (gcode exists) and proceed to upload+print."""
         stmt = (
             select(Job, GcodeFile)
@@ -158,7 +159,7 @@ class PrintingMixin(EngineContract):
         return True
 
     async def _do_upload_and_print(
-        self, job_id: int, printer_id: int, gcode_path: str, plate_number: int, filament_selection
+        self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int, filament_selection
     ) -> None:
         """Serialize refresh and dispatch; reject a preparation against an obsolete topology."""
         from ..printer_topology import lock_for, check_assignment
@@ -231,7 +232,7 @@ class PrintingMixin(EngineContract):
         else:
             await self._broadcast_job(job_id)
 
-    async def _park_upload(self, session: AsyncSession, job_id: int, printer_id: int) -> None:
+    async def _park_upload(self, session: AsyncSession, job_id: JobId, printer_id: PrinterId) -> None:
         await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.UPLOADING, Job.assigned_printer_id == printer_id)
                               .values(status=JobStatus.SLICED, assigned_printer_id=None, updated_at=_qe._now()))
         await session.commit()
@@ -253,12 +254,12 @@ class PrintingMixin(EngineContract):
             return start_error_msg or "Start print reported failure by printer"
         return None
 
-    async def _origin_of(self, session: AsyncSession, printer_id: int | None) -> str | None:
+    async def _origin_of(self, session: AsyncSession, printer_id: PrinterId | None) -> str | None:
         """The plugin that owns a printer: the `origin` of the events core publishes for what that printer's plugin reported."""
         printer = await session.get(Printer, printer_id) if printer_id is not None else None
         return printer.plugin_id if printer is not None else None
 
-    async def _cleanup_gcode(self, session: AsyncSession, job_id: int, printer_id: int) -> None:
+    async def _cleanup_gcode(self, session: AsyncSession, job_id: JobId, printer_id: PrinterId) -> None:
         gcode_result = await session.execute(select(GcodeFile).where(GcodeFile.job_id == job_id, GcodeFile.printer_id == printer_id))
         gcode = gcode_result.scalar_one_or_none()
         if gcode:
@@ -268,7 +269,7 @@ class PrintingMixin(EngineContract):
                 pass
             await session.delete(gcode)
 
-    async def _hold_plate_gate(self, session: AsyncSession, printer_id: int) -> Printer | None:
+    async def _hold_plate_gate(self, session: AsyncSession, printer_id: PrinterId) -> Printer | None:
         """The printer must not auto-claim the next job onto an uncleared plate: set from the start of a print, and again at its end
         (a missed completion callback can never let it grab another job)."""
         self._mgr.set_awaiting_plate_clear(printer_id, True)
@@ -277,7 +278,7 @@ class PrintingMixin(EngineContract):
             printer.awaiting_plate_clear = True
         return printer
 
-    async def mark_printing(self, job_id: int, printer_id: int, *, origin: str | None, details: Mapping[str, Any] | None = None,
+    async def mark_printing(self, job_id: JobId, printer_id: PrinterId, *, origin: str | None, details: Mapping[str, Any] | None = None,
                             only_from: tuple[str, ...] | None = None) -> bool:
         """The printer began a job's physical print: status `printing`, the plate gate, the print-start detail and the durable
         `job.started` event in ONE transaction. `only_from` makes it an atomic claim (a repeat or a job in another state is a no-op
@@ -306,7 +307,7 @@ class PrintingMixin(EngineContract):
         event_hub.wake()
         return True
 
-    async def handle_print_complete(self, printer_id: int) -> None:
+    async def handle_print_complete(self, printer_id: PrinterId) -> None:
         """Called by PrinterManager when the printer's vendor client signals print done: the printer's plugin reporting `complete`."""
         async with self._factory() as session:
             job = (await session.execute(select(Job).where(Job.status == JobStatus.PRINTING, Job.assigned_printer_id == printer_id))
@@ -316,7 +317,7 @@ class PrintingMixin(EngineContract):
             job_id, origin = job.id, await self._origin_of(session, printer_id)
         await self.complete_job(job_id, printer_id, origin=origin)
 
-    async def complete_job(self, job_id: int, printer_id: int, *, origin: str | None, details: Mapping[str, Any] | None = None) -> bool:
+    async def complete_job(self, job_id: JobId, printer_id: PrinterId, *, origin: str | None, details: Mapping[str, Any] | None = None) -> bool:
         """Finish a `printing` job: the status, gcode cleanup, plate gate, the reported details and the durable `job.complete` event
         in ONE transaction (so a forced failure leaves none of them). False when another completion path already won."""
         async with self._factory() as session:
@@ -348,7 +349,7 @@ class PrintingMixin(EngineContract):
         event_hub.wake()
         return True
 
-    async def fail_started_job(self, job_id: int, printer_id: int, *, reason: str, origin: str | None,
+    async def fail_started_job(self, job_id: JobId, printer_id: PrinterId, *, reason: str, origin: str | None,
                                details: Mapping[str, Any] | None = None, fire_notices: bool = False) -> bool:
         """A started print ended in failure: `failed` (terminal), the printer KEPT (after the start only a user releases it), no spool
         deduction, the failure details, and a best-effort `job.failed`. False when the job is not `printing` any more."""
@@ -377,7 +378,7 @@ class PrintingMixin(EngineContract):
             await self._fire_notifications(job_id, "job.failed", printer_id=printer_id, reason=reason, origin=origin)
         return True
 
-    async def _pause_failing_printer(self, printer_id: int) -> bool:
+    async def _pause_failing_printer(self, printer_id: PrinterId) -> bool:
         """After `queue_config.pause_after_failed_prints` failed prints in a row (0 = never) the printer's queue is switched off,
         with the reason on the printer and a notification: the brake for plates cleared without results, where no part is ever
         named. A good print in between starts the count again. Switching the queue back on resumes the printer but does not
@@ -410,7 +411,7 @@ class PrintingMixin(EngineContract):
             _qe.logger.exception("Could not check printer %s for repeated failures", printer_id)
             return False
 
-    async def note_print_blocked(self, job_id: int, printer_id: int, *, origin: str | None, reason: str,
+    async def note_print_blocked(self, job_id: JobId, printer_id: PrinterId, *, origin: str | None, reason: str,
                                  details: Mapping[str, Any] | None = None) -> bool:
         """A printer halted a started print (filament runout, a hardware fault, ...). A NOTICE ONLY: the job stays `printing` on its
         printer (`blocked` elsewhere means "released, re-evaluate": flipping it here would let another printer claim a job whose

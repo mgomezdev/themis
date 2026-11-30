@@ -32,6 +32,7 @@ from .printers import (  # noqa: I001
 )
 from ...enums import JobStatus
 from ..schemas.printer_controls import OkOut
+from ...ids import PrinterId
 
 
 @router.post(
@@ -45,7 +46,7 @@ from ..schemas.printer_controls import OkOut
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def reconnect_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Disconnect the current session and open a fresh connection. 409 while a required connection field is missing (nothing is
@@ -74,7 +75,7 @@ async def reconnect_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def pause_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _get_or_404(printer_id, session)
@@ -94,7 +95,7 @@ async def pause_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def resume_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _get_or_404(printer_id, session)
@@ -114,7 +115,7 @@ async def resume_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def stop_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Stop the active print and cancel any Themis job the printer was physically running."""
@@ -159,7 +160,7 @@ async def stop_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def set_light(
-    printer_id: int,
+    printer_id: PrinterId,
     body: LightBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -180,7 +181,7 @@ async def set_light(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def jog_z(
-    printer_id: int,
+    printer_id: PrinterId,
     body: JogZBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -202,7 +203,7 @@ async def jog_z(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def set_fan(
-    printer_id: int,
+    printer_id: PrinterId,
     body: FanBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -236,7 +237,7 @@ async def set_fan(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def set_bed_temp(
-    printer_id: int,
+    printer_id: PrinterId,
     body: BedTempBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -279,7 +280,7 @@ _CONSOLE_RESPONSES: dict[int | str, dict[str, Any]] = {
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def jog_axis(printer_id: int, body: JogBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def jog_axis(printer_id: PrinterId, body: JogBody, session: AsyncSession = Depends(get_session)) -> dict:
     """Relative move of X, Y or Z by `distance_mm` (negative = other direction). X/Y need the `axis_jog`
     capability; refused while a print is running."""
     await _get_or_404(printer_id, session)
@@ -299,7 +300,7 @@ async def jog_axis(printer_id: int, body: JogBody, session: AsyncSession = Depen
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def home_printer(printer_id: int, body: HomeBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def home_printer(printer_id: PrinterId, body: HomeBody, session: AsyncSession = Depends(get_session)) -> dict:
     """Home all axes, or a single axis (needs the `home_axes` capability). Refused while printing."""
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
@@ -317,7 +318,7 @@ async def home_printer(printer_id: int, body: HomeBody, session: AsyncSession = 
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def set_nozzle_temp(printer_id: int, body: NozzleTempBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def set_nozzle_temp(printer_id: PrinterId, body: NozzleTempBody, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "nozzle_temp", "a nozzle setpoint")
@@ -332,7 +333,7 @@ async def set_nozzle_temp(printer_id: int, body: NozzleTempBody, session: AsyncS
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def set_chamber_temp(printer_id: int, body: ChamberTempBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def set_chamber_temp(printer_id: PrinterId, body: ChamberTempBody, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "chamber_temp", "a chamber setpoint")

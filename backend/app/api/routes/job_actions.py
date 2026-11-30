@@ -51,6 +51,7 @@ from .jobs import (  # noqa: I001
 )
 from ...enums import EstimateStatus, JobStatus
 from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut, VerifySliceOut
+from ...ids import JobId, PrinterId
 
 
 @router.post(
@@ -64,7 +65,7 @@ from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def cancel_job(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Cancel a queued, printing, paused, slicing, or failed job. If a printer is
@@ -143,7 +144,7 @@ class JobConfigsUpdate(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def update_job_configs(
-    job_id: int,
+    job_id: JobId,
     body: JobConfigsUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -240,7 +241,7 @@ async def update_job_configs(
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def unblock_job(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Re-queue a blocked job at the top of the queue and wake the engine.
@@ -287,7 +288,7 @@ class ReorderBody(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def reorder_job(
-    job_id: int,
+    job_id: JobId,
     body: ReorderBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -341,11 +342,11 @@ async def reorder_job(
 
 
 class VerifySliceBody(BaseModel):
-    printer_id: int
+    printer_id: PrinterId
 
 
 class CompleteManuallyBody(BaseModel):
-    printer_id: int
+    printer_id: PrinterId
 
 
 def _build_slice_request(
@@ -377,7 +378,7 @@ def _build_slice_request(
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def verify_slice(
-    job_id: int,
+    job_id: JobId,
     body: VerifySliceBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -448,7 +449,7 @@ _manual_complete_in_flight: set[int] = set()
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def complete_job_manually(
-    job_id: int,
+    job_id: JobId,
     body: CompleteManuallyBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -564,7 +565,7 @@ async def complete_job_manually(
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_slice_failures(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """Printer configs that failed slicing, with the error message for each."""
@@ -606,7 +607,7 @@ class JobSchedulePatch(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_schedule(
-    job_id: int,
+    job_id: JobId,
     body: JobSchedulePatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -649,7 +650,7 @@ class JobProjectLink(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_project(
-    job_id: int,
+    job_id: JobId,
     body: JobProjectLink,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -689,7 +690,7 @@ async def set_job_project(
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_save_slice(
-    job_id: int,
+    job_id: JobId,
     body: JobSaveSlicePatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -750,7 +751,7 @@ class JobCostPatch(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_cost(
-    job_id: int,
+    job_id: JobId,
     body: JobCostPatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -790,7 +791,7 @@ class JobResultsBody(BaseModel):
     },
     dependencies=[Depends(require_scope("jobs:write"))],
 )
-async def report_job_results(job_id: int, body: JobResultsBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def report_job_results(job_id: JobId, body: JobResultsBody, session: AsyncSession = Depends(get_session)) -> dict:
     """The same report as the plate-clear dialog, given later (History): for a plate still awaiting results, or to correct one
     that was assumed good when its plate was cleared without results. Failed parts are requeued in their print group or held,
     exactly as at plate clear. A plate that was assumed failed is final (its parts are already being printed again)."""
@@ -828,7 +829,7 @@ def _now() -> str:
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def mark_job_outcome(
-    job_id: int,
+    job_id: JobId,
     body: OutcomeBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:

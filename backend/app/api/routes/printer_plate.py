@@ -24,11 +24,12 @@ from .printers import (  # noqa: I001
     router,
 )
 from ...enums import JobStatus
+from ...ids import JobId, PrinterId
 
 
 @router.get("/{printer_id}/waivers", summary="Parts this printer is waived for (BIZ-365)", response_model=list[WaiverOut],
             responses={404: {"description": "Printer not found"}}, dependencies=[Depends(require_scope("printers:read"))])
-async def list_waivers(printer_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def list_waivers(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Each part this printer keeps failing and no longer gets: failures here, last failure, projects it failed in."""
     from ...services import part_waivers
     await _get_or_404(printer_id, session)
@@ -37,7 +38,7 @@ async def list_waivers(printer_id: int, session: AsyncSession = Depends(get_sess
 
 @router.delete("/{printer_id}/waivers", status_code=204, summary="Clear all of a printer's waivers (BIZ-365)",
                responses={404: {"description": "Printer not found"}}, dependencies=[Depends(require_scope("printers:write"))])
-async def clear_all_waivers(printer_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def clear_all_waivers(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> Response:
     from ...services import part_waivers
     await _get_or_404(printer_id, session)
     await part_waivers.clear(session, printer_id)
@@ -49,7 +50,7 @@ async def clear_all_waivers(printer_id: int, session: AsyncSession = Depends(get
 @router.delete("/{printer_id}/waivers/{waiver_id}", status_code=204, summary="Clear one waiver (BIZ-365)",
                responses={404: {"description": "Printer or waiver not found"}},
                dependencies=[Depends(require_scope("printers:write"))])
-async def clear_waiver(printer_id: int, waiver_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def clear_waiver(printer_id: PrinterId, waiver_id: int, session: AsyncSession = Depends(get_session)) -> Response:
     from ...services import part_waivers
     await _get_or_404(printer_id, session)
     if not await part_waivers.clear(session, printer_id, waiver_id):
@@ -65,7 +66,7 @@ async def clear_waiver(printer_id: int, waiver_id: int, session: AsyncSession = 
                          "claims nothing else until it has printed it; its plate-clear dialog then offers to clear the waiver.",
              responses={404: {"description": "Printer or waiver not found"}, 409: {"description": "A test print is already pending"}},
              dependencies=[Depends(require_scope("printers:control")), Depends(require_scope("jobs:write"))])
-async def test_print_waiver(printer_id: int, waiver_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def test_print_waiver(printer_id: PrinterId, waiver_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     from ...models import PartWaiver
     from ...services import part_waivers, print_results
     from sqlalchemy import delete as _delete, select as _select
@@ -104,7 +105,7 @@ async def test_print_waiver(printer_id: int, waiver_id: int, session: AsyncSessi
 @router.delete("/{printer_id}/test-print", status_code=204, summary="Cancel a printer's pending test print (BIZ-365)",
                responses={404: {"description": "Printer not found"}},
                dependencies=[Depends(require_scope("printers:control"))])
-async def cancel_test_print(printer_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def cancel_test_print(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> Response:
     """The printer goes back to queue work; a test job that has not started is cancelled."""
     printer = await _get_or_404(printer_id, session)
     if printer.test_print_job_id is not None:
@@ -124,7 +125,7 @@ async def cancel_test_print(printer_id: int, session: AsyncSession = Depends(get
     responses={404: {"description": "Printer not found"}},
     dependencies=[Depends(require_scope("printers:read"))],
 )
-async def plate_results(printer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def plate_results(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
     """The latest finished project job on this printer with no reported results yet, and its parts (name × quantity on the
     plate), so the plate-clear dialog can ask what printed. `job_id` null = nothing to report: a plain clear."""
     import json as _json
@@ -166,7 +167,7 @@ async def plate_results(printer_id: int, session: AsyncSession = Depends(get_ses
     dependencies=[],      # printers:control is checked by the `key` dependency below (results also need jobs:write)
 )
 async def plate_cleared(
-    printer_id: int,
+    printer_id: PrinterId,
     body: Optional[PlateResults] = None,
     key=Depends(require_scope("printers:control")),
     session: AsyncSession = Depends(get_session),
@@ -205,7 +206,7 @@ async def plate_cleared(
     return {"ok": True, **outcome}
 
 
-async def _resume_interrupted_requeue(printer_id: int, job_id: int, key, session: AsyncSession) -> dict:
+async def _resume_interrupted_requeue(printer_id: PrinterId, job_id: JobId, key, session: AsyncSession) -> dict:
     """GH #227: this job's results (and the clear) were committed, but repacking its failed parts was interrupted. The
     recorded results stand; a retry only finishes the repack — nothing is recorded or counted twice."""
     if "jobs:write" not in (getattr(key, "scopes", None) or []):
@@ -223,7 +224,7 @@ async def _resume_interrupted_requeue(printer_id: int, job_id: int, key, session
     return {"ok": True, **requeued}
 
 
-async def _save_plate_clear(printer_id: int, body: PlateResults | None, key, session: AsyncSession):
+async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, key, session: AsyncSession):
     printer = await _get_or_404(printer_id, session)
     client = _printers.printer_manager._clients.get(printer_id)
     if client is not None and client.connected and not client.is_idle:

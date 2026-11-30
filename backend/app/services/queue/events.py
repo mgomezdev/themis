@@ -20,10 +20,11 @@ from ...eventing.registry import CORE_EVENTS
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus
+from ...ids import JobId, PrinterId
 
 
 class EventsMixin(EngineContract):
-    async def _publish_job_event(self, name: str, job_id: int, printer_id: int | None, origin: str | None, payload: dict, *, dedup: str) -> None:
+    async def _publish_job_event(self, name: str, job_id: JobId, printer_id: PrinterId | None, origin: str | None, payload: dict, *, dedup: str) -> None:
         """Best-effort notice for a job transition (`job.failed` / `job.blocked`): core publishes, the origin says who reported it. A
         publication error is a bug in core, logged and never raised into the state change that already committed."""
         try:
@@ -41,7 +42,7 @@ class EventsMixin(EngineContract):
         except EventError:
             _qe.logger.exception("Could not publish %s for job %s", name, job_id)
 
-    async def _fire_webhooks(self, job_id: int, event: str, event_id: str | None = None) -> None:
+    async def _fire_webhooks(self, job_id: JobId, event: str, event_id: str | None = None) -> None:
         try:
             async with self._factory() as session:
                 extra = await self._job_webhook_fields(session, job_id)
@@ -50,7 +51,7 @@ class EventsMixin(EngineContract):
             _qe.logger.exception("Failed to dispatch webhooks for job %s", job_id)
 
     @staticmethod
-    async def _job_webhook_fields(session: AsyncSession, job_id: int) -> dict:
+    async def _job_webhook_fields(session: AsyncSession, job_id: JobId) -> dict:
         """What a companion app needs to correlate a job event with its own record: the project, its source app and external ref."""
         job = await session.get(Job, job_id)
         project = await session.get(Project, job.project_id) if job is not None and job.project_id is not None else None
@@ -60,7 +61,7 @@ class EventsMixin(EngineContract):
                                   ("external_ref", project.external_ref)) if v is not None}
 
     async def _fire_notifications(
-        self, job_id: int, event: str, printer_id: int | None = None, reason: str | None = None, event_id: str | None = None,
+        self, job_id: JobId, event: str, printer_id: PrinterId | None = None, reason: str | None = None, event_id: str | None = None,
         origin: str | None = None,
     ) -> None:
         try:
@@ -87,7 +88,7 @@ class EventsMixin(EngineContract):
         except Exception:
             _qe.logger.exception("Failed to dispatch notifications for job %s", job_id)
 
-    async def _broadcast_job(self, job_id: int | None) -> None:
+    async def _broadcast_job(self, job_id: JobId | None) -> None:
         if not self._broadcast_cb or job_id is None:
             return
         try:

@@ -33,6 +33,7 @@ from ...enums import EstimateStatus, JobStatus
 from ..schemas.jobs import (
     JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
 )
+from ...ids import JobId, PrinterId
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ class FilamentMapEntry(AskFields):
 
 
 class PrinterConfigInput(AskFields, OverrideFields):
-    printer_id: int
+    printer_id: PrinterId
     print_profile: str = ""   # OrcaSlicer process preset; not used for pre-sliced (.gcode / .gcode.3mf) jobs
     filament_profile: str | None = None
     tool_index: int | None = None
@@ -256,7 +257,7 @@ async def _require_known_models(session: AsyncSession, targets: list[ModelTarget
             raise HTTPException(422, f"Unknown printer model {t.model_uuid!r}")
 
 
-def _add_targets(session: AsyncSession, job_id: int, targets: list[ModelTargetInput]) -> None:
+def _add_targets(session: AsyncSession, job_id: JobId, targets: list[ModelTargetInput]) -> None:
     for t in targets:
         session.add(JobModelTarget(
             job_id=job_id,
@@ -273,7 +274,7 @@ def _add_targets(session: AsyncSession, job_id: int, targets: list[ModelTargetIn
 
 class OverrideCheckRequest(BaseModel):
     uploaded_file_id: int
-    printer_id: int
+    printer_id: PrinterId
     print_profile: str
     filament_profile: str | None = None
     filament_color: str | None = None
@@ -370,7 +371,7 @@ def _to_dict(j: Job) -> dict:
     }
 
 
-async def _get_or_404(job_id: int, session: AsyncSession) -> Job:
+async def _get_or_404(job_id: JobId, session: AsyncSession) -> Job:
     job = await session.get(Job, job_id)
     if job is None:
         raise HTTPException(404, f"Job {job_id} not found")
@@ -695,7 +696,7 @@ async def list_history(
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_job(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     return _to_dict(await _get_or_404(job_id, session))
@@ -715,7 +716,7 @@ MAX_DETAIL_FIELDS = 50
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_job_detail_fields(
-    job_id: int,
+    job_id: JobId,
     fields: str = Query(..., description="Comma-separated field names, e.g. `print_end_time,filament_usage`"),
     origin: Optional[str] = Query(None, description="Only the value written by this origin (a plugin id or `core`)"),
     session: AsyncSession = Depends(get_session),
@@ -740,7 +741,7 @@ async def get_job_detail_fields(
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_job_details(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Full job detail: file name, plate stats, per-printer slicing configs, assigned printer."""

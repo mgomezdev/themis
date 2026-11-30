@@ -21,6 +21,7 @@ from ..schemas.customers import (
     CustomerDeletedOut, CustomerDetailOut, CustomerListItemOut, CustomerOut, LinkedOut, UnlinkedProjectOut,
 )
 from ..schemas.payments import PaymentOut
+from ...ids import CustomerId, ProjectId
 
 router = APIRouter(prefix="/api/v1/customers", tags=["customers"])
 
@@ -97,13 +98,13 @@ _paid = paid_amount          # shared with the customer portal (services/payment
 _outstanding = outstanding
 
 
-async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> tuple[list[Project], dict[int, list[Job]]]:
+async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> tuple[list[Project], dict[ProjectId, list[Job]]]:
     if not customer_ids:
         return [], {}
     projects = (await session.execute(
         select(Project).where(Project.customer_id.in_(customer_ids)).order_by(Project.created_at.desc())
     )).scalars().all()
-    jobs_by_project: dict[int, list[Job]] = defaultdict(list)
+    jobs_by_project: dict[ProjectId, list[Job]] = defaultdict(list)
     if projects:
         jobs = (await session.execute(
             select(Job).where(Job.project_id.in_([p.id for p in projects]))
@@ -151,7 +152,7 @@ async def _customer_payments(session: AsyncSession, projects: list[Project]) -> 
     )).scalars().all())
 
 
-def _financials(projects: list[Project], jobs_by_project: dict[int, list[Job]], now: datetime,
+def _financials(projects: list[Project], jobs_by_project: dict[ProjectId, list[Job]], now: datetime,
                 payments: Sequence[ProjectPayment] = (), costs: dict[int, dict] | None = None) -> dict:
     """Revenue, expenses (see below), billed (quoted price) and outstanding balance.
 
@@ -253,8 +254,8 @@ async def unlinked_projects(session: AsyncSession = Depends(get_session)) -> lis
 
 
 class ProjectLink(BaseModel):
-    project_id: int
-    customer_id: int
+    project_id: ProjectId
+    customer_id: CustomerId
 
 
 class LinkProjectsBody(BaseModel):

@@ -6,15 +6,16 @@ from weakref import WeakValueDictionary
 from sqlalchemy import update
 
 from ..models import Printer
+from ..ids import PrinterId
 
 _locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int], asyncio.Lock] = WeakValueDictionary()
 
 
-def lock_for(printer_id: int) -> asyncio.Lock:
+def lock_for(printer_id: PrinterId) -> asyncio.Lock:
     return _locks.setdefault((asyncio.get_running_loop(), printer_id), asyncio.Lock())
 
 
-async def reserve_plate(session, manager, printer_id: int, *, queued: bool) -> bool:
+async def reserve_plate(session, manager, printer_id: PrinterId, *, queued: bool) -> bool:
     """Persist the gate before submission. The caller holds the printer's start lock."""
     if manager.is_awaiting_plate_clear(printer_id):
         return False
