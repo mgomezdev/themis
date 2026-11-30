@@ -7,13 +7,18 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import JsonValue
+
 from .common import ApiModel, Number
 
 
 class LaminusHealthOut(ApiModel):
-    catalog_loaded: bool
-    catalog_building: bool
-    profile_count: int | None
+    """Values passed through from the sidecar's health response, so their shape is the sidecar's: `profile_count` is a
+    per-kind object (`{machine, process, filament}`) on current sidecars. Typed loosely so a sidecar change can't 500 the
+    status route (e2e caught `profile_count` declared as `int`)."""
+    catalog_loaded: JsonValue
+    catalog_building: JsonValue
+    profile_count: JsonValue
 
 
 class CatalogCountsOut(ApiModel):

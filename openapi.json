@@ -20694,23 +20694,13 @@
       "LaminusHealthOut": {
         "properties": {
           "catalog_loaded": {
-            "type": "boolean",
-            "title": "Catalog Loaded"
+            "$ref": "#/components/schemas/JsonValue"
           },
           "catalog_building": {
-            "type": "boolean",
-            "title": "Catalog Building"
+            "$ref": "#/components/schemas/JsonValue"
           },
           "profile_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Profile Count"
+            "$ref": "#/components/schemas/JsonValue"
           }
         },
         "type": "object",
@@ -20719,7 +20709,8 @@
           "catalog_building",
           "profile_count"
         ],
-        "title": "LaminusHealthOut"
+        "title": "LaminusHealthOut",
+        "description": "Values passed through from the sidecar's health response, so their shape is the sidecar's: `profile_count` is a\nper-kind object (`{machine, process, filament}`) on current sidecars. Typed loosely so a sidecar change can't 500 the\nstatus route (e2e caught `profile_count` declared as `int`)."
       },
       "LibraryFileOut": {
         "properties": {

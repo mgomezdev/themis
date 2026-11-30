@@ -146,6 +146,17 @@ def test_status_of_a_reachable_sidecar_keeps_number_types():
     assert type(_round_trip(CatalogStatusOut, {**body, "fetched_at": 7})["fetched_at"]) is int
 
 
+def test_status_passes_the_sidecar_profile_count_through_whatever_its_shape():
+    """e2e regression: the sidecar reports `catalog_profile_count` per kind; declaring it `int` made the route a 500."""
+    body = {"cached": True, "cached_bytes": 10, "fetched_at": 1700000000.0, "laminus_configured": True,
+            "laminus": {"catalog_loaded": True, "catalog_building": False,
+                        "profile_count": {"machine": 1, "process": 1, "filament": 1}},
+            "catalog_counts": {"machine": 1, "process": 1, "filament": 1}, "status": "online"}
+    assert _round_trip(CatalogStatusOut, body) == body
+    assert _round_trip(CatalogStatusOut, {**body, "laminus": {**body["laminus"], "profile_count": 42}}) == \
+        {**body, "laminus": {**body["laminus"], "profile_count": 42}}
+
+
 def test_a_sync_that_commits_at_once_is_not_confused_with_one_parked_behind_a_remap():
     ok = {"status": "ok", "bytes": 12}
     pending = {"status": "pending_remaps", "sync_id": "s",
