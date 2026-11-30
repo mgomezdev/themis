@@ -24,10 +24,10 @@ describe('ProjectPartsEditor', () => {
     render(<ProjectPartsEditor parts={PARTS} dispatch={dispatch} />);
     await userEvent.click(screen.getByRole('button', { name: '+ Add part' }));
     fireEvent.change(screen.getByDisplayValue('magnet'), { target: { value: 'screw' } });
-    fireEvent.change(qty()[1], { target: { value: '3' } });
-    fireEvent.change(screen.getAllByLabelText('Unit cost')[1], { target: { value: '2' } });
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Allocated' })[1]);
-    await userEvent.click(screen.getAllByTitle('Remove part')[0]);
+    fireEvent.change(qty()[1]!, { target: { value: '3' } });
+    fireEvent.change(screen.getAllByLabelText('Unit cost')[1]!, { target: { value: '2' } });
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Allocated' })[1]!);
+    await userEvent.click(screen.getAllByTitle('Remove part')[0]!);
     expect(dispatch.mock.calls.map(c => c[0])).toEqual([
       { type: 'addPart' },
       { type: 'updatePart', localId: 'a', patch: { name: 'screw' } },
@@ -41,7 +41,7 @@ describe('ProjectPartsEditor', () => {
   it.each([['0', 1], ['-2', 1], ['', 1], ['7', 7]])('clamps a quantity of %j to %d', (value, expected) => {
     const dispatch = vi.fn();
     render(<ProjectPartsEditor parts={PARTS} dispatch={dispatch} />);
-    fireEvent.change(qty()[0], { target: { value } });
+    fireEvent.change(qty()[0]!, { target: { value } });
     expect(dispatch).toHaveBeenLastCalledWith({ type: 'updatePart', localId: 'a', patch: { quantity: expected } });
   });
 });

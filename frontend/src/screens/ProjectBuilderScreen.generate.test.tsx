@@ -112,7 +112,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(where()).toBe('/projects/7/edit'));
-    expect(api.to('POST', '/api/v1/projects')[0].body).toEqual({
+    expect(api.to('POST', '/api/v1/projects')[0]!.body).toEqual({
       name: 'Vela order', customer: 'Vela Robotics', order_type: 'customer', on_hold: true, due_date: '2026-12-01',
       notes: 'rush', price: 99.5, customer_id: null,
     });
@@ -130,7 +130,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.type(screen.getByPlaceholderText('e.g. 3mm magnet'), 'magnet');
     await userEvent.type(screen.getByLabelText('Unit cost'), '0.4');
     await userEvent.click(screen.getByRole('button', { name: '+ Add part' }));
-    await userEvent.type(screen.getAllByPlaceholderText('e.g. 3mm magnet')[1], 'screw');         // no cost entered
+    await userEvent.type(screen.getAllByPlaceholderText('e.g. 3mm magnet')[1]!, 'screw');         // no cost entered
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/parts')).toHaveLength(2));
@@ -150,7 +150,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(api.to('POST', '/api/v1/projects')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/projects')[0].body).toMatchObject({ order_type: 'internal', customer: '', customer_id: null });
+    expect(api.to('POST', '/api/v1/projects')[0]!.body).toMatchObject({ order_type: 'internal', customer: '', customer_id: null });
   });
 
   it('deletes a saved item that was removed, and Undo keeps it', async () => {
@@ -170,7 +170,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
       'DELETE /api/v1/projects/7/items/49': () => (++deletes === 1 ? { deleted: 49 } : new Reply(404, 'gone')),
       'PUT /api/v1/projects/7/items/50': () => (++puts === 1 ? new Reply(500, 'blip') : EXISTING.items[0]),
     }));
-    await userEvent.click(screen.getAllByTitle('Remove')[1]);                       // Widget.stl (saved as item 49)
+    await userEvent.click(screen.getAllByTitle('Remove')[1]!);                       // Widget.stl (saved as item 49)
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText(/Save failed: 500 blip/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -197,11 +197,11 @@ describe('ProjectBuilderScreen - Review and Queue project', () => {
     await toTab(/^Review/);
     await screen.findByText('Every item is in a group');
     expect(writes(api)).toEqual(['PATCH /api/v1/projects/7', 'PUT /api/v1/projects/7/items/50', 'POST /api/v1/projects/7/items']);
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toEqual({
       quantity: 5, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 0,
       pack_rule: 'split', group_id: 1,
     });
-    expect(api.to('POST', '/api/v1/projects/7/items')[0].body).toEqual({
+    expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toEqual({
       file_id: 2, quantity: 1, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, sort_order: 1,
       kind: 'stl', source_ref: null, pack_rule: 'split',
     });
@@ -209,7 +209,7 @@ describe('ProjectBuilderScreen - Review and Queue project', () => {
     await waitFor(() => expect(queueBtn().disabled).toBe(false));
     await userEvent.click(queueBtn());
     await screen.findByText('2 jobs added to queue');
-    expect(api.to('POST', '/api/v1/projects/7/generate')[0].body).toEqual({   // eligibility comes from the groups
+    expect(api.to('POST', '/api/v1/projects/7/generate')[0]!.body).toEqual({   // eligibility comes from the groups
       eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true, save_slice: false,
     });
     expect(api.to('POST', '/api/v1/projects/7/items')).toHaveLength(1);       // the new row was saved once, not again
@@ -382,7 +382,7 @@ describe('ProjectBuilderScreen - review fixes (BIZ-363)', () => {
     fireEvent.change(screen.getByLabelText('Quantity of Bracket.stl'), { target: { value: '4' } });
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/items/50')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).not.toHaveProperty('group_id');
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).not.toHaveProperty('group_id');
   });
 
   it('a draft is promoted to planning from the Details tab', async () => {
@@ -394,7 +394,7 @@ describe('ProjectBuilderScreen - review fixes (BIZ-363)', () => {
     await toTab(/^Details/);
     await userEvent.click(screen.getByRole('button', { name: 'Promote to planning' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/promote')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/projects/7/promote')[0].body).toEqual({ stage: 'planning' });
+    expect(api.to('POST', '/api/v1/projects/7/promote')[0]!.body).toEqual({ stage: 'planning' });
     expect(screen.queryByRole('button', { name: 'Promote to planning' })).toBeNull();
   });
 });

@@ -57,7 +57,7 @@ describe('PaymentsCard', () => {
     await userEvent.click(add);
 
     await screen.findByTestId('payment-5');
-    expect(api.to('POST', URL)[0].body).toEqual({ amount: 25.5, received_on: '2026-09-10', method: 'cash', note: 'deposit' });
+    expect(api.to('POST', URL)[0]!.body).toEqual({ amount: 25.5, received_on: '2026-09-10', method: 'cash', note: 'deposit' });
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect((screen.getByLabelText('Payment amount') as HTMLInputElement).value).toBe('');   // ready for the next one
   });

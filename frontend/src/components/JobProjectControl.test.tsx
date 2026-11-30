@@ -31,7 +31,7 @@ describe('JobProjectControl', () => {
     await user.selectOptions(screen.getByLabelText('Existing project'), '2');
     await user.click(screen.getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(job(2)));
-    expect(api.to('PATCH', '/api/v1/jobs/7/project')[0].body).toEqual({ project_id: 2 });
+    expect(api.to('PATCH', '/api/v1/jobs/7/project')[0]!.body).toEqual({ project_id: 2 });
   });
 
   it('creates a new project then links the job to it', async () => {
@@ -45,8 +45,8 @@ describe('JobProjectControl', () => {
     await user.type(screen.getByLabelText('New project name'), '  Fresh ');
     await user.click(screen.getByRole('button', { name: 'Create & link' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(job(9)));
-    expect((api.to('POST', '/api/v1/projects')[0].body as { name: string }).name).toBe('Fresh');
-    expect(api.to('PATCH', '/api/v1/jobs/7/project')[0].body).toEqual({ project_id: 9 });
+    expect((api.to('POST', '/api/v1/projects')[0]!.body as { name: string }).name).toBe('Fresh');
+    expect(api.to('PATCH', '/api/v1/jobs/7/project')[0]!.body).toEqual({ project_id: 9 });
   });
 
   it('shows the linked project and unlinks it', async () => {
@@ -55,7 +55,7 @@ describe('JobProjectControl', () => {
     expect(screen.getByText('Bracket run')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(job(null)));
-    expect(api.to('PATCH', '/api/v1/jobs/7/project')[0].body).toEqual({ project_id: null });
+    expect(api.to('PATCH', '/api/v1/jobs/7/project')[0]!.body).toEqual({ project_id: null });
   });
 
   it('surfaces the server error and does not report a change', async () => {

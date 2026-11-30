@@ -81,7 +81,7 @@ describe('CustomerPortal - project list', () => {
 
     const [call] = api.to('GET', LIST);
     expect(call).toBeTruthy();
-    const init = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0][1];
+    const init = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]![1];
     expect(new Headers(init.headers).get('X-Api-Key')).toBe('sk-portal');
   });
 });
@@ -117,12 +117,12 @@ describe('CustomerPortal - project detail', () => {
     expect(screen.getByText('Jobs (1/2 complete)')).toBeTruthy();
     const rows = screen.getAllByRole('row').slice(1);                     // skip the header row
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('#30 (plate 1)')).toBeTruthy();
-    expect(within(rows[0]).getByText('complete')).toBeTruthy();
-    expect(within(rows[0]).getByText(new Date('2026-09-03T12:00:00').toLocaleString())).toBeTruthy();
-    expect(within(rows[1]).getByText('#31 (plate 2)')).toBeTruthy();
-    expect(within(rows[1]).getByText('printing')).toBeTruthy();
-    expect(within(rows[1]).getByText('—')).toBeTruthy();                  // not completed yet
+    expect(within(rows[0]!).getByText('#30 (plate 1)')).toBeTruthy();
+    expect(within(rows[0]!).getByText('complete')).toBeTruthy();
+    expect(within(rows[0]!).getByText(new Date('2026-09-03T12:00:00').toLocaleString())).toBeTruthy();
+    expect(within(rows[1]!).getByText('#31 (plate 2)')).toBeTruthy();
+    expect(within(rows[1]!).getByText('printing')).toBeTruthy();
+    expect(within(rows[1]!).getByText('—')).toBeTruthy();                  // not completed yet
   });
 
   it('shows a planning project with no notes as just its stage', async () => {
@@ -272,8 +272,8 @@ describe('CustomerPortal - editing a draft', () => {
     expect(await screen.findByText('hinge.3mf × 1')).toBeTruthy();
     expect(screen.getByText('arm.stl × 4')).toBeTruthy();
     const [upload] = api.to('POST', `${LIST}/1/files`);
-    expect(upload.body).toBeInstanceOf(FormData);
-    expect((upload.body as FormData).get('file')).toBe(file);
+    expect(upload!.body).toBeInstanceOf(FormData);
+    expect((upload!.body as FormData).get('file')).toBe(file);
     expect(picker.value).toBe('');          // the same file can be picked again
   });
 

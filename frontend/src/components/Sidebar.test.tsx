@@ -334,7 +334,7 @@ describe('Inventory status chip in the sidebar', () => {
 
   it('shows the provider with its sync tone once one is active', async () => {
     const plugin = mkPlugin({ id: 'spoolman', name: 'Spoolman' });
-    withPlugins([plugin], { '/api/v1/inventory/sync-status': mkStatus({ provider: 'spoolman', capabilities: plugin.provides[0].features, pending_count: 2 }) });
+    withPlugins([plugin], { '/api/v1/inventory/sync-status': mkStatus({ provider: 'spoolman', capabilities: plugin.provides[0]!.features, pending_count: 2 }) });
     renderOnFleet(0, 0, 0);
 
     const chip = await screen.findByTestId('inventory-chip');

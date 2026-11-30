@@ -46,7 +46,7 @@ describe('ItemRow', () => {
   it('dispatches a filament change as just the ask fields', async () => {
     const dispatch = setup();
     await userEvent.selectOptions(screen.getByLabelText('Filament type'), 'PETG');
-    const call = dispatch.mock.calls[0][0];
+    const call = dispatch.mock.calls[0]![0];
     expect(call).toMatchObject({ type: 'updateItem', localId: 'a', patch: { filament_type: 'PETG' } });
     expect(Object.keys(call.patch).sort()).toEqual(['filament_color', 'filament_manufacturer', 'filament_subtype', 'filament_type']);
   });

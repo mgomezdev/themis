@@ -88,7 +88,7 @@ describe('JobDetailScreen — low_stock_warning', () => {
       ...BASE_JOB,
       printer_configs: [
         {
-          ...BASE_JOB.printer_configs[0],
+          ...BASE_JOB.printer_configs[0]!,
           low_stock_warning: lowStockWarning({
             spool_id: 12,
             spool_label: 'Black PLA #12',
@@ -167,8 +167,8 @@ describe('JobDetailScreen — manual completion', () => {
       ...BASE_JOB,
       status: 'queued',
       printer_configs: [
-        { ...BASE_JOB.printer_configs[0], printer_id: 3, printer_name: 'U1' },
-        { ...BASE_JOB.printer_configs[0], printer_id: 4, printer_name: 'U2' },
+        { ...BASE_JOB.printer_configs[0]!, printer_id: 3, printer_name: 'U1' },
+        { ...BASE_JOB.printer_configs[0]!, printer_id: 4, printer_name: 'U2' },
       ],
     };
     vi.mocked(queueApi.getJobDetails).mockResolvedValue(job);
@@ -210,7 +210,7 @@ describe('JobDetailScreen — scheduled start', () => {
     await user.click(within(screen.getByTestId('start-time-card')).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(queueApi.setJobSchedule).toHaveBeenCalledTimes(1));
-    const [id, sent] = vi.mocked(queueApi.setJobSchedule).mock.calls[0];
+    const [id, sent] = vi.mocked(queueApi.setJobSchedule).mock.calls[0]!;
     expect(id).toBe(5);
     expect(sent).toBe(new Date('2030-02-03T04:05').toISOString());     // local wall time → UTC
   });
@@ -251,7 +251,7 @@ describe('JobDetailScreen — scheduled start', () => {
 
 describe('JobDetailScreen — why a printer does not match', () => {
   const withMatch = (filament_match: queueApi.ApiJobPrinterConfig['filament_match']): queueApi.ApiJobDetails => ({
-    ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0], filament_match }],
+    ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0]!, filament_match }],
   });
 
   it('lists every reason under the printer when the loaded filament does not satisfy the ask, and says the ask in full', async () => {
@@ -276,7 +276,7 @@ describe('JobDetailScreen — why a printer does not match', () => {
 
   it('an undefined ask reads "Any loaded filament"', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
-      ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0], filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }],
+      ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0]!, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }],
     });
     renderJobDetail();
     expect(await screen.findByText('Any loaded filament')).toBeTruthy();
@@ -353,6 +353,6 @@ describe('JobDetailScreen — project link', () => {
     expect(await screen.findByText('Bracket run')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Unlink' }));
     expect(await screen.findByText('Link to project…')).toBeTruthy();
-    expect(api.to('PATCH', '/api/v1/jobs/5/project')[0].body).toEqual({ project_id: null });
+    expect(api.to('PATCH', '/api/v1/jobs/5/project')[0]!.body).toEqual({ project_id: null });
   });
 });

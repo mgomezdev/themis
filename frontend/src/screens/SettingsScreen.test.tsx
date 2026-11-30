@@ -203,7 +203,7 @@ describe('SettingsScreen', () => {
 
     // Click the Create key button in the header
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     // Fill in the name field
     const nameInput = screen.getByPlaceholderText(/e\.g\. Ordinus/i) as HTMLInputElement;
@@ -216,7 +216,7 @@ describe('SettingsScreen', () => {
 
     // Select a scope to enable the button
     const firstCheckbox = screen.getAllByRole('checkbox')[0];
-    await user.click(firstCheckbox);
+    await user.click(firstCheckbox!);
 
     // Button should now be enabled
     expect(modalCreateButton.disabled).toBe(false);
@@ -237,7 +237,7 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
 
     const allScopesButton = screen.getByRole('button', { name: /all scopes/i });
@@ -263,7 +263,7 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
 
     const readOnlyButton = screen.getByRole('button', { name: /read-only/i });
@@ -304,18 +304,18 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     const nameInput = screen.getByPlaceholderText(/e\.g\. Ordinus/i) as HTMLInputElement;
     await user.type(nameInput, 'Test Key');
 
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]); // Select first scope
-    await user.click(checkboxes[1]); // Select second scope
+    await user.click(checkboxes[0]!); // Select first scope
+    await user.click(checkboxes[1]!); // Select second scope
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(createCalled).toBe(true));
     expect(createArgs).toEqual({ name: 'Test Key', scopes: expect.any(Array) });
@@ -349,15 +349,15 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]);
+    await user.click(checkboxes[0]!);
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(screen.getByText(/Key created/)).toBeInTheDocument());
 
@@ -399,15 +399,15 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]);
+    await user.click(checkboxes[0]!);
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(screen.getByText(/Key created/)).toBeInTheDocument());
 
@@ -481,15 +481,15 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]);
+    await user.click(checkboxes[0]!);
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(screen.getByText(/Duplicate key name/i)).toBeInTheDocument());
   });

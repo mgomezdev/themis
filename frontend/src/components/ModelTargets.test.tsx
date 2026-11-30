@@ -51,7 +51,7 @@ describe('model targets are keyed by registry model, not by machine profile', ()
     expect(modelUuidOf(ANY_KEY)).toBeNull();
     expect(printersOfKey(ANY_KEY, FLEET).map(p => p.id)).toEqual(FLEET.map(p => p.id));
     expect(printersOfKey(modelKey('m-p1s'), FLEET).every(p => p.model_uuid === 'm-p1s')).toBe(true);
-    expect(modelConfigSource(ANY_KEY, FLEET)?.printers[0].name).toBe('Any printer');
+    expect(modelConfigSource(ANY_KEY, FLEET)?.printers[0]!.name).toBe('Any printer');
     expect(modelConfigSource(ANY_KEY, [])).toBeNull();
   });
 
@@ -64,10 +64,10 @@ describe('model targets are keyed by registry model, not by machine profile', ()
   });
 
   it('sends the whole tuple as-is: undefined parts are null (never the string "any"), and no material reference exists', () => {
-    const none = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p' } }).printer_configs[0];
+    const none = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p' } }).printer_configs[0]!;
     expect(none).toMatchObject({ filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null });
     const full = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p', filamentManufacturer: 'Acme',
-      filamentType: 'PLA', filamentSubtype: 'silk', filamentColor: '#ff0000' } }).printer_configs[0];
+      filamentType: 'PLA', filamentSubtype: 'silk', filamentColor: '#ff0000' } }).printer_configs[0]!;
     expect(full).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#ff0000' });
     expect(Object.keys(full).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
@@ -76,6 +76,6 @@ describe('model targets are keyed by registry model, not by machine profile', ()
     const map = [{ model_filament: 1, tool_index: null, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: '#ff0000' },
                  { model_filament: 2, tool_index: 1, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }];
     const { printer_configs } = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p', filamentMap: map } });
-    expect(printer_configs[0].filament_map).toEqual(map);
+    expect(printer_configs[0]!.filament_map).toEqual(map);
   });
 });

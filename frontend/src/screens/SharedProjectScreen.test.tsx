@@ -66,7 +66,7 @@ describe('SharedProjectScreen', () => {
     renderAtToken('valid-token');
 
     await waitFor(() => expect(screen.getByText('P')).toBeTruthy());
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0]!;
     const headers = new Headers(init?.headers);
     expect(headers.has('X-Api-Key')).toBe(false);
     localStorage.removeItem('themis.apiKey');

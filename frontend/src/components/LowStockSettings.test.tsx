@@ -42,7 +42,7 @@ describe('LowStockSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save thresholds' }));
 
     expect((await screen.findByRole('status')).textContent).toBe('Saved');
-    expect(api.to('PUT', URL)[0].body).toEqual({ low_stock: { default_g: 200, overrides: { '2': 60 } } });
+    expect(api.to('PUT', URL)[0]!.body).toEqual({ low_stock: { default_g: 200, overrides: { '2': 60 } } });
     // the added filament is no longer offered again
     expect(within(screen.getByLabelText('Material')).queryByRole('option', { name: 'PETG Black' })).toBeNull();
   });
@@ -57,7 +57,7 @@ describe('LowStockSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save thresholds' }));
 
     await screen.findByRole('status');
-    expect(api.to('PUT', URL)[0].body).toEqual({ low_stock: { default_g: null, overrides: {} } });
+    expect(api.to('PUT', URL)[0]!.body).toEqual({ low_stock: { default_g: null, overrides: {} } });
   });
 
   it('shows the API error when saving fails', async () => {

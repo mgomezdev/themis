@@ -60,7 +60,7 @@ describe('buildStlTree', () => {
   it('merges files that share a folder into one node', () => {
     const tree = buildStlTree([f('1', 'Toys'), f('2', 'Toys'), f('3', 'Toys/Cars'), f('4', 'Toys/Cars')]);
     expect(Object.keys(tree.children)).toEqual(['Toys']);
-    expect(Object.keys(tree.children.Toys.children)).toEqual(['Cars']);
+    expect(Object.keys(tree.children.Toys!.children)).toEqual(['Cars']);
   });
 
   it('gives a folder that repeats an ancestor\'s name its own path, not the ancestor\'s', () => {

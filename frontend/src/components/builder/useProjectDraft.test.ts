@@ -41,8 +41,8 @@ describe('useProjectDraft', () => {
     const reply = (body: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(body) });
     const { result, rerender } = renderHook(({ id }) => useProjectDraft(id, null), { initialProps: { id: 7 } });
     rerender({ id: 8 });
-    await act(async () => { pending['/api/v1/projects/8'](reply({ ...PROJECT, id: 8, name: 'Eight' })); });
-    await act(async () => { pending['/api/v1/projects/7'](reply(PROJECT)); });
+    await act(async () => { pending['/api/v1/projects/8']!(reply({ ...PROJECT, id: 8, name: 'Eight' })); });
+    await act(async () => { pending['/api/v1/projects/7']!(reply(PROJECT)); });
     expect(result.current.state.draft.name).toBe('Eight');
   });
 
@@ -53,9 +53,9 @@ describe('useProjectDraft', () => {
     let pid = 0;
     await act(async () => { pid = await result.current.save(); });
     expect(pid).toBe(7);
-    expect(result.current.state.draft.links[0].serverId).toBe(70);
+    expect(result.current.state.draft.links[0]!.serverId).toBe(70);
     expect(result.current.isDirty).toBe(false);
-    act(() => result.current.dispatch({ type: 'updateLink', localId: result.current.state.draft.links[0].localId, patch: { url: 'u' } }));
+    act(() => result.current.dispatch({ type: 'updateLink', localId: result.current.state.draft.links[0]!.localId, patch: { url: 'u' } }));
     expect(result.current.isDirty).toBe(true);
     expect(api.to('POST', '/api/v1/projects/7/links')).toHaveLength(1);
   });
@@ -94,7 +94,7 @@ describe('useProjectDraft', () => {
   it('does not restart the undo clock when the removal is saved', async () => {
     const { result } = await loadedHook({ 'DELETE /api/v1/projects/7/items/50': { deleted: 50 } });
     const timeouts = vi.spyOn(window, 'setTimeout');
-    act(() => result.current.dispatch({ type: 'removeItems', localIds: [result.current.state.draft.items[0].localId] }));
+    act(() => result.current.dispatch({ type: 'removeItems', localIds: [result.current.state.draft.items[0]!.localId] }));
     await act(async () => { await result.current.save(); });
     expect(timeouts.mock.calls.filter(c => c[1] === UNDO_TIMEOUT_MS)).toHaveLength(1);
     expect(result.current.state.lastRemoved).not.toBeNull();
@@ -103,7 +103,7 @@ describe('useProjectDraft', () => {
   it('drops the undo after UNDO_TIMEOUT_MS', async () => {
     const { result } = await loadedHook();
     const timeouts = vi.spyOn(window, 'setTimeout');
-    act(() => result.current.dispatch({ type: 'removeItems', localIds: [result.current.state.draft.items[0].localId] }));
+    act(() => result.current.dispatch({ type: 'removeItems', localIds: [result.current.state.draft.items[0]!.localId] }));
     expect(result.current.state.lastRemoved).not.toBeNull();
     const call = timeouts.mock.calls.find(c => c[1] === UNDO_TIMEOUT_MS)!;
     expect(UNDO_TIMEOUT_MS).toBe(6000);

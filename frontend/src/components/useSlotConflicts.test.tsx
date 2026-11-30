@@ -28,7 +28,7 @@ describe('useSlotConflicts', () => {
     const stored = [slot(0, '1'), slot(1, '2')];
     const { result, rerender } = renderHook(({ edited }) => useSlotConflicts(7, stored, edited), { initialProps: { edited: stored } });
     await waitFor(() => expect(result.current).toEqual([0, 1]));
-    rerender({ edited: [slot(0, '8'), stored[1]] });                       // slot 0 rebound in the form, not saved yet
+    rerender({ edited: [slot(0, '8'), stored[1]!] });                       // slot 0 rebound in the form, not saved yet
     expect(result.current).toEqual([1]);
     rerender({ edited: stored });                                          // edit reverted: the verdict applies again
     expect(result.current).toEqual([0, 1]);

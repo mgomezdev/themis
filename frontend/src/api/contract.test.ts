@@ -26,7 +26,7 @@ interface Call { file: string; method: string; path: string; raw: string }
 /** Pull every `/api/v1/...` URL literal (string or template, including `${BASE}/...`) out of one module. */
 export function extractCalls(file: string, source: string): Call[] {
   const bases = new Map<string, string>();
-  for (const m of source.matchAll(/const\s+([A-Z_]+)\s*=\s*['"`](\/api\/v1[^'"`]*)['"`]/g)) bases.set(m[1], m[2]);
+  for (const m of source.matchAll(/const\s+([A-Z_]+)\s*=\s*['"`](\/api\/v1[^'"`]*)['"`]/g)) bases.set(m[1]!, m[2]!);
 
   const calls: Call[] = [];
   const literal = /`((?:\$\{[A-Z_]+\}|\/api\/v1)[^`]*)`|'(\/api\/v1[^']*)'|"(\/api\/v1[^"]*)"/g;
@@ -34,10 +34,10 @@ export function extractCalls(file: string, source: string): Call[] {
     const before = source.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
     if (/const\s+[A-Z_]+\s*=\s*$/.test(before)) continue; // the BASE constant's own definition is not a call
     let raw = m[1] ?? m[2] ?? m[3];
-    raw = raw.replace(/^\$\{([A-Z_]+)\}/, (_, name: string) => bases.get(name) ?? `\${${name}}`);
+    raw = raw!.replace(/^\$\{([A-Z_]+)\}/, (_, name: string) => bases.get(name) ?? `\${${name}}`);
     if (!raw.startsWith('/api/v1')) continue;
     // An interpolation glued to the path (`/files${qs}`) is a query-string suffix, not a path segment.
-    const path = raw.split('?')[0].replace(/([^/])\$\{[\s\S]*$/, '$1').replace(/\$\{[^}]*\}/g, '{}').replace(/\/+$/, '');
+    const path = raw.split('?')[0]!.replace(/([^/])\$\{[\s\S]*$/, '$1').replace(/\$\{[^}]*\}/g, '{}').replace(/\/+$/, '');
     // The HTTP method is whatever the same statement passes as options (default GET).
     const rest = source.slice((m.index ?? 0) + m[0].length);
     const statement = rest.slice(0, rest.search(/;\s*\n|\n\s*\n|\nexport /) === -1 ? 400 : rest.search(/;\s*\n|\n\s*\n|\nexport /));

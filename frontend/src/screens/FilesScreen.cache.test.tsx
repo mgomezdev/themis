@@ -150,8 +150,8 @@ describe('FilesScreen — cached sliced versions', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
 
     await waitFor(() => expect(alert).toHaveBeenCalled());
-    expect(String(alert.mock.calls[0][0])).toContain('have cached sliced versions');
-    expect(String(alert.mock.calls[0][0])).toContain('benchy.3mf');
+    expect(String(alert.mock.calls[0]![0])).toContain('have cached sliced versions');
+    expect(String(alert.mock.calls[0]![0])).toContain('benchy.3mf');
     expect(calls(api, 'DELETE').sort()).toEqual(['/api/v1/files/1', '/api/v1/files/2']);   // the other one went
   });
 });

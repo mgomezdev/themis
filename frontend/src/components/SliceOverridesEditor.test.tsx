@@ -29,7 +29,7 @@ describe('SliceOverridesEditor', () => {
 
     fireEvent.change(await screen.findByLabelText('Add override'), { target: { value: 'enable_support' } });
     expect(seen[seen.length - 1]).toEqual({ enable_support: '1' });
-    expect((screen.getByLabelText('Enable supports') as HTMLSelectElement).selectedOptions[0].textContent).toBe('Yes');
+    expect((screen.getByLabelText('Enable supports') as HTMLSelectElement).selectedOptions[0]!.textContent).toBe('Yes');
 
     fireEvent.change(screen.getByLabelText('Add override'), { target: { value: 'brim_type' } });
     fireEvent.change(screen.getByLabelText('Brim type'), { target: { value: 'outer_only' } });

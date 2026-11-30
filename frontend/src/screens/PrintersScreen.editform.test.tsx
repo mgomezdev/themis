@@ -81,7 +81,7 @@ describe('EditForm slot conflicts (filament matching)', () => {
     render(<EditForm printer={bound} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
     const flags = await screen.findAllByTestId('slot-conflict');
     expect(flags).toHaveLength(1);
-    expect(flags[0].closest('.card')?.textContent).toMatch(/Slot 2/);              // slot index 1 = "Slot 2"
+    expect(flags[0]!.closest('.card')?.textContent).toMatch(/Slot 2/);              // slot index 1 = "Slot 2"
   });
 
   it('shows no flag when the server reports no conflicts', async () => {

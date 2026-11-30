@@ -141,7 +141,7 @@ describe('addFile', () => {
   it('adds a new row for the same STL in another group', () => {
     const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: 2, defaultGroupId: 1 });
     expect(s.draft.items).toHaveLength(4);
-    expect(s.draft.items[2].quantity).toBe(1);
+    expect(s.draft.items[2]!.quantity).toBe(1);
   });
 
   it('always adds a 3MF or gcode pick as its own row', () => {
@@ -154,7 +154,7 @@ describe('item edits', () => {
   it('updates one item by local id', () => {
     const s = run(savedState(), { type: 'updateItem', localId: 'i2', patch: { quantity: 4, source_ref: '2' } });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 4, 1]);
-    expect(s.draft.items[1].source_ref).toBe('2');
+    expect(s.draft.items[1]!.source_ref).toBe('2');
   });
 
   const ASK = { filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000' };
@@ -197,7 +197,7 @@ describe('links and parts', () => {
     const s = run(savedState(), { type: 'addLink' }, { type: 'addPart' });
     expect(s.draft.links[1]).toEqual({ localId: expect.any(String), url: '', label: '' });
     expect(s.draft.parts[1]).toEqual({ localId: expect.any(String), name: '', quantity: 1, allocated: false, unitCost: '' });
-    expect(s.draft.links[1].localId).not.toBe(s.draft.parts[1].localId);
+    expect(s.draft.links[1]!.localId).not.toBe(s.draft.parts[1]!.localId);
   });
 
   it('updates one link or part by local id', () => {
@@ -251,7 +251,7 @@ describe('remove / undo', () => {
 
   it('puts a removed middle link back at its index', () => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addLink' });
-    const middle = s0.draft.links[1].localId;
+    const middle = s0.draft.links[1]!.localId;
     const s = run(s0, { type: 'remove', kind: 'link', localId: middle }, { type: 'undo' });
     expect(ids(s.draft.links)).toEqual(ids(s0.draft.links));
   });
@@ -259,19 +259,19 @@ describe('remove / undo', () => {
   it('does not queue a delete for a row that was never saved', () => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' }, { type: 'addFile', file: FILE, groupId: null, defaultGroupId: null });
     const s = run(s0,
-      { type: 'remove', kind: 'link', localId: s0.draft.links[1].localId },
-      { type: 'remove', kind: 'part', localId: s0.draft.parts[1].localId },
-      { type: 'removeItems', localIds: [s0.draft.items[3].localId] });
+      { type: 'remove', kind: 'link', localId: s0.draft.links[1]!.localId },
+      { type: 'remove', kind: 'part', localId: s0.draft.parts[1]!.localId },
+      { type: 'removeItems', localIds: [s0.draft.items[3]!.localId] });
     expect(s.deleted).toEqual({ itemIds: [], linkIds: [], partIds: [] });
   });
 
   it('labels a link by URL without a label, a blank link and an unnamed part generically', () => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' });
-    const newLink = s0.draft.links[1].localId;
+    const newLink = s0.draft.links[1]!.localId;
     expect(run(s0, { type: 'remove', kind: 'link', localId: newLink }).lastRemoved?.label).toBe('link');
     const withUrl = run(s0, { type: 'updateLink', localId: newLink, patch: { url: 'https://y.test' } }, { type: 'remove', kind: 'link', localId: newLink });
     expect(withUrl.lastRemoved?.label).toBe('https://y.test');
-    expect(run(s0, { type: 'remove', kind: 'part', localId: s0.draft.parts[1].localId }).lastRemoved?.label).toBe('part');
+    expect(run(s0, { type: 'remove', kind: 'part', localId: s0.draft.parts[1]!.localId }).lastRemoved?.label).toBe('part');
   });
 
   it('ignores unknown rows, and undo/dismiss with nothing removed', () => {
@@ -295,7 +295,7 @@ describe('synced / saved', () => {
   it.each(['item', 'link', 'part'] as const)('stamps a created %s with its server id', kind => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' }, { type: 'addFile', file: FILE, groupId: null, defaultGroupId: null });
     const rows = kind === 'item' ? s0.draft.items : kind === 'link' ? s0.draft.links : s0.draft.parts;
-    const localId = rows[rows.length - 1].localId;
+    const localId = rows[rows.length - 1]!.localId;
     const s = run(s0, { type: 'synced', event: { type: 'created', kind, localId, id: 99 } });
     const after = kind === 'item' ? s.draft.items : kind === 'link' ? s.draft.links : s.draft.parts;
     expect(after.map(r => r.serverId).slice(-1)).toEqual([99]);
@@ -346,13 +346,13 @@ describe('synced / saved', () => {
     expect(items.draft.items.map(i => i.serverId)).toEqual([50, undefined, 52]);
     const parts = run(savedState(), { type: 'remove', kind: 'part', localId: 'p1' }, { type: 'undo' },
       { type: 'synced', event: { type: 'deleted', kind: 'part', id: 80 } });
-    expect(parts.draft.parts[0].serverId).toBeUndefined();
+    expect(parts.draft.parts[0]!.serverId).toBeUndefined();
   });
 
   it.each(['item', 'link', 'part'] as const)('queues the delete of a %s created after it was removed, and undo keeps it', kind => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' }, { type: 'addFile', file: FILE, groupId: null, defaultGroupId: null });
     const rows = kind === 'item' ? s0.draft.items : kind === 'link' ? s0.draft.links : s0.draft.parts;
-    const localId = rows[rows.length - 1].localId;
+    const localId = rows[rows.length - 1]!.localId;
     const remove: BuilderAction = kind === 'item' ? { type: 'removeItems', localIds: [localId] } : { type: 'remove', kind, localId };
     const key = kind === 'item' ? 'itemIds' : kind === 'link' ? 'linkIds' : 'partIds';
     const s = run(s0, remove, { type: 'synced', event: { type: 'created', kind, localId, id: 99 } });
@@ -365,7 +365,7 @@ describe('synced / saved', () => {
 
   it('queues the delete of a created row that was removed and whose undo was dismissed', () => {
     const s0 = run(savedState(), { type: 'addLink' });
-    const localId = s0.draft.links[1].localId;
+    const localId = s0.draft.links[1]!.localId;
     const s = run(s0, { type: 'remove', kind: 'link', localId }, { type: 'dismissUndo' },
       { type: 'synced', event: { type: 'created', kind: 'link', localId, id: 99 } });
     expect(s.deleted.linkIds).toEqual([99]);

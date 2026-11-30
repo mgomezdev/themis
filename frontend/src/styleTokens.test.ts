@@ -57,10 +57,10 @@ const LITERAL_BUDGET = 37;
 const cssClasses = (stylesheet: string) =>
   new Set([...stylesheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-zA-Z_][\w-]*)/g)].map(m => m[1]));
 const usedClasses = (text: string) => [
-  ...[...text.matchAll(/className="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/)),
+  ...[...text.matchAll(/className="([^"]*)"/g)].flatMap(m => m[1]!.split(/\s+/)),
   // the fixed words of a template literal; `${…}` parts are computed and not checked
   // (a word touching a `${…}`, like `tone-${tone}`, is computed too: it is dropped whole)
-  ...[...text.matchAll(/className=\{`([^`]*)`\}/g)].flatMap(m => m[1].replace(/\S*\$\{[^}]*\}\S*/g, ' ').split(/\s+/)),
+  ...[...text.matchAll(/className=\{`([^`]*)`\}/g)].flatMap(m => m[1]!.replace(/\S*\$\{[^}]*\}\S*/g, ' ').split(/\s+/)),
 ].filter(Boolean);
 const undefinedClasses = (files: readonly (readonly [string, string])[], stylesheet: string) => {
   const known = cssClasses(stylesheet);

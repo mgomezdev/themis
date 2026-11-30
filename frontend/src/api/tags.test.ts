@@ -10,8 +10,8 @@ describe('tags api', () => {
       new Response(JSON.stringify([{ id: 1, name: 'PLA', color: '#fff', category: 'Material', usage_count: 2 }]),
         { status: 200 })));
     const tags = await getTags();
-    expect(tags[0].name).toBe('PLA');
-    expect(tags[0].usage_count).toBe(2);
+    expect(tags[0]!.name).toBe('PLA');
+    expect(tags[0]!.usage_count).toBe(2);
   });
 
   it('createTag posts JSON', async () => {

@@ -137,7 +137,7 @@ describe('PrinterConsoleScreen — temperatures', () => {
     await user.click(set);
     expect(printersApi.setNozzleTemp).toHaveBeenCalledWith(1, 210);
 
-    await user.click(row.parentElement!.querySelectorAll('button')[1]);               // Off
+    await user.click(row.parentElement!.querySelectorAll('button')[1]!);               // Off
     expect(printersApi.setNozzleTemp).toHaveBeenLastCalledWith(1, 0);
   });
 
@@ -145,9 +145,9 @@ describe('PrinterConsoleScreen — temperatures', () => {
     const user = userEvent.setup();
     show([printer()]);
     await user.type(screen.getByLabelText('Bed setpoint'), '60');
-    await user.click(screen.getByLabelText('Bed setpoint').parentElement!.querySelectorAll('button')[0]);
+    await user.click(screen.getByLabelText('Bed setpoint').parentElement!.querySelectorAll('button')[0]!);
     await user.type(screen.getByLabelText('Chamber setpoint'), '35');
-    await user.click(screen.getByLabelText('Chamber setpoint').parentElement!.querySelectorAll('button')[0]);
+    await user.click(screen.getByLabelText('Chamber setpoint').parentElement!.querySelectorAll('button')[0]!);
     expect(printersApi.setBedTemp).toHaveBeenCalledWith('1', 60);
     expect(printersApi.setChamberTemp).toHaveBeenCalledWith(1, 35);
   });

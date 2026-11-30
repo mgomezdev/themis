@@ -58,7 +58,7 @@ describe('plugin installation UI', () => {
     await userEvent.click(go);
     await waitFor(() => expect(api.to('POST', '/api/v1/plugins/install/tok1/commit')).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const sent = api.to('POST', '/api/v1/plugins/install?preview=true')[0].body as FormData;
+    const sent = api.to('POST', '/api/v1/plugins/install?preview=true')[0]!.body as FormData;
     expect((sent.get('file') as File).name).toBe('acme.zip');
   });
 
@@ -76,7 +76,7 @@ describe('plugin installation UI', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
     expect((await screen.findByTestId('install-preview')).textContent).toContain(`${GH} @ v1`);
     expect(screen.getByTestId('install-preview').textContent).toContain('c0ffee000000');
-    expect(api.to('POST', '/api/v1/plugins/install-from-github')[0].body).toEqual({ repo_url: GH, ref: 'v1', subdir: 'plugins/x', preview: true });
+    expect(api.to('POST', '/api/v1/plugins/install-from-github')[0]!.body).toEqual({ repo_url: GH, ref: 'v1', subdir: 'plugins/x', preview: true });
   });
 
   it('a rejected package shows the server reason and installs nothing; cancelling a preview discards the staged package', async () => {
@@ -91,7 +91,7 @@ describe('plugin installation UI', () => {
     await userEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     await userEvent.type(screen.getByLabelText('Repository URL'), 'https://github.com/bad/one');
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
-    expect((await screen.findAllByRole('alert'))[0].textContent).toBe('unsafe path in archive');
+    expect((await screen.findAllByRole('alert'))[0]!.textContent).toBe('unsafe path in archive');
     expect(screen.queryByTestId('install-preview')).toBeNull();
 
     await userEvent.clear(screen.getByLabelText('Repository URL'));
@@ -137,7 +137,7 @@ describe('plugin installation UI', () => {
     expect(confirm.textContent).toContain('Bench P1S');
     expect(api.to('POST', '/api/v1/system/restart')).toEqual([]);              // warned, not yet restarted
     await userEvent.click(within(confirm).getByRole('button', { name: 'Restart anyway' }));
-    await waitFor(() => expect(api.to('POST', '/api/v1/system/restart')[0].body).toEqual({ force: true }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/system/restart')[0]!.body).toEqual({ force: true }));
     expect((await screen.findByTestId('restart-banner')).textContent).toContain('Restarting Themis');
   });
 
@@ -153,7 +153,7 @@ describe('plugin installation UI', () => {
     expect(screen.queryByTestId('restart-confirm')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Restart Themis' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Restart now' }));
-    await waitFor(() => expect(api.to('POST', '/api/v1/system/restart')[0].body).toEqual({ force: false }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/system/restart')[0]!.body).toEqual({ force: false }));
   });
 
   it('no banner without pending changes', async () => {
@@ -233,7 +233,7 @@ describe('plugin installation UI', () => {
     latest = 'b'.repeat(40);
     await userEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
     expect((await screen.findByRole('dialog', { name: 'Install plugin' })).textContent).toContain('Upgrade plugin');
-    expect(api.to('POST', '/api/v1/plugins/acme_inv/upgrade')[0].body).toEqual({ preview: true });
+    expect(api.to('POST', '/api/v1/plugins/acme_inv/upgrade')[0]!.body).toEqual({ preview: true });
     expect(screen.getByTestId('install-replaces').textContent).toContain('Replaces the installed v1.0.0');
     expect(screen.getByTestId('install-preview').textContent).toContain('v1.1.0');
     await userEvent.click(screen.getByRole('checkbox'));

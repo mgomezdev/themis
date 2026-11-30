@@ -66,7 +66,7 @@ describe('syncProject - new project', () => {
       'POST /api/v1/projects/7/links', 'POST /api/v1/projects/7/links',
       'POST /api/v1/projects/7/parts', 'POST /api/v1/projects/7/parts',
     ]);
-    expect(api.calls[0].body).toEqual(projectFieldsOf(d));
+    expect(api.calls[0]!.body).toEqual(projectFieldsOf(d));
     expect(api.to('POST', '/api/v1/projects/7/items').map(c => c.body)).toEqual([
       // No group_id: a new project has only its Default Group.
       { file_id: 1, quantity: 3, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 0,
@@ -142,17 +142,17 @@ describe('syncProject - existing project', () => {
       'DELETE /api/v1/projects/7/links/71', 'POST /api/v1/projects/7/links', 'PUT /api/v1/projects/7/links/70',
       'DELETE /api/v1/projects/7/parts/81', 'POST /api/v1/projects/7/parts', 'PUT /api/v1/projects/7/parts/80',
     ]);
-    expect(api.calls[0].body).toEqual(projectFieldsOf(EDITED));
+    expect(api.calls[0]!.body).toEqual(projectFieldsOf(EDITED));
   });
 
   it('keeps each item\'s own sort order, sends the full filament ask, its rule and group, and its source on create only', async () => {
     const api = stubFetch(routes);
     await syncProject(P, EDITED, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toEqual({
       quantity: 2, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 0,
       pack_rule: 'solo',                                  // no group_id: it's in the Default Group
     });
-    expect(api.to('POST', '/api/v1/projects/7/items')[0].body).toEqual({
+    expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toEqual({
       file_id: 2, quantity: 1, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 4,
       kind: 'gcode', source_ref: '1', pack_rule: 'locked', group_id: 3,
     });
@@ -161,7 +161,7 @@ describe('syncProject - existing project', () => {
   it('sends a saved item\'s group when it has one', async () => {
     const api = stubFetch(routes);
     await syncProject(P, { ...EDITED, items: [item('s', 1, { serverId: 50, group_id: 2 })] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).toMatchObject({ group_id: 2 });
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toMatchObject({ group_id: 2 });
   });
 
   it('does not report a create whose reply has no numeric id', async () => {
@@ -174,15 +174,15 @@ describe('syncProject - existing project', () => {
   it('clears a saved part\'s blank unit cost with null, but leaves it out of a new part', async () => {
     const api = stubFetch(routes);
     await syncProject(P, { ...EDITED, parts: [part('s', 'magnet', { serverId: 80 }), part('n', 'screw')] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/parts/80')[0].body).toEqual({ name: 'magnet', quantity: 1, allocated: false, unit_cost: null });
-    expect(api.to('POST', '/api/v1/projects/7/parts')[0].body).toEqual({ name: 'screw', quantity: 1, allocated: false });
+    expect(api.to('PUT', '/api/v1/projects/7/parts/80')[0]!.body).toEqual({ name: 'magnet', quantity: 1, allocated: false, unit_cost: null });
+    expect(api.to('POST', '/api/v1/projects/7/parts')[0]!.body).toEqual({ name: 'screw', quantity: 1, allocated: false });
   });
 
   it('sends a link\'s blank label as null on update and create', async () => {
     const api = stubFetch(routes);
     await syncProject(P, { ...EDITED, links: [link('s', 'https://old.test', { serverId: 70 }), link('n', 'https://new.test')] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/links/70')[0].body).toEqual({ url: 'https://old.test', label: null });
-    expect(api.to('POST', '/api/v1/projects/7/links')[0].body).toEqual({ url: 'https://new.test', label: null });
+    expect(api.to('PUT', '/api/v1/projects/7/links/70')[0]!.body).toEqual({ url: 'https://old.test', label: null });
+    expect(api.to('POST', '/api/v1/projects/7/links')[0]!.body).toEqual({ url: 'https://new.test', label: null });
   });
 
   it('reports every delete and create as it happens, and nothing for updates', async () => {

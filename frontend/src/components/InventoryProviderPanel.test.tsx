@@ -50,7 +50,7 @@ describe('InventoryProviderPanel', () => {
 
     await userEvent.click(box.getByRole('button', { name: 'Subtract the job\'s usage from spool 3' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/pending-writes/7/resolve-conflict')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/pending-writes/7/resolve-conflict')[0].body).toEqual({ choice: 'subtract' });
+    expect(api.to('POST', '/api/v1/inventory/pending-writes/7/resolve-conflict')[0]!.body).toEqual({ choice: 'subtract' });
     expect(box.getByRole('button', { name: 'Subtract the job\'s usage from spool 3' }).textContent).toContain('70 g');
   });
 
@@ -123,13 +123,13 @@ describe('InventoryProviderPanel', () => {
     const three = within(await screen.findByTestId('suspended-3'));
     await userEvent.click(three.getByRole('button', { name: 'Weight is correct — resume' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools/3/resume-tracking')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/spools/3/resume-tracking')[0].body).toEqual({});
+    expect(api.to('POST', '/api/v1/inventory/spools/3/resume-tracking')[0]!.body).toEqual({});
 
     const four = within(screen.getByTestId('suspended-4'));
     await userEvent.type(four.getByLabelText('Corrected weight for spool 4'), '321');
     await userEvent.click(four.getByRole('button', { name: 'Set weight & resume' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools/4/resume-tracking')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/spools/4/resume-tracking')[0].body).toEqual({ remaining_g: 321 });
+    expect(api.to('POST', '/api/v1/inventory/spools/4/resume-tracking')[0]!.body).toEqual({ remaining_g: 321 });
   });
 
   it('shows the error when an action fails', async () => {

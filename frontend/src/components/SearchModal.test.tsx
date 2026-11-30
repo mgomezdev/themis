@@ -145,7 +145,7 @@ describe('SearchModal', () => {
     await user.type(screen.getByPlaceholderText(/search jobs/i), 'bracket');
     await waitFor(() => expect(screen.getByText('Jobs')).toBeInTheDocument());
     const jobRow = screen.getAllByText('bracket_v2.3mf')[0];
-    await user.click(jobRow);
+    await user.click(jobRow!);
     expect(navigateMock).toHaveBeenCalledWith('/jobs/101');
   });
 

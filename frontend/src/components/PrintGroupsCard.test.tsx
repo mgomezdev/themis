@@ -18,8 +18,8 @@ function open(groups: ProjectGroup[]) {
     'GET /api/v1/projects/7/groups': () => groups,
     'GET /api/v1/printers': PRINTERS,
     'GET /api/v1/printers/3/profiles': { print_profiles: ['0.12mm Fine', '0.20mm Standard'], filament_profiles: [] },
-    'PATCH /api/v1/projects/7/groups/2': (c: { body: unknown }) => ({ ...groups[1], ...(c.body as object) }),
-    'PATCH /api/v1/projects/7/groups/1': (c: { body: unknown }) => ({ ...groups[0], ...(c.body as object) }),
+    'PATCH /api/v1/projects/7/groups/2': (c: { body: unknown }) => ({ ...groups[1]!, ...(c.body as object) }),
+    'PATCH /api/v1/projects/7/groups/1': (c: { body: unknown }) => ({ ...groups[0]!, ...(c.body as object) }),
     'PUT /api/v1/projects/7/groups/order': [],
     'POST /api/v1/projects/7/groups': group(3, 'Draft'),
     'PUT /api/v1/projects/7/items/50': { ...ITEM, group_id: 2 },
@@ -76,7 +76,7 @@ describe('PrintGroupsCard (BIZ-360)', () => {
     await userEvent.click(fine.querySelector('button.pill.idle') as HTMLElement);         // its "+ Printer"
     await userEvent.click(await screen.findByRole('menuitem', { name: /^Kepler/ }));
     await waitFor(() => expect(api.to('PATCH', '/api/v1/projects/7/groups/2')).toHaveLength(1));
-    expect(api.to('PATCH', '/api/v1/projects/7/groups/2')[0].body).toEqual({ targets: [{ target_key: '3', process_profile: '' }] });
+    expect(api.to('PATCH', '/api/v1/projects/7/groups/2')[0]!.body).toEqual({ targets: [{ target_key: '3', process_profile: '' }] });
   });
 
   it('saves a per-target process profile and keeps the other targets', async () => {
@@ -87,7 +87,7 @@ describe('PrintGroupsCard (BIZ-360)', () => {
     await waitFor(() => expect([...(sel as HTMLSelectElement).options].map(o => o.textContent)).toContain('0.12mm Fine'));
     await userEvent.selectOptions(sel, '0.12mm Fine');
     await waitFor(() => expect(api.to('PATCH', '/api/v1/projects/7/groups/2')).toHaveLength(1));
-    expect(api.to('PATCH', '/api/v1/projects/7/groups/2')[0].body).toEqual({
+    expect(api.to('PATCH', '/api/v1/projects/7/groups/2')[0]!.body).toEqual({
       targets: [{ target_key: '3', process_profile: '0.12mm Fine' }, { target_key: 'any', process_profile: 'X' }] });
   });
 
@@ -193,8 +193,8 @@ describe('PrintGroupsCard pools (BIZ-362)', () => {
     fireEvent.change(big.getByLabelText('Envelope X (mm)'), { target: { value: '99' } });
     const width = within(await screen.findByTestId('group-overrides-3')).getByLabelText('Brim width') as HTMLInputElement;
     fireEvent.change(width, { target: { value: '1' } });
-    groups[1] = { ...groups[1], name: 'Pool B', max_parts: 8 };
-    groups[2] = { ...groups[2], envelope_x: 210, overrides: { brim_width: '7' } };
+    groups[1] = { ...groups[1]!, name: 'Pool B', max_parts: 8 };
+    groups[2] = { ...groups[2]!, envelope_x: 210, overrides: { brim_width: '7' } };
     rerender(<PrintGroupsCard projectId={7} items={[]} refreshKey={1} />);
     await waitFor(() => expect(cap.value).toBe('8'));
     expect(screen.getByDisplayValue('Pool B')).toBeTruthy();

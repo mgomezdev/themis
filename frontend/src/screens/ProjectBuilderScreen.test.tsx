@@ -69,10 +69,10 @@ describe('ProjectBuilderScreen', () => {
     await user.click(await screen.findByTitle('Add Widget.stl'));
 
     const [firstType, secondType] = typeSelects();
-    await user.type(screen.getAllByLabelText('Manufacturer')[0], 'Acme');
-    await user.selectOptions(firstType, 'PETG');
-    await user.selectOptions(screen.getAllByLabelText('Filament subtype')[0], 'silk');
-    await user.click(screen.getAllByTitle('Apply this filament to every part')[0]);
+    await user.type(screen.getAllByLabelText('Manufacturer')[0]!, 'Acme');
+    await user.selectOptions(firstType!, 'PETG');
+    await user.selectOptions(screen.getAllByLabelText('Filament subtype')[0]!, 'silk');
+    await user.click(screen.getAllByTitle('Apply this filament to every part')[0]!);
 
     expect(secondType).toHaveValue('PETG');                                            // the whole tuple is copied, not just the type
     expect(screen.getAllByLabelText('Filament subtype')[1]).toHaveValue('silk');

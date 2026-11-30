@@ -53,8 +53,8 @@ const datalistValues = (input: HTMLElement) =>
 
 async function resolveRequiredPrinters() {
   const [machine, filament] = printerInputs();
-  await userEvent.type(machine, 'New Machine A');
-  await userEvent.type(filament, 'Generic PLA @Test');
+  await userEvent.type(machine!, 'New Machine A');
+  await userEvent.type(filament!, 'Generic PLA @Test');
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -88,16 +88,16 @@ describe('RemapModal', () => {
     expect(screen.getAllByText('Required — choose from the list')).toHaveLength(2);
 
     const [machine, filament] = printerInputs();
-    await userEvent.type(machine, 'New Machine');                      // a prefix is not a valid choice
+    await userEvent.type(machine!, 'New Machine');                      // a prefix is not a valid choice
     expect(confirmButton().disabled).toBe(true);
-    await userEvent.type(machine, ' A');
+    await userEvent.type(machine!, ' A');
     expect(screen.getAllByText('Required — choose from the list')).toHaveLength(1);
     expect(confirmButton().disabled).toBe(true);                       // the filament entry is still open
 
-    await userEvent.type(filament, 'Not In Catalog');
+    await userEvent.type(filament!, 'Not In Catalog');
     expect(confirmButton().disabled).toBe(true);
-    await userEvent.clear(filament);
-    await userEvent.type(filament, 'Bambu PETG Basic');
+    await userEvent.clear(filament!);
+    await userEvent.type(filament!, 'Bambu PETG Basic');
     expect(screen.queryByText('Required — choose from the list')).toBeNull();
     expect(confirmButton().disabled).toBe(false);                      // optional job/inventory entries never block
   });
@@ -106,13 +106,13 @@ describe('RemapModal', () => {
     renderModal();
     const [machine, filament] = printerInputs();
 
-    await userEvent.type(machine, 'Bambu PETG Basic');   // a filament name in a machine slot
-    await userEvent.type(filament, 'New Machine A');     // a machine name in a filament slot
+    await userEvent.type(machine!, 'Bambu PETG Basic');   // a filament name in a machine slot
+    await userEvent.type(filament!, 'New Machine A');     // a machine name in a filament slot
 
     expect(confirmButton().disabled).toBe(true);
-    expect(datalistValues(machine)).toEqual([]);          // filtered by what was typed
-    await userEvent.clear(machine);
-    expect(datalistValues(machine)).toEqual(['New Machine A', 'New Machine B']);
+    expect(datalistValues(machine!)).toEqual([]);          // filtered by what was typed
+    await userEvent.clear(machine!);
+    expect(datalistValues(machine!)).toEqual(['New Machine A', 'New Machine B']);
   });
 
   it('submits sync_id and one resolution per pending entry, blanks as null, then reports the result', async () => {
@@ -123,7 +123,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(RESULT));
-    expect(api.to('POST', '/api/v1/laminus/catalog/confirm-remap')[0].body).toEqual({
+    expect(api.to('POST', '/api/v1/laminus/catalog/confirm-remap')[0]!.body).toEqual({
       sync_id: 'sync-1',
       resolutions: {
         printers: [
@@ -146,7 +146,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(api.calls).toHaveLength(1));
-    expect((api.calls[0].body as any).resolutions.jobs).toEqual(
+    expect((api.calls[0]!.body as any).resolutions.jobs).toEqual(
       [{ field: 'print_profile', stale_value: 'Old Process', new_value: '0.28mm Draft' }]);
   });
 
@@ -159,7 +159,7 @@ describe('RemapModal', () => {
 
     // materials are parsed out of the filament names; unknown ones fall under "Other"
     expect([...(material as HTMLSelectElement).options].map(o => o.text)).toEqual(['— material —', 'Other', 'PETG', 'PLA']);
-    await userEvent.selectOptions(material, 'PLA');
+    await userEvent.selectOptions(material!, 'PLA');
     const brand = spoolSection.getAllByRole('combobox')[1] as HTMLSelectElement;
     expect([...brand.options].map(o => o.text)).toEqual(['Any Brand', 'Bambu', 'Generic', 'Polymaker']);
 
@@ -172,17 +172,17 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(api.calls).toHaveLength(1));
-    expect((api.calls[0].body as any).resolutions.inventory_filaments[0].new_name).toBe('Polymaker PLA Pro');
+    expect((api.calls[0]!.body as any).resolutions.inventory_filaments[0].new_name).toBe('Polymaker PLA Pro');
   });
 
   it('changing the material clears the brand and search choice', async () => {
     renderModal();
     const section = within(screen.getByRole('heading', { name: 'Inventory Filaments' }).closest('section') as HTMLElement);
-    await userEvent.selectOptions(section.getAllByRole('combobox')[0], 'PLA');
-    await userEvent.selectOptions(section.getAllByRole('combobox')[1], 'Bambu');
+    await userEvent.selectOptions(section.getAllByRole('combobox')[0]!, 'PLA');
+    await userEvent.selectOptions(section.getAllByRole('combobox')[1]!, 'Bambu');
     await userEvent.type(section.getByPlaceholderText('Search PLA by Bambu…'), 'Bambu PLA');
 
-    await userEvent.selectOptions(section.getAllByRole('combobox')[0], 'PETG');
+    await userEvent.selectOptions(section.getAllByRole('combobox')[0]!, 'PETG');
 
     expect((section.getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('');
     expect((section.getByPlaceholderText('Search PETG (any brand)…') as HTMLInputElement).value).toBe('');

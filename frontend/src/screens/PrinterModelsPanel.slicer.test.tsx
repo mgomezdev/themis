@@ -62,7 +62,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirm profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.4, flow: 'standard', machine_profile: 'Bambu Lab P1S 0.4 nozzle', is_default: true });
     expect(await screen.findByTestId('msp-row-1')).toBeTruthy();
     expect(await screen.findByText('1 slicer profile')).toBeTruthy();            // the page's count follows
@@ -84,7 +84,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     await userEvent.click(within(sixRow).getByRole('button', { name: 'Add' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.6, flow: 'standard', machine_profile: 'Bambu Lab P1S 0.6 nozzle', is_default: false });
   });
 
@@ -98,7 +98,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
 
     await userEvent.click(within(await screen.findByTestId('msp-row-2')).getByRole('button', { name: 'Make default' }));
     await waitFor(() => expect(api.to('PATCH', `${MAPPINGS}/2`)).toHaveLength(1));
-    expect(api.to('PATCH', `${MAPPINGS}/2`)[0].body).toEqual({ is_default: true });
+    expect(api.to('PATCH', `${MAPPINGS}/2`)[0]!.body).toEqual({ is_default: true });
 
     await userEvent.click(within(screen.getByTestId('msp-row-2')).getByRole('button', { name: 'Remove 0.6mm' }));
     await waitFor(() => expect(api.to('DELETE', `${MAPPINGS}/2`)).toHaveLength(1));
@@ -134,7 +134,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.4, flow: 'high_flow', machine_profile: 'Bambu Lab P1S 0.4 high flow nozzle', is_default: false });
   });
 

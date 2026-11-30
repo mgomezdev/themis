@@ -35,7 +35,7 @@ describe('PlateMap renders the corpus (the Python snapshot is checked against th
     const e = c.expect;
     if (e.view_box) {
       const vb = svg!.getAttribute('viewBox')!.split(' ').map(Number);
-      vb.forEach((v, i) => expect(Math.abs(v - e.view_box![i])).toBeLessThan(1e-3));
+      vb.forEach((v, i) => expect(Math.abs(v - e.view_box![i]!)).toBeLessThan(1e-3));
       expect(svg!.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
     }
     if (e.draw_order) expect(objectPolygons(container).map(p => p.getAttribute('data-label'))).toEqual(e.draw_order);
@@ -46,7 +46,7 @@ describe('PlateMap renders the corpus (the Python snapshot is checked against th
       if (want.points) {
         const got = parsePoints(poly!.getAttribute('points'));
         expect(got).toHaveLength(want.points.length);
-        got.forEach((p, i) => p.forEach((v, j) => expect(Math.abs(v - want.points![i][j])).toBeLessThan(1e-3)));
+        got.forEach((p, i) => p.forEach((v, j) => expect(Math.abs(v - want.points![i]![j]!)).toBeLessThan(1e-3)));
       }
       if (want.off_bed !== undefined) expect(poly!.getAttribute('data-off-bed')).toBe(String(want.off_bed));
       if (want.pattern) expect(poly!.getAttribute('data-pattern')).toBe(want.pattern);
@@ -143,8 +143,8 @@ describe('PlateMap interaction', () => {
     const { container } = renderPlate(caseNamed('tiny-object').plate);
     const rings = [...container.querySelectorAll('rect.plate-map-hit')];
     expect(rings).toHaveLength(1);
-    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(a => Number(rings[0].getAttribute(a)));
-    [x, y, w, h].forEach((v, i) => expect(Math.abs(v - [93.32, 147.32, 15.36, 15.36][i])).toBeLessThan(1e-3));
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(a => Number(rings[0]!.getAttribute(a)));
+    [x, y, w, h].forEach((v, i) => expect(Math.abs(v! - [93.32, 147.32, 15.36, 15.36][i]!)).toBeLessThan(1e-3));
   });
 
   it('numbers each object on the map and in the list', () => {

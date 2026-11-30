@@ -115,7 +115,7 @@ describe('NewJobScreen - linking a project', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0].body).toMatchObject({ project_id: 1 });
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: 1 });
   });
 
   it('starts linked to the project in ?project=<id> (Add job from a project page)', async () => {
@@ -126,7 +126,7 @@ describe('NewJobScreen - linking a project', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0].body).toMatchObject({ project_id: 7 });
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: 7 });
   });
 
   it('can clear the link and create a standalone job', async () => {
@@ -138,7 +138,7 @@ describe('NewJobScreen - linking a project', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0].body).toMatchObject({ project_id: null });
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: null });
   });
 });
 
@@ -234,7 +234,7 @@ describe('NewJobScreen - creating the job', () => {
     await userEvent.click(addButton());
 
     expect(await screen.findByText(/1 job added to queue/)).toBeTruthy();
-    expect(jobPosts(api).map(c => (c.body as { printer_configs: { print_profile: string }[] }).printer_configs[0].print_profile)).toEqual(['']);
+    expect(jobPosts(api).map(c => (c.body as { printer_configs: { print_profile: string }[] }).printer_configs[0]!.print_profile)).toEqual(['']);
     expect(api.to('GET', '/api/v1/files/42/embedded-settings')).toEqual([]);
     expect(api.to('GET', '/api/v1/files/42/model-filaments')).toEqual([]);
   });
@@ -361,13 +361,13 @@ describe('NewJobScreen - unknown machine eligibility (BIZ-263)', () => {
     const prompt = await screen.findByTestId('eligibility-prompt');
     expect(prompt.textContent).toContain(DETAIL);
     expect(screen.queryByText(/Failed to create job/)).toBeNull();                      // not an error: a question
-    expect(jobPosts(api)[0].body).not.toHaveProperty('confirm_unknown_eligibility');
+    expect(jobPosts(api)[0]!.body).not.toHaveProperty('confirm_unknown_eligibility');
 
     await userEvent.click(screen.getByRole('button', { name: /Send anyway/ }));
 
     await screen.findByText(/1 job added to queue/);
     expect(jobPosts(api)).toHaveLength(2);
-    expect(jobPosts(api)[1].body).toMatchObject({ confirm_unknown_eligibility: true });
+    expect(jobPosts(api)[1]!.body).toMatchObject({ confirm_unknown_eligibility: true });
   });
 
   it('cancel keeps nothing queued and an incompatible-machine refusal (422) stays an ordinary error', async () => {

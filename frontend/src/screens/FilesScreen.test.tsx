@@ -135,7 +135,7 @@ describe('FilesScreen', () => {
         && c[0].includes('/api/v1/files/folders')
         && (c[1] as RequestInit | undefined)?.method === 'DELETE');
       expect(dels.length).toBe(1);
-      expect(dels[0][0] as string).toContain('path=%2FEmpty');
+      expect(dels[0]![0] as string).toContain('path=%2FEmpty');
     });
   });
 
@@ -162,7 +162,7 @@ describe('FilesScreen', () => {
     await waitFor(() => expect(screen.getByText('Customers')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('Customers'));                          // select parent
-    fireEvent.click(screen.getAllByRole('button', { name: /New folder/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /New folder/i })[0]!);
 
     await waitFor(() => {
       const posts = fetchMock.mock.calls.filter(c =>
@@ -170,7 +170,7 @@ describe('FilesScreen', () => {
         && c[0].includes('/api/v1/files/folders')
         && (c[1] as RequestInit | undefined)?.method === 'POST');
       expect(posts.length).toBe(1);
-      expect(String((posts[0][1] as RequestInit).body)).toContain('/Customers/Sub');
+      expect(String((posts[0]![1] as RequestInit).body)).toContain('/Customers/Sub');
     });
   });
 
