@@ -17,6 +17,7 @@ from ...services.library_scanner import is_presliced_name
 from ...services.payments import outstanding, paid_amount
 from .files import upload_file
 from ...enums import JobStatus
+from ..schemas.customer_portal import PortalProjectOut
 
 router = APIRouter(prefix="/api/v1/customer", tags=["customer"])
 
@@ -95,7 +96,7 @@ class DraftPatch(BaseModel):
     notes: str | None = None
 
 
-@router.get("/projects", summary="List my projects")
+@router.get("/projects", summary="List my projects", response_model=list[PortalProjectOut])
 async def list_my_projects(customer_id: int = Depends(require_customer),
                            session: AsyncSession = Depends(get_session)) -> list[dict]:
     rows = (await session.execute(
@@ -104,13 +105,13 @@ async def list_my_projects(customer_id: int = Depends(require_customer),
     return [await _project_dict(p, session) for p in rows]
 
 
-@router.get("/projects/{project_id}", summary="Get my project")
+@router.get("/projects/{project_id}", summary="Get my project", response_model=PortalProjectOut)
 async def get_my_project(project_id: int, customer_id: int = Depends(require_customer),
                          session: AsyncSession = Depends(get_session)) -> dict:
     return await _project_dict(await _own_project(project_id, customer_id, session), session)
 
 
-@router.post("/projects/{project_id}/quote/accept", summary="Accept the quote",
+@router.post("/projects/{project_id}/quote/accept", summary="Accept the quote", response_model=PortalProjectOut,
              responses={409: {"description": "No visible quote, or the quote changed while it was being accepted"}})
 async def accept_quote(project_id: int, customer_id: int = Depends(require_customer),
                        session: AsyncSession = Depends(get_session)) -> dict:
@@ -140,7 +141,7 @@ async def accept_quote(project_id: int, customer_id: int = Depends(require_custo
     return await _project_dict(p, session)
 
 
-@router.post("/projects", status_code=201, summary="Create draft project")
+@router.post("/projects", status_code=201, summary="Create draft project", response_model=PortalProjectOut)
 async def create_draft(body: DraftCreate, customer_id: int = Depends(require_customer),
                        session: AsyncSession = Depends(get_session)) -> dict:
     name = body.name.strip()
@@ -158,7 +159,7 @@ async def create_draft(body: DraftCreate, customer_id: int = Depends(require_cus
     return await _project_dict(p, session)
 
 
-@router.patch("/projects/{project_id}", summary="Edit draft project")
+@router.patch("/projects/{project_id}", summary="Edit draft project", response_model=PortalProjectOut)
 async def update_draft(project_id: int, body: DraftPatch, customer_id: int = Depends(require_customer),
                        session: AsyncSession = Depends(get_session)) -> dict:
     p = await _own_project(project_id, customer_id, session)
@@ -172,7 +173,8 @@ async def update_draft(project_id: int, body: DraftPatch, customer_id: int = Dep
     return await _project_dict(p, session)
 
 
-@router.post("/projects/{project_id}/files", status_code=201, summary="Upload file to draft project")
+@router.post("/projects/{project_id}/files", status_code=201, summary="Upload file to draft project",
+             response_model=PortalProjectOut)
 async def upload_to_draft(project_id: int, file: UploadFile,
                           customer_id: int = Depends(require_customer),
                           session: AsyncSession = Depends(get_session)) -> dict:
