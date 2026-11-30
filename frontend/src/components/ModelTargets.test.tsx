@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import type { ApiPrinter } from '../api/printers';
 import { ANY_KEY, buildEligibility, isModelKey, modelConfigSource, modelGroups, modelKey, modelLabelOf, modelUuidOf, printersOfKey } from './ModelTargets';
 import { defaultPerPrinterCfg } from './PerPrinterConfig';
+import { apiPrinter } from '../test/apiFixtures';
 
-const printer = (id: number, model_uuid: string | null, model_label: string | null, over: Partial<ApiPrinter> = {}): ApiPrinter => ({
+const printer = (id: number, model_uuid: string | null, model_label: string | null, over: Partial<ApiPrinter> = {}): ApiPrinter => apiPrinter({
   id, name: `P${id}`, printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid, connection_config: {},
   awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null, nozzle_variant: null, machine_profile: null,
   machine_profile_reason: null, model_label, enabled: true, queue_on: true, configured: true, config_error: null, connected: true, loaded_filaments: [{ slot: 0, filament_id: null, name: 'x', type: 'PLA', color: '#fff' }],

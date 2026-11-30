@@ -2,45 +2,19 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
 import { apiFetch, openLiveSocket } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
 
-export interface FleetPrinter {
-  id: number;
-  name: string;
-  printer_type: string;
-  plugin_id: string | null;
-  dormant?: boolean;                    // its plugin is disabled or removed
-  dormant_reason?: string | null;
-  enabled: boolean;
-  queue_on: boolean;
-  queue_paused_reason?: string | null;  // why Themis switched the queue off by itself
-  configured?: boolean;                 // BIZ-369: a connection confirmed its setup (only configured printers take work)
-  config_error?: string | null;         // why not: last test failure / missing field
-  connected: boolean;
-  awaiting_plate_clear: boolean;
-  no_snapshots_while_idle: boolean;
+// `loaded_filaments`, `temperatures` and `alarm_severity` are free-form in the OpenAPI schema, so they are narrowed here.
+export type FleetPrinter = Refine<Schemas['FleetPrinterOut'], {
   loaded_filaments: LoadedFilament[];
-  state: string;
-  progress: number;
-  remaining_time: number;
-  layer_num: number | null;
-  total_layers: number | null;
-  temperatures: {
+  temperatures?: {
     nozzle?: number; bed?: number; chamber?: number;
     nozzle_target?: number; bed_target?: number; chamber_target?: number;
     extruders?: { index: number; temp: number; target: number }[];
-  };
-  capabilities: Record<string, boolean>;
-  current_print: string | null;
-  fan_model: number;
-  fan_aux: number;
-  fan_box: number;
-  alarm_count?: number;                 // active, unacknowledged
-  alarm_severity?: 'info' | 'warning' | 'error' | 'fatal' | null;
-  waived_parts?: number;                // BIZ-365: parts it no longer gets
-  waiver_flag?: boolean;                // reached its flag threshold: wash the plate / do maintenance
-  waiver_stopped?: boolean;             // reached its stop threshold: takes no queue work
-}
+  } | null;
+  alarm_severity: 'info' | 'warning' | 'error' | 'fatal' | null;
+}>;
 
 // A printer's badge and accent are derived from its type key, never looked up per vendor: shared UI names no plugin
 // (pluginIdGuard.test.ts), and a type added by a new plugin gets a stable colour and badge with no change here.

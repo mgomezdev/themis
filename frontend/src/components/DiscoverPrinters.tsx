@@ -175,7 +175,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
         return;
       }
       const out = await testConnection({ printer_type: p.plugin_id ?? p.printer_type, connection_config: configFor(p, row) });
-      patch(key, out.ok ? { status: 'test_ok', detail: undefined } : { status: 'test_failed', detail: out.error });
+      patch(key, out.ok ? { status: 'test_ok', detail: undefined } : { status: 'test_failed', detail: out.error ?? undefined });
     } catch (e) {
       patch(key, { status: 'test_failed', detail: readable(e) });
     }

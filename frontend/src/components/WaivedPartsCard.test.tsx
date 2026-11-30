@@ -49,7 +49,7 @@ describe('WaivedPartsCard (BIZ-365)', () => {
 });
 
 describe('PrintResultsModal on a test print (BIZ-365)', () => {
-  const pending = { job_id: 9, project_id: 7, test_print_waiver_id: 4, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
+  const pending = { job_id: 9, project_id: 7, test_print_waiver_id: 4, print_failed: false, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
 
   it('clears the waiver when nothing failed, and not when the test failed', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });

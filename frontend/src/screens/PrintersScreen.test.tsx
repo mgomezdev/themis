@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { apiPrinter } from '../test/apiFixtures';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { PrintersScreen, EditForm } from './PrintersScreen';
-import type { ApiPrinter, PrinterType } from '../api/printers';
+import type { PrinterType } from '../api/printers';
 import { mkPlugin, mkSpool, pluginsBody } from '../test/inventoryFixtures';
 import { resetPluginStore } from '../api/plugins';
 import { printerType } from '../test/printerTypes';
@@ -171,7 +172,7 @@ describe('PrintersScreen', () => {
 
 // ── Integration: EditForm + SlotSpoolPicker spool selection ───────────────────
 
-const INTEGRATION_PRINTER: ApiPrinter = {
+const INTEGRATION_PRINTER = apiPrinter({
   id: 7,
   name: 'Prism',
   printer_type: 'bambu',
@@ -199,7 +200,7 @@ const INTEGRATION_PRINTER: ApiPrinter = {
   preferred_slicer_plugin_id: null, slice_overrides: {}, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null,
   quiet_start: null,
   quiet_end: null,
-};
+});
 
 const INTEGRATION_TYPES: PrinterType[] = [
   printerType({

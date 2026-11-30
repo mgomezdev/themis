@@ -1,3 +1,4 @@
+import { fleetPrinter } from '../test/apiFixtures';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,13 +21,13 @@ vi.mock('../api/printers', async (orig) => {
 const ALL_CAPS = { axis_jog: true, home_axes: true, nozzle_temp: true, temp_control: true, chamber_temp: true, direct_upload: true };
 
 function printer(over: Partial<FleetPrinter> = {}): FleetPrinter {
-  return {
+  return fleetPrinter({
     id: 1, name: 'Atlas', printer_type: 'bambu', plugin_id: 'bambu', enabled: true, queue_on: true, connected: true,
     awaiting_plate_clear: false, no_snapshots_while_idle: false, loaded_filaments: [], state: 'IDLE', progress: 0,
     remaining_time: 0, layer_num: null, total_layers: null,
     temperatures: { nozzle: 25, nozzle_target: 0, bed: 24, bed_target: 0, chamber: 22 },
     capabilities: ALL_CAPS, current_print: null, fan_model: 0, fan_aux: 0, fan_box: 0, ...over,
-  };
+  });
 }
 
 function show(fleet: FleetPrinter[], path = '/fleet/1/console') {

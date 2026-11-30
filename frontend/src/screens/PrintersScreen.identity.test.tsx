@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { PrintersScreen, EditForm } from './PrintersScreen';
 import type { ApiPrinter, PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
+import { apiPrinter } from '../test/apiFixtures';
 
 const SERIAL = { ...IP_FIELD, name: 'serial_number', label: 'Serial Number' };
 const HOSTNAME = { ...IP_FIELD, name: 'hostname', label: 'Hostname Of Box' };
@@ -14,7 +15,7 @@ const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'moonraker', manufacturer_id: 'voron', manufacturer_name: 'Voron', model_id: 'v2', display_name: '2.4', connection_fields: [HOSTNAME] }),
 ];
 
-const mk = (over: Partial<ApiPrinter>): ApiPrinter => ({
+const mk = (over: Partial<ApiPrinter>): ApiPrinter => apiPrinter({
   id: 1, name: 'Forge', printer_type: 'legacy_string', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: null,
   connection_config: {}, awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null, nozzle_variant: null, machine_profile: null, machine_profile_reason: null, model_label: null,
   enabled: true, queue_on: true, configured: true, config_error: null, connected: true, loaded_filaments: [], build_plate_type: null,

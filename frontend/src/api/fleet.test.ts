@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { toFleetPrinter } from './fleet';
-import type { FleetPrinter } from './fleet';
+import { fleetPrinter } from '../test/apiFixtures';
 
-const BASE: FleetPrinter = {
+const BASE = fleetPrinter({
   id: 1,
   name: 'Forge',
   printer_type: 'elegoo_centauri',
@@ -24,7 +24,7 @@ const BASE: FleetPrinter = {
   fan_model: 0,
   fan_aux: 0,
   fan_box: 0,
-};
+});
 
 describe('toFleetPrinter alarms', () => {
   it('maps the alarm badge fields, defaulting to none', () => {

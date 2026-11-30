@@ -2,41 +2,19 @@
 // nozzle variant), not per printer. Suggestions come from the slicing provider when it can offer them; manual entry never needs it.
 import { apiFetch } from './client';
 import type { NozzleVariant } from './printers';
+import type { Refine, Schemas } from './schemaTypes';
 
-export interface ModelSlicerProfile {
-  id: number;
-  model_uuid: string;
-  provider_plugin_id: string;
-  nozzle_diameter_mm: number;
-  flow: 'standard' | 'high_flow';
-  machine_profile: string;
-  is_default: boolean;
-}
+export type ModelSlicerProfile = Refine<Schemas['SlicerMappingOut'], { flow: 'standard' | 'high_flow' }>;
 
-export interface ProfileCandidate {
-  name: string;
-  nozzle_diameter_mm: number | null;
-  flow: 'standard' | 'high_flow';
-  ref: string;
-  confidence: number;
-  match_reason: string;
-}
+export type ProfileCandidate = Refine<Schemas['MachineCandidateOut'], { flow: 'standard' | 'high_flow' }>;
 
-export interface ProfileVariantOption {
-  name: string;
-  nozzle_diameter_mm: number | null;
-  flow: 'standard' | 'high_flow';
-  ref: string;
-  is_default_guess: boolean;
-}
+export type ProfileVariantOption = Refine<Schemas['NozzleVariantOut'], { flow: 'standard' | 'high_flow' }>;
 
-export interface ProfileSuggestions {
-  provider_plugin_id: string | null;
-  available: boolean;          // false: the provider can't suggest right now (manual entry still works); `error` says why
+/** `available` false: the provider can't suggest right now (manual entry still works); `error` says why. */
+export type ProfileSuggestions = Refine<Schemas['SlicerSuggestionsOut'], {
   candidates: ProfileCandidate[];
   variants: ProfileVariantOption[];
-  error: string | null;
-}
+}>;
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
