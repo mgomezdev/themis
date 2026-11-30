@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...services import printer_ownership
+from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig
@@ -38,7 +39,7 @@ class ConversionProviderChoice(BaseModel):
 
 
 @router.get("/print-conversion", summary="List print conversion defaults and available services",
-            dependencies=[Depends(require_scope("settings:read"))])
+            response_model=PrintConversionOut, dependencies=[Depends(require_scope("settings:read"))])
 async def get_print_conversion(session: AsyncSession = Depends(get_session)) -> dict:
     defaults = {(r.input_kind, r.output_kind): r.provider_plugin_id
                 for r in (await session.execute(select(PrintConversionDefault))).scalars()}
@@ -66,7 +67,7 @@ async def get_print_conversion(session: AsyncSession = Depends(get_session)) -> 
 
 
 @router.put("/print-conversion/routes/{input_kind}/{output_kind}", summary="Set the default service for a print format pair",
-            dependencies=[Depends(require_scope("settings:write"))])
+            response_model=ConversionChoiceOut, dependencies=[Depends(require_scope("settings:write"))])
 async def set_conversion_default(input_kind: InputKind, output_kind: ArtifactKind, body: ConversionProviderChoice,
                                  session: AsyncSession = Depends(get_session)) -> dict:
     if input_kind not in MODEL_INPUTS or output_kind not in PRINT_OUTPUTS:
@@ -86,7 +87,7 @@ async def set_conversion_default(input_kind: InputKind, output_kind: ArtifactKin
 
 
 @router.put("/print-conversion/brands/{manufacturer_id}", summary="Set the preferred print conversion service for a printer brand",
-            dependencies=[Depends(require_scope("settings:write"))])
+            response_model=ConversionChoiceOut, dependencies=[Depends(require_scope("settings:write"))])
 async def set_brand_converter(manufacturer_id: str, body: ConversionProviderChoice,
                               session: AsyncSession = Depends(get_session)) -> dict:
     known = await session.scalar(select(PrinterModelRecord.id).where(

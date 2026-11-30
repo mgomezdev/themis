@@ -6708,9 +6708,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Get Catalog Status Api V1 Laminus Catalog Status Get"
+                  "$ref": "#/components/schemas/CatalogStatusOut"
                 }
               }
             }
@@ -6732,8 +6730,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CatalogSyncedOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CatalogPendingOut"
+                    }
+                  ],
                   "title": "Response Refresh Catalog Api V1 Laminus Catalog Refresh Post"
                 }
               }
@@ -6762,8 +6766,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CatalogSyncedOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CatalogPendingOut"
+                    }
+                  ],
                   "title": "Response Rescan And Refresh Catalog Api V1 Laminus Catalog Rescan Post"
                 }
               }
@@ -6804,9 +6814,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Confirm Remap Api V1 Laminus Catalog Confirm Remap Post"
+                  "$ref": "#/components/schemas/RemapConfirmedOut"
                 }
               }
             }
@@ -9217,9 +9225,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Get Print Conversion Api V1 Settings Print Conversion Get"
+                  "$ref": "#/components/schemas/PrintConversionOut"
                 }
               }
             }
@@ -9268,9 +9274,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Conversion Default Api V1 Settings Print Conversion Routes  Input Kind   Output Kind  Put"
+                  "$ref": "#/components/schemas/ConversionChoiceOut"
                 }
               }
             }
@@ -9322,9 +9326,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Set Brand Converter Api V1 Settings Print Conversion Brands  Manufacturer Id  Put"
+                  "$ref": "#/components/schemas/ConversionChoiceOut"
                 }
               }
             }
@@ -10585,7 +10587,17 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InstallPreviewOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InstallResultOut"
+                    }
+                  ],
+                  "title": "Response Install Upload Api V1 Plugins Install Post"
+                }
               }
             }
           },
@@ -10624,7 +10636,17 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InstallPreviewOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InstallResultOut"
+                    }
+                  ],
+                  "title": "Response Install Github Api V1 Plugins Install From Github Post"
+                }
               }
             }
           },
@@ -10664,7 +10686,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResultOut"
+                }
               }
             }
           },
@@ -10739,7 +10763,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCheckOut"
+                }
               }
             }
           },
@@ -10796,7 +10822,17 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InstallPreviewOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InstallResultOut"
+                    }
+                  ],
+                  "title": "Response Upgrade Api V1 Plugins  Plugin Id  Upgrade Post"
+                }
               }
             }
           },
@@ -10836,7 +10872,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResultOut"
+                }
               }
             }
           },
@@ -10886,7 +10924,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResultOut"
+                }
               }
             }
           },
@@ -10924,7 +10964,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PluginDetailOut"
+                }
               }
             }
           },
@@ -10972,7 +11014,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PluginDetailOut"
+                }
               }
             }
           },
@@ -11001,7 +11045,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RestartStatusOut"
+                }
               }
             }
           }
@@ -11035,7 +11081,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RestartingOut"
+                }
               }
             }
           },
@@ -11064,7 +11112,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PluginsOut"
+                }
               }
             }
           }
@@ -11103,7 +11153,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PluginTabSchemaOut"
+                }
               }
             }
           },
@@ -11156,7 +11208,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PluginTestOut"
+                }
               }
             }
           },
@@ -11185,7 +11239,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesOut"
+                }
               }
             }
           }
@@ -11225,7 +11281,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderChoiceOut"
+                }
               }
             }
           },
@@ -12969,6 +13027,252 @@
         ],
         "title": "CameraStreamStats"
       },
+      "CapabilitiesOut": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityOut"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capabilities"
+        ],
+        "title": "CapabilitiesOut"
+      },
+      "CapabilityDormantDefaultOut": {
+        "properties": {
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugin_id",
+          "reason"
+        ],
+        "title": "CapabilityDormantDefaultOut"
+      },
+      "CapabilityOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "definer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definer"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "dormant_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapabilityDormantDefaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "required_methods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Methods"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
+          },
+          "explicit": {
+            "type": "boolean",
+            "title": "Explicit"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "waiting_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Waiting On"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityProviderOut"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "requires_by": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRequiredByOut"
+            },
+            "type": "array",
+            "title": "Requires By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "label",
+          "description",
+          "definer",
+          "mode",
+          "dormant_default",
+          "features",
+          "required_methods",
+          "selected",
+          "explicit",
+          "status",
+          "waiting_on",
+          "error",
+          "providers",
+          "requires_by"
+        ],
+        "title": "CapabilityOut"
+      },
+      "CapabilityProviderOut": {
+        "properties": {
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "waiting_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Waiting On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugin_id",
+          "name",
+          "version",
+          "enabled",
+          "status",
+          "waiting_on"
+        ],
+        "title": "CapabilityProviderOut"
+      },
+      "CapabilityRequiredByOut": {
+        "properties": {
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "min_version": {
+            "type": "integer",
+            "title": "Min Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugin_id",
+          "min_version"
+        ],
+        "title": "CapabilityRequiredByOut"
+      },
+      "CatalogCountsOut": {
+        "properties": {
+          "machine": {
+            "type": "integer",
+            "title": "Machine"
+          },
+          "process": {
+            "type": "integer",
+            "title": "Process"
+          },
+          "filament": {
+            "type": "integer",
+            "title": "Filament"
+          }
+        },
+        "type": "object",
+        "required": [
+          "machine",
+          "process",
+          "filament"
+        ],
+        "title": "CatalogCountsOut"
+      },
       "CatalogEntryOut": {
         "properties": {
           "id": {
@@ -13046,6 +13350,129 @@
         ],
         "title": "CatalogListOut"
       },
+      "CatalogPendingOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "pending_remaps",
+            "title": "Status"
+          },
+          "sync_id": {
+            "type": "string",
+            "title": "Sync Id"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingRemapsOut"
+          },
+          "options": {
+            "$ref": "#/components/schemas/RemapOptionsOut"
+          },
+          "inventory_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventory Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "sync_id",
+          "pending",
+          "options",
+          "inventory_error"
+        ],
+        "title": "CatalogPendingOut"
+      },
+      "CatalogStatusOut": {
+        "properties": {
+          "cached": {
+            "type": "boolean",
+            "title": "Cached"
+          },
+          "cached_bytes": {
+            "type": "integer",
+            "title": "Cached Bytes"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "laminus_configured": {
+            "type": "boolean",
+            "title": "Laminus Configured"
+          },
+          "laminus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LaminusHealthOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "catalog_counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cached",
+          "cached_bytes",
+          "fetched_at",
+          "laminus_configured",
+          "laminus",
+          "catalog_counts",
+          "status"
+        ],
+        "title": "CatalogStatusOut"
+      },
+      "CatalogSyncedOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "bytes"
+        ],
+        "title": "CatalogSyncedOut"
+      },
       "ChamberTempBody": {
         "properties": {
           "celsius": {
@@ -13110,6 +13537,56 @@
         ],
         "title": "ConflictChoice"
       },
+      "ConversionBrandOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "provider_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Plugin Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider_plugin_id"
+        ],
+        "title": "ConversionBrandOut"
+      },
+      "ConversionChoiceOut": {
+        "properties": {
+          "provider_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Plugin Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_plugin_id"
+        ],
+        "title": "ConversionChoiceOut"
+      },
       "ConversionProviderChoice": {
         "properties": {
           "provider_plugin_id": {
@@ -13129,6 +13606,70 @@
           "provider_plugin_id"
         ],
         "title": "ConversionProviderChoice"
+      },
+      "ConversionProviderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
+          "outputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outputs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "inputs",
+          "outputs"
+        ],
+        "title": "ConversionProviderOut"
+      },
+      "ConversionRouteOut": {
+        "properties": {
+          "input_kind": {
+            "type": "string",
+            "title": "Input Kind"
+          },
+          "output_kind": {
+            "type": "string",
+            "title": "Output Kind"
+          },
+          "provider_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Plugin Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "input_kind",
+          "output_kind",
+          "provider_plugin_id"
+        ],
+        "title": "ConversionRouteOut"
       },
       "CostConfigModel": {
         "properties": {
@@ -16545,6 +17086,235 @@
         "title": "InputKind",
         "description": "What a provider may be handed. G-code kinds are listed for the resolver only; no provider accepts them."
       },
+      "InstallPreviewCapOut": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "title": "Capability"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capability",
+          "version"
+        ],
+        "title": "InstallPreviewCapOut"
+      },
+      "InstallPreviewDetailOut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "provides": {
+            "items": {
+              "$ref": "#/components/schemas/InstallPreviewCapOut"
+            },
+            "type": "array",
+            "title": "Provides"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/InstallPreviewRefOut"
+            },
+            "type": "array",
+            "title": "Requires"
+          },
+          "optional": {
+            "items": {
+              "$ref": "#/components/schemas/InstallPreviewRefOut"
+            },
+            "type": "array",
+            "title": "Optional"
+          },
+          "defines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defines"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "archive_sha256": {
+            "type": "string",
+            "title": "Archive Sha256"
+          },
+          "min_themis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Themis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "id",
+          "name",
+          "version",
+          "provides",
+          "requires",
+          "optional",
+          "defines",
+          "publisher",
+          "description",
+          "source",
+          "source_url",
+          "ref",
+          "commit_sha",
+          "archive_sha256",
+          "min_themis"
+        ],
+        "title": "InstallPreviewDetailOut",
+        "description": "A staged (validated) package, before anything is installed. `token` commits it."
+      },
+      "InstallPreviewOut": {
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/InstallPreviewDetailOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preview"
+        ],
+        "title": "InstallPreviewOut"
+      },
+      "InstallPreviewRefOut": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "title": "Capability"
+          },
+          "min_version": {
+            "type": "integer",
+            "title": "Min Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capability",
+          "min_version"
+        ],
+        "title": "InstallPreviewRefOut"
+      },
+      "InstallResultOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "install": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginInstallInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restart_required": {
+            "type": "boolean",
+            "title": "Restart Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "status",
+          "install",
+          "restart_required"
+        ],
+        "title": "InstallResultOut",
+        "description": "A committed install / upgrade / rollback / uninstall: it only takes effect at the next restart."
+      },
       "InvMaterialOut": {
         "properties": {
           "ref": {
@@ -19921,6 +20691,36 @@
         ],
         "title": "LaborOut"
       },
+      "LaminusHealthOut": {
+        "properties": {
+          "catalog_loaded": {
+            "type": "boolean",
+            "title": "Catalog Loaded"
+          },
+          "catalog_building": {
+            "type": "boolean",
+            "title": "Catalog Building"
+          },
+          "profile_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "catalog_loaded",
+          "catalog_building",
+          "profile_count"
+        ],
+        "title": "LaminusHealthOut"
+      },
       "LibraryFileOut": {
         "properties": {
           "id": {
@@ -21992,6 +22792,201 @@
         "type": "object",
         "title": "PaymentPatch"
       },
+      "PendingInventoryRemapOut": {
+        "properties": {
+          "printer_preset": {
+            "type": "string",
+            "title": "Printer Preset"
+          },
+          "stale_name": {
+            "type": "string",
+            "title": "Stale Name"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "affected_filament_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Affected Filament Ids"
+          },
+          "affected_filament_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affected Filament Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_preset",
+          "stale_name",
+          "required",
+          "affected_filament_ids",
+          "affected_filament_names"
+        ],
+        "title": "PendingInventoryRemapOut"
+      },
+      "PendingJobRemapOut": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "stale_value": {
+            "type": "string",
+            "title": "Stale Value"
+          },
+          "options_kind": {
+            "type": "string",
+            "title": "Options Kind"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "affected_config_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Affected Config Ids"
+          },
+          "affected_file_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affected File Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "stale_value",
+          "options_kind",
+          "required",
+          "affected_config_ids",
+          "affected_file_names"
+        ],
+        "title": "PendingJobRemapOut"
+      },
+      "PendingPrinterRemapOut": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "stale_value": {
+            "type": "string",
+            "title": "Stale Value"
+          },
+          "options_kind": {
+            "type": "string",
+            "title": "Options Kind"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "affected_printer_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Affected Printer Ids"
+          },
+          "affected_printer_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affected Printer Names"
+          },
+          "affected_slots": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Affected Slots"
+          },
+          "affected_model_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Model Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "stale_value",
+          "options_kind",
+          "required",
+          "affected_printer_ids",
+          "affected_printer_names",
+          "affected_slots"
+        ],
+        "title": "PendingPrinterRemapOut"
+      },
+      "PendingRemapsOut": {
+        "properties": {
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/PendingPrinterRemapOut"
+            },
+            "type": "array",
+            "title": "Printers"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/PendingJobRemapOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "inventory_filaments": {
+            "items": {
+              "$ref": "#/components/schemas/PendingInventoryRemapOut"
+            },
+            "type": "array",
+            "title": "Inventory Filaments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printers",
+          "jobs",
+          "inventory_filaments"
+        ],
+        "title": "PendingRemapsOut"
+      },
       "PendingWriteOut": {
         "properties": {
           "id": {
@@ -22404,6 +23399,657 @@
         ],
         "title": "PlateThumbnailOut"
       },
+      "PluginDataOut": {
+        "properties": {
+          "host_api": {
+            "type": "integer",
+            "title": "Host Api"
+          },
+          "supported_host_api": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Supported Host Api"
+          },
+          "table_prefix": {
+            "type": "string",
+            "title": "Table Prefix"
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tables"
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/PluginMigrationsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host_api",
+          "supported_host_api",
+          "table_prefix",
+          "tables",
+          "migrations"
+        ],
+        "title": "PluginDataOut"
+      },
+      "PluginDetailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "can_test_connection": {
+            "type": "boolean",
+            "title": "Can Test Connection"
+          },
+          "docs_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docs Url"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded"
+          },
+          "install": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginInstallInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provides": {
+            "items": {
+              "$ref": "#/components/schemas/PluginProvideOut"
+            },
+            "type": "array",
+            "title": "Provides"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRefOut"
+            },
+            "type": "array",
+            "title": "Requires"
+          },
+          "optional": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRefOut"
+            },
+            "type": "array",
+            "title": "Optional"
+          },
+          "defines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defines"
+          },
+          "ui": {
+            "$ref": "#/components/schemas/PluginUiOut"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/PluginDiagnosticOut"
+            },
+            "type": "array",
+            "title": "Diagnostics"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "printer_discovery": {
+            "type": "boolean",
+            "title": "Printer Discovery"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Settings"
+          },
+          "secrets": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Secrets"
+          },
+          "settings_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Settings Schema"
+          },
+          "settings_schema_version": {
+            "type": "integer",
+            "title": "Settings Schema Version"
+          },
+          "secret_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secret Fields"
+          },
+          "state": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "State"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PluginDataOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "can_test_connection",
+          "docs_url",
+          "source",
+          "loaded",
+          "install",
+          "provides",
+          "requires",
+          "optional",
+          "defines",
+          "ui",
+          "diagnostics",
+          "enabled",
+          "active",
+          "error",
+          "printer_discovery",
+          "settings",
+          "secrets",
+          "settings_schema",
+          "settings_schema_version",
+          "secret_fields",
+          "state",
+          "data"
+        ],
+        "title": "PluginDetailOut"
+      },
+      "PluginDiagnosticOut": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "message"
+        ],
+        "title": "PluginDiagnosticOut"
+      },
+      "PluginInstallInfoOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "previous_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "archive_sha256": {
+            "type": "string",
+            "title": "Archive Sha256"
+          },
+          "installed_at": {
+            "type": "string",
+            "title": "Installed At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "can_rollback": {
+            "type": "boolean",
+            "title": "Can Rollback"
+          },
+          "can_check_updates": {
+            "type": "boolean",
+            "title": "Can Check Updates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "previous_version",
+          "publisher",
+          "source_url",
+          "ref",
+          "commit_sha",
+          "archive_sha256",
+          "installed_at",
+          "error",
+          "can_rollback",
+          "can_check_updates"
+        ],
+        "title": "PluginInstallInfoOut",
+        "description": "What the installer knows about a non-bundled plugin."
+      },
+      "PluginMigrationsOut": {
+        "properties": {
+          "shipped": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Shipped"
+          },
+          "applied": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Applied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shipped",
+          "applied"
+        ],
+        "title": "PluginMigrationsOut"
+      },
+      "PluginPendingOut": {
+        "properties": {
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugin_id",
+          "name",
+          "version",
+          "change"
+        ],
+        "title": "PluginPendingOut"
+      },
+      "PluginProvideOut": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "title": "Capability"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "waiting_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Waiting On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capability",
+          "version",
+          "features",
+          "selected",
+          "mode",
+          "status",
+          "waiting_on"
+        ],
+        "title": "PluginProvideOut"
+      },
+      "PluginRefOut": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "title": "Capability"
+          },
+          "min_version": {
+            "type": "integer",
+            "title": "Min Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capability",
+          "min_version"
+        ],
+        "title": "PluginRefOut"
+      },
+      "PluginSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "can_test_connection": {
+            "type": "boolean",
+            "title": "Can Test Connection"
+          },
+          "docs_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docs Url"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded"
+          },
+          "install": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginInstallInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provides": {
+            "items": {
+              "$ref": "#/components/schemas/PluginProvideOut"
+            },
+            "type": "array",
+            "title": "Provides"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRefOut"
+            },
+            "type": "array",
+            "title": "Requires"
+          },
+          "optional": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRefOut"
+            },
+            "type": "array",
+            "title": "Optional"
+          },
+          "defines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defines"
+          },
+          "ui": {
+            "$ref": "#/components/schemas/PluginUiOut"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/PluginDiagnosticOut"
+            },
+            "type": "array",
+            "title": "Diagnostics"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "can_test_connection",
+          "docs_url",
+          "source",
+          "loaded",
+          "install",
+          "provides",
+          "requires",
+          "optional",
+          "defines",
+          "ui",
+          "diagnostics",
+          "enabled",
+          "active",
+          "error"
+        ],
+        "title": "PluginSummaryOut"
+      },
+      "PluginTabSchemaOut": {
+        "properties": {
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "blocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocks"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "PluginTabSchemaOut",
+        "description": "A `schema` tab's document (docs/plugins.md \"Declarative UI\"): the plugin owns it, and it was validated when the plugin registered.\n`schema_version` is optional in the document (defaults to 1), so it stays absent when the plugin left it out."
+      },
       "PluginTest": {
         "properties": {
           "settings": {
@@ -22435,6 +24081,155 @@
         },
         "type": "object",
         "title": "PluginTest"
+      },
+      "PluginTestOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "version": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "PluginTestOut",
+        "description": "`message` only on a failure; `version` only on success; `state` when the plugin names one. A plugin owns `version` and `state`."
+      },
+      "PluginUiOut": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "nav_label": {
+            "type": "string",
+            "title": "Nav Label"
+          },
+          "nav_placement": {
+            "type": "string",
+            "title": "Nav Placement"
+          },
+          "nav_icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nav Icon"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/PluginUiTabOut"
+            },
+            "type": "array",
+            "title": "Tabs"
+          },
+          "redirects": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirects"
+          },
+          "connection_status": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "nav_label",
+          "nav_placement",
+          "nav_icon",
+          "tabs"
+        ],
+        "title": "PluginUiOut"
+      },
+      "PluginUiTabOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "renderer": {
+            "type": "string",
+            "title": "Renderer"
+          },
+          "component": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component"
+          },
+          "requires": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "renderer",
+          "component",
+          "requires"
+        ],
+        "title": "PluginUiTabOut"
       },
       "PluginUpdate": {
         "properties": {
@@ -22478,6 +24273,38 @@
         },
         "type": "object",
         "title": "PluginUpdate"
+      },
+      "PluginsOut": {
+        "properties": {
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginSummaryOut"
+            },
+            "type": "array",
+            "title": "Plugins"
+          },
+          "selections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Selections"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/PluginPendingOut"
+            },
+            "type": "array",
+            "title": "Pending"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugins",
+          "selections",
+          "pending"
+        ],
+        "title": "PluginsOut"
       },
       "PortalItemOut": {
         "properties": {
@@ -22767,6 +24594,38 @@
           "queue_position"
         ],
         "title": "PositionUpdate"
+      },
+      "PrintConversionOut": {
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ConversionProviderOut"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/ConversionRouteOut"
+            },
+            "type": "array",
+            "title": "Routes"
+          },
+          "brands": {
+            "items": {
+              "$ref": "#/components/schemas/ConversionBrandOut"
+            },
+            "type": "array",
+            "title": "Brands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "providers",
+          "routes",
+          "brands"
+        ],
+        "title": "PrintConversionOut"
       },
       "PrinterConfigInput": {
         "properties": {
@@ -25947,6 +27806,36 @@
         "type": "object",
         "title": "ProviderBody"
       },
+      "ProviderChoiceOut": {
+        "properties": {
+          "capability": {
+            "type": "string",
+            "title": "Capability"
+          },
+          "plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plugin Id"
+          },
+          "explicit": {
+            "type": "boolean",
+            "title": "Explicit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capability",
+          "plugin_id",
+          "explicit"
+        ],
+        "title": "ProviderChoiceOut"
+      },
       "PublicItemOut": {
         "properties": {
           "name": {
@@ -26717,6 +28606,87 @@
         ],
         "title": "RemainingBody"
       },
+      "RemapAppliedOut": {
+        "properties": {
+          "printers": {
+            "type": "integer",
+            "title": "Printers"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          },
+          "inventory_filaments": {
+            "type": "integer",
+            "title": "Inventory Filaments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printers",
+          "jobs",
+          "inventory_filaments"
+        ],
+        "title": "RemapAppliedOut"
+      },
+      "RemapConfirmedOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "applied": {
+            "$ref": "#/components/schemas/RemapAppliedOut"
+          },
+          "inventory_failures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inventory Failures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "applied",
+          "inventory_failures"
+        ],
+        "title": "RemapConfirmedOut"
+      },
+      "RemapOptionsOut": {
+        "properties": {
+          "machine": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Machine"
+          },
+          "process": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Process"
+          },
+          "filament": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filament"
+          }
+        },
+        "type": "object",
+        "required": [
+          "machine",
+          "process",
+          "filament"
+        ],
+        "title": "RemapOptionsOut"
+      },
       "RemapResolutionEntry": {
         "properties": {
           "field": {
@@ -26872,6 +28842,66 @@
         },
         "type": "object",
         "title": "RestartBody"
+      },
+      "RestartPendingOut": {
+        "properties": {
+          "plugin_id": {
+            "type": "string",
+            "title": "Plugin Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugin_id",
+          "version",
+          "status"
+        ],
+        "title": "RestartPendingOut"
+      },
+      "RestartStatusOut": {
+        "properties": {
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/RestartPendingOut"
+            },
+            "type": "array",
+            "title": "Pending"
+          },
+          "printing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Printing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending",
+          "printing"
+        ],
+        "title": "RestartStatusOut"
+      },
+      "RestartingOut": {
+        "properties": {
+          "restarting": {
+            "type": "boolean",
+            "title": "Restarting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restarting"
+        ],
+        "title": "RestartingOut"
       },
       "ResumeBody": {
         "properties": {
@@ -28659,6 +30689,41 @@
           "suggested_customer_id"
         ],
         "title": "UnlinkedProjectOut"
+      },
+      "UpdateCheckOut": {
+        "properties": {
+          "update_available": {
+            "type": "boolean",
+            "title": "Update Available"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "current_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Commit"
+          },
+          "latest_commit": {
+            "type": "string",
+            "title": "Latest Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "update_available",
+          "ref",
+          "current_commit",
+          "latest_commit"
+        ],
+        "title": "UpdateCheckOut"
       },
       "UpgradeBody": {
         "properties": {

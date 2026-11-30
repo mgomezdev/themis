@@ -20,6 +20,9 @@ from ...plugins import installer, migrations as plugin_migrations
 from ...plugins.host import plugin_host
 from ...services import audit
 from .plugins import install_info
+from ..schemas.plugins import (
+    InstallPreviewOut, InstallResultOut, RestartingOut, RestartStatusOut, UpdateCheckOut,
+)
 from ...enums import JobStatus
 
 logger = logging.getLogger("app")
@@ -41,7 +44,8 @@ def _result(row: InstalledPlugin) -> dict:
             "install": install_info(row), "restart_required": True}
 
 
-@router.post("/plugins/install", summary="Install a plugin from an uploaded .zip/.tar.gz/.tgz (preview=true stages only)")
+@router.post("/plugins/install", summary="Install a plugin from an uploaded .zip/.tar.gz/.tgz (preview=true stages only)",
+             response_model=InstallPreviewOut | InstallResultOut)
 async def install_upload(preview: bool = False, file: UploadFile = File(...), key: ApiKey | None = _admin,
                          session: AsyncSession = Depends(get_session)):
     try:
@@ -60,7 +64,8 @@ class GithubBody(BaseModel):
     preview: bool = False
 
 
-@router.post("/plugins/install-from-github", summary="Install a plugin from a public GitHub repo (ref resolved to a commit)")
+@router.post("/plugins/install-from-github", summary="Install a plugin from a public GitHub repo (ref resolved to a commit)",
+             response_model=InstallPreviewOut | InstallResultOut)
 async def install_github(body: GithubBody, key: ApiKey | None = _admin, session: AsyncSession = Depends(get_session)):
     try:
         staged = await installer.stage_github(body.repo_url, body.ref or None, body.subdir or None)
@@ -71,7 +76,8 @@ async def install_github(body: GithubBody, key: ApiKey | None = _admin, session:
         raise _fail(e)
 
 
-@router.post("/plugins/install/{token}/commit", summary="Commit a previewed (staged) install or upgrade")
+@router.post("/plugins/install/{token}/commit", summary="Commit a previewed (staged) install or upgrade",
+             response_model=InstallResultOut)
 async def commit_staged(token: str, key: ApiKey | None = _admin, session: AsyncSession = Depends(get_session)):
     try:
         return _result(await installer.commit(session, token, actor=audit.actor_of(key)))
@@ -89,7 +95,7 @@ async def discard_staged(token: str):
 
 
 @router.get("/plugins/{plugin_id}/updates", summary="Check a GitHub-installed plugin for a newer commit",
-            dependencies=[_admin])
+            response_model=UpdateCheckOut, dependencies=[_admin])
 async def check_updates(plugin_id: str, session: AsyncSession = Depends(get_session)):
     try:
         return await installer.check_update(await installer.get_row(session, plugin_id))
@@ -101,7 +107,8 @@ class UpgradeBody(BaseModel):
     preview: bool = False
 
 
-@router.post("/plugins/{plugin_id}/upgrade", summary="Upgrade a GitHub-installed plugin to the latest commit of its ref")
+@router.post("/plugins/{plugin_id}/upgrade", summary="Upgrade a GitHub-installed plugin to the latest commit of its ref",
+             response_model=InstallPreviewOut | InstallResultOut)
 async def upgrade(plugin_id: str, body: UpgradeBody | None = None, key: ApiKey | None = _admin,
                   session: AsyncSession = Depends(get_session)):
     body = body or UpgradeBody()
@@ -120,7 +127,8 @@ async def upgrade(plugin_id: str, body: UpgradeBody | None = None, key: ApiKey |
         raise _fail(e)
 
 
-@router.post("/plugins/{plugin_id}/rollback", summary="Go back to the previous version at the next restart")
+@router.post("/plugins/{plugin_id}/rollback", summary="Go back to the previous version at the next restart",
+             response_model=InstallResultOut)
 async def rollback(plugin_id: str, key: ApiKey | None = _admin, session: AsyncSession = Depends(get_session)):
     try:
         return _result(await installer.rollback(session, plugin_id, actor=audit.actor_of(key)))
@@ -154,7 +162,8 @@ async def _restore_enabled(plugin_id: str, was_enabled: bool) -> None:
             logger.exception("Could not re-enable plugin %s after a failed uninstall", plugin_id)
 
 
-@router.delete("/plugins/{plugin_id}", summary="Uninstall at the next restart (data is kept unless remove_data=true)")
+@router.delete("/plugins/{plugin_id}", summary="Uninstall at the next restart (data is kept unless remove_data=true)",
+               response_model=InstallResultOut)
 async def uninstall(plugin_id: str, remove_data: bool = False, key: ApiKey | None = _admin,
                     session: AsyncSession = Depends(get_session)):
     if get_plugin(plugin_id) is not None and await session.get(InstalledPlugin, plugin_id) is None:
@@ -196,7 +205,8 @@ async def _printing(session: AsyncSession) -> list[str]:
     return sorted(set(rows))
 
 
-@router.get("/system/restart", summary="What a restart would apply, and whether anything is printing", dependencies=[_admin])
+@router.get("/system/restart", summary="What a restart would apply, and whether anything is printing", dependencies=[_admin],
+            response_model=RestartStatusOut)
 async def restart_status(session: AsyncSession = Depends(get_session)):
     pending = (await session.execute(select(InstalledPlugin).where(
         InstalledPlugin.status.in_(("pending_restart", "pending_removal"))))).scalars().all()
@@ -208,7 +218,8 @@ class RestartBody(BaseModel):
     force: bool = False
 
 
-@router.post("/system/restart", summary="Restart Themis (applies every pending plugin change); warns if printing")
+@router.post("/system/restart", summary="Restart Themis (applies every pending plugin change); warns if printing",
+             response_model=RestartingOut)
 async def restart(body: RestartBody | None = None, key: ApiKey | None = _admin, session: AsyncSession = Depends(get_session)):
     printing = await _printing(session)
     if printing and not (body and body.force):

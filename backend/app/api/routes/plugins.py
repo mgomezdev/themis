@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
 from sqlalchemy import select, text
@@ -17,6 +18,7 @@ from ...plugins import PluginError, capability_catalog, get_plugin, registered_p
 from ...plugins.ui_schema import SCHEMA_VERSION
 from ...plugins.host import plugin_host
 from ...plugins.manifest import HOST_API, PluginManifest
+from ..schemas.plugins import PluginDetailOut, PluginsOut, PluginTabSchemaOut, PluginTestOut
 
 router = APIRouter(prefix="/api/v1", tags=["plugins"])
 
@@ -107,12 +109,14 @@ def _detail(m: PluginManifest, data: dict) -> dict:
     return {
         **_summary(m),
         "printer_discovery": bool(cls and cls.discover_host.__func__ is not AbstractPrinterClient.discover_host.__func__),
-        "settings": {**defaults, **{k: v for k, v in stored.items() if k not in m.secret_fields}},
+        # jsonable_encoder: a model default may not be JSON (a `default_factory` field has none and is shown as null, a Path/enum is its
+        # string/value), exactly as FastAPI rendered it before the response was typed
+        "settings": jsonable_encoder({**defaults, **{k: v for k, v in stored.items() if k not in m.secret_fields}}),
         "secrets": {f: plugin_host.has_secret(m.id, f) for f in sorted(m.secret_fields)},     # set / not set, never the value
         "settings_schema": m.settings_model.model_json_schema(),
         "settings_schema_version": SCHEMA_VERSION,
         "secret_fields": sorted(m.secret_fields),
-        "state": plugin_host.state(m.id),
+        "state": jsonable_encoder(plugin_host.state(m.id)),
         "data": data,
     }
 
@@ -125,6 +129,7 @@ def _get_or_404(plugin_id: str) -> PluginManifest:
 
 
 @router.get("/plugins", summary="List plugins (manifests, UI contributions, capabilities, enabled/active)",
+            response_model=PluginsOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:read"))])
 async def list_plugins(session: AsyncSession = Depends(get_session)):
     rows = {r.plugin_id: r for r in (await session.execute(select(InstalledPlugin))).scalars()}
@@ -147,6 +152,7 @@ async def list_plugins(session: AsyncSession = Depends(get_session)):
 
 
 @router.get("/plugins/{plugin_id}", summary="One plugin: settings (secrets as set/unset), schema and state",
+            response_model=PluginDetailOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:read"))])
 async def get_plugin_detail(plugin_id: str, session: AsyncSession = Depends(get_session)):
     m = _get_or_404(plugin_id)
@@ -155,6 +161,7 @@ async def get_plugin_detail(plugin_id: str, session: AsyncSession = Depends(get_
 
 @router.get("/plugins/{plugin_id}/ui/{tab_id}", summary="The schema a `schema` tab is rendered from",
             responses={404: {"description": "Unknown plugin, or the tab is not a schema tab"}},
+            response_model=PluginTabSchemaOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:read"))])
 async def get_tab_schema(plugin_id: str, tab_id: str):
     m = _get_or_404(plugin_id)
@@ -163,7 +170,7 @@ async def get_tab_schema(plugin_id: str, tab_id: str):
     report = ui_report(plugin_id)
     if (problem := report.tab_problem(tab_id)) is not None:
         raise HTTPException(status_code=422, detail=f"{plugin_id}: tab {tab_id!r} is not available: {problem}")
-    return report.tabs[tab_id]
+    return jsonable_encoder(report.tabs[tab_id])
 
 
 class PluginUpdate(BaseModel):
@@ -173,6 +180,7 @@ class PluginUpdate(BaseModel):
 
 
 @router.put("/plugins/{plugin_id}", summary="Update a plugin's settings / enabled flag",
+            response_model=PluginDetailOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:write"))])
 async def update_plugin(plugin_id: str, body: PluginUpdate, session: AsyncSession = Depends(get_session)):
     m = _get_or_404(plugin_id)
@@ -189,6 +197,7 @@ class PluginTest(BaseModel):
 
 
 @router.post("/plugins/{plugin_id}/test", summary="Test a connection with the saved or the supplied (unsaved) settings",
+             response_model=PluginTestOut, response_model_exclude_unset=True,
              dependencies=[Depends(require_scope("settings:write"))])
 async def test_plugin(plugin_id: str, body: PluginTest):
     if not _can_test_connection(_get_or_404(plugin_id)):
@@ -204,7 +213,7 @@ async def test_plugin(plugin_id: str, body: PluginTest):
                 **({"state": state} if state else {})}
     out: dict[str, Any] = {"ok": True}
     if isinstance(info, dict):
-        out["version"] = info.get("version")
+        out["version"] = jsonable_encoder(info.get("version"))
         if info.get("state"):
-            out["state"] = info["state"]
+            out["state"] = jsonable_encoder(info["state"])
     return out

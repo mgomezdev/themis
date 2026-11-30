@@ -2,9 +2,8 @@
 # Only ever shrinks: convert a route (app/api/schemas/), then delete its line here. Reasons that name a phase are
 # docs/superpowers/plans/2026-11-28-type-safety.md work still to do; the rest are permanent (no JSON body to model).
 DELETE /api/v1/api-keys/{key_id}                                         # R9: api_keys.py not converted yet
-DELETE /api/v1/capabilities/{cap}/{rest:path}                            # R8: capabilities.py not converted yet
+DELETE /api/v1/capabilities/{cap}/{rest:path}                            # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
 DELETE /api/v1/maintenance/items/{item_id}                               # R9: maintenance.py not converted yet
-DELETE /api/v1/plugins/{plugin_id}                                       # R8: plugin_install.py not converted yet
 GET /api/v1/admin-account                                                # R9: admin_account.py not converted yet
 GET /api/v1/alarms                                                       # R9: alarms.py not converted yet
 GET /api/v1/alarms/settings                                              # R9: alarms.py not converted yet
@@ -12,35 +11,27 @@ GET /api/v1/alarms/summary                                               # R9: a
 GET /api/v1/api-keys                                                     # R9: api_keys.py not converted yet
 GET /api/v1/api-keys/scopes                                              # R9: api_keys.py not converted yet
 GET /api/v1/auth/me                                                      # R9: session.py not converted yet
-GET /api/v1/capabilities                                                 # R8: capabilities.py not converted yet
-GET /api/v1/capabilities/{cap}/{rest:path}                               # R8: capabilities.py not converted yet
+GET /api/v1/capabilities/{cap}/{rest:path}                               # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
 GET /api/v1/health                                                       # R9: health check in main.py not converted yet
 GET /api/v1/files/{file_id}/download                                     # binary/stream: StreamingResponse (the stored file)
 GET /api/v1/files/{file_id}/thumbnails/{filename}                        # binary/stream: StreamingResponse (image/png)
-GET /api/v1/laminus/catalog                                              # R8: laminus.py not converted yet
-GET /api/v1/laminus/catalog/status                                       # R8: laminus.py not converted yet
+GET /api/v1/laminus/catalog                                              # binary/stream: pre-serialized catalog bytes (Response, application/json)
 GET /api/v1/maintenance/items                                            # R9: maintenance.py not converted yet
 GET /api/v1/maintenance/status                                           # R9: maintenance.py not converted yet
 GET /api/v1/maintenance/templates                                        # R9: maintenance.py not converted yet
-GET /api/v1/plugins                                                      # R8: plugins.py not converted yet
-GET /api/v1/plugins/local_inventory/weight-log                           # R8: plugin-mounted router, not converted yet
-GET /api/v1/plugins/{plugin_id}                                          # R8: plugins.py not converted yet
-GET /api/v1/plugins/{plugin_id}/ui/{tab_id}                              # R8: plugins.py not converted yet
-GET /api/v1/plugins/{plugin_id}/updates                                  # R8: plugin_install.py not converted yet
+GET /api/v1/plugins/local_inventory/weight-log                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 GET /api/v1/printers/{printer_id}/camera                                 # binary/stream: StreamingResponse (MJPEG)
 GET /api/v1/printers/{printer_id}/image                                  # binary image: FileResponse (response_class), no JSON body
 GET /api/v1/printers/{printer_id}/snapshot                               # binary/stream: image/jpeg Response
-GET /api/v1/settings/fleet-backup                                        # R8: settings.py not converted yet
-GET /api/v1/settings/print-conversion                                    # R8: settings.py not converted yet
-GET /api/v1/spoolman/filaments                                           # R8: plugin-mounted router, not converted yet
-GET /api/v1/spoolman/spools                                              # R8: plugin-mounted router, not converted yet
-GET /api/v1/system/restart                                               # R8: plugin_install.py not converted yet
+GET /api/v1/settings/fleet-backup                                        # binary/stream: JSON file download (Response, Content-Disposition: attachment)
+GET /api/v1/spoolman/filaments                                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+GET /api/v1/spoolman/spools                                              # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 GET /api/v1/webhooks                                                     # R9: webhooks.py not converted yet
 GET /api/v1/webhooks/{destination_id}                                    # R9: webhooks.py not converted yet
 PATCH /api/v1/admin-account                                              # R9: admin_account.py not converted yet
-PATCH /api/v1/capabilities/{cap}/{rest:path}                             # R8: capabilities.py not converted yet
+PATCH /api/v1/capabilities/{cap}/{rest:path}                             # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
 PATCH /api/v1/maintenance/items/{item_id}                                # R9: maintenance.py not converted yet
-PATCH /api/v1/spoolman/filaments/{filament_id}                           # R8: plugin-mounted router, not converted yet
+PATCH /api/v1/spoolman/filaments/{filament_id}                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 PATCH /api/v1/webhooks/{destination_id}                                  # R9: webhooks.py not converted yet
 POST /api/v1/alarms/acknowledge-all                                      # R9: alarms.py not converted yet
 POST /api/v1/alarms/{alarm_id}/acknowledge                               # R9: alarms.py not converted yet
@@ -49,28 +40,14 @@ POST /api/v1/api-keys/{key_id}/revoke                                    # R9: a
 POST /api/v1/auth/login                                                  # R9: session.py not converted yet
 POST /api/v1/auth/recover                                                # R9: session.py not converted yet
 POST /api/v1/auth/recover/confirm                                        # R9: session.py not converted yet
-POST /api/v1/capabilities/{cap}/{rest:path}                              # R8: capabilities.py not converted yet
-POST /api/v1/laminus/catalog/confirm-remap                               # R8: laminus.py not converted yet
-POST /api/v1/laminus/catalog/refresh                                     # R8: laminus.py not converted yet
-POST /api/v1/laminus/catalog/rescan                                      # R8: laminus.py not converted yet
+POST /api/v1/capabilities/{cap}/{rest:path}                              # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
 POST /api/v1/maintenance/items                                           # R9: maintenance.py not converted yet
 POST /api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete  # R9: maintenance.py not converted yet
-POST /api/v1/plugins/install                                             # R8: plugin_install.py not converted yet
-POST /api/v1/plugins/install-from-github                                 # R8: plugin_install.py not converted yet
-POST /api/v1/plugins/install/{token}/commit                              # R8: plugin_install.py not converted yet
-POST /api/v1/plugins/{plugin_id}/rollback                                # R8: plugin_install.py not converted yet
-POST /api/v1/plugins/{plugin_id}/test                                    # R8: plugins.py not converted yet
-POST /api/v1/plugins/{plugin_id}/upgrade                                 # R8: plugin_install.py not converted yet
-POST /api/v1/settings/spoolman/test                                      # R8: plugin-mounted router, not converted yet
-POST /api/v1/spoolman/sync-now                                           # R8: plugin-mounted router, not converted yet
-POST /api/v1/system/restart                                              # R8: plugin_install.py not converted yet
+POST /api/v1/settings/spoolman/test                                      # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+POST /api/v1/spoolman/sync-now                                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 POST /api/v1/webhooks                                                    # R9: webhooks.py not converted yet
 POST /api/v1/webhooks/{destination_id}/test                              # R9: webhooks.py not converted yet
 PUT /api/v1/admin-account/password                                       # R9: admin_account.py not converted yet
 PUT /api/v1/alarms/settings                                              # R9: alarms.py not converted yet
-PUT /api/v1/capabilities/{cap}/provider                                  # R8: capabilities.py not converted yet
-PUT /api/v1/capabilities/{cap}/{rest:path}                               # R8: capabilities.py not converted yet
+PUT /api/v1/capabilities/{cap}/{rest:path}                               # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
 PUT /api/v1/maintenance/items/{item_id}/triggers                         # R9: maintenance.py not converted yet
-PUT /api/v1/plugins/{plugin_id}                                          # R8: plugins.py not converted yet
-PUT /api/v1/settings/print-conversion/brands/{manufacturer_id}           # R8: settings.py not converted yet
-PUT /api/v1/settings/print-conversion/routes/{input_kind}/{output_kind}  # R8: settings.py not converted yet

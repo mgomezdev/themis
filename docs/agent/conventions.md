@@ -177,6 +177,10 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   - A key that is sometimes absent (not `null`) needs `response_model_exclude_unset=True` on the route: unset fields are skipped,
     explicit `None`s stay. Give those fields a `= None` default. `exclude_none` is wrong for a key that must stay `null`.
   - Status strings stay `str` where a plugin may return its own value (fleet `state`); use the `StrEnum`s only where the backend owns the set.
+  - A plugin-owned dict (a plugin's settings values, a schema tab's document, a connection-test `version`/`state`) is `JsonObject` /
+    `JsonValue`; `JsonValue` alone does not satisfy the route test, so a whole-body bag is an `OpenModel` with its few known keys optional.
+    `JsonValue` rejects what FastAPI used to encode silently (a pydantic `PydanticUndefined`, a `Path`, an enum): run such a value through
+    `jsonable_encoder` in the route's builder so the body stays byte-identical.
   - No datetime fields yet: routes return stored ISO strings and the models keep them `str`. A `datetime` field would re-render
     (`Z` vs `+00:00`, microseconds), so add one only with a parity run proving the bytes are unchanged.
 - **Parity check** (run for any route you give a model): record the unchanged branch with `THEMIS_RECORD_RESPONSES=<dir> pytest -n auto`,
