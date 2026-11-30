@@ -297,7 +297,7 @@ function RoleSwitch() {
   const [role, setRole] = useState<Role | undefined>(undefined);
   useEffect(() => {
     let alive = true;
-    getSession().then(s => { if (alive) setRole(s?.role ?? null); });
+    void getSession().then(s => { if (alive) setRole(s?.role ?? null); });
     return () => { alive = false; };
   }, []);
   if (role === undefined) return null;

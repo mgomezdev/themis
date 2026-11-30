@@ -263,14 +263,14 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
   function save(e: React.FormEvent) {
     e.preventDefault();
     if (!dirty || !form.name.trim() || !form.email.trim()) return;
-    run(() => updateCustomer(customer.id, form), 'Saved');
+    void run(() => updateCustomer(customer.id, form), 'Saved');
   }
 
   function resetPassword() {
     const pw = window.prompt(customer.has_password
       ? `New portal password for ${customer.email} (signs them out everywhere):`
       : `Portal password for ${customer.email} (lets them sign in):`);
-    if (pw) run(() => updateCustomer(customer.id, { password: pw }), 'Password updated');
+    if (pw) void run(() => updateCustomer(customer.id, { password: pw }), 'Password updated');
   }
 
   async function remove() {

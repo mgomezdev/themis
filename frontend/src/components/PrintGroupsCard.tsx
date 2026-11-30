@@ -256,7 +256,7 @@ function TargetProcess({ label, value, printerIds, onChange }: {
   const key = [...printerIds].sort((a, b) => a - b).join(',');
   useEffect(() => {
     let alive = true;
-    Promise.all(printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))))
+    void Promise.all(printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))))
       .then(rs => {
         if (!alive) return;
         const sets = rs.map(r => new Set(r.print_profiles));

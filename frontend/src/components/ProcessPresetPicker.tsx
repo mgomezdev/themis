@@ -16,7 +16,7 @@ export function ProcessPresetPicker({ printerIds, value, onChange }: {
   useEffect(() => {
     if (printerIds.length === 0) { setProfiles([]); return; }
     let alive = true;
-    Promise.all(
+    void Promise.all(
       printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))),
     ).then(results => {
       if (!alive) return;

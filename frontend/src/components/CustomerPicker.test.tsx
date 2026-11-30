@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ function Harness({ initial }: { initial: CustomerChoice }) {
   return <CustomerPicker value={v} onChange={nv => { changes.push(nv); setV(nv); }} />;
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(...args: any[]) => Promise<Response>>;
 beforeEach(() => {
   changes = [];
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

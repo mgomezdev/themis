@@ -59,7 +59,7 @@ export function FolderPicker({ count, onPick, onClose }: {
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const reload = () => getFolderDirs().then(setDirs).catch(err => window.alert(String(err)));
-  useEffect(() => { reload(); }, []);
+  useEffect(() => { void reload(); }, []);
 
   const toggle = (p: string) => setOpen(prev => {
     const n = new Set(prev); if (n.has(p)) n.delete(p); else n.add(p); return n;

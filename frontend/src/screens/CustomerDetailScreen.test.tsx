@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -49,7 +49,7 @@ function renderScreen() {
   );
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(...args: any[]) => Promise<Response>>;
 beforeEach(() => {
   vi.restoreAllMocks();
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

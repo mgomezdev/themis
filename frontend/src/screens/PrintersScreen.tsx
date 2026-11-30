@@ -698,7 +698,7 @@ export function PrintersScreen() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []);
 
   async function handleDelete(id: number) {
     if (!confirm('Delete this printer?')) return;
@@ -715,7 +715,7 @@ export function PrintersScreen() {
       <PrinterAddForm
         types={types}
         onCancel={() => setAdding(false)}
-        onCreated={() => { setAdding(false); load(); }}
+        onCreated={() => { setAdding(false); void load(); }}
         onPrinterAdded={() => void load()}
       />
     );
@@ -829,7 +829,7 @@ export function PrintersScreen() {
                         <EditForm
                           printer={p}
                           types={types}
-                          onSave={() => { setEditingId(null); load(); }}
+                          onSave={() => { setEditingId(null); void load(); }}
                           onCancel={() => setEditingId(null)}
                         />
                       </td>

@@ -253,7 +253,7 @@ export function PrintDefaultsPage() {
         setPendingRemap(r);
       } else {
         setCatalogMsg(`Catalog refreshed — ${(r.bytes / 1024).toFixed(0)} KB cached.`);
-        doLoadCatalogStatus();
+        void doLoadCatalogStatus();
       }
     } catch (e) {
       setCatalogMsg(`Refresh failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -271,7 +271,7 @@ export function PrintDefaultsPage() {
         setPendingRemap(r);
       } else {
         setCatalogMsg(`Rescan complete — ${(r.bytes / 1024).toFixed(0)} KB cached.`);
-        doLoadCatalogStatus();
+        void doLoadCatalogStatus();
       }
     } catch (e) {
       setCatalogMsg(`Rescan failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -504,7 +504,7 @@ export function PrintDefaultsPage() {
           setPendingRemap(null);
           const total = appliedRemapTotal(result);
           setCatalogMsg(`Remapping applied — ${total} reference${total !== 1 ? 's' : ''} updated.`);
-          doLoadCatalogStatus();
+          void doLoadCatalogStatus();
         }}
         onCancel={() => {
           setPendingRemap(null);

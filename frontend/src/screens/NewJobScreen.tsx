@@ -227,14 +227,14 @@ export function NewJobScreen() {
   // ("Use in new job" → state.libraryFileId).
   useEffect(() => {
     const id = (location.state as { libraryFileId?: number } | null)?.libraryFileId;
-    if (id) { setSource('library'); selectLibraryFile(id); }
+    if (id) { setSource('library'); void selectLibraryFile(id); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handleDrop(e: React.DragEvent) {
     e.preventDefault(); e.stopPropagation(); setDragOver(false);
     const f = e.dataTransfer.files?.[0];
-    if (f) handleFile(f);
+    if (f) void handleFile(f);
   }
 
   function clearFile() {

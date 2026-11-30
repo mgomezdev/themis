@@ -116,7 +116,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     const trimmed = manualKey.trim();
     if (!trimmed) return;
-    validateKey(trimmed);
+    void validateKey(trimmed);
   }
 
   async function submitLogin(e: React.FormEvent) {

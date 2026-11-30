@@ -39,7 +39,7 @@ export function AdminAccountPage() {
                 onSubmit={e => {
                   e.preventDefault();
                   if (password && !mismatch)
-                    run(async () => { const a = await setAdminPassword(password); setPassword(''); setConfirm(''); return a; },
+                    void run(async () => { const a = await setAdminPassword(password); setPassword(''); setConfirm(''); return a; },
                         'Admin password saved. Other admin sessions were signed out.');
                 }}>
             <input className="input" type="password" autoComplete="new-password" placeholder="New admin password"
