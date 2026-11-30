@@ -20,3 +20,8 @@ class ApiModel(BaseModel):
 class OpenModel(ApiModel):
     """A response whose producer (a printer plugin) may add keys of its own: declared keys are typed, the rest pass through."""
     model_config = ConfigDict(from_attributes=True, extra="allow")
+
+
+class DeletedOut(ApiModel):
+    """`{"deleted": <id>}`: what a DELETE route that returns a body answers."""
+    deleted: int

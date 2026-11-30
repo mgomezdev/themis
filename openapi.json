@@ -7239,8 +7239,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/GroupOut"
                   },
                   "title": "Response List Groups Api V1 Projects  Project Id  Groups Get"
                 }
@@ -7292,9 +7291,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Create Group Api V1 Projects  Project Id  Groups Post"
+                  "$ref": "#/components/schemas/GroupOut"
                 }
               }
             }
@@ -7356,9 +7353,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Group Api V1 Projects  Project Id  Groups  Group Id  Patch"
+                  "$ref": "#/components/schemas/GroupOut"
                 }
               }
             }
@@ -7457,8 +7452,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/GroupOut"
                   },
                   "title": "Response Order Groups Api V1 Projects  Project Id  Groups Order Put"
                 }
@@ -7532,8 +7526,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ProjectOut"
                   },
                   "title": "Response List Projects Api V1 Projects Get"
                 }
@@ -7595,9 +7588,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Create Project Api V1 Projects Post"
+                  "$ref": "#/components/schemas/ProjectOut"
                 }
               }
             }
@@ -7638,9 +7629,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Project Api V1 Projects  Project Id  Get"
+                  "$ref": "#/components/schemas/ProjectOut"
                 }
               }
             }
@@ -7693,9 +7682,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Project Api V1 Projects  Project Id  Patch"
+                  "$ref": "#/components/schemas/ProjectOut"
                 }
               }
             }
@@ -7738,9 +7725,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Project Api V1 Projects  Project Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -7796,9 +7781,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Promote Project Api V1 Projects  Project Id  Promote Post"
+                  "$ref": "#/components/schemas/ProjectOut"
                 }
               }
             }
@@ -7981,8 +7964,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ProjectJobOut"
                   },
                   "title": "Response List Project Jobs Api V1 Projects  Project Id  Jobs Get"
                 }
@@ -8031,8 +8013,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ProjectItemOut"
                   },
                   "title": "Response List Items Api V1 Projects  Project Id  Items Get"
                 }
@@ -8087,9 +8068,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Add Item Api V1 Projects  Project Id  Items Post"
+                  "$ref": "#/components/schemas/ProjectItemOut"
                 }
               }
             }
@@ -8144,8 +8123,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ProjectItemOut"
                   },
                   "title": "Response Reorder Items Api V1 Projects  Project Id  Items Reorder Put"
                 }
@@ -8204,9 +8182,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Item Api V1 Projects  Project Id  Items  Item Id  Put"
+                  "$ref": "#/components/schemas/ProjectItemOut"
                 }
               }
             }
@@ -8258,9 +8234,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Item Api V1 Projects  Project Id  Items  Item Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -8307,8 +8281,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ProjectLinkOut"
                   },
                   "title": "Response List Links Api V1 Projects  Project Id  Links Get"
                 }
@@ -8363,9 +8336,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Add Link Api V1 Projects  Project Id  Links Post"
+                  "$ref": "#/components/schemas/ProjectLinkOut"
                 }
               }
             }
@@ -8429,9 +8400,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Link Api V1 Projects  Project Id  Links  Link Id  Put"
+                  "$ref": "#/components/schemas/ProjectLinkOut"
                 }
               }
             }
@@ -8483,9 +8452,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Link Api V1 Projects  Project Id  Links  Link Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -8532,8 +8499,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ProjectPartOut"
                   },
                   "title": "Response List Parts Api V1 Projects  Project Id  Parts Get"
                 }
@@ -8588,9 +8554,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Add Part Api V1 Projects  Project Id  Parts Post"
+                  "$ref": "#/components/schemas/ProjectPartOut"
                 }
               }
             }
@@ -8654,9 +8618,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Part Api V1 Projects  Project Id  Parts  Part Id  Put"
+                  "$ref": "#/components/schemas/ProjectPartOut"
                 }
               }
             }
@@ -8708,9 +8670,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Part Api V1 Projects  Project Id  Parts  Part Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -8784,9 +8744,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Generate Project Api V1 Projects  Project Id  Generate Post"
+                  "$ref": "#/components/schemas/GenerateOut"
                 }
               }
             }
@@ -8837,9 +8795,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Project Review Api V1 Projects  Project Id  Review Get"
+                  "$ref": "#/components/schemas/ReviewOut"
                 }
               }
             }
@@ -8884,8 +8840,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/FailureOut"
                   },
                   "title": "Response Project Failures Api V1 Projects  Project Id  Failures Get"
                 }
@@ -8948,9 +8903,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Resolve Held Parts Api V1 Projects  Project Id  Items  Item Id  Held Post"
+                  "$ref": "#/components/schemas/HeldResolvedOut"
                 }
               }
             }
@@ -13384,6 +13337,20 @@
         "type": "object",
         "title": "CustomerPatch"
       },
+      "DeletedOut": {
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "DeletedOut",
+        "description": "`{\"deleted\": <id>}`: what a DELETE route that returns a body answers."
+      },
       "DeliveryRetryOut": {
         "properties": {
           "id": {
@@ -14202,6 +14169,94 @@
         ],
         "title": "EventSubscriberOut"
       },
+      "FailureOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_item_id": {
+            "type": "integer",
+            "title": "Project Item Id"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "quantity_failed": {
+            "type": "integer",
+            "title": "Quantity Failed"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_item_id",
+          "file_name",
+          "job_id",
+          "printer_id",
+          "printer_name",
+          "quantity_failed",
+          "created_at",
+          "resolution"
+        ],
+        "title": "FailureOut"
+      },
       "FanBody": {
         "properties": {
           "fan": {
@@ -14856,6 +14911,245 @@
         ],
         "title": "FolderCreate"
       },
+      "GenerateFileOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "original_filename": {
+            "type": "string",
+            "title": "Original Filename"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "plate_count": {
+            "type": "integer",
+            "title": "Plate Count"
+          },
+          "pack_reused": {
+            "type": "boolean",
+            "title": "Pack Reused"
+          },
+          "cached_plates": {
+            "type": "integer",
+            "title": "Cached Plates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "original_filename",
+          "folder",
+          "plate_count",
+          "pack_reused",
+          "cached_plates"
+        ],
+        "title": "GenerateFileOut"
+      },
+      "GenerateGroupOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool"
+          },
+          "pool_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Parts"
+          },
+          "pack_bed_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Bed X"
+          },
+          "pack_bed_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Bed Y"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "GenerateGroupOut",
+        "description": "One print group's outcome. A pool that left nothing to pack has only `id`, `pool`, `pool_parts` (and `warning`); a packed group\nhas `pack_bed_x` / `pack_bed_y` (and `pool_parts` when it also had a pool, `warning` when no printer can take its jobs)."
+      },
+      "GenerateJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "group_id",
+          "uploaded_file_id",
+          "plate_number",
+          "queue_position",
+          "status"
+        ],
+        "title": "GenerateJobOut"
+      },
+      "GenerateOut": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/GenerateJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/GenerateFileOut"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "eligible_printer_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Eligible Printer Ids"
+          },
+          "pack_bed_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Pack Bed X"
+          },
+          "pack_bed_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Pack Bed Y"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GenerateGroupOut"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "jobs",
+          "files",
+          "eligible_printer_ids",
+          "pack_bed_x",
+          "pack_bed_y",
+          "groups"
+        ],
+        "title": "GenerateOut"
+      },
       "GenerateRequest": {
         "properties": {
           "eligible_printer_ids": {
@@ -14974,6 +15268,152 @@
           "group_ids"
         ],
         "title": "GroupOrder"
+      },
+      "GroupOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "strategy": {
+            "type": "string",
+            "title": "Strategy"
+          },
+          "envelope_x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envelope X"
+          },
+          "envelope_y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envelope Y"
+          },
+          "mix_colours": {
+            "type": "boolean",
+            "title": "Mix Colours"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/GroupTargetOut"
+            },
+            "type": "array",
+            "title": "Targets"
+          },
+          "max_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Parts"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "printer_preference": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Preference"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupPoolOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pool_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "sort_order",
+          "is_default",
+          "strategy",
+          "envelope_x",
+          "envelope_y",
+          "mix_colours",
+          "targets",
+          "max_parts",
+          "overrides",
+          "pool",
+          "pool_warning"
+        ],
+        "title": "GroupOut",
+        "description": "A print group. `printer_preference` is absent when the group has none; `pool` / `pool_warning` are null for a fixed group."
       },
       "GroupPatch": {
         "properties": {
@@ -15094,6 +15534,50 @@
         "type": "object",
         "title": "GroupPatch"
       },
+      "GroupPoolOut": {
+        "properties": {
+          "done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Done"
+          },
+          "printing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Printing"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "printing",
+          "left"
+        ],
+        "title": "GroupPoolOut"
+      },
       "GroupTargetIn": {
         "properties": {
           "overrides": {
@@ -15152,6 +15636,64 @@
         ],
         "title": "GroupTargetIn"
       },
+      "GroupTargetOut": {
+        "properties": {
+          "target_key": {
+            "type": "string",
+            "title": "Target Key"
+          },
+          "process_profile": {
+            "type": "string",
+            "title": "Process Profile"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "filament_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profile"
+          },
+          "filament_map": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Map"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_key",
+          "process_profile"
+        ],
+        "title": "GroupTargetOut",
+        "description": "`overrides`, `filament_profile` and `filament_map` are absent when the target has none."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -15199,6 +15741,22 @@
           "quantity"
         ],
         "title": "HeldPart"
+      },
+      "HeldResolvedOut": {
+        "properties": {
+          "requeued_job_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Requeued Job Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requeued_job_ids"
+        ],
+        "title": "HeldResolvedOut"
       },
       "HomeBody": {
         "properties": {
@@ -21627,6 +22185,98 @@
         ],
         "title": "PrinterUploadOut"
       },
+      "ProjectCostsOut": {
+        "properties": {
+          "filament": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Filament"
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Machine"
+          },
+          "labour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Labour"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Parts"
+          },
+          "machine_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Machine Hours"
+          },
+          "labour_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Labour Hours"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filament",
+          "machine",
+          "labour",
+          "parts",
+          "machine_hours",
+          "labour_hours",
+          "total"
+        ],
+        "title": "ProjectCostsOut"
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -21900,6 +22550,180 @@
         ],
         "title": "ProjectItemCreate"
       },
+      "ProjectItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "quantity_completed": {
+            "type": "integer",
+            "title": "Quantity Completed"
+          },
+          "quantity_failed": {
+            "type": "integer",
+            "title": "Quantity Failed"
+          },
+          "filament_manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Manufacturer"
+          },
+          "filament_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Type"
+          },
+          "filament_subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Subtype"
+          },
+          "filament_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Color"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "quantity_held": {
+            "type": "integer",
+            "title": "Quantity Held"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ref"
+          },
+          "pack_rule": {
+            "type": "string",
+            "title": "Pack Rule"
+          },
+          "min_bed_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Bed Mm"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "send_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "file_id",
+          "file_name",
+          "quantity",
+          "quantity_completed",
+          "quantity_failed",
+          "filament_manufacturer",
+          "filament_type",
+          "filament_subtype",
+          "filament_color",
+          "sort_order",
+          "group_id",
+          "quantity_held",
+          "kind",
+          "source_ref",
+          "pack_rule",
+          "min_bed_mm",
+          "source_app",
+          "send_id"
+        ],
+        "title": "ProjectItemOut"
+      },
       "ProjectItemUpdate": {
         "properties": {
           "quantity": {
@@ -22011,6 +22835,125 @@
         "title": "ProjectItemUpdate",
         "description": "A PATCH: only the fields sent change. The resulting ask must still be valid (a type needs a subtype)."
       },
+      "ProjectJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Reason"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "total_parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Total Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "plate_number",
+          "status",
+          "queue_position",
+          "assigned_printer_id",
+          "block_reason",
+          "outcome",
+          "created_at",
+          "updated_at",
+          "completed_at",
+          "file_name",
+          "total_parts"
+        ],
+        "title": "ProjectJobOut"
+      },
       "ProjectLink": {
         "properties": {
           "project_id": {
@@ -22058,6 +23001,51 @@
         ],
         "title": "ProjectLinkCreate"
       },
+      "ProjectLinkOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "url",
+          "label",
+          "sort_order",
+          "created_at"
+        ],
+        "title": "ProjectLinkOut"
+      },
       "ProjectLinkUpdate": {
         "properties": {
           "url": {
@@ -22096,6 +23084,358 @@
         },
         "type": "object",
         "title": "ProjectLinkUpdate"
+      },
+      "ProjectOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "customer": {
+            "type": "string",
+            "title": "Customer"
+          },
+          "order_type": {
+            "type": "string",
+            "title": "Order Type"
+          },
+          "on_hold": {
+            "type": "boolean",
+            "title": "On Hold"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "result_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result File Id"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "source_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source User"
+          },
+          "source_layout_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Layout Id"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
+          "amount_paid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paid"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status"
+          },
+          "price_visible": {
+            "type": "boolean",
+            "title": "Price Visible"
+          },
+          "quote_accepted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Accepted At"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectLinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPartOut"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/ProjectCostsOut"
+          },
+          "jobs_total": {
+            "type": "integer",
+            "title": "Jobs Total"
+          },
+          "jobs_complete": {
+            "type": "integer",
+            "title": "Jobs Complete"
+          },
+          "estimate_filament_grams_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams Total"
+          },
+          "estimate_seconds_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds Total"
+          },
+          "estimate_filament_grams_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams Remaining"
+          },
+          "estimate_seconds_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds Remaining"
+          },
+          "actual_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Filament Grams"
+          },
+          "actual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Seconds"
+          },
+          "filament_cost_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "customer",
+          "order_type",
+          "on_hold",
+          "due_date",
+          "notes",
+          "result_file_id",
+          "source_app",
+          "source_user",
+          "source_layout_id",
+          "external_ref",
+          "amount_paid",
+          "price",
+          "payment_status",
+          "price_visible",
+          "quote_accepted_at",
+          "stage",
+          "customer_id",
+          "customer_name",
+          "created_at",
+          "updated_at",
+          "items",
+          "links",
+          "parts",
+          "costs",
+          "jobs_total",
+          "jobs_complete",
+          "estimate_filament_grams_total",
+          "estimate_seconds_total",
+          "estimate_filament_grams_remaining",
+          "estimate_seconds_remaining",
+          "actual_filament_grams",
+          "actual_seconds",
+          "filament_cost_total"
+        ],
+        "title": "ProjectOut",
+        "description": "A project as `projects._project_dict` returns it: every key is always present, a value may be null."
       },
       "ProjectPartCreate": {
         "properties": {
@@ -22137,6 +23477,64 @@
           "name"
         ],
         "title": "ProjectPartCreate"
+      },
+      "ProjectPartOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "allocated": {
+            "type": "boolean",
+            "title": "Allocated"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "quantity",
+          "allocated",
+          "sort_order",
+          "created_at",
+          "unit_cost"
+        ],
+        "title": "ProjectPartOut"
       },
       "ProjectPartUpdate": {
         "properties": {
@@ -23175,6 +24573,74 @@
         },
         "type": "object",
         "title": "ResumeBody"
+      },
+      "ReviewCheckOut": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "tab",
+          "message",
+          "group_id",
+          "item_id"
+        ],
+        "title": "ReviewCheckOut"
+      },
+      "ReviewOut": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewCheckOut"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checks",
+          "open"
+        ],
+        "title": "ReviewOut"
       },
       "SavedPrinterTestOut": {
         "properties": {
