@@ -13,6 +13,7 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Order, Project
 from ...enums import JobStatus
+from ..schemas.orders import OrderOut
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
@@ -160,7 +161,8 @@ async def _get_or_404(order_id: int, session: AsyncSession) -> Order:
     return o
 
 
-@router.get("", summary="List orders", dependencies=[Depends(require_scope("orders:read"))])
+@router.get("", summary="List orders", response_model=list[OrderOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("orders:read"))])
 async def list_orders(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All orders ordered by creation date descending. Each order includes derived
     status (queued / in_progress / complete / hold) and progress fraction."""
@@ -168,7 +170,7 @@ async def list_orders(session: AsyncSession = Depends(get_session)) -> list[dict
     return [await _to_dict(session, o) for o in result.scalars().all()]
 
 
-@router.post("", status_code=201, summary="Create order",
+@router.post("", status_code=201, summary="Create order", response_model=OrderOut, response_model_exclude_unset=True,
             responses={422: {"description": "Customer work is recorded as a project, not an order"}},
             dependencies=[Depends(require_scope("orders:write"))])
 async def create_order(body: OrderCreate, session: AsyncSession = Depends(get_session)) -> dict:
@@ -196,6 +198,8 @@ async def create_order(body: OrderCreate, session: AsyncSession = Depends(get_se
 @router.get(
     "/{order_id}",
     summary="Get order",
+    response_model=OrderOut,
+    response_model_exclude_unset=True,
     responses={
         404: {"description": "Order not found"},
     },
@@ -209,6 +213,8 @@ async def get_order(order_id: int, session: AsyncSession = Depends(get_session))
 @router.patch(
     "/{order_id}",
     summary="Update order",
+    response_model=OrderOut,
+    response_model_exclude_unset=True,
     responses={
         404: {"description": "Order not found"},
         422: {"description": "Customer work is recorded as a project, not an order"},

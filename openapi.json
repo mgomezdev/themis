@@ -306,8 +306,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CustomerListItemOut"
                   },
                   "type": "array",
                   "title": "Response List Customers Api V1 Customers Get"
@@ -339,9 +338,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Customer Api V1 Customers Post"
+                  "$ref": "#/components/schemas/CustomerOut"
                 }
               }
             }
@@ -374,8 +371,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/UnlinkedProjectOut"
                   },
                   "type": "array",
                   "title": "Response Unlinked Projects Api V1 Customers Unlinked Projects Get"
@@ -409,9 +405,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Link Projects Api V1 Customers Link Projects Post"
+                  "$ref": "#/components/schemas/LinkedOut"
                 }
               }
             }
@@ -453,9 +447,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Customer Api V1 Customers  Customer Id  Get"
+                  "$ref": "#/components/schemas/CustomerDetailOut"
                 }
               }
             }
@@ -506,9 +498,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Customer Api V1 Customers  Customer Id  Patch"
+                  "$ref": "#/components/schemas/CustomerOut"
                 }
               }
             }
@@ -549,9 +539,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Customer Api V1 Customers  Customer Id  Delete"
+                  "$ref": "#/components/schemas/CustomerDeletedOut"
                 }
               }
             }
@@ -595,8 +583,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/PaymentOut"
                   },
                   "title": "Response Customer Payments Api V1 Customers  Customer Id  Payments Get"
                 }
@@ -633,8 +620,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PortalProjectOut"
                   },
                   "type": "array",
                   "title": "Response List My Projects Api V1 Customer Projects Get"
@@ -666,9 +652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Draft Api V1 Customer Projects Post"
+                  "$ref": "#/components/schemas/PortalProjectOut"
                 }
               }
             }
@@ -710,9 +694,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get My Project Api V1 Customer Projects  Project Id  Get"
+                  "$ref": "#/components/schemas/PortalProjectOut"
                 }
               }
             }
@@ -762,9 +744,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Draft Api V1 Customer Projects  Project Id  Patch"
+                  "$ref": "#/components/schemas/PortalProjectOut"
                 }
               }
             }
@@ -807,9 +787,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Accept Quote Api V1 Customer Projects  Project Id  Quote Accept Post"
+                  "$ref": "#/components/schemas/PortalProjectOut"
                 }
               }
             }
@@ -864,9 +842,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Upload To Draft Api V1 Customer Projects  Project Id  Files Post"
+                  "$ref": "#/components/schemas/PortalProjectOut"
                 }
               }
             }
@@ -1141,8 +1117,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/OrderOut"
                   },
                   "type": "array",
                   "title": "Response List Orders Api V1 Orders Get"
@@ -1174,9 +1149,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Order Api V1 Orders Post"
+                  "$ref": "#/components/schemas/OrderOut"
                 }
               }
             }
@@ -1212,9 +1185,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Order Api V1 Orders  Order Id  Get"
+                  "$ref": "#/components/schemas/OrderOut"
                 }
               }
             }
@@ -1267,9 +1238,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Order Api V1 Orders  Order Id  Patch"
+                  "$ref": "#/components/schemas/OrderOut"
                 }
               }
             }
@@ -6608,8 +6577,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/LaborOut"
                   },
                   "title": "Response List Labor Api V1 Projects  Project Id  Labor Get"
                 }
@@ -6665,9 +6633,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Add Labor Api V1 Projects  Project Id  Labor Post"
+                  "$ref": "#/components/schemas/LaborOut"
                 }
               }
             }
@@ -6714,9 +6680,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Labor Api V1 Projects  Project Id  Labor  Labor Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -8950,8 +8914,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/PaymentOut"
                   },
                   "title": "Response List Payments Api V1 Projects  Project Id  Payments Get"
                 }
@@ -9007,9 +8970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Add Payment Api V1 Projects  Project Id  Payments Post"
+                  "$ref": "#/components/schemas/PaymentOut"
                 }
               }
             }
@@ -9066,9 +9027,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Payment Api V1 Projects  Project Id  Payments  Payment Id  Patch"
+                  "$ref": "#/components/schemas/PaymentOut"
                 }
               }
             }
@@ -9121,9 +9080,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Payment Api V1 Projects  Project Id  Payments  Payment Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -9168,9 +9125,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Public Project Api V1 Public Projects  Token  Get"
+                  "$ref": "#/components/schemas/PublicProjectOut"
                 }
               }
             }
@@ -13254,6 +13209,292 @@
         ],
         "title": "CustomerCreate"
       },
+      "CustomerDeletedOut": {
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "projects_unlinked": {
+            "type": "integer",
+            "title": "Projects Unlinked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "projects_unlinked"
+        ],
+        "title": "CustomerDeletedOut"
+      },
+      "CustomerDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerProjectOut"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "financials": {
+            "$ref": "#/components/schemas/FinancialsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "enabled",
+          "created_at",
+          "phone",
+          "company",
+          "notes",
+          "has_password",
+          "projects",
+          "financials"
+        ],
+        "title": "CustomerDetailOut"
+      },
+      "CustomerListItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password"
+          },
+          "project_count": {
+            "type": "integer",
+            "title": "Project Count"
+          },
+          "active_project_count": {
+            "type": "integer",
+            "title": "Active Project Count"
+          },
+          "outstanding": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Outstanding"
+          },
+          "last_project_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Project At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "enabled",
+          "created_at",
+          "phone",
+          "company",
+          "notes",
+          "has_password",
+          "project_count",
+          "active_project_count",
+          "outstanding",
+          "last_project_at"
+        ],
+        "title": "CustomerListItemOut"
+      },
+      "CustomerOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "enabled",
+          "created_at",
+          "phone",
+          "company",
+          "notes",
+          "has_password"
+        ],
+        "title": "CustomerOut"
+      },
       "CustomerPatch": {
         "properties": {
           "name": {
@@ -13336,6 +13577,137 @@
         },
         "type": "object",
         "title": "CustomerPatch"
+      },
+      "CustomerProjectOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "on_hold": {
+            "type": "boolean",
+            "title": "On Hold"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "jobs_total": {
+            "type": "integer",
+            "title": "Jobs Total"
+          },
+          "jobs_complete": {
+            "type": "integer",
+            "title": "Jobs Complete"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "amount_paid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paid"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status"
+          },
+          "filament_cost_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost Total"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/ProjectCostsOut"
+          },
+          "outstanding": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Outstanding"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "on_hold",
+          "due_date",
+          "created_at",
+          "updated_at",
+          "jobs_total",
+          "jobs_complete",
+          "status",
+          "price",
+          "amount_paid",
+          "payment_status",
+          "filament_cost_total",
+          "costs",
+          "outstanding"
+        ],
+        "title": "CustomerProjectOut"
       },
       "DeletedOut": {
         "properties": {
@@ -14169,6 +14541,62 @@
         ],
         "title": "EventSubscriberOut"
       },
+      "ExpenseBreakdownOut": {
+        "properties": {
+          "filament": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Filament"
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Machine"
+          },
+          "labour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Labour"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filament",
+          "machine",
+          "labour",
+          "parts"
+        ],
+        "title": "ExpenseBreakdownOut"
+      },
       "FailureOut": {
         "properties": {
           "id": {
@@ -14445,6 +14873,105 @@
           "origin"
         ],
         "title": "FileSourceOriginResponse"
+      },
+      "FinancialWindowOut": {
+        "properties": {
+          "project_count": {
+            "type": "integer",
+            "title": "Project Count"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Revenue"
+          },
+          "expenses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Expenses"
+          },
+          "expense_breakdown": {
+            "$ref": "#/components/schemas/ExpenseBreakdownOut"
+          },
+          "profit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Profit"
+          },
+          "billed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Billed"
+          },
+          "outstanding": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Outstanding"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_count",
+          "revenue",
+          "expenses",
+          "expense_breakdown",
+          "profit",
+          "billed",
+          "outstanding"
+        ],
+        "title": "FinancialWindowOut"
+      },
+      "FinancialsOut": {
+        "properties": {
+          "windows": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FinancialWindowOut"
+            },
+            "type": "object",
+            "title": "Windows"
+          },
+          "unpriced_unpaid": {
+            "type": "integer",
+            "title": "Unpriced Unpaid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "windows",
+          "unpriced_unpaid"
+        ],
+        "title": "FinancialsOut",
+        "description": "`windows` is keyed by the `FINANCIAL_WINDOWS` names (30d, 60d, 90d, all): not identifiers, so a dict."
       },
       "FleetAnalyticsOut": {
         "properties": {
@@ -18761,6 +19288,51 @@
         ],
         "title": "LaborCreate"
       },
+      "LaborOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "logged_on": {
+            "type": "string",
+            "title": "Logged On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "minutes",
+          "logged_on",
+          "note",
+          "created_at"
+        ],
+        "title": "LaborOut"
+      },
       "LightBody": {
         "properties": {
           "on": {
@@ -18789,6 +19361,19 @@
           "links"
         ],
         "title": "LinkProjectsBody"
+      },
+      "LinkedOut": {
+        "properties": {
+          "linked": {
+            "type": "integer",
+            "title": "Linked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "linked"
+        ],
+        "title": "LinkedOut"
       },
       "LinksBody": {
         "properties": {
@@ -19816,6 +20401,197 @@
         ],
         "title": "OrderCreate"
       },
+      "OrderJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "uploaded_file_id": {
+            "type": "integer",
+            "title": "Uploaded File Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "plate_number",
+          "uploaded_file_id",
+          "queue_position"
+        ],
+        "title": "OrderJobOut"
+      },
+      "OrderOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "order_type": {
+            "type": "string",
+            "title": "Order Type"
+          },
+          "customer": {
+            "type": "string",
+            "title": "Customer"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "on_hold": {
+            "type": "boolean",
+            "title": "On Hold"
+          },
+          "parts": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "amount_paid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paid"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status"
+          },
+          "filament_cost_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Cost Total"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Progress"
+          },
+          "job_count": {
+            "type": "integer",
+            "title": "Job Count"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "jobs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OrderJobOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "order_type",
+          "customer",
+          "title",
+          "due_date",
+          "notes",
+          "on_hold",
+          "parts",
+          "amount_paid",
+          "payment_status",
+          "filament_cost_total",
+          "status",
+          "progress",
+          "job_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OrderOut"
+      },
       "OrderPartIn": {
         "properties": {
           "filament_manufacturer": {
@@ -20277,6 +21053,74 @@
         ],
         "title": "PaymentCreate"
       },
+      "PaymentOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount"
+          },
+          "received_on": {
+            "type": "string",
+            "title": "Received On"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "amount",
+          "received_on",
+          "method",
+          "note",
+          "created_at"
+        ],
+        "title": "PaymentOut"
+      },
       "PaymentPatch": {
         "properties": {
           "amount": {
@@ -20593,6 +21437,277 @@
         },
         "type": "object",
         "title": "PluginUpdate"
+      },
+      "PortalItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "quantity"
+        ],
+        "title": "PortalItemOut"
+      },
+      "PortalJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "plate_number",
+          "created_at",
+          "completed_at",
+          "estimate_seconds"
+        ],
+        "title": "PortalJobOut"
+      },
+      "PortalPaymentOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "received_on": {
+            "type": "string",
+            "title": "Received On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "received_on",
+          "amount",
+          "method"
+        ],
+        "title": "PortalPaymentOut"
+      },
+      "PortalProjectOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PortalItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/PortalJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "jobs_total": {
+            "type": "integer",
+            "title": "Jobs Total"
+          },
+          "jobs_complete": {
+            "type": "integer",
+            "title": "Jobs Complete"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortalQuoteOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "notes",
+          "stage",
+          "due_date",
+          "created_at",
+          "updated_at",
+          "items",
+          "jobs",
+          "jobs_total",
+          "jobs_complete",
+          "quote"
+        ],
+        "title": "PortalProjectOut",
+        "description": "`quote` is null until staff make the price visible."
+      },
+      "PortalQuoteOut": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Price"
+          },
+          "paid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Paid"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Balance"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PortalPaymentOut"
+            },
+            "type": "array",
+            "title": "Payments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "price",
+          "paid",
+          "balance",
+          "accepted_at",
+          "payments"
+        ],
+        "title": "PortalQuoteOut"
       },
       "PositionUpdate": {
         "properties": {
@@ -23791,6 +24906,161 @@
         "type": "object",
         "title": "ProviderBody"
       },
+      "PublicItemOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "quantity_completed": {
+            "type": "integer",
+            "title": "Quantity Completed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "quantity",
+          "quantity_completed"
+        ],
+        "title": "PublicItemOut"
+      },
+      "PublicLinkOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "label"
+        ],
+        "title": "PublicLinkOut"
+      },
+      "PublicPartOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "quantity"
+        ],
+        "title": "PublicPartOut"
+      },
+      "PublicProjectOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "customer": {
+            "type": "string",
+            "title": "Customer"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "on_hold": {
+            "type": "boolean",
+            "title": "On Hold"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPartOut"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/PublicLinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "jobs_total": {
+            "type": "integer",
+            "title": "Jobs Total"
+          },
+          "jobs_complete": {
+            "type": "integer",
+            "title": "Jobs Complete"
+          },
+          "estimate_seconds_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds Remaining"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "customer",
+          "due_date",
+          "on_hold",
+          "items",
+          "parts",
+          "links",
+          "jobs_total",
+          "jobs_complete",
+          "estimate_seconds_remaining",
+          "updated_at"
+        ],
+        "title": "PublicProjectOut"
+      },
       "QueueConfigIn": {
         "properties": {
           "check_interval_minutes": {
@@ -25731,6 +27001,46 @@
           "triggers"
         ],
         "title": "TriggersReplace"
+      },
+      "UnlinkedProjectOut": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "customer_text": {
+            "type": "string",
+            "title": "Customer Text"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "suggested_customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Customer Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "customer_text",
+          "created_at",
+          "suggested_customer_id"
+        ],
+        "title": "UnlinkedProjectOut"
       },
       "UpgradeBody": {
         "properties": {

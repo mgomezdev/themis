@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Project, ProjectLabor
+from ..schemas.common import DeletedOut
+from ..schemas.payments import LaborOut
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/labor", tags=["labor"])
 
@@ -33,7 +35,7 @@ async def _project_or_404(project_id: int, session: AsyncSession) -> Project:
     return p
 
 
-@router.get("", summary="List logged labour (newest first)", responses={404: {"description": "Project not found"}},
+@router.get("", summary="List logged labour (newest first)", response_model=list[LaborOut], responses={404: {"description": "Project not found"}},
             dependencies=[Depends(require_scope("projects:read"))])
 async def list_labor(project_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _project_or_404(project_id, session)
@@ -44,7 +46,7 @@ async def list_labor(project_id: int, session: AsyncSession = Depends(get_sessio
     return [_dict(r) for r in rows]
 
 
-@router.post("", status_code=201, summary="Log labour time",
+@router.post("", status_code=201, summary="Log labour time", response_model=LaborOut,
              responses={404: {"description": "Project not found"}, 422: {"description": "Invalid entry"}},
              dependencies=[Depends(require_scope("projects:write"))])
 async def add_labor(project_id: int, body: LaborCreate, session: AsyncSession = Depends(get_session)) -> dict:
@@ -62,7 +64,7 @@ async def add_labor(project_id: int, body: LaborCreate, session: AsyncSession = 
     return _dict(row)
 
 
-@router.delete("/{labor_id}", summary="Delete a labour entry",
+@router.delete("/{labor_id}", summary="Delete a labour entry", response_model=DeletedOut,
                responses={404: {"description": "Project or entry not found"}},
                dependencies=[Depends(require_scope("projects:write"))])
 async def delete_labor(project_id: int, labor_id: int, session: AsyncSession = Depends(get_session)) -> dict:

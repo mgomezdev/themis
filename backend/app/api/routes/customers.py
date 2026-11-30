@@ -17,6 +17,10 @@ from ...services import job_costs
 from ...services.payments import outstanding, paid_amount, payment_dict
 from ...services.password import hash_password
 from ...enums import JobStatus
+from ..schemas.customers import (
+    CustomerDeletedOut, CustomerDetailOut, CustomerListItemOut, CustomerOut, LinkedOut, UnlinkedProjectOut,
+)
+from ..schemas.payments import PaymentOut
 
 router = APIRouter(prefix="/api/v1/customers", tags=["customers"])
 
@@ -190,7 +194,8 @@ def _financials(projects: list[Project], jobs_by_project: dict[int, list[Job]], 
     }
 
 
-@router.get("", summary="List customers", dependencies=[Depends(require_scope("customers:read"))])
+@router.get("", summary="List customers", response_model=list[CustomerListItemOut],
+            dependencies=[Depends(require_scope("customers:read"))])
 async def list_customers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Customers with per-customer project counts and outstanding balance."""
     rows = (await session.execute(select(Customer).order_by(Customer.name))).scalars().all()
@@ -218,6 +223,7 @@ def _norm(s: str | None) -> str:
 
 
 @router.get("/unlinked-projects", summary="Projects with a typed customer name but no customer account",
+            response_model=list[UnlinkedProjectOut],
             dependencies=[Depends(require_scope("customers:read")), Depends(require_scope("projects:read"))])
 async def unlinked_projects(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Projects whose free-text ``customer`` is set but ``customer_id`` isn't, each with a
@@ -255,7 +261,7 @@ class LinkProjectsBody(BaseModel):
     links: list[ProjectLink]
 
 
-@router.post("/link-projects", summary="Link projects to customer accounts",
+@router.post("/link-projects", summary="Link projects to customer accounts", response_model=LinkedOut,
              dependencies=[Depends(require_scope("customers:write")), Depends(require_scope("projects:write"))])
 async def link_projects(body: LinkProjectsBody, session: AsyncSession = Depends(get_session)) -> dict:
     customer_ids = {c for (c,) in (await session.execute(
@@ -279,6 +285,7 @@ async def link_projects(body: LinkProjectsBody, session: AsyncSession = Depends(
 
 
 @router.get("/{customer_id}", summary="Get customer with projects and financial summary",
+            response_model=CustomerDetailOut,
             dependencies=[Depends(require_scope("customers:read"))])
 async def get_customer(customer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     c = await session.get(Customer, customer_id)
@@ -295,6 +302,7 @@ async def get_customer(customer_id: int, session: AsyncSession = Depends(get_ses
 
 
 @router.get("/{customer_id}/payments", summary="Payment history across a customer's projects (newest first)",
+            response_model=list[PaymentOut], response_model_exclude_unset=True,
             responses={404: {"description": "Customer not found"}},
             dependencies=[Depends(require_scope("customers:read")), Depends(require_scope("projects:read"))])
 async def customer_payments(customer_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
@@ -305,7 +313,7 @@ async def customer_payments(customer_id: int, session: AsyncSession = Depends(ge
     return [payment_dict(pay, names[pay.project_id]) for pay in await _customer_payments(session, projects)]
 
 
-@router.post("", status_code=201, summary="Create customer",
+@router.post("", status_code=201, summary="Create customer", response_model=CustomerOut,
              dependencies=[Depends(require_scope("customers:write"))])
 async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(get_session)) -> dict:
     email = body.email.strip().lower()
@@ -326,7 +334,7 @@ async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(
     return _to_dict(c)
 
 
-@router.patch("/{customer_id}", summary="Update customer",
+@router.patch("/{customer_id}", summary="Update customer", response_model=CustomerOut,
               dependencies=[Depends(require_scope("customers:write"))])
 async def update_customer(customer_id: int, body: CustomerPatch,
                           session: AsyncSession = Depends(get_session)) -> dict:
@@ -360,7 +368,7 @@ async def update_customer(customer_id: int, body: CustomerPatch,
     return _to_dict(c)
 
 
-@router.delete("/{customer_id}", summary="Delete customer",
+@router.delete("/{customer_id}", summary="Delete customer", response_model=CustomerDeletedOut,
                dependencies=[Depends(require_scope("customers:write"))])
 async def delete_customer(customer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     """Removes the account and signs it out. Its projects are kept, unlinked, with the
