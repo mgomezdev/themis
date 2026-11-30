@@ -3,12 +3,8 @@
 # docs/superpowers/plans/2026-11-28-type-safety.md work still to do; the rest are permanent (no JSON body to model).
 DELETE /api/v1/api-keys/{key_id}                                         # R9: api_keys.py not converted yet
 DELETE /api/v1/capabilities/{cap}/{rest:path}                            # R8: capabilities.py not converted yet
-DELETE /api/v1/files/folders                                             # R6: files.py not converted yet
-DELETE /api/v1/files/{file_id}                                           # R6: files.py not converted yet
-DELETE /api/v1/files/{file_id}/tags/{tag_id}                             # R6: files.py not converted yet
 DELETE /api/v1/maintenance/items/{item_id}                               # R9: maintenance.py not converted yet
 DELETE /api/v1/plugins/{plugin_id}                                       # R8: plugin_install.py not converted yet
-DELETE /api/v1/tags/{tag_id}                                             # R6: tags.py not converted yet
 GET /api/v1/admin-account                                                # R9: admin_account.py not converted yet
 GET /api/v1/alarms                                                       # R9: alarms.py not converted yet
 GET /api/v1/alarms/settings                                              # R9: alarms.py not converted yet
@@ -18,18 +14,9 @@ GET /api/v1/api-keys/scopes                                              # R9: a
 GET /api/v1/auth/me                                                      # R9: session.py not converted yet
 GET /api/v1/capabilities                                                 # R8: capabilities.py not converted yet
 GET /api/v1/capabilities/{cap}/{rest:path}                               # R8: capabilities.py not converted yet
-GET /api/v1/files                                                        # R6: files.py not converted yet
-GET /api/v1/files/dirs                                                   # R6: files.py not converted yet
-GET /api/v1/files/tree                                                   # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/download                                     # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/eligibility                                  # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/embedded-settings                            # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/model-filaments                              # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/objects                                      # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/plates                                       # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/sliced-versions                              # R6: files.py not converted yet
-GET /api/v1/files/{file_id}/thumbnails/{filename}                        # R6: files.py not converted yet
 GET /api/v1/health                                                       # R9: health check in main.py not converted yet
+GET /api/v1/files/{file_id}/download                                     # binary/stream: StreamingResponse (the stored file)
+GET /api/v1/files/{file_id}/thumbnails/{filename}                        # binary/stream: StreamingResponse (image/png)
 GET /api/v1/inventory/materials                                          # R7: inventory.py not converted yet
 GET /api/v1/inventory/pending-writes                                     # R7: inventory.py not converted yet
 GET /api/v1/inventory/settings                                           # R7: inventory.py not converted yet
@@ -54,18 +41,15 @@ GET /api/v1/settings/print-conversion                                    # R8: s
 GET /api/v1/spoolman/filaments                                           # R8: plugin-mounted router, not converted yet
 GET /api/v1/spoolman/spools                                              # R8: plugin-mounted router, not converted yet
 GET /api/v1/system/restart                                               # R8: plugin_install.py not converted yet
-GET /api/v1/tags                                                         # R6: tags.py not converted yet
 GET /api/v1/webhooks                                                     # R9: webhooks.py not converted yet
 GET /api/v1/webhooks/{destination_id}                                    # R9: webhooks.py not converted yet
 PATCH /api/v1/admin-account                                              # R9: admin_account.py not converted yet
 PATCH /api/v1/capabilities/{cap}/{rest:path}                             # R8: capabilities.py not converted yet
-PATCH /api/v1/files/{file_id}                                            # R6: files.py not converted yet
 PATCH /api/v1/inventory/materials/{ref}                                  # R7: inventory.py not converted yet
 PATCH /api/v1/inventory/materials/{ref}/profile-links                    # R7: inventory.py not converted yet
 PATCH /api/v1/inventory/spools/{ref}                                     # R7: inventory.py not converted yet
 PATCH /api/v1/maintenance/items/{item_id}                                # R9: maintenance.py not converted yet
 PATCH /api/v1/spoolman/filaments/{filament_id}                           # R8: plugin-mounted router, not converted yet
-PATCH /api/v1/tags/{tag_id}                                              # R6: tags.py not converted yet
 PATCH /api/v1/webhooks/{destination_id}                                  # R9: webhooks.py not converted yet
 POST /api/v1/alarms/acknowledge-all                                      # R9: alarms.py not converted yet
 POST /api/v1/alarms/{alarm_id}/acknowledge                               # R9: alarms.py not converted yet
@@ -75,10 +59,6 @@ POST /api/v1/auth/login                                                  # R9: s
 POST /api/v1/auth/recover                                                # R9: session.py not converted yet
 POST /api/v1/auth/recover/confirm                                        # R9: session.py not converted yet
 POST /api/v1/capabilities/{cap}/{rest:path}                              # R8: capabilities.py not converted yet
-POST /api/v1/files/folders                                               # R6: files.py not converted yet
-POST /api/v1/files/rescan                                                # R6: files.py not converted yet
-POST /api/v1/files/upload                                                # R6: files.py not converted yet
-POST /api/v1/files/{file_id}/tags                                        # R6: files.py not converted yet
 POST /api/v1/inventory/materials                                         # R7: inventory.py not converted yet
 POST /api/v1/inventory/materials/{ref}/archive                           # R7: inventory.py not converted yet
 POST /api/v1/inventory/pending-writes/flush                              # R7: inventory.py not converted yet
@@ -101,18 +81,15 @@ POST /api/v1/plugins/install/{token}/commit                              # R8: p
 POST /api/v1/plugins/{plugin_id}/rollback                                # R8: plugin_install.py not converted yet
 POST /api/v1/plugins/{plugin_id}/test                                    # R8: plugins.py not converted yet
 POST /api/v1/plugins/{plugin_id}/upgrade                                 # R8: plugin_install.py not converted yet
-POST /api/v1/printers/{printer_id}/files/to-library                      # R6: returns the library upload dict (files.py upload_file), modelled with files.py
 POST /api/v1/settings/spoolman/test                                      # R8: plugin-mounted router, not converted yet
 POST /api/v1/spoolman/sync-now                                           # R8: plugin-mounted router, not converted yet
 POST /api/v1/system/restart                                              # R8: plugin_install.py not converted yet
-POST /api/v1/tags                                                        # R6: tags.py not converted yet
 POST /api/v1/webhooks                                                    # R9: webhooks.py not converted yet
 POST /api/v1/webhooks/{destination_id}/test                              # R9: webhooks.py not converted yet
 PUT /api/v1/admin-account/password                                       # R9: admin_account.py not converted yet
 PUT /api/v1/alarms/settings                                              # R9: alarms.py not converted yet
 PUT /api/v1/capabilities/{cap}/provider                                  # R8: capabilities.py not converted yet
 PUT /api/v1/capabilities/{cap}/{rest:path}                               # R8: capabilities.py not converted yet
-PUT /api/v1/files/{file_id}/eligibility                                  # R6: files.py not converted yet
 PUT /api/v1/inventory/settings                                           # R7: inventory.py not converted yet
 PUT /api/v1/inventory/spools/{ref}/remaining                             # R7: inventory.py not converted yet
 PUT /api/v1/maintenance/items/{item_id}/triggers                         # R9: maintenance.py not converted yet

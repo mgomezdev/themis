@@ -1489,7 +1489,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RescanOut"
+                  "$ref": "#/components/schemas/app__api__schemas__printers__RescanOut"
                 }
               }
             }
@@ -3170,9 +3170,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Copy Stored File To Library Api V1 Printers  Printer Id  Files To Library Post"
+                  "$ref": "#/components/schemas/LibraryFileOut"
                 }
               }
             }
@@ -4003,8 +4001,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/LibraryFileOut"
                   },
                   "title": "Response List Files Api V1 Files Get"
                 }
@@ -4038,9 +4035,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Folder Tree Api V1 Files Tree Get"
+                  "$ref": "#/components/schemas/FolderNodeOut"
                 }
               }
             }
@@ -4062,9 +4057,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Folder Dirs Api V1 Files Dirs Get"
+                  "$ref": "#/components/schemas/FolderNodeOut"
                 }
               }
             }
@@ -4096,9 +4089,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Upload File Api V1 Files Upload Post"
+                  "$ref": "#/components/schemas/LibraryFileOut"
                 }
               }
             }
@@ -4134,9 +4125,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Eligibility Api V1 Files  File Id  Eligibility Get"
+                  "$ref": "#/components/schemas/FileEligibilityOut"
                 }
               }
             }
@@ -4190,9 +4179,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Put Eligibility Api V1 Files  File Id  Eligibility Put"
+                  "$ref": "#/components/schemas/FileEligibilityOut"
                 }
               }
             }
@@ -4230,9 +4217,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Create Folder Api V1 Files Folders Post"
+                  "$ref": "#/components/schemas/FolderPathOut"
                 }
               }
             }
@@ -4276,9 +4261,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Folder Api V1 Files Folders Delete"
+                  "$ref": "#/components/schemas/FolderDeletedOut"
                 }
               }
             }
@@ -4340,9 +4323,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update File Api V1 Files  File Id  Patch"
+                  "$ref": "#/components/schemas/LibraryFileOut"
                 }
               }
             }
@@ -4409,9 +4390,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete File Api V1 Files  File Id  Delete"
+                  "$ref": "#/components/schemas/FileDeletedOut"
                 }
               }
             }
@@ -4470,9 +4449,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Add File Tag Api V1 Files  File Id  Tags Post"
+                  "$ref": "#/components/schemas/FileTagLinkOut"
                 }
               }
             }
@@ -4527,9 +4504,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Remove File Tag Api V1 Files  File Id  Tags  Tag Id  Delete"
+                  "$ref": "#/components/schemas/FileTagLinkOut"
                 }
               }
             }
@@ -4561,9 +4536,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Rescan Api V1 Files Rescan Post"
+                  "$ref": "#/components/schemas/app__api__schemas__files__RescanOut"
                 }
               }
             }
@@ -4630,8 +4603,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/SlicedVersionOut"
                   },
                   "title": "Response List Sliced Versions Api V1 Files  File Id  Sliced Versions Get"
                 }
@@ -4679,9 +4651,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Plates Api V1 Files  File Id  Plates Get"
+                  "$ref": "#/components/schemas/FilePlatesOut"
                 }
               }
             }
@@ -4729,8 +4699,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ModelFilamentOut"
                   },
                   "title": "Response Get Model Filaments Api V1 Files  File Id  Model Filaments Get"
                 }
@@ -4780,8 +4749,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ModelObjectOut"
                   },
                   "title": "Response Get Model Objects Api V1 Files  File Id  Objects Get"
                 }
@@ -4827,8 +4795,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/EmbeddedSettingOut"
                   },
                   "title": "Response Get Embedded Settings Api V1 Files  File Id  Embedded Settings Get"
                 }
@@ -12223,8 +12190,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/TagWithUsageOut"
                   },
                   "type": "array",
                   "title": "Response List Tags Api V1 Tags Get"
@@ -12256,9 +12222,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Tag Api V1 Tags Post"
+                  "$ref": "#/components/schemas/TagWithUsageOut"
                 }
               }
             }
@@ -12313,9 +12277,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Tag Api V1 Tags  Tag Id  Patch"
+                  "$ref": "#/components/schemas/TagWithUsageOut"
                 }
               }
             }
@@ -12361,9 +12323,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Tag Api V1 Tags  Tag Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -14223,6 +14183,34 @@
         ],
         "title": "EligibilityBody"
       },
+      "EligibleModelOut": {
+        "properties": {
+          "model_uuid": {
+            "type": "string",
+            "title": "Model Uuid"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "manufacturer_name": {
+            "type": "string",
+            "title": "Manufacturer Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_uuid",
+          "source",
+          "display_name",
+          "manufacturer_name"
+        ],
+        "title": "EligibleModelOut"
+      },
       "EligiblePrinterOut": {
         "properties": {
           "id": {
@@ -14240,6 +14228,34 @@
           "name"
         ],
         "title": "EligiblePrinterOut"
+      },
+      "EmbeddedSettingOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "carried": {
+            "type": "boolean",
+            "title": "Carried"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "value",
+          "carried"
+        ],
+        "title": "EmbeddedSettingOut"
       },
       "EstimateStatus": {
         "type": "string",
@@ -14751,6 +14767,69 @@
         ],
         "title": "FilamentPatchBody"
       },
+      "FileDeletedOut": {
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "deleted_versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Deleted Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "deleted_versions"
+        ],
+        "title": "FileDeletedOut"
+      },
+      "FileEligibilityOut": {
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "title": "Known"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/EligibleModelOut"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "known",
+          "models"
+        ],
+        "title": "FileEligibilityOut"
+      },
+      "FileEligibilitySummaryOut": {
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "title": "Known"
+          },
+          "model_uuids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Uuids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "known",
+          "model_uuids"
+        ],
+        "title": "FileEligibilitySummaryOut"
+      },
       "FilePatch": {
         "properties": {
           "name": {
@@ -14778,6 +14857,27 @@
         },
         "type": "object",
         "title": "FilePatch"
+      },
+      "FilePlatesOut": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "plates": {
+            "items": {
+              "$ref": "#/components/schemas/PlateOut"
+            },
+            "type": "array",
+            "title": "Plates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "plates"
+        ],
+        "title": "FilePlatesOut"
       },
       "FileRef": {
         "properties": {
@@ -14873,6 +14973,24 @@
           "origin"
         ],
         "title": "FileSourceOriginResponse"
+      },
+      "FileTagLinkOut": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "tag_id": {
+            "type": "integer",
+            "title": "Tag Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "tag_id"
+        ],
+        "title": "FileTagLinkOut"
       },
       "FinancialWindowOut": {
         "properties": {
@@ -15437,6 +15555,63 @@
           "path"
         ],
         "title": "FolderCreate"
+      },
+      "FolderDeletedOut": {
+        "properties": {
+          "deleted": {
+            "type": "string",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "FolderDeletedOut"
+      },
+      "FolderNodeOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "children": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FolderNodeOut"
+            },
+            "type": "object",
+            "title": "Children"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "count",
+          "children"
+        ],
+        "title": "FolderNodeOut"
+      },
+      "FolderPathOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FolderPathOut"
       },
       "GenerateFileOut": {
         "properties": {
@@ -19333,6 +19508,114 @@
         ],
         "title": "LaborOut"
       },
+      "LibraryFileOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "original_filename": {
+            "type": "string",
+            "title": "Original Filename"
+          },
+          "relative_path": {
+            "type": "string",
+            "title": "Relative Path"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "plate_count": {
+            "type": "integer",
+            "title": "Plate Count"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "title": "Uploaded At"
+          },
+          "missing": {
+            "type": "boolean",
+            "title": "Missing"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "sliced_version_count": {
+            "type": "integer",
+            "title": "Sliced Version Count"
+          },
+          "sliced_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlicedVersionSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileEligibilitySummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagOut"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "plate_thumbnails": {
+            "items": {
+              "$ref": "#/components/schemas/PlateThumbnailOut"
+            },
+            "type": "array",
+            "title": "Plate Thumbnails"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "original_filename",
+          "relative_path",
+          "folder",
+          "size_bytes",
+          "plate_count",
+          "uploaded_at",
+          "missing",
+          "kind",
+          "sliced_version_count",
+          "sliced_version",
+          "eligibility",
+          "tags",
+          "thumbnail_url",
+          "plate_thumbnails"
+        ],
+        "title": "LibraryFileOut"
+      },
       "LightBody": {
         "properties": {
           "on": {
@@ -19959,6 +20242,50 @@
           "y"
         ],
         "title": "MinBed"
+      },
+      "ModelFilamentOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "color": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "type": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "color",
+          "type"
+        ],
+        "title": "ModelFilamentOut"
+      },
+      "ModelObjectOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "instances": {
+            "type": "integer",
+            "title": "Instances"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "instances"
+        ],
+        "title": "ModelObjectOut"
       },
       "ModelPatch": {
         "properties": {
@@ -21252,6 +21579,58 @@
         "title": "PlateClearedOut",
         "description": "Serve with `response_model_exclude_unset=True`: each outcome key is present only when that step produced it."
       },
+      "PlateOut": {
+        "properties": {
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "thumbnail_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Path"
+          },
+          "estimated_time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Time"
+          },
+          "filament_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plate_number"
+        ],
+        "title": "PlateOut"
+      },
       "PlatePart": {
         "properties": {
           "project_item_id": {
@@ -21362,6 +21741,24 @@
           "print_failed"
         ],
         "title": "PlateResultsOut"
+      },
+      "PlateThumbnailOut": {
+        "properties": {
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "title": "Thumbnail Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plate_number",
+          "thumbnail_url"
+        ],
+        "title": "PlateThumbnailOut"
       },
       "PluginTest": {
         "properties": {
@@ -25782,19 +26179,6 @@
         ],
         "title": "ReorderRequest"
       },
-      "RescanOut": {
-        "properties": {
-          "machine_presets": {
-            "type": "integer",
-            "title": "Machine Presets"
-          }
-        },
-        "type": "object",
-        "required": [
-          "machine_presets"
-        ],
-        "title": "RescanOut"
-      },
       "ResolveBody": {
         "properties": {
           "target_g": {
@@ -26045,6 +26429,248 @@
           "slice_error"
         ],
         "title": "SliceFailureOut"
+      },
+      "SlicedVersionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "machine_preset": {
+            "type": "string",
+            "title": "Machine Preset"
+          },
+          "process_preset": {
+            "type": "string",
+            "title": "Process Preset"
+          },
+          "filament_presets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Presets"
+          },
+          "filament_type": {
+            "type": "string",
+            "title": "Filament Type"
+          },
+          "filament_color": {
+            "type": "string",
+            "title": "Filament Color"
+          },
+          "bed_type": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Overrides"
+          },
+          "estimated_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Seconds"
+          },
+          "filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Grams"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "provider_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Plugin Id"
+          },
+          "source_changed": {
+            "type": "boolean",
+            "title": "Source Changed"
+          },
+          "stale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale"
+          },
+          "stale_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stale Reasons"
+          },
+          "model_uuids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Uuids"
+          },
+          "printable_now": {
+            "type": "boolean",
+            "title": "Printable Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "file_id",
+          "name",
+          "kind",
+          "plate_number",
+          "machine_preset",
+          "process_preset",
+          "filament_presets",
+          "filament_type",
+          "filament_color",
+          "bed_type",
+          "overrides",
+          "estimated_seconds",
+          "filament_grams",
+          "created_at",
+          "provider_plugin_id",
+          "source_changed",
+          "stale",
+          "stale_reasons",
+          "model_uuids",
+          "printable_now"
+        ],
+        "title": "SlicedVersionOut"
+      },
+      "SlicedVersionSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File Id"
+          },
+          "source_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Filename"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "machine_preset": {
+            "type": "string",
+            "title": "Machine Preset"
+          },
+          "process_preset": {
+            "type": "string",
+            "title": "Process Preset"
+          },
+          "filament_presets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Presets"
+          },
+          "filament_type": {
+            "type": "string",
+            "title": "Filament Type"
+          },
+          "filament_color": {
+            "type": "string",
+            "title": "Filament Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_file_id",
+          "source_filename",
+          "plate_number",
+          "machine_preset",
+          "process_preset",
+          "filament_presets",
+          "filament_type",
+          "filament_color"
+        ],
+        "title": "SlicedVersionSummaryOut"
       },
       "SlicerMappingOut": {
         "properties": {
@@ -26840,6 +27466,34 @@
         ],
         "title": "TagCreate"
       },
+      "TagOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "category"
+        ],
+        "title": "TagOut"
+      },
       "TagPatch": {
         "properties": {
           "name": {
@@ -26878,6 +27532,39 @@
         },
         "type": "object",
         "title": "TagPatch"
+      },
+      "TagWithUsageOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "usage_count": {
+            "type": "integer",
+            "title": "Usage Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "category",
+          "usage_count"
+        ],
+        "title": "TagWithUsageOut"
       },
       "TestConnectionOut": {
         "properties": {
@@ -27260,6 +27947,47 @@
           "events"
         ],
         "title": "WebhookConfigOut"
+      },
+      "app__api__schemas__files__RescanOut": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "moved": {
+            "type": "integer",
+            "title": "Moved"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "added",
+          "moved",
+          "removed",
+          "missing"
+        ],
+        "title": "RescanOut"
+      },
+      "app__api__schemas__printers__RescanOut": {
+        "properties": {
+          "machine_presets": {
+            "type": "integer",
+            "title": "Machine Presets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "machine_presets"
+        ],
+        "title": "RescanOut"
       }
     },
     "securitySchemes": {
