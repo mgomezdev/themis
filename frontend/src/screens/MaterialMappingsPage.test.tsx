@@ -134,13 +134,13 @@ describe('MaterialMappingsPage', () => {
     const petg = card('Elegoo PETG Black');
     const [machineAField] = petg.getAllByPlaceholderText('Search profiles…');
 
-    await userEvent.click(machineAField);
+    await userEvent.click(machineAField!);
     await userEvent.click(await screen.findByText('Generic PETG @A'));
     expect(petg.getByText('Generic PETG @A')).toBeTruthy();               // shown as a chip
     await userEvent.click(petg.getByRole('button', { name: 'Save' }));
 
     expect(await petg.findByText('Saved')).toBeTruthy();
-    expect(api.to('PATCH', '/api/v1/inventory/materials/2/profile-links')[0].body).toEqual({ links: { 'Machine A': ['Generic PETG @A'] } });
+    expect(api.to('PATCH', '/api/v1/inventory/materials/2/profile-links')[0]!.body).toEqual({ links: { 'Machine A': ['Generic PETG @A'] } });
     expect(petg.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
     expect(petg.getByText('1 preset mapped')).toBeTruthy();
   });
@@ -159,7 +159,7 @@ describe('MaterialMappingsPage', () => {
 
     // emptying the last preset removes the filament from the page after a successful save
     await waitFor(() => expect(screen.queryByText('Elegoo PLA Red')).toBeNull());
-    expect(api.to('PATCH', '/api/v1/inventory/materials/1/profile-links')[0].body).toEqual({ links: {} });
+    expect(api.to('PATCH', '/api/v1/inventory/materials/1/profile-links')[0]!.body).toEqual({ links: {} });
   });
 
   it('a failed save shows the reason and leaves the edit unsaved', async () => {
@@ -195,7 +195,7 @@ describe('MaterialMappingsPage', () => {
     const petg = card('Elegoo PETG Black');
     const fields = petg.getAllByPlaceholderText('Search profiles…');
 
-    await userEvent.type(fields[1], 'x');   // Machine B's field: nothing to offer
+    await userEvent.type(fields[1]!, 'x');   // Machine B's field: nothing to offer
 
     expect(await screen.findByText('No compatible filament presets found for this printer')).toBeTruthy();
   });

@@ -6,11 +6,11 @@ import { caseNamed, clone, corpus } from '../../dev/plateMapCorpus';
 const close = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThan(1e-3);
 const closeAll = (actual: readonly number[], expected: readonly number[]) => {
   expect(actual).toHaveLength(expected.length);
-  actual.forEach((v, i) => close(v, expected[i]));
+  actual.forEach((v, i) => close(v, expected[i]!));
 };
 const closePoints = (actual: readonly Point[], expected: readonly Point[]) => {
   expect(actual).toHaveLength(expected.length);
-  actual.forEach((p, i) => closeAll(p, expected[i]));
+  actual.forEach((p, i) => closeAll(p, expected[i]!));
 };
 
 // Every tricky part named in BIZ-405 has a fixture; dropping one should fail here, not silently lose coverage.
@@ -79,7 +79,7 @@ describe('layout rules beyond the corpus numbers', () => {
   it('the concave marker sits inside the shape (where the centroid would not)', () => {
     const layout = computePlateLayout(caseNamed('concave-l').plate);
     const l = layout.objects[0];
-    expect(hitTest(layout, l.anchor!)?.label).toBe('L');
+    expect(hitTest(layout, l!.anchor!)?.label).toBe('L');
   });
 
   it('hitTest returns the topmost object even when it is not selectable; pickLabel then reports nothing', () => {

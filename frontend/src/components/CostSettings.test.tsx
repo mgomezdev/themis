@@ -31,7 +31,7 @@ describe('CostSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save rates' }));
 
     expect((await screen.findByRole('status')).textContent).toBe('Saved');
-    expect(api.to('PUT', URL)[0].body).toEqual({ machine_rate_per_hour: 2.5, labour_rate_per_hour: 30 });
+    expect(api.to('PUT', URL)[0]!.body).toEqual({ machine_rate_per_hour: 2.5, labour_rate_per_hour: 30 });
   });
 
   it('will not save a blank or negative rate', async () => {

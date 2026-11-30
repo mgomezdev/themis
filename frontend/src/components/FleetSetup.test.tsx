@@ -91,7 +91,7 @@ describe('Fleet: out-of-queue states (BIZ-369)', () => {
     await user.click(screen.getByRole('button', { name: 'Save & connect' }));
 
     await waitFor(() => expect(to('PATCH', '/api/v1/printers/4')).toHaveLength(1));
-    expect(to('PATCH', '/api/v1/printers/4')[0].body).toEqual({ connection_config: {
+    expect(to('PATCH', '/api/v1/printers/4')[0]!.body).toEqual({ connection_config: {
       ip_address: '10.0.0.4', serial_number: 'S4', use_ams: 1, access_code: 'ABCD1234' } });
     await waitFor(() => expect(refetch).toHaveBeenCalled());
   });

@@ -9,7 +9,7 @@ describe('platesToLocal', () => {
 
   it('a plate without an estimate or thumbnail (both optional in the API) is 0 minutes and null, not NaN/undefined', () => {
     const [p] = platesToLocal([{ plate_number: 1 }], 7);
-    expect(p.estTime).toBe(0);
-    expect(p.thumbnailPath).toBeNull();
+    expect(p!.estTime).toBe(0);
+    expect(p!.thumbnailPath).toBeNull();
   });
 });

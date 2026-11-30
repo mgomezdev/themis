@@ -155,7 +155,7 @@ describe('FleetScreen', () => {
     await waitFor(() => expect(screen.getByText('Forge')).toBeInTheDocument());
 
     act(() => {
-      MockWS.instances[0].onmessage?.({
+      MockWS.instances[0]!.onmessage?.({
         data: JSON.stringify({ type: 'printer_state', data: { ...PRINTER_1, name: 'Forge II' } }),
       });
     });
@@ -171,7 +171,7 @@ describe('FleetScreen', () => {
     await waitFor(() => expect(screen.getByText('Forge')).toBeInTheDocument());
 
     act(() => {
-      MockWS.instances[0].onmessage?.({
+      MockWS.instances[0]!.onmessage?.({
         data: JSON.stringify({ type: 'plate_clear_required', data: { ...PRINTER_1, name: 'Hijacked' } }),
       });
     });
@@ -190,7 +190,7 @@ describe('FleetScreen', () => {
     expect(screen.getByTestId('setup-card').textContent).toMatch(/Missing Access Code/);
 
     act(() => {
-      MockWS.instances[0].onmessage?.({
+      MockWS.instances[0]!.onmessage?.({
         data: JSON.stringify({ type: 'printer_configured', data: { printer_id: 1, configured: true, config_error: null } }),
       });
     });
@@ -215,7 +215,7 @@ describe('FleetScreen', () => {
     expect(screen.getAllByTestId('alarm-badge')).toHaveLength(1);
 
     act(() => {                                                       // a websocket frame has no alarm fields
-      MockWS.instances[0].onmessage?.({ data: JSON.stringify({ type: 'printer_state', data: { id: 1, state: 'IDLE' } }) });
+      MockWS.instances[0]!.onmessage?.({ data: JSON.stringify({ type: 'printer_state', data: { id: 1, state: 'IDLE' } }) });
     });
     expect(screen.getAllByTestId('alarm-badge')).toHaveLength(1);
   });
@@ -225,7 +225,7 @@ describe('FleetScreen', () => {
     const { unmount } = render(<FleetScreen />);
     await waitFor(() => expect(MockWS.instances.length).toBe(1));
     unmount();
-    expect(MockWS.instances[0].close).toHaveBeenCalled();
+    expect(MockWS.instances[0]!.close).toHaveBeenCalled();
   });
 
   it('clicking Pause calls pausePrinter with printer id', async () => {
@@ -632,11 +632,11 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     let p: FleetPrinter = { ...PRINTER_1, waived_parts: 2, waiver_flag: true, waiver_stopped: false } as FleetPrinter;
     stubFleetApi(() => p);
     const { unmount } = render(<FleetScreen />);
-    expect((await screen.findAllByTestId('waiver-badge'))[0].textContent).toBe('Check: 2 waived');
+    expect((await screen.findAllByTestId('waiver-badge'))[0]!.textContent).toBe('Check: 2 waived');
     unmount();
     p = { ...p, waiver_stopped: true } as FleetPrinter;
     render(<FleetScreen />);
-    expect((await screen.findAllByTestId('waiver-badge'))[0].textContent).toBe('Stopped: 2 waived');
+    expect((await screen.findAllByTestId('waiver-badge'))[0]!.textContent).toBe('Stopped: 2 waived');
   });
 
   it('shows no waiver badge below the thresholds', async () => {
@@ -663,7 +663,7 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     );
     render(<FleetScreen />);
 
-    fireEvent.click((await screen.findAllByRole('button', { name: /ready for new work/i }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: /ready for new work/i }))[0]!);
 
     await waitFor(() => expect(calls).toContainEqual({ url: '/api/v1/printers/1/plate-cleared', method: 'POST' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull());
@@ -685,7 +685,7 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
       return Promise.resolve({ ok: true, json: () => Promise.resolve([{ ...AWAITING, awaiting_plate_clear: !cleared }]) });
     }));
     render(<FleetScreen />);
-    fireEvent.click((await screen.findAllByRole('button', { name: /ready for new work/i }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: /ready for new work/i }))[0]!);
     const dialog = await screen.findByRole('dialog', { name: 'Print results' });
     expect(posts).toEqual([]);                                             // nothing is cleared until the results are in
     fireEvent.change(within(dialog).getByLabelText('Failed Bracket.stl'), { target: { value: '1' } });

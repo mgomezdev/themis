@@ -30,10 +30,10 @@ describe('conditional visibility', () => {
     { key: 'on', label: 'On', type: 'checkbox' },
   ] as SchemaField[];
   it('shows a field only while its sibling holds the value', () => {
-    expect(fieldVisible(fields[1], { mode: 'a' })).toBe(true);
-    expect(fieldVisible(fields[1], { mode: 'b' })).toBe(false);
-    expect(fieldVisible(fields[1], {})).toBe(false);
-    expect(fieldVisible(fields[0], {})).toBe(true);                       // no condition: always
+    expect(fieldVisible(fields[1]!, { mode: 'a' })).toBe(true);
+    expect(fieldVisible(fields[1]!, { mode: 'b' })).toBe(false);
+    expect(fieldVisible(fields[1]!, {})).toBe(false);
+    expect(fieldVisible(fields[0]!, {})).toBe(true);                       // no condition: always
     expect(visibleFields(fields, { mode: 'b' }).map(f => f.key)).toEqual(['mode', 'port', 'on']);
   });
 });

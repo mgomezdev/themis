@@ -63,7 +63,7 @@ describe('ScanSpoolModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Load into printer' }));
 
     await screen.findByRole('status');
-    expect(api.to('PATCH', '/api/v1/printers/1')[0].body).toEqual({ loaded_filaments: [
+    expect(api.to('PATCH', '/api/v1/printers/1')[0]!.body).toEqual({ loaded_filaments: [
       { slot: 0, filament_id: null, name: 'ELEGOO Sky Blue PLA', manufacturer: 'ELEGOO', type: 'PLA', subtype: 'standard', color: '#87CEEB',
         inventory: { provider: 'spoolman', spool_ref: '12' }, filament_profile: 'ELEGOO PLA @X1' },
       PRINTER.loaded_filaments[1],
@@ -81,8 +81,8 @@ describe('ScanSpoolModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Load into printer' }));
 
     await screen.findByRole('status');
-    const sent = (api.to('PATCH', '/api/v1/printers/1')[0].body as { loaded_filaments: { name: string }[] }).loaded_filaments;
-    expect(sent[1].name).toBe('Changed by AMS');     // the other slot keeps its latest state
+    const sent = (api.to('PATCH', '/api/v1/printers/1')[0]!.body as { loaded_filaments: { name: string }[] }).loaded_filaments;
+    expect(sent[1]!.name).toBe('Changed by AMS');     // the other slot keeps its latest state
   });
 
   it('can add the spool as a new slot after the existing ones', async () => {
@@ -92,9 +92,9 @@ describe('ScanSpoolModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Load into printer' }));
 
     await screen.findByRole('status');
-    const sent = (api.to('PATCH', '/api/v1/printers/1')[0].body as { loaded_filaments: { slot: number; inventory?: { spool_ref: string } }[] }).loaded_filaments;
+    const sent = (api.to('PATCH', '/api/v1/printers/1')[0]!.body as { loaded_filaments: { slot: number; inventory?: { spool_ref: string } }[] }).loaded_filaments;
     expect(sent.map(s => s.slot)).toEqual([0, 1, 2]);
-    expect(sent[2].inventory?.spool_ref).toBe('13');
+    expect(sent[2]!.inventory?.spool_ref).toBe('13');
   });
 
   it('says so when the code is not a spool code or the spool is unknown, and offers no printer yet', async () => {

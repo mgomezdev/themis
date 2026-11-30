@@ -17,9 +17,9 @@ describe('ProjectLinksEditor', () => {
     const dispatch = vi.fn();
     render(<ProjectLinksEditor links={LINKS} dispatch={dispatch} />);
     await userEvent.click(screen.getByRole('button', { name: '+ Add link' }));
-    fireEvent.change(screen.getAllByPlaceholderText('https://...')[1], { target: { value: 'https://y.test' } });
+    fireEvent.change(screen.getAllByPlaceholderText('https://...')[1]!, { target: { value: 'https://y.test' } });
     fireEvent.change(screen.getByDisplayValue('Spec'), { target: { value: 'Docs' } });
-    await userEvent.click(screen.getAllByTitle('Remove link')[1]);
+    await userEvent.click(screen.getAllByTitle('Remove link')[1]!);
     expect(dispatch.mock.calls.map(c => c[0])).toEqual([
       { type: 'addLink' },
       { type: 'updateLink', localId: 'b', patch: { url: 'https://y.test' } },

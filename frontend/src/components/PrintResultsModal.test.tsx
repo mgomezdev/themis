@@ -59,6 +59,6 @@ describe('reportJobResults (via History wiring)', () => {
     const { reportJobResults } = await import('../api/queue');
     const api = stubFetch({ 'POST /api/v1/jobs/9/results': new Reply(409, { detail: 'Its parts are already being reprinted' }) });
     await expect(reportJobResults(9, [{ project_item_id: 1, quantity_failed: 2 }])).rejects.toThrow('Its parts are already being reprinted');
-    expect(api.to('POST', '/api/v1/jobs/9/results')[0].body).toEqual({ results: [{ project_item_id: 1, quantity_failed: 2 }] });
+    expect(api.to('POST', '/api/v1/jobs/9/results')[0]!.body).toEqual({ results: [{ project_item_id: 1, quantity_failed: 2 }] });
   });
 });

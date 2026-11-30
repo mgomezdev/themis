@@ -14,7 +14,7 @@ describe('plate map boundary', () => {
   });
 
   it.each(prod)('%s imports only react and its own folder', (_p, text) => {
-    for (const spec of imports(text)) expect(spec === 'react' || spec.startsWith('./'), spec).toBe(true);
+    for (const spec of imports(text)) expect(spec === 'react' || spec!.startsWith('./'), spec).toBe(true);
   });
 
   it.each(prod)('%s names no Themis domain concept', (_p, text) => {

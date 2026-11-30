@@ -157,7 +157,7 @@ describe('Filament ask — no inventory', () => {
     expect(screen.queryByTestId('filament-ask-pick')).toBeNull();
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
-    expect(vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0]).toMatchObject(ASK_NONE);
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject(ASK_NONE);
   });
 
   it('submits a hand-typed tuple: a type gets subtype "any" until changed, and no material reference is sent', async () => {
@@ -175,7 +175,7 @@ describe('Filament ask — no inventory', () => {
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
 
-    const cfg = vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0];
+    const cfg = vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]!;
     expect(cfg).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PETG', filament_subtype: 'silk', filament_color: '#1a73e8' });
     expect(Object.keys(cfg).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
@@ -211,7 +211,7 @@ describe('Filament ask — with an inventory', () => {
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
 
-    const cfg = vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0];
+    const cfg = vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]!;
     expect(cfg).toMatchObject({ filament_manufacturer: 'Sunlu', filament_type: 'PLA', filament_subtype: 'plus', filament_color: '#FFFFFF' });
     expect(Object.keys(cfg).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
@@ -228,6 +228,6 @@ describe('Filament ask — with an inventory', () => {
     await user.selectOptions(screen.getByTestId('filament-ask-subtype'), 'any');
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
-    expect(vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0]).toMatchObject({ filament_type: 'PLA', filament_subtype: 'any' });
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject({ filament_type: 'PLA', filament_subtype: 'any' });
   });
 });

@@ -279,7 +279,7 @@ describe('PrintersScreen EditForm + SlotSpoolPicker integration', () => {
 
     // Verify PATCH was called with the correct spool fields
     expect(patchCalls.length).toBeGreaterThan(0);
-    const body = JSON.parse(patchCalls[0][1].body as string);
+    const body = JSON.parse(patchCalls[0]![1].body as string);
     const slot = body.loaded_filaments[0];
     expect(slot.inventory).toEqual({ provider: 'spoolman', spool_ref: '7' });
     expect(slot.type).toBe('PLA');

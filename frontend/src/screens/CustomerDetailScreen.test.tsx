@@ -107,12 +107,12 @@ describe('CustomerDetailScreen', () => {
     await card.findByText('Brackets');
     const rows = card.getAllByRole('row').slice(1).map(r => within(r));
     expect(rows).toHaveLength(2);
-    expect(rows[0].getByText('Brackets')).toBeTruthy();       // the API order (newest first) is kept
-    expect(rows[0].getByText('Card')).toBeTruthy();
-    expect(rows[0].getByText('deposit')).toBeTruthy();
-    expect(rows[0].getByText('$20.00')).toBeTruthy();
-    expect(rows[1].getByText('Bank transfer')).toBeTruthy();
-    expect(rows[1].getByText('$100.00')).toBeTruthy();
+    expect(rows[0]!.getByText('Brackets')).toBeTruthy();       // the API order (newest first) is kept
+    expect(rows[0]!.getByText('Card')).toBeTruthy();
+    expect(rows[0]!.getByText('deposit')).toBeTruthy();
+    expect(rows[0]!.getByText('$20.00')).toBeTruthy();
+    expect(rows[1]!.getByText('Bank transfer')).toBeTruthy();
+    expect(rows[1]!.getByText('$100.00')).toBeTruthy();
     expect(card.getByRole('link', { name: 'Old Order' }).getAttribute('href')).toBe('/projects/2');
   });
 

@@ -72,7 +72,7 @@ describe('QueueScreen', () => {
 
   it('shows the linked project name on a job card', () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1], project_id: 4 }, mockJobs[0]], refetch: vi.fn() });
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4 }, mockJobs[0]!], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getAllByText('Bracket run')).toHaveLength(1);   // only the linked job's card
   });
@@ -82,8 +82,8 @@ describe('QueueScreen', () => {
     const refetch = vi.fn();
     const refetchProjects = vi.fn();
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: refetchProjects } as never);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1], project_id: 4 }], refetch });
-    vi.mocked(queueApi.setJobProject).mockResolvedValue(apiJobOut({ ...mockJobs[1], project_id: null }));
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4 }], refetch });
+    vi.mocked(queueApi.setJobProject).mockResolvedValue(apiJobOut({ ...mockJobs[1]!, project_id: null }));
     render(<QueueScreen />, { wrapper });
     await user.click(screen.getByText('Plate 2'));
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
@@ -96,7 +96,7 @@ describe('QueueScreen', () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
     vi.mocked(queueApi.getQueuePools).mockResolvedValue([{ group_id: 9, name: 'Brackets', project_id: 4, project_name: 'Bracket run',
       queue_position: 3, done: 2, printing: 3, left: 5, warning: 'Brackets: no eligible printer can take the remaining parts' }]);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1], project_id: 4, pool_group_id: 9 }], refetch: vi.fn() });
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4, pool_group_id: 9 }], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     const row = await screen.findByTestId('queue-pool-9');
     expect(row.textContent).toContain('2 done · 3 printing · 5 left');
@@ -144,8 +144,8 @@ describe('QueueScreen', () => {
 
   it('marks jobs that save their gcode or print a cached, stale version (BIZ-194)', () => {
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [
-      { ...mockJobs[1], save_slice: true },
-      { ...mockJobs[1], id: 3, plate_number: 3, sliced_version_id: 4,
+      { ...mockJobs[1]!, save_slice: true },
+      { ...mockJobs[1]!, id: 3, plate_number: 3, sliced_version_id: 4,
         slice_cache_info: { decision: 'hit', stale: true, stale_reasons: ['slicer_version_changed'] } },
     ], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
@@ -166,7 +166,7 @@ describe('QueueScreen', () => {
   ])('the remove button in the %s panel cancels job %i and only that job', async (plate, id) => {
     const user = userEvent.setup();
     vi.mocked(queueApi.cancelJob).mockClear();
-    vi.mocked(queueApi.cancelJob).mockResolvedValue(apiJobOut(mockJobs[id - 1]));
+    vi.mocked(queueApi.cancelJob).mockResolvedValue(apiJobOut(mockJobs[id - 1]!));
     render(<QueueScreen />, { wrapper });
 
     await user.click(screen.getByText(plate));                                   // open that job's detail panel
@@ -383,7 +383,7 @@ describe('QueueScreen', () => {
 
     // Click the job card to open the detail panel
     const cards = screen.getAllByText(/Plate \d/i);
-    await user.click(cards[0]);
+    await user.click(cards[0]!);
 
     // Reorder buttons should be visible
     expect(screen.getByRole('button', { name: /front/i })).toBeTruthy();
@@ -490,7 +490,7 @@ describe('QueueScreen', () => {
     render(<QueueScreen />, { wrapper });
 
     const cards = screen.getAllByText(/Plate \d/i);
-    await user.click(cards[0]);
+    await user.click(cards[0]!);
 
     // Message renders in both the card strip and the detail panel
     expect(screen.getAllByText('project needs ~340g PLA, spool Black PLA #12 has ~220g remaining').length).toBeGreaterThan(1);

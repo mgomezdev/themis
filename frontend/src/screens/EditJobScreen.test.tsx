@@ -164,8 +164,8 @@ describe('EditJobScreen — tool_index round-trip', () => {
 
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
 
-    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0];
-    const cfg = configs[0];
+    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0]!;
+    const cfg = configs[0]!;
     expect(cfg.tool_index).toBe(2);
     expect(cfg.printer_id).toBe(3);
     expect(cfg.print_profile).toBe('0.20mm Standard @U1');
@@ -185,8 +185,8 @@ describe('EditJobScreen — tool_index round-trip', () => {
     await user.click(saveBtn);
 
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
-    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0];
-    expect(configs[0].tool_index).toBe(0);
+    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0]!;
+    expect(configs[0]!.tool_index).toBe(0);
   });
 
   it('selecting Any/default tool sends tool_index: null', async () => {
@@ -203,8 +203,8 @@ describe('EditJobScreen — tool_index round-trip', () => {
     await user.click(saveBtn);
 
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
-    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0];
-    expect(configs[0].tool_index).toBeNull();
+    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0]!;
+    expect(configs[0]!.tool_index).toBeNull();
   });
 });
 
@@ -214,7 +214,7 @@ describe('EditJobScreen — isComplete relaxed (defer)', () => {
     const jobDeferFilament: queueApi.ApiJobDetails = {
       ...JOB_WITH_TOOL2,
       printer_configs: [{
-        ...JOB_WITH_TOOL2.printer_configs[0],
+        ...JOB_WITH_TOOL2.printer_configs[0]!,
         filament_profile: null,
         filament_type: null,
         filament_color: null,
@@ -233,7 +233,7 @@ describe('EditJobScreen — the filament ask is the stored tuple', () => {
   const asked: queueApi.ApiJobDetails = {
     ...JOB_WITH_TOOL2,
     printer_configs: [{
-      ...JOB_WITH_TOOL2.printer_configs[0],
+      ...JOB_WITH_TOOL2.printer_configs[0]!,
       filament_profile: null, tool_index: null,
       filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#ff0000',
     }],
@@ -253,15 +253,15 @@ describe('EditJobScreen — the filament ask is the stored tuple', () => {
     await waitFor(() => expect(saveBtn).not.toBeDisabled());
     await user.click(saveBtn);
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
-    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0];
+    const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0]!;
     expect(configs[0]).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'plus', filament_color: '#ff0000' });
-    expect(Object.keys(configs[0]).filter(k => /material|filament_id/.test(k))).toEqual([]);
+    expect(Object.keys(configs[0]!).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
 
   it('an undefined ask stays undefined on save (null parts, not "any")', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
       ...asked,
-      printer_configs: [{ ...asked.printer_configs[0], filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }],
+      printer_configs: [{ ...asked.printer_configs[0]!, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }],
     });
     const user = userEvent.setup();
     renderEditJob();
@@ -269,7 +269,7 @@ describe('EditJobScreen — the filament ask is the stored tuple', () => {
     await waitFor(() => expect(saveBtn).not.toBeDisabled());
     await user.click(saveBtn);
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
-    expect(vi.mocked(queueApi.updateJobConfigs).mock.calls[0][1][0]).toMatchObject({
+    expect(vi.mocked(queueApi.updateJobConfigs).mock.calls[0]![1][0]).toMatchObject({
       filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
     });
   });
@@ -283,7 +283,7 @@ describe('EditJobScreen — make/model targets', () => {
       filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: null, filament_map: null,
     }],
     // The materialized row for the target must not come back as an explicit printer pick.
-    printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0], tool_index: null, from_model_target: true, slice_failed: false }],
+    printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0]!, tool_index: null, from_model_target: true, slice_failed: false }],
   };
 
   it('keeps the target as a target on save instead of freezing it into explicit printers', async () => {
@@ -296,7 +296,7 @@ describe('EditJobScreen — make/model targets', () => {
     await user.click(saveBtn);
 
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
-    const [, configs, , targets] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0];
+    const [, configs, , targets] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0]!;
     expect(configs).toEqual([]);
     expect(targets).toEqual([{
       model_uuid: 'model-u1', print_profile: '0.20mm Standard @U1', filament_profile: null,
@@ -311,7 +311,7 @@ describe('EditJobScreen — pre-sliced .gcode.3mf archive (BIZ-190)', () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
       ...JOB_WITH_TOOL2,
       file: { id: 10, original_filename: 'part.gcode.3mf' },
-      printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0], print_profile: '', slice_failed: false }],
+      printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0]!, print_profile: '', slice_failed: false }],
     });
     renderEditJob();
 
@@ -325,7 +325,7 @@ it('shows the stored failing filament row and saves its correction as an unresol
   vi.mocked(queueApi.getModelFilaments).mockResolvedValue([{ index: 1, type: 'ABS', color: '#123456' }]);
   vi.mocked(queueApi.getJobDetails).mockResolvedValue({
     ...JOB_WITH_TOOL2, unmatched_filaments: { '3': [1] },
-    printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0], tool_index: null, filament_profile: null,
+    printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0]!, tool_index: null, filament_profile: null,
       filament_map: [{ model_filament: 1, tool_index: null, filament_manufacturer: null, filament_type: 'ABS', filament_subtype: 'any', filament_color: null }] }],
   });
   const user = userEvent.setup();
@@ -335,7 +335,7 @@ it('shows the stored failing filament row and saves its correction as an unresol
   expect(screen.queryByTestId('map-unmatched-1')).toBeNull();
   await user.click(screen.getByRole('button', { name: /Save & re-queue/i }));
   await waitFor(() => expect(queueApi.updateJobConfigs).toHaveBeenCalled());
-  expect(vi.mocked(queueApi.updateJobConfigs).mock.calls[0][1][0].filament_map).toEqual([
+  expect(vi.mocked(queueApi.updateJobConfigs).mock.calls[0]![1][0]!.filament_map).toEqual([
     { model_filament: 1, tool_index: null, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null },
   ]);
 });

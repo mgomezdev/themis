@@ -59,7 +59,7 @@ describe('SchemaTab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await screen.findByRole('status');
-    expect(api.to('PUT', `${P}/defaults`)[0].body).toEqual({ currency: 'EUR', spool_g: 750, archive_empty: false, unit: 'kg' });
+    expect(api.to('PUT', `${P}/defaults`)[0]!.body).toEqual({ currency: 'EUR', spool_g: 750, archive_empty: false, unit: 'kg' });
   });
 
   it('creates a row, then reloads the table; the add button waits for the required fields', async () => {
@@ -73,12 +73,12 @@ describe('SchemaTab', () => {
     const add = screen.getByRole('button', { name: 'Add material' }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
 
-    await userEvent.type(within(screen.getByTestId('schema-table')).getAllByLabelText('Name')[0], 'ABS Grey');
+    await userEvent.type(within(screen.getByTestId('schema-table')).getAllByLabelText('Name')[0]!, 'ABS Grey');
     expect(add.disabled).toBe(false);
     await userEvent.click(add);
 
     expect(await screen.findByText('ABS Grey')).toBeTruthy();
-    expect(api.to('POST', `${P}/materials`)[0].body).toEqual({ name: 'ABS Grey', material: null });
+    expect(api.to('POST', `${P}/materials`)[0]!.body).toEqual({ name: 'ABS Grey', material: null });
   });
 
   it('runs a row action against the row (id substituted into the path), asking first when the schema says so', async () => {
@@ -139,7 +139,7 @@ describe('SchemaTab', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
-    expect(api.to('PUT', `${P}/conn`)[0].body).toEqual({ auth: 'none' });                 // the hidden field is not sent
+    expect(api.to('PUT', `${P}/conn`)[0]!.body).toEqual({ auth: 'none' });                 // the hidden field is not sent
 
     await userEvent.selectOptions(screen.getByLabelText('Auth'), 'basic');
     expect((await screen.findByLabelText('User') as HTMLInputElement).value).toBe('old');

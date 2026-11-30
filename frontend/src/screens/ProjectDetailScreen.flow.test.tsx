@@ -299,7 +299,7 @@ describe('ProjectDetailScreen - adding jobs by hand', () => {
     const before = api.to('GET', '/api/v1/projects/42/jobs').length;
     // newest first: [#13, #11], so [1] links #11
 
-    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Link' })[1]);
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Link' })[1]!);
 
     await waitFor(() => expect(api.to('PATCH', '/api/v1/jobs/11/project').map(c => c.body)).toEqual([{ project_id: 42 }]));
     await waitFor(() => expect(api.to('GET', '/api/v1/projects/42/jobs').length).toBeGreaterThan(before));
@@ -541,7 +541,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
     expect(screen.getByText('p2')).toBeTruthy();
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]!);
     expect(where()).toBe('/jobs/12');
   });
 

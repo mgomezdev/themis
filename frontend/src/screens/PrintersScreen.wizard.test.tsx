@@ -64,7 +64,7 @@ describe('PrinterAddForm slicer profile step', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirm profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.4, flow: 'standard', machine_profile: 'Bambu Lab P1S 0.4 nozzle', is_default: true });
     expect(await screen.findByTestId('msp-row-1')).toBeTruthy();                 // now shown as the model's default
     await userEvent.click(screen.getByRole('button', { name: /Next/i }));
@@ -113,7 +113,7 @@ describe('PrinterAddForm slicer profile step', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.6, flow: 'standard', machine_profile: 'Bambu Lab P1S 0.6 nozzle', is_default: true });
   });
 

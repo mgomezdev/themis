@@ -54,8 +54,8 @@ describe('ProjectsScreen customers', () => {
     render(<MemoryRouter><ProjectsScreen /></MemoryRouter>);
     await screen.findByText('Draft Request');
     const [draftBtn, readyBtn] = screen.getAllByRole('button', { name: 'Generate' }) as HTMLButtonElement[];
-    expect(draftBtn.disabled).toBe(true);
-    expect(draftBtn.title).toBe('Promote to planning before creating jobs');
-    expect(readyBtn.disabled).toBe(false);
+    expect(draftBtn!.disabled).toBe(true);
+    expect(draftBtn!.title).toBe('Promote to planning before creating jobs');
+    expect(readyBtn!.disabled).toBe(false);
   });
 });

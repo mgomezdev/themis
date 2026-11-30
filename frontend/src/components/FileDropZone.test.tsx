@@ -28,7 +28,7 @@ describe('FileDropZone', () => {
     expect(onUploaded).toHaveBeenCalledTimes(1);
     const sent = api.to('POST', '/api/v1/files/upload');
     expect(sent).toHaveLength(1);
-    expect(((sent[0].body as FormData).get('file') as File).name).toBe('bracket.stl');
+    expect(((sent[0]!.body as FormData).get('file') as File).name).toBe('bracket.stl');
     await waitFor(() => expect(alertText()).toBe('Not a .3mf, .stl or .gcode file: notes.txt'));
   });
 

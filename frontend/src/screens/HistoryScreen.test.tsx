@@ -116,7 +116,7 @@ describe('HistoryScreen', () => {
     await userEvent.type(screen.getByLabelText('Failed gear.stl'), '1');
     await userEvent.click(screen.getByRole('button', { name: 'Save results' }));
 
-    await waitFor(() => expect(api.to('POST', '/api/v1/jobs/1/results')[0].body).toEqual({
+    await waitFor(() => expect(api.to('POST', '/api/v1/jobs/1/results')[0]!.body).toEqual({
       results: [{ project_item_id: 11, quantity_failed: 1 }],
     }));
     await waitFor(() => expect(rowOf('a.3mf').getByText(/Reviewed/)).toBeTruthy());

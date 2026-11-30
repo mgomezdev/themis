@@ -64,7 +64,7 @@ const rowOf = (name: string) => screen.getByText(name, { selector: 'span[title]'
 const saveAndPut = async (api: ReturnType<typeof open>, id: number) => {
   await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(api.to('PUT', `/api/v1/projects/7/items/${id}`)).toHaveLength(1));
-  return api.to('PUT', `/api/v1/projects/7/items/${id}`)[0].body as { group_id: number; quantity: number; pack_rule: string };
+  return api.to('PUT', `/api/v1/projects/7/items/${id}`)[0]!.body as { group_id: number; quantity: number; pack_rule: string };
 };
 const ready = () => screen.findByText('Kit.3mf', { selector: 'span[title]' });
 
@@ -97,7 +97,7 @@ describe('Builder group banner (BIZ-363)', () => {
     await ready();
     drag(rowOf('Widget.stl'), screen.getByTestId('badge-new'));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/groups')).toHaveLength(1));
-    expect((api.to('POST', '/api/v1/projects/7/groups')[0].body as { name: string }).name).toMatch(/^Group \d+$/);
+    expect((api.to('POST', '/api/v1/projects/7/groups')[0]!.body as { name: string }).name).toMatch(/^Group \d+$/);
     expect((await saveAndPut(api, 51)).group_id).toBe(3);
   });
 
@@ -108,7 +108,7 @@ describe('Builder group banner (BIZ-363)', () => {
     await userEvent.click(screen.getByTitle('Add Widget.stl'));
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/items')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/projects/7/items')[0].body).toMatchObject({ file_id: 2, group_id: 2 });
+    expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toMatchObject({ file_id: 2, group_id: 2 });
   });
 });
 
@@ -141,9 +141,9 @@ describe('Builder item sections and bulk edit (BIZ-363)', () => {
     await userEvent.selectOptions(screen.getByLabelText('Move selected to group'), '2');
     await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/items/52')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).toMatchObject({ quantity: 7, pack_rule: 'solo', group_id: 2 });
-    expect(api.to('PUT', '/api/v1/projects/7/items/52')[0].body).toMatchObject({ quantity: 7, pack_rule: 'solo', group_id: 2 });
-    expect(api.to('PUT', '/api/v1/projects/7/items/51')[0].body).toMatchObject({ quantity: 1, pack_rule: 'split', group_id: 1 });
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toMatchObject({ quantity: 7, pack_rule: 'solo', group_id: 2 });
+    expect(api.to('PUT', '/api/v1/projects/7/items/52')[0]!.body).toMatchObject({ quantity: 7, pack_rule: 'solo', group_id: 2 });
+    expect(api.to('PUT', '/api/v1/projects/7/items/51')[0]!.body).toMatchObject({ quantity: 1, pack_rule: 'split', group_id: 1 });
   });
 
   it('a section checkbox selects its rows, and shows mixed when only some are', async () => {
@@ -206,7 +206,7 @@ describe('Builder Groups tab (BIZ-363)', () => {
     expect(await screen.findByDisplayValue('Fine')).toBeTruthy();
     drag(screen.getByTestId('badge-2'), screen.getByTestId('badge-1'));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/groups/order')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/projects/7/groups/order')[0].body).toEqual({ group_ids: [2, 1, 4] });
+    expect(api.to('PUT', '/api/v1/projects/7/groups/order')[0]!.body).toEqual({ group_ids: [2, 1, 4] });
   });
 
   it('a badge dragged onto a later one lands after it (so it can move to the end)', async () => {
@@ -216,6 +216,6 @@ describe('Builder Groups tab (BIZ-363)', () => {
     await screen.findByDisplayValue('Default Group');
     drag(screen.getByTestId('badge-1'), screen.getByTestId('badge-4'));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/groups/order')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/projects/7/groups/order')[0].body).toEqual({ group_ids: [2, 4, 1] });
+    expect(api.to('PUT', '/api/v1/projects/7/groups/order')[0]!.body).toEqual({ group_ids: [2, 4, 1] });
   });
 });

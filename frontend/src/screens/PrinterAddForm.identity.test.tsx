@@ -142,7 +142,7 @@ describe('PrinterAddForm — create body', () => {
     await user.selectOptions(select('Manufacturer'), 'Elegoo');
     await finish(user);
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    const body = to('POST', '/api/v1/printers')[0].body as Record<string, unknown>;
+    const body = to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>;
     expect(body).toMatchObject({
       plugin_id: 'elegoo_centauri', manufacturer_id: 'elegoo', model_id: 'centauri',
       name: 'Elegoo Centauri Carbon',
@@ -158,7 +158,7 @@ describe('PrinterAddForm — create body', () => {
     await user.selectOptions(select('Model'), 'X1 Carbon');
     await finish(user, 'Forge');
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    const body = to('POST', '/api/v1/printers')[0].body as Record<string, unknown>;
+    const body = to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>;
     expect(body).toMatchObject({ name: 'Forge', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'x1c' });
     expect(body).not.toHaveProperty('printer_type');
   });
@@ -172,7 +172,7 @@ describe('PrinterAddForm — create body', () => {
     await user.selectOptions(select('Model'), 'P1S (bambu_b)');
     await finish(user);
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect((to('POST', '/api/v1/printers')[0].body as Record<string, unknown>).plugin_id).toBe('bambu_b');
+    expect((to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>).plugin_id).toBe('bambu_b');
   });
 });
 
@@ -203,7 +203,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await finishFromConnect(user);
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    const body = to('POST', '/api/v1/printers')[0].body as Record<string, any>;
+    const body = to('POST', '/api/v1/printers')[0]!.body as Record<string, any>;
     expect(body.connection_config).toEqual({ ip_address: '10.0.0.9', toolheads: '2' });
     expect(body).not.toHaveProperty('bed_x_mm');                                    // a declared model's bed comes from the declaration
   });
@@ -223,7 +223,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await finishFromConnect(user);
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect(to('POST', '/api/v1/printers')[0].body).toMatchObject({ model_id: 'custom_klipper', bed_x_mm: 410, bed_y_mm: 205.5 });
+    expect(to('POST', '/api/v1/printers')[0]!.body).toMatchObject({ model_id: 'custom_klipper', bed_x_mm: 410, bed_y_mm: 205.5 });
   });
 
   it('a nonsense bed value falls back to the placeholder instead of sending 0 or NaN', async () => {
@@ -235,7 +235,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await finishFromConnect(user);
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect(to('POST', '/api/v1/printers')[0].body).toMatchObject({ bed_x_mm: 250, bed_y_mm: 250 });
+    expect(to('POST', '/api/v1/printers')[0]!.body).toMatchObject({ bed_x_mm: 250, bed_y_mm: 250 });
   });
 
   it('any plugin\'s form defaults are stored, not only Moonraker\'s: a Bambu default the form shows is the value sent', async () => {
@@ -251,7 +251,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await user.click(screen.getByRole('button', { name: /Finish/i }));
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect((to('POST', '/api/v1/printers')[0].body as Record<string, unknown>).connection_config)
+    expect((to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>).connection_config)
       .toEqual({ ip_address: '10.0.0.9', timelapse: '0' });
   });
 

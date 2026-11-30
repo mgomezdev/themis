@@ -48,7 +48,7 @@ describe('OutcomeModal', () => {
     await userEvent.click(save());
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0].body).toEqual({ failures: [] });
+    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0]!.body).toEqual({ failures: [] });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +62,7 @@ describe('OutcomeModal', () => {
     await userEvent.click(save());
 
     await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/77/outcome')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0]!.body).toEqual({
       failures: [{ project_item_id: 11, quantity_failed: 1 }],
     });
   });
@@ -87,7 +87,7 @@ describe('OutcomeModal', () => {
     expect([failedInput('gear.stl').value, failedInput('lid.stl').value]).toEqual(['3', '2']);
     await userEvent.click(save());
     await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/77/outcome')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0]!.body).toEqual({
       failures: [{ project_item_id: 11, quantity_failed: 3 }, { project_item_id: 12, quantity_failed: 2 }],
     });
 

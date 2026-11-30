@@ -17,8 +17,8 @@ describe('maintenance api', () => {
         triggers: [{ id: 1, trigger_type: 'job_count', amount: 10, unit: null }],
       }]), { status: 200 })));
     const items = await getMaintenanceItems();
-    expect(items[0].name).toBe('Wash plate');
-    expect(items[0].triggers[0].trigger_type).toBe('job_count');
+    expect(items[0]!.name).toBe('Wash plate');
+    expect(items[0]!.triggers[0]!.trigger_type).toBe('job_count');
   });
 
   it('createMaintenanceItem posts JSON', async () => {
@@ -45,7 +45,7 @@ describe('maintenance api', () => {
     vi.stubGlobal('fetch', vi.fn(async () =>
       new Response(JSON.stringify([{ name: 'Wash build plate', description: 'x', triggers: [] }]), { status: 200 })));
     const templates = await getMaintenanceTemplates();
-    expect(templates[0].name).toBe('Wash build plate');
+    expect(templates[0]!.name).toBe('Wash build plate');
   });
 
   it('getMaintenanceStatus fetches due rows', async () => {
@@ -55,7 +55,7 @@ describe('maintenance api', () => {
         due: true, last_done_at: '2026-01-01T00:00:00',
       }]), { status: 200 })));
     const rows = await getMaintenanceStatus();
-    expect(rows[0].due).toBe(true);
+    expect(rows[0]!.due).toBe(true);
   });
 
   it('completeMaintenanceItem posts to the complete endpoint', async () => {

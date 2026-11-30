@@ -61,7 +61,7 @@ describe('PluginSettingsPage', () => {
     expect((range as HTMLInputElement).value).toBe('192.168.x.x');
     await userEvent.click(screen.getByRole('button', { name: 'Scan' }));
     await userEvent.click(await screen.findByRole('button', { name: 'More settings for 192.168.7.30' }));
-    expect(api.to('POST', '/api/v1/printers/discover')[0].body).toEqual({ ranges: ['192.168.x.x'], plugin_id: 'snapmaker' });
+    expect(api.to('POST', '/api/v1/printers/discover')[0]!.body).toEqual({ ranges: ['192.168.x.x'], plugin_id: 'snapmaker' });
     expect(await screen.findByText(/could not tell which model/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /next/i }));
     expect(screen.getByText('IP Address').parentElement!.querySelector('input')!.value).toBe('192.168.7.30');
@@ -122,14 +122,14 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toHaveLength(1));
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { settings: object }).settings)
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)
       .toEqual({ events: ['spool.low'], to_addrs: ['b@x.test', 'c@x.test'] });
   });
 
   it('offers no "Use for" choice for a fan-out capability: every enabled provider serves it', async () => {
     const base = detail();
     const fanOut = detail({ provides: [{ capability: 'notify.channel', version: 1, features: [], selected: false, mode: 'fan_out', status: 'disabled', waiting_on: [] }] });
-    const exclusive = detail({ provides: [{ ...base.provides[0], selected: false, mode: 'exclusive', status: 'not_selected' }] });
+    const exclusive = detail({ provides: [{ ...base.provides[0]!, selected: false, mode: 'exclusive', status: 'not_selected' }] });
 
     stubFetch(routes(fanOut));
     const { unmount } = render(<PluginSettingsPage pluginId="demo_inv" />);
@@ -152,18 +152,18 @@ describe('PluginSettingsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { secrets: object }).secrets).toEqual({});          // omitted = keep
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { secrets: object }).secrets).toEqual({});          // omitted = keep
 
     await userEvent.type(key, 'new-key');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toHaveLength(2));
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[1].body as { secrets: object }).secrets).toEqual({ api_key: 'new-key' });
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[1]!.body as { secrets: object }).secrets).toEqual({ api_key: 'new-key' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Clear Api Key' }));
     expect(screen.getByText('Will be cleared on save')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toHaveLength(3));
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[2].body as { secrets: object }).secrets).toEqual({ api_key: '' });
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[2]!.body as { secrets: object }).secrets).toEqual({ api_key: '' });
   });
 
   it('saves edited settings with numbers as numbers and blanks as null', async () => {
@@ -177,7 +177,7 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await screen.findByRole('status');
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { settings: Record<string, unknown> }).settings)
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: Record<string, unknown> }).settings)
       .toMatchObject({ url: 'http://demo.test', sync_interval_minutes: 30, max_disconnect_minutes: 45 });
   });
 
@@ -191,7 +191,7 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
 
     expect((await screen.findByTestId('test-result')).textContent).toBe('Connected (version 1.9)');
-    expect((api.to('POST', '/api/v1/plugins/demo_inv/test')[0].body as { settings: { url: string } }).settings.url).toBe('http://other.test');
+    expect((api.to('POST', '/api/v1/plugins/demo_inv/test')[0]!.body as { settings: { url: string } }).settings.url).toBe('http://other.test');
     expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toEqual([]);                          // nothing saved
   });
 
@@ -225,7 +225,7 @@ describe('PluginSettingsPage', () => {
 
     await userEvent.click(enable);
 
-    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')[0].body).toEqual({ enabled: false }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body).toEqual({ enabled: false }));
     expect((await screen.findByTestId('plugin-health')).textContent).toBe('Disabled');
   });
 
@@ -240,7 +240,7 @@ describe('PluginSettingsPage', () => {
     expect(await screen.findByText('Enabled, not selected')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Use Demo inventory' }));
 
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: 'demo_inv' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: 'demo_inv' }));
   });
 
   it('shows a plugin problem, and a load failure, instead of the form', async () => {
@@ -272,7 +272,7 @@ describe('PluginSettingsPage', () => {
   it('a plugin serving several capabilities gets one "Use for" button per capability it is not selected for', async () => {
     const base = mkPlugin({ id: 'demo_inv', name: 'Demo inventory', active: false });
     const d = detail({ active: false, provides: [
-      { ...base.provides[0], selected: false },
+      { ...base.provides[0]!, selected: false },
       { capability: 'demo_inv.notes', version: 1, features: [], selected: false, status: 'not_selected', waiting_on: [] }] });
     const api = stubFetch(routes(d, { 'PUT /api/v1/capabilities/demo_inv.notes/provider': { capability: 'demo_inv.notes', plugin_id: 'demo_inv', explicit: true } }));
     render(<PluginSettingsPage pluginId="demo_inv" />);
@@ -280,7 +280,7 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Use Demo inventory for demo_inv.notes' }));
 
     expect(screen.getByRole('button', { name: 'Use Demo inventory for inventory.filament' })).toBeTruthy();
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/demo_inv.notes/provider')[0].body).toEqual({ plugin_id: 'demo_inv' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/demo_inv.notes/provider')[0]!.body).toEqual({ plugin_id: 'demo_inv' }));
   });
 
   it('says what a waiting capability is waiting on', async () => {
@@ -324,7 +324,7 @@ describe('PluginSettingsPage', () => {
 
       await waitFor(() => expect(pill()?.textContent).toBe(label));
       expect(pill()!.className).toContain(tone);
-      expect(api.to('POST', '/api/v1/plugins/demo_inv/test')[0].body).toEqual({});          // probes the SAVED settings
+      expect(api.to('POST', '/api/v1/plugins/demo_inv/test')[0]!.body).toEqual({});          // probes the SAVED settings
     });
 
     it('is absent for a plugin that does not opt in (no probe is made)', async () => {
@@ -433,7 +433,7 @@ describe('PluginSettingsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
-    expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { settings: object }).settings)).toEqual(['url']);   // never sent
+    expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)).toEqual(['url']);   // never sent
   });
 
   it('does not render a settings form whose schema version it does not know, but the plugin can still be switched', async () => {

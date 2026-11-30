@@ -13,7 +13,7 @@ describe('live printer topology', () => {
     await screen.findByText('2 configured positions · 1 loaded');
     expect(screen.getByText('T0: 0.6 mm')).toBeInTheDocument();
     expect(calls.map(c => c.url)).toEqual(['/api/v1/printers/7/topology/refresh']);
-    expect(calls[0].body).toEqual({ configuration: { nozzle_sizes_mm: [.6] } });
+    expect(calls[0]!.body).toEqual({ configuration: { nozzle_sizes_mm: [.6] } });
   });
   it('reports refresh failure without replacing the last display', async () => {
     stubFetch({ 'POST /api/v1/printers/7/topology/refresh': new Reply(502, { detail: 'Refresh failed' }) });

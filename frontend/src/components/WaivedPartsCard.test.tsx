@@ -21,10 +21,10 @@ describe('WaivedPartsCard (BIZ-365)', () => {
     expect(await screen.findByText(/Bracket\.stl/)).toBeTruthy();
     expect(screen.getByText(/failed 2× here/).textContent).toContain('Kit A, Kit B');
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Test print' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Test print' })[0]!);
     await waitFor(() => expect(api.to('POST', '/api/v1/printers/7/waivers/4/test-print')).toHaveLength(1));
     expect(await screen.findByText(/next print/)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear' })[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear' })[1]!);
     await waitFor(() => expect(api.to('DELETE', '/api/v1/printers/7/waivers/5')).toHaveLength(1));
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     await waitFor(() => expect(api.to('DELETE', '/api/v1/printers/7/waivers')).toHaveLength(1));

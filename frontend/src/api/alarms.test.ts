@@ -39,7 +39,7 @@ describe('alarms api', () => {
     expect(calls.map(c => `${c.method} ${c.url}`)).toEqual([
       'POST /api/v1/alarms/5/acknowledge', 'POST /api/v1/alarms/acknowledge-all',
       'POST /api/v1/alarms/acknowledge-all?printer_id=3', 'PUT /api/v1/alarms/settings']);
-    expect(calls[3].body).toEqual({ min_severity: 'error' });
+    expect(calls[3]!.body).toEqual({ min_severity: 'error' });
   });
 });
 
@@ -53,11 +53,11 @@ describe('useAlarmSummary', () => {
     await waitFor(() => expect(result.current.count).toBe(1));
 
     count = 4;
-    act(() => { MockWS.instances[0].onmessage?.({ data: JSON.stringify({ type: 'printer_state', data: {} }) }); });
+    act(() => { MockWS.instances[0]!.onmessage?.({ data: JSON.stringify({ type: 'printer_state', data: {} }) }); });
     await new Promise(r => setTimeout(r, 20));
     expect(result.current.count).toBe(1);                                  // an unrelated event does not reload
 
-    act(() => { MockWS.instances[0].onmessage?.({ data: JSON.stringify({ type: 'alarms_changed', data: { printer_id: 1 } }) }); });
+    act(() => { MockWS.instances[0]!.onmessage?.({ data: JSON.stringify({ type: 'alarms_changed', data: { printer_id: 1 } }) }); });
     await waitFor(() => expect(result.current.count).toBe(4));
   });
 

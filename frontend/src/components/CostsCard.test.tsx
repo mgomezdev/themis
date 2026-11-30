@@ -62,7 +62,7 @@ describe('CostsCard', () => {
     await userEvent.click(add);
 
     await screen.findByTestId('labor-9');
-    expect(api.to('POST', URL)[0].body).toEqual({ minutes: 45, logged_on: '2026-09-10', note: 'packing' });
+    expect(api.to('POST', URL)[0]!.body).toEqual({ minutes: 45, logged_on: '2026-09-10', note: 'packing' });
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect((screen.getByLabelText('Labour minutes') as HTMLInputElement).value).toBe('');
   });

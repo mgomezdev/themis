@@ -35,7 +35,7 @@ describe('FileEligibilityEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save eligibility' }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(api.to('PUT', '/api/v1/files/5/eligibility')[0].body).toEqual({ model_uuids: ['x2'] });
+    expect(api.to('PUT', '/api/v1/files/5/eligibility')[0]!.body).toEqual({ model_uuids: ['x2'] });
     expect(screen.queryByRole('status')).toBeNull();                                      // no longer "unknown"
     expect(screen.queryByRole('alert')).toBeNull();                                       // a non-empty set saves without the prompt
   });
@@ -78,7 +78,7 @@ describe('FileEligibilityEditor', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save with no printers' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/files/5/eligibility')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/files/5/eligibility')[0].body).toEqual({ model_uuids: [] });
+    expect(api.to('PUT', '/api/v1/files/5/eligibility')[0]!.body).toEqual({ model_uuids: [] });
   });
 
   it('cancelling the empty-set prompt saves nothing', async () => {
