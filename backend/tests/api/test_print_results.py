@@ -75,8 +75,6 @@ async def test_clearing_with_a_partial_failure_records_it_and_requeues_exactly_t
     assert sorted((c.printer_id, c.print_profile) for c in cfgs) == [(a, "0.20mm"), (b, "0.20mm")]   # same printers + profile
 
     log = (await client.get(f"/api/v1/projects/{pid}/failures")).json()
-    from tests.api.test_response_contracts import assert_carries
-    assert_carries("project_failure", log[0])
     assert [(e["project_item_id"], e["printer_id"], e["quantity_failed"], e["resolution"]) for e in log] == [(item, a, 1, "requeued")]
     assert log[0]["file_name"] == "part.stl" and log[0]["printer_name"] == "A" and log[0]["created_at"]
 
@@ -153,9 +151,7 @@ async def test_plate_results_offers_the_unreported_project_job_then_nothing(
     pid, item, job_id, a, _ = await _setup(client, upload_3mf, create_printer, tmp_path)
     assert (await client.get(f"/api/v1/printers/{a}/plate-results")).json()["job_id"] is None      # still queued
     await _printed(session_factory, job_id, a)
-    from tests.api.test_response_contracts import assert_carries
     r = (await client.get(f"/api/v1/printers/{a}/plate-results")).json()
-    assert_carries("plate_results", r)
     assert r == {"job_id": job_id, "project_id": pid, "parts": [{"project_item_id": item, "file_name": "part.stl", "quantity": 3}],
                  "test_print_waiver_id": None, "print_failed": False}
     await _clear(client, tmp_path, a, job_id, {})

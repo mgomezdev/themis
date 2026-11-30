@@ -1,20 +1,9 @@
 // frontend/src/api/apiKeys.ts
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
-export interface ApiKeyOut {
-  id: number;
-  name: string;
-  key_prefix: string;
-  scopes: string[];
-  enabled: boolean;
-  created_at: string;
-  last_used_at: string | null;
-  revoked_at: string | null;
-}
-
-export interface ApiKeyCreated extends ApiKeyOut {
-  key: string;
-}
+export type ApiKeyOut = Schemas['ApiKeyOut'];
+export type ApiKeyCreated = Schemas['ApiKeyCreatedOut'];
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
@@ -40,7 +29,7 @@ export const revokeApiKey = (id: number) =>
   request<ApiKeyOut>(`/api/v1/api-keys/${id}/revoke`, { method: 'POST' });
 
 export const deleteApiKey = (id: number) =>
-  request<{ ok: boolean }>(`/api/v1/api-keys/${id}`, { method: 'DELETE' });
+  request<Schemas['ApiKeyDeletedOut']>(`/api/v1/api-keys/${id}`, { method: 'DELETE' });
 
 /** Mirrors the backend scope registry (app/auth.py) — hand-written, no shared codegen. */
 export interface ScopeGroup {

@@ -1,52 +1,16 @@
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
-export interface SyncOk {
-  status: 'ok';
-  bytes: number;
-}
+export type SyncOk = Schemas['CatalogSyncedOut'];
 
-export interface PrinterPendingEntry {
-  field: string;
-  stale_value: string;
-  options_kind: 'machine' | 'filament';
-  required: true;
-  affected_printer_ids: number[];
-  affected_printer_names: string[];
-  affected_slots: (number | null)[];
-}
+// `options_kind` is a plain string in the OpenAPI schema; the backend only emits these values.
+export type PrinterPendingEntry = Refine<Schemas['PendingPrinterRemapOut'], { options_kind: 'machine' | 'filament' }>;
+export type JobPendingEntry = Refine<Schemas['PendingJobRemapOut'], { options_kind: 'process' | 'filament' }>;
+export type InventoryPendingEntry = Schemas['PendingInventoryRemapOut'];
 
-export interface JobPendingEntry {
-  field: string;
-  stale_value: string;
-  options_kind: 'process' | 'filament';
-  required: false;
-  affected_config_ids: number[];
-  affected_file_names: string[];
-}
-
-export interface InventoryPendingEntry {
-  printer_preset: string;
-  stale_name: string;
-  required: false;
-  affected_filament_ids: number[];
-  affected_filament_names: string[];
-}
-
-export interface PendingRemaps {
-  status: 'pending_remaps';
-  sync_id: string;
-  pending: {
-    printers: PrinterPendingEntry[];
-    jobs: JobPendingEntry[];
-    inventory_filaments: InventoryPendingEntry[];
-  };
-  options: {
-    machine: string[];
-    process: string[];
-    filament: string[];
-  };
-  inventory_error: string | null;
-}
+export type PendingRemaps = Refine<Schemas['CatalogPendingOut'], {
+  pending: { printers: PrinterPendingEntry[]; jobs: JobPendingEntry[]; inventory_filaments: InventoryPendingEntry[] };
+}>;
 
 export type SyncResponse = SyncOk | PendingRemaps;
 
@@ -60,7 +24,7 @@ export interface InventoryResolution {
   printer_preset: string;
   stale_name: string;
   new_name: string | null;
-  affected_filament_ids: number[];
+  affected_filament_ids: (number | string)[];
 }
 
 export interface Resolutions {
@@ -69,11 +33,7 @@ export interface Resolutions {
   inventory_filaments: InventoryResolution[];
 }
 
-export interface ConfirmResult {
-  status: 'ok';
-  applied: { printers: number; jobs: number; inventory_filaments: number };
-  inventory_failures: string[];
-}
+export type ConfirmResult = Schemas['RemapConfirmedOut'];
 
 /** How many references a confirmed remap rewrote, whatever they were (printers, jobs, inventory materials). */
 export const appliedRemapTotal = (r: ConfirmResult): number => r.applied.printers + r.applied.jobs + r.applied.inventory_filaments;

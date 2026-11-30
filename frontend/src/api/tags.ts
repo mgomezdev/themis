@@ -1,14 +1,9 @@
 // frontend/src/api/tags.ts
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
-export interface Tag {
-  id: number;
-  name: string;
-  color: string;
-  category: string;
-  usage_count: number;
-}
+export type Tag = Schemas['TagWithUsageOut'];
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);

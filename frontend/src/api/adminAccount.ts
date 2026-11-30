@@ -1,12 +1,7 @@
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
-export interface AdminAccount {
-  username: string;
-  password_set: boolean;
-  allow_local_login: boolean;
-  /** API keys (not login sessions) that can manage keys — still work when sign-in is required. */
-  full_access_keys: number;
-}
+export type AdminAccount = Schemas['AdminAccountOut'];
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);

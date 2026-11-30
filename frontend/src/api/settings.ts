@@ -1,12 +1,9 @@
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
 const BASE = '/api/v1/settings';
 
-export interface WebhookConfig {
-  url: string | null;
-  has_secret: boolean;
-  events: string[];
-}
+export type WebhookConfig = Schemas['WebhookConfigOut'];
 
 // The secret never round-trips from the backend (see backend-review.md "Secrets").
 // Omit `secret` to leave it unchanged, "" to clear it, or a new value to set it.
@@ -32,11 +29,7 @@ export async function saveWebhookConfig(cfg: WebhookConfigUpdate): Promise<Webho
   return resp.json();
 }
 
-export interface FleetImportReport {
-  imported: number;
-  skipped: number;
-  warnings: string[];
-}
+export type FleetImportReport = Schemas['FleetImportReport'];
 
 export async function downloadFleetBackup(): Promise<void> {
   const resp = await apiFetch(`${BASE}/fleet-backup`);

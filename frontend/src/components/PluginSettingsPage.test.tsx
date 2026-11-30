@@ -24,6 +24,8 @@ const detail = (over: Partial<PluginDetail> = {}): PluginDetail => ({
     required: ['url'],
   },
   state: {},
+  printer_discovery: false, settings_schema_version: 1,
+  data: { host_api: 1, supported_host_api: [1], table_prefix: 'demo_inv_', tables: [], migrations: { shipped: [], applied: [] } },
   ...over,
 });
 

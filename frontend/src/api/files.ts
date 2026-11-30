@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryFile, FolderNode } from '../data/types';
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
@@ -34,10 +35,10 @@ export const getFolderTree = () => request<FolderNode>('/api/v1/files/tree');
 /** Real on-disk folder hierarchy incl. empty folders (for the move picker). */
 export const getFolderDirs = () => request<FolderNode>('/api/v1/files/dirs');
 
-export interface FileEligibility {
-  known: boolean;
-  models: { model_uuid: string; source: 'manual' | 'target' | 'equivalent' | 'backfill'; display_name: string; manufacturer_name: string }[];
-}
+// `source` is a plain string in the OpenAPI schema; the backend only emits these values.
+export type FileEligibility = Refine<Schemas['FileEligibilityOut'], {
+  models: Refine<Schemas['EligibleModelOut'], { source: 'manual' | 'target' | 'equivalent' | 'backfill' }>[];
+}>;
 
 export const getFileEligibility = (id: number) => request<FileEligibility>(`/api/v1/files/${id}/eligibility`);
 
@@ -54,15 +55,15 @@ export async function uploadLibraryFile(file: File, folder?: string, eligibleMod
 }
 
 export const createFolder = (path: string) =>
-  request<{ path: string }>('/api/v1/files/folders', jsonInit('POST', { path }));
+  request<Schemas['FolderPathOut']>('/api/v1/files/folders', jsonInit('POST', { path }));
 export const deleteFolder = (path: string) =>
-  request<{ deleted: string }>(
+  request<Schemas['FolderDeletedOut']>(
     `/api/v1/files/folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
 export const updateFile = (id: number, b: { name?: string; folder?: string }) =>
   request<LibraryFile>(`/api/v1/files/${id}`, jsonInit('PATCH', b));
-export interface CachedVersionRef { id: number; file_id: number; name: string; folder: string }
+export type CachedVersionRef = { id: number; file_id: number; name: string; folder: string };
 export type DeleteFileResult =
-  | { deleted: number; deleted_versions: number[] }
+  | Schemas['FileDeletedOut']
   | { needsChoice: true; versions: CachedVersionRef[] };
 
 /** Delete a library file. A model with cached sliced versions answers 409 with them until `versions` says what to do
@@ -86,36 +87,19 @@ export const addFileTag = (id: number, tagId: number) =>
 export const removeFileTag = (id: number, tagId: number) =>
   request<unknown>(`/api/v1/files/${id}/tags/${tagId}`, { method: 'DELETE' });
 export const rescanLibrary = () =>
-  request<{ added: number; moved: number; removed: number; missing: number }>(
+  request<Schemas['app__api__schemas__files__RescanOut']>(
     '/api/v1/files/rescan', { method: 'POST' });
 /** A cached sliced version of a model (BIZ-193): what it was sliced with, and whether it's still a good match. */
-export interface SlicedVersion {
-  provider_plugin_id: string | null;
-  id: number;
-  file_id: number;
-  name: string;
+// `kind`, `filament_presets`, `bed_type`, `overrides` and `stale_reasons` are looser in the OpenAPI schema, so they are narrowed here.
+// `stale`: presets or OrcaSlicer changed since (null = couldn't tell, sidecar unreachable). `printable_now`: an enabled printer of
+// that make/model can print it now. `model_uuids`: printer models whose slicer profile this was sliced for (BIZ-294).
+export type SlicedVersion = Refine<Schemas['SlicedVersionOut'], {
   kind: 'gcode' | 'gcode_3mf';
-  plate_number: number;
-  machine_preset: string;
-  process_preset: string;
   filament_presets: string[];
-  filament_type: string;
-  filament_color: string;
   bed_type: string | null;
   overrides: Record<string, string>;
-  estimated_seconds: number | null;
-  filament_grams: number | null;
-  created_at: string;
-  /** The model changed since this was sliced. */
-  source_changed: boolean;
-  /** Presets or OrcaSlicer changed since (null = couldn't tell — sidecar unreachable). */
-  stale: boolean | null;
   stale_reasons: ('presets_changed' | 'slicer_version_changed')[];
-  /** An enabled printer of that make/model can print it now. */
-  printable_now: boolean;
-  /** The printer models whose slicer profile this was sliced for (BIZ-294); empty when no model maps that machine profile. */
-  model_uuids: string[];
-}
+}>;
 
 export const getSlicedVersions = (fileId: number, plate?: number) =>
   request<SlicedVersion[]>(`/api/v1/files/${fileId}/sliced-versions${plate != null ? `?plate=${plate}` : ''}`);
@@ -136,6 +120,6 @@ export function useFiles(filter: FileFilter): { files: LibraryFile[]; refetch: (
 }
 
 /** One object of a 3MF (BIZ-356), for picking a project item. */
-export interface ModelObject { id: string; name: string; instances: number }
+export type ModelObject = Schemas['ModelObjectOut'];
 
 export const getModelObjects = (id: number) => request<ModelObject[]>(`/api/v1/files/${id}/objects`);

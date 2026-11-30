@@ -1,34 +1,12 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
-export interface AnalyticsStats {
-  completed: number;
-  failed: number;
-  cancelled: number;
-  /** Percent 0–100; null when no job completed or failed in the range. */
-  success_rate: number | null;
-  print_seconds: number;
-  filament_grams: number;
-  /** null when no completed job has a recorded cost. */
-  filament_cost: number | null;
-}
-
-export interface AnalyticsRange { start: string; end: string; days: number }
-
-export interface AnalyticsPrinter extends AnalyticsStats {
-  printer_id: number;
-  name: string;
-  utilization_pct: number;
-}
-
-export interface AnalyticsMaterial { material: string; grams: number; jobs: number }
-
-export interface FleetAnalytics {
-  range: AnalyticsRange;
-  totals: AnalyticsStats;
-  printers: AnalyticsPrinter[];
-  materials: AnalyticsMaterial[];
-}
+export type AnalyticsStats = Schemas['AnalyticsTotals'];
+export type AnalyticsRange = Schemas['AnalyticsRange'];
+export type AnalyticsPrinter = Schemas['AnalyticsPrinter'];
+export type AnalyticsMaterial = Schemas['AnalyticsMaterial'];
+export type FleetAnalytics = Schemas['FleetAnalyticsOut'];
 
 export async function getFleetAnalytics(start: string, end: string): Promise<FleetAnalytics> {
   const r = await apiFetch(`/api/v1/fleet/analytics?start=${start}&end=${end}`);

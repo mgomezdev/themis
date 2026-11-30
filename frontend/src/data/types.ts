@@ -1,3 +1,4 @@
+import type { Refine, Schemas } from '../api/schemaTypes';
 export interface Material {
   name: string;
   type: string;
@@ -166,44 +167,15 @@ export type StatusKey =
   | 'paused' | 'error' | 'offline' | 'idle' | 'ready' | 'complete'
   | 'hold' | 'in_progress' | 'partial' | 'blocked' | 'failed' | 'cancelled';
 
-export interface LibraryFile {
-  id: number;
-  original_filename: string;
-  relative_path: string;
-  folder: string;
-  size_bytes: number;
-  plate_count: number;
-  uploaded_at: string;
-  missing: boolean;
-  tags: { id: number; name: string; color: string; category: string }[];
-  thumbnail_url: string | null;
-  plate_thumbnails: { plate_number: number; thumbnail_url: string }[];
-  /** 3mf / stl = sliceable model; gcode / gcode_3mf = pre-sliced (BIZ-190). */
+// `kind` and the cached version's `filament_presets` are looser in the OpenAPI schema (plain string / JSON), so they are narrowed here.
+/** `kind`: 3mf / stl = sliceable model; gcode / gcode_3mf = pre-sliced (BIZ-190). `sliced_version_count`: how many cached versions this model has (BIZ-196).
+ *  `sliced_version`: set when this file IS a cached version of a model. `eligibility` (pre-sliced G-code only, BIZ-263): `known` false =
+ *  legacy/unknown machine eligibility; `model_uuids` = printer models it may be sent to (registry ids); null for model files. */
+export type LibraryFile = Refine<Schemas['LibraryFileOut'], {
   kind: 'stl' | '3mf' | 'gcode' | 'gcode_3mf';
-  /** Slicing cache: how many cached versions this model has (BIZ-196). */
-  sliced_version_count: number;
-  /** Slicing cache: set when this file IS a cached version of a model. */
   sliced_version: SlicedVersionSummary | null;
-  /** Pre-sliced G-code only (BIZ-263): `known` false = legacy/unknown machine eligibility; `model_uuids` = printer models it may be
-   *  sent to (registry ids). Null for model files, which the slicer targets at the printer. */
-  eligibility: { known: boolean; model_uuids: string[] } | null;
-}
+}>;
 
-export interface SlicedVersionSummary {
-  id: number;
-  source_file_id: number | null;
-  source_filename: string | null;
-  plate_number: number;
-  machine_preset: string;
-  process_preset: string;
-  filament_presets: string[];
-  filament_type: string;
-  filament_color: string;
-}
+export type SlicedVersionSummary = Refine<Schemas['SlicedVersionSummaryOut'], { filament_presets: string[] }>;
 
-export interface FolderNode {
-  name: string;
-  path: string;
-  count: number;
-  children: Record<string, FolderNode>;
-}
+export type FolderNode = Schemas['FolderNodeOut'];
