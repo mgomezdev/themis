@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import PartSize, Printer, Project, ProjectItem, UploadedFile
 from . import filament_matching, gcode_eligibility, part_waivers, project_groups
+from ..ids import FileId
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ def _measure_files(store, constructor, wanted: dict[str, tuple[str, list[dict]]]
     return out
 
 
-async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dict[int, UploadedFile],
+async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dict[FileId, UploadedFile],
                      constructor) -> dict[int, tuple[float, float, float] | None]:
     """{item id: (x, y, z) | None}: cached sizes, the rest measured (one call per file) and cached."""
     from .library_store import get_library_store

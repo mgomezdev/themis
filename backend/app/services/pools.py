@@ -24,6 +24,7 @@ from . import filament_matching, part_waivers, project_groups
 from .library_store import get_library_store
 from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter
 from ..enums import JobStatus
+from ..ids import JobId, PrinterId
 
 POOL = "pool"
 
@@ -130,7 +131,7 @@ def _next_plate(store, constructor, wanted, target, max_parts):
         return artifact.path.read_bytes(), copies
 
 
-async def pack_plate(factory, group_id: int, printer_id: int, constructor, skip_items: frozenset = frozenset()) -> int | None:
+async def pack_plate(factory, group_id: int, printer_id: PrinterId, constructor, skip_items: frozenset = frozenset()) -> JobId | None:
     """Pack `printer`'s next plate from the pool and queue it as a job for that printer alone; the job id, or None when the
     pool has nothing this printer can take any more. Raises `NothingFits` / `ProviderError` from the constructor. The pack call
     runs in a worker thread with no session open; the caller serialises packs per pool, so nothing is reserved twice."""

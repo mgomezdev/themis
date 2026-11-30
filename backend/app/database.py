@@ -9,7 +9,10 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy import Integer
 from sqlalchemy.orm import DeclarativeBase
+
+from .ids import CustomerId, FileId, JobId, OrderId, PrinterId, ProjectId
 
 # Docker sets THEMIS_DATA_DIR=/data; locally fall back to <repo-root>/data
 _default_data_dir = Path(__file__).resolve().parent.parent.parent / "data"
@@ -33,7 +36,10 @@ def _set_sqlite_pragmas(dbapi_conn, _):
 
 
 class Base(DeclarativeBase):
-    pass
+    # Typed row IDs (`app/ids.py`) are `NewType`s over int: map them to the same INTEGER column a bare `int` gets.
+    type_annotation_map = {
+        PrinterId: Integer, JobId: Integer, ProjectId: Integer, FileId: Integer, OrderId: Integer, CustomerId: Integer,
+    }
 
 
 def rows_affected(result: Result[Any]) -> int:

@@ -11,6 +11,7 @@ from ...auth import require_scope
 from ...database import get_session
 from ...services.printer_images import printer_image_path
 from .printers import _get_or_404, router
+from ...ids import PrinterId
 
 
 @router.get(
@@ -19,7 +20,7 @@ from .printers import _get_or_404, router
     responses={404: {"description": "Printer not found, or its plugin declares no picture for the model"}},
     dependencies=[Depends(require_scope("printers:read"))],
 )
-async def printer_image(printer_id: int, session: AsyncSession = Depends(get_session)) -> FileResponse:
+async def printer_image(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> FileResponse:
     printer = await _get_or_404(printer_id, session)
     path = printer_image_path(printer.plugin_id, printer.model_id)
     if path is None:

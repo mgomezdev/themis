@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import CostConfig, Job, Printer, ProjectLabor, ProjectPart
 from ..enums import JobStatus
+from ..ids import ProjectId
 
 CATEGORIES = ("filament", "machine", "labour", "parts")
 
@@ -67,7 +68,7 @@ def compute(jobs: Iterable[Job], labor: Iterable[ProjectLabor], parts: Iterable[
     return out
 
 
-async def costs_by_project(session: AsyncSession, project_ids: list[int], jobs_by_project: dict[int, list[Job]]) -> dict[int, dict]:
+async def costs_by_project(session: AsyncSession, project_ids: list[ProjectId], jobs_by_project: dict[ProjectId, list[Job]]) -> dict[int, dict]:
     """Costs for several projects with constant queries (jobs are passed in, already loaded)."""
     if not project_ids:
         return {}

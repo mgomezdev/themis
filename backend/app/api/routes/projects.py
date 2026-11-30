@@ -30,6 +30,7 @@ from ...services.providers.construction import get_project_constructor
 from ...services.library_store import get_library_store
 from ...services.library_scanner import is_presliced_name, refresh_content_hash
 from ...enums import JobStatus
+from ...ids import CustomerId, ProjectId
 
 # Collaborators project_children.py / project_generate.py call as `_projects.<name>` rather than importing themselves:
 # tests swap them out on THIS module (`patch("app.api.routes.projects.get_project_constructor")`).
@@ -82,7 +83,7 @@ class ProjectCreate(BaseModel):
     # Staff/API-created projects default to "queued" (unchanged behavior); customer drafts
     # are created via the customer portal.
     stage: str = "queued"
-    customer_id: Optional[int] = None
+    customer_id: Optional[CustomerId] = None
 
     @field_validator("payment_status")
     @classmethod
@@ -108,7 +109,7 @@ class ProjectPatch(BaseModel):
     price: Optional[float] = None  # send null to clear
     price_visible: Optional[bool] = None  # show the quote (price, paid, balance) in the customer portal
     payment_status: Optional[str] = None
-    customer_id: Optional[int] = None  # send null to unassign
+    customer_id: Optional[CustomerId] = None  # send null to unassign
 
     @field_validator("payment_status")
     @classmethod
@@ -411,7 +412,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
     }
 
 
-async def _valid_customer_id(customer_id: Optional[int], session: AsyncSession) -> Optional[int]:
+async def _valid_customer_id(customer_id: Optional[CustomerId], session: AsyncSession) -> Optional[CustomerId]:
     if customer_id is not None and await session.get(Customer, customer_id) is None:
         raise HTTPException(404, f"Customer {customer_id} not found")
     return customer_id
@@ -445,7 +446,7 @@ async def list_projects(
     rows = (await session.execute(q)).scalars().all()
     # Costs for every listed project in a constant number of queries (not 4 per project).
     ids = [p.id for p in rows]
-    jobs_by_project: dict[int, list[Job]] = {i: [] for i in ids}
+    jobs_by_project: dict[ProjectId, list[Job]] = {i: [] for i in ids}
     if ids:
         for j in (await session.execute(select(Job).where(Job.project_id.in_(ids)))).scalars().all():
             if j.project_id is not None:

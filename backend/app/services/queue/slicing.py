@@ -33,6 +33,7 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus
+from ...ids import JobId, PrinterId
 
 
 class SlicingMixin(EngineContract):
@@ -104,7 +105,7 @@ class SlicingMixin(EngineContract):
                 return (v, f), True
         return None, bool(rows)
 
-    async def _run_slice_and_print(self, job_id: int, printer_id: int, plate_number: int, slice_only: bool = False,
+    async def _run_slice_and_print(self, job_id: JobId, printer_id: PrinterId, plate_number: int, slice_only: bool = False,
                                    cache_only_version: int | None = None, provider_id: str | None = None) -> None:
         # cache_only_version: the claim passed with Laminus down because this cached version matched (BIZ-201) — print
         # exactly it, and never fall through to a slice that can't run.
@@ -300,12 +301,12 @@ class SlicingMixin(EngineContract):
         await self._broadcast_job(job_id)
         await self._do_upload_and_print(job_id, printer_id, gcode_path, plate_number, filament_selection)
 
-    def _slice_request(self, job_id: int, printer_id: int, plate_number: int,
+    def _slice_request(self, job_id: JobId, printer_id: PrinterId, plate_number: int,
                        p: dict, provider_id: str | None = None) -> tuple[SliceRequest, list | None]:
         return _qe.build_slice_request(job_id, printer_id, plate_number, p, self._mgr.get_client(printer_id), provider_id)
 
     async def _use_cached_slice(
-        self, job_id: int, printer_id: int, source_file_id: int | None,
+        self, job_id: JobId, printer_id: PrinterId, source_file_id: int | None,
         inputs: "slice_cache.CacheKeyInputs | None", allow: bool, only_version_id: int | None = None,
     ) -> str | None:
         """When the job allows it, find a cached version matching this exact slice and stage a private copy of it to
@@ -389,7 +390,7 @@ class SlicingMixin(EngineContract):
         slice_cache.log_event("hit_slice_skipped", **base, **detail)
         return staged
 
-    async def _release_cache_only_claim(self, job_id: int, printer_id: int, reason: str) -> None:
+    async def _release_cache_only_claim(self, job_id: JobId, printer_id: PrinterId, reason: str) -> None:
         """A claim made on a cached version while Laminus was down (BIZ-201) found it gone by dispatch: give the job
         back as if the health gate had failed — blocked, printer released, config NOT marked slice_failed — so it
         retries on its own when Laminus returns or another printer has a version."""
@@ -406,7 +407,7 @@ class SlicingMixin(EngineContract):
             await self._publish_job_event("job.blocked", job_id, printer_id, "core", {"reason": reason, "phase": "queue"},
                                           dedup=f"job.blocked:{job_id}:{_qe._now()}")
 
-    async def _record_cache_decision(self, job_id: int, info: dict) -> None:
+    async def _record_cache_decision(self, job_id: JobId, info: dict) -> None:
         async with self._factory() as session:
             job = await session.get(Job, job_id)
             if job is not None:
@@ -417,7 +418,7 @@ class SlicingMixin(EngineContract):
                 job.slice_cache_info = info
                 await session.commit()
 
-    def _stage_gcode(self, job_id: int, source_key: str, original_filename: str) -> str:
+    def _stage_gcode(self, job_id: JobId, source_key: str, original_filename: str) -> str:
         """Copy a pre-sliced upload (.gcode or .gcode.3mf), read from the library store by `source_key`, into the job's
         gcode dir (where slicer output would have gone), keeping its full extension — the printer tells the two apart by it.
         The staging dir is the job's local working copy (intentionally local, docs/architecture/artifact-storage.md G1/C3).
@@ -437,7 +438,7 @@ class SlicingMixin(EngineContract):
             raise OSError(f"could not read {source_key!r} from the library: {exc}") from exc
         return str(dest)
 
-    async def _handle_slice_failure(self, job_id: int, printer_id: int, error: str) -> None:
+    async def _handle_slice_failure(self, job_id: JobId, printer_id: PrinterId, error: str) -> None:
         # A slicing issue blocks the job (per queue policy). This printer's config
         # is marked failed so it won't retry; another compatible printer can still
         # rescue it on a later check (its config isn't failed, so it re-evaluates).
@@ -471,7 +472,7 @@ class SlicingMixin(EngineContract):
         await self._publish_job_event("job.blocked", job_id, printer_id, "core", {"reason": f"slicing failed: {error}", "phase": "queue"},
                                       dedup=f"job.blocked:{job_id}:{_qe._now()}")
 
-    async def _fail_job_post_slice(self, job_id: int, printer_id: int, reason: str | None = None) -> None:
+    async def _fail_job_post_slice(self, job_id: JobId, printer_id: PrinterId, reason: str | None = None) -> None:
         async with self._factory() as session:
             job = await session.get(Job, job_id)
             if job:

@@ -40,6 +40,8 @@ from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
 from ...enums import JobStatus
+from ...ids import PrinterId
+from ...ids import JobId
 
 async def _fetch_sidecar_catalog() -> Catalog | None:
     """Return the Themis-side catalog cache (never calls the slicing provider directly)."""
@@ -167,7 +169,7 @@ class PartResult(BaseModel):
 
 class PlateResults(BaseModel):
     """What printed on the plate being cleared (BIZ-364). Parts not listed all succeeded."""
-    job_id: Optional[int] = None
+    job_id: Optional[JobId] = None
     results: list[PartResult] = []
     clear_waiver: bool = False        # BIZ-365: the job was a test print and it came out fine: clear its printer's waiver
 
@@ -287,14 +289,14 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
     }
 
 
-async def _get_or_404(printer_id: int, session: AsyncSession) -> Printer:
+async def _get_or_404(printer_id: PrinterId, session: AsyncSession) -> Printer:
     printer = await session.get(Printer, printer_id)
     if printer is None:
         raise HTTPException(404, f"Printer {printer_id} not found")
     return printer
 
 
-def _get_connected_client(printer_id: int):
+def _get_connected_client(printer_id: PrinterId):
     try:
         client = printer_manager.get_client(printer_id)
     except ValueError as exc:
@@ -696,7 +698,7 @@ async def test_connection(body: TestConnectionRequest) -> dict:
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def get_profiles(
-    printer_id: int,
+    printer_id: PrinterId,
     file_id: int | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -725,7 +727,7 @@ async def get_profiles(
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def get_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     printer = await _get_or_404(printer_id, session)
@@ -742,7 +744,7 @@ async def get_printer(
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def slot_conflicts(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Indexes of the slots in conflict (a hardware-reported slot whose bound spool's material differs in a part known on both
@@ -762,7 +764,7 @@ async def slot_conflicts(
     dependencies=[Depends(require_scope("printers:write"))],
 )
 async def update_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     body: PrinterUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -782,7 +784,7 @@ async def update_printer(
     return _to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer))
 
 
-async def _save_printer_edit(printer_id: int, body: PrinterUpdate, session: AsyncSession) -> tuple[Printer, bool, bool]:
+async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session: AsyncSession) -> tuple[Printer, bool, bool]:
     printer = await _get_or_404(printer_id, session)
     old_model_uuid = printer.model_uuid
     topology_contents_changed = False
@@ -897,7 +899,7 @@ async def _save_printer_edit(printer_id: int, body: PrinterUpdate, session: Asyn
     responses={404: {"description": "Printer not found"}},
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def test_saved_printer(printer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def test_saved_printer(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
     """Connect the printer with its stored config. Success makes it `configured` (and leaves it connected); failure records why in
     `config_error`. A printer missing a required field is not contacted."""
     await _get_or_404(printer_id, session)
@@ -918,7 +920,7 @@ async def test_saved_printer(printer_id: int, session: AsyncSession = Depends(ge
     dependencies=[Depends(require_scope("printers:write"))],
 )
 async def delete_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> None:
     from datetime import datetime, timezone

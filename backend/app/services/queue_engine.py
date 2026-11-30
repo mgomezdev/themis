@@ -49,6 +49,7 @@ from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
 from .queue import preference
 from ..enums import JobStatus
+from ..ids import JobId, PrinterId
 
 # Collaborators the mixins call as `_qe.<name>` rather than importing themselves: tests swap them out on THIS module
 # (`patch("app.services.queue_engine.notify")`), so this is the one place they are looked up.
@@ -136,7 +137,7 @@ def _slice_params(job, config, printer, uploaded_file, machine_preset: str | Non
     }
 
 
-def build_slice_request(job_id: int, printer_id: int, plate_number: int,
+def build_slice_request(job_id: JobId, printer_id: PrinterId, plate_number: int,
                    p: dict, client, provider_id: str | None = None) -> tuple[SliceRequest, list | None]:
     """The production SliceRequest for `p` (see `_slice_params`) plus the RESOLVED filament map (slot indices —
     part of the cache key)."""
@@ -211,7 +212,7 @@ def build_slice_request(job_id: int, printer_id: int, plate_number: int,
 
 
 def _notification_content(
-    event: str, job_id: int, file_name: str, printer_name: str | None, reason: str | None, origin: str | None = None
+    event: str, job_id: JobId, file_name: str, printer_name: str | None, reason: str | None, origin: str | None = None
 ) -> tuple[str, str]:
     """Build a plain, human-readable (title, message) pair for a job event.
     No templating engine, no config-driven customization — basic per-event
@@ -221,7 +222,7 @@ def _notification_content(
     return title, (f"{origin}: {message}" if origin and origin != "core" else message)
 
 
-def _notification_text(event: str, job_id: int, file_name: str, printer_name: str | None, reason: str | None) -> tuple[str, str]:
+def _notification_text(event: str, job_id: JobId, file_name: str, printer_name: str | None, reason: str | None) -> tuple[str, str]:
     if event == "job.complete":
         title = "Themis: job complete"
         if printer_name:
@@ -316,7 +317,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                 self._slice_queue.task_done()
 
 
-    def cancel_slice(self, *, job_id: int | None = None, printer_id: int | None = None) -> list[int]:
+    def cancel_slice(self, *, job_id: JobId | None = None, printer_id: PrinterId | None = None) -> list[int]:
         """Ask the in-flight production slice(s) of `job_id`, or running for `printer_id`, to stop (BIZ-295: job cancel and printer
         stop). The provider abandons the slice and the dispatch ends without failing the job. Returns the affected job ids."""
         hits = [jid for jid, (pid, _) in getattr(self, "_slice_cancels", {}).items()
@@ -479,7 +480,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             logger.exception("Queue engine error sweeping unmatched jobs")
 
 
-    async def _try_claim_for_printer(self, session: AsyncSession, printer_id: int, slice_only: bool = False) -> None:
+    async def _try_claim_for_printer(self, session: AsyncSession, printer_id: PrinterId, slice_only: bool = False) -> None:
         printer = await session.get(Printer, printer_id)
         if printer is None or not printer.queue_on or not printer.configured or printer.topology is None or printer.topology_error:
             return                   # BIZ-369: only a printer a connection has confirmed takes work
@@ -654,7 +655,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         task.add_done_callback(self._pool_tasks.discard)
         return True
 
-    def _pool_skip(self, gid: int, printer_id: int) -> frozenset:
+    def _pool_skip(self, gid: int, printer_id: PrinterId) -> frozenset:
         """Item ids of pool `gid` that `printer_id` must not be packed again for now (a plate of them was just dropped there)."""
         items, until = self._pool_dropped.get((gid, printer_id), (frozenset(), 0.0))
         if until <= _monotonic():
@@ -662,7 +663,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             return frozenset()
         return items
 
-    async def _pool_plate_dropped(self, job_id: int, printer_id: int | None = None) -> None:
+    async def _pool_plate_dropped(self, job_id: JobId, printer_id: PrinterId | None = None) -> None:
         """A pool plate was cancelled before it printed (slicing failed, it was blocked, the upload or start failed). Its parts
         are back in the pool; without this the same printer would pack, slice and drop the same plate again every cycle — a new
         file, a cancelled job and a notification each time. The parts are kept from THAT printer for `POOL_RETRY_DROPPED_S`
@@ -683,7 +684,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:                              # noqa: BLE001 - bookkeeping never breaks the caller's failure handling
             logger.warning("pool plate %s: could not note the drop", job_id, exc_info=True)
 
-    async def _pack_pool_plate(self, gid: int, printer_id: int, constructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
+    async def _pack_pool_plate(self, gid: int, printer_id: PrinterId, constructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
         job_id = None
         try:
             job_id = await pools.pack_plate(self._factory, gid, printer_id, constructor, skip_items=skip)

@@ -11,6 +11,7 @@ from typing import Callable, cast
 from .abstract_printer_client import ConnectionField
 from .printer_client_factory import client_class, create_client_from_config
 from .printer_identity import IdentityError, declared_model
+from ..ids import PrinterId
 
 logger = logging.getLogger(__name__)
 
@@ -128,16 +129,16 @@ def _reset() -> None:
     _pending.clear()
 
 
-def is_pending(printer_id: int) -> bool:
+def is_pending(printer_id: PrinterId) -> bool:
     """A connection test is scheduled or running for this printer (its live client must not vouch for the setup meanwhile)."""
     return _pending.get(printer_id, 0) > 0
 
 
-def _begin(printer_id: int) -> None:
+def _begin(printer_id: PrinterId) -> None:
     _pending[printer_id] = _pending.get(printer_id, 0) + 1
 
 
-def _end(printer_id: int) -> None:
+def _end(printer_id: PrinterId) -> None:
     left = _pending.get(printer_id, 0) - 1
     if left > 0:
         _pending[printer_id] = left
@@ -145,7 +146,7 @@ def _end(printer_id: int) -> None:
         _pending.pop(printer_id, None)
 
 
-async def _persist(session_factory, printer_id: int, configured: bool, error: str | None) -> None:
+async def _persist(session_factory, printer_id: PrinterId, configured: bool, error: str | None) -> None:
     from ..models import Printer
     async with session_factory() as session:
         printer = await session.get(Printer, printer_id)
@@ -154,7 +155,7 @@ async def _persist(session_factory, printer_id: int, configured: bool, error: st
             await session.commit()
 
 
-async def write_if_current(session_factory, printer_id: int, still_current, configured: bool, error: str | None) -> bool:
+async def write_if_current(session_factory, printer_id: PrinterId, still_current, configured: bool, error: str | None) -> bool:
     """Record a test result only if `still_current(printer)` holds for the committed row. A no-op UPDATE takes SQLite's write lock
     first, so no connection edit can commit between the check and the write."""
     from sqlalchemy import update
@@ -183,14 +184,14 @@ def _tested_with(tested: dict, fields) -> Callable:
     return lambda printer: not connection_changed(tested, printer.connection_config, fields)
 
 
-async def _report(printer_id: int, outcome: TestOutcome) -> None:
+async def _report(printer_id: PrinterId, outcome: TestOutcome) -> None:
     from .printer_manager import printer_manager
     if printer_manager._on_state_broadcast:
         await printer_manager._on_state_broadcast(
             "printer_configured", {"printer_id": printer_id, "configured": outcome.ok, "config_error": outcome.error})
 
 
-async def evaluate(printer_id: int, session_factory) -> TestOutcome:
+async def evaluate(printer_id: PrinterId, session_factory) -> TestOutcome:
     """Test a saved printer with its stored config and record the result. Missing a required field: unconfigured with the reason,
     no client built, nothing contacted. Otherwise the printer's own managed client connects (one LAN connection, which some printers
     require) and success marks it configured. On failure: unreachable keeps the client registered so its reconnect can still produce
@@ -203,7 +204,7 @@ async def evaluate(printer_id: int, session_factory) -> TestOutcome:
         _end(printer_id)
 
 
-async def _evaluate_locked(printer_id: int, session_factory) -> TestOutcome:
+async def _evaluate_locked(printer_id: PrinterId, session_factory) -> TestOutcome:
     lock = _locks.setdefault(printer_id, asyncio.Lock())
     async with lock:
         tested: dict = {}
@@ -226,7 +227,7 @@ async def _evaluate_locked(printer_id: int, session_factory) -> TestOutcome:
         return outcome
 
 
-async def _evaluate(printer_id: int, session_factory, tested: dict | None = None) -> TestOutcome:
+async def _evaluate(printer_id: PrinterId, session_factory, tested: dict | None = None) -> TestOutcome:
     from ..models import Printer
     from .printer_client_factory import create_client
     from .printer_manager import printer_manager
@@ -290,7 +291,7 @@ def _superseded() -> TestOutcome:
     return TestOutcome(False, "The connection settings changed during the test; the new settings are tested separately", None)
 
 
-def schedule(printer_id: int, session_factory) -> None:
+def schedule(printer_id: PrinterId, session_factory) -> None:
     """Run `evaluate` in the background (at most AUTO_TEST_CONCURRENCY at once), off the request path."""
     global _semaphore
     if _semaphore is None:

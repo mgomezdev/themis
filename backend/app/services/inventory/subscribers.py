@@ -24,6 +24,7 @@ from .. import filament_usage, job_details
 from ..job_reporter import REPORT_FIELD, REPORTS_FIELD
 from . import config, deduction, outbox, provider, refs, snapshots
 from ...enums import JobStatus
+from ...ids import JobId, PrinterId
 
 
 # Settling an attempt is read-modify-write of the job's `filament_accounting`; `job_complete.inventory` and
@@ -31,7 +32,7 @@ from ...enums import JobStatus
 _job_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[int, asyncio.Lock]]" = weakref.WeakKeyDictionary()
 
 
-def _lock(job_id: int) -> asyncio.Lock:
+def _lock(job_id: JobId) -> asyncio.Lock:
     """The job's settlement lock on the running loop (a lock belongs to one loop)."""
     return _job_locks.setdefault(asyncio.get_running_loop(), {}).setdefault(job_id, asyncio.Lock())
 
@@ -40,13 +41,13 @@ class PreviousAttemptPending(Exception):
     """`job.started` arrived before the job's previous attempt was settled: retried by the hub (its writes must exist first)."""
 
 
-def _job_and_printer(envelope: EventEnvelope) -> tuple[int, int | None]:
+def _job_and_printer(envelope: EventEnvelope) -> tuple[JobId, PrinterId | None]:
     """The job (and, when present, printer) the event is about; entity references are typed `int | str`, ids are ints."""
     printer_id = envelope.entities.get("printer_id")
-    return int(envelope.entities["job_id"]), None if printer_id is None else int(printer_id)
+    return JobId(int(envelope.entities["job_id"])), None if printer_id is None else PrinterId(int(printer_id))
 
 
-async def _config_for(session, job_id: int, printer_id: int | None) -> JobPrinterConfig | None:
+async def _config_for(session, job_id: JobId, printer_id: PrinterId | None) -> JobPrinterConfig | None:
     if printer_id is None:
         return None
     return (await session.execute(select(JobPrinterConfig).where(
@@ -84,7 +85,7 @@ async def snapshot_on_start(envelope: EventEnvelope) -> None:
         await snapshots.take(factory, job_id, printer_id, spool_ref, attempt_id)    # provider I/O, with no session held
 
 
-async def _awaiting_settlement(session, job_id: int, attempt_id: str) -> bool:
+async def _awaiting_settlement(session, job_id: JobId, attempt_id: str) -> bool:
     """Is `attempt_id` waiting on its `job.attempt_ended` (published, but its deductions not planned yet)?"""
     saved = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     entry = _attempts(saved).get(attempt_id)
@@ -106,7 +107,7 @@ def _attempts(accounting) -> dict:
     return {}
 
 
-async def _mark_planned(session, job_id: int, attempt_id: str) -> None:
+async def _mark_planned(session, job_id: JobId, attempt_id: str) -> None:
     saved = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     if not isinstance(saved, dict) or not isinstance(saved.get("attempts"), dict) or attempt_id not in saved["attempts"]:
         return
@@ -115,7 +116,7 @@ async def _mark_planned(session, job_id: int, attempt_id: str) -> None:
     await session.commit()
 
 
-async def _settle(session, job: Job, printer_id: int | None, context: dict, *, ended: str, end_loaded: list | None,
+async def _settle(session, job: Job, printer_id: PrinterId | None, context: dict, *, ended: str, end_loaded: list | None,
                   actual_grams) -> dict:
     """Allocate and freeze one attempt's usage (once). Returns its entry."""
     saved = (await job_details.get_details_in(session, job.id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
@@ -158,7 +159,7 @@ async def _settle(session, job: Job, printer_id: int | None, context: dict, *, e
     return entry
 
 
-async def _deduct(factory, job_id: int, printer_id: int | None, uses: list, notes: list, *, source: str,
+async def _deduct(factory, job_id: JobId, printer_id: PrinterId | None, uses: list, notes: list, *, source: str,
                   attempt_id: str | None) -> None:
     for use in uses:
         async with factory() as session:

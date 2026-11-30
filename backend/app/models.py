@@ -3,6 +3,7 @@ from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String,
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
 from .enums import EstimateStatus, JobStatus
+from .ids import CustomerId, FileId, JobId, OrderId, PrinterId, ProjectId
 
 
 class SlicerSend(Base):
@@ -17,7 +18,7 @@ class SlicerSend(Base):
 class Printer(Base):
     __tablename__ = "printers"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[PrinterId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
     topology: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     topology_config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
@@ -143,7 +144,7 @@ class FileMachineEligibility(Base):
     __table_args__ = (UniqueConstraint("file_id", "model_uuid"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    file_id: Mapped[int] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
+    file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
     model_uuid: Mapped[str] = mapped_column(ForeignKey("printer_models.id"), index=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")
 
@@ -151,7 +152,7 @@ class FileMachineEligibility(Base):
 class UploadedFile(Base):
     __tablename__ = "uploaded_files"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[FileId] = mapped_column(primary_key=True)
     original_filename: Mapped[str] = mapped_column(String(512))
     # Legacy only: an absolute filesystem path, kept solely so migrate_legacy_uploads()
     # can locate pre-library-index rows (relative_path == "") that predate it. Never
@@ -186,8 +187,8 @@ class SlicedVersion(Base):
     __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    file_id: Mapped[int] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), unique=True)
-    source_file_id: Mapped[Optional[int]] = mapped_column(
+    file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), unique=True)
+    source_file_id: Mapped[Optional[FileId]] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True, index=True)
     source_content_hash: Mapped[str] = mapped_column(String(64), default="")
     plate_number: Mapped[int] = mapped_column(Integer, default=1)
@@ -225,7 +226,7 @@ class Tag(Base):
 class FileTag(Base):
     __tablename__ = "file_tags"
 
-    file_id: Mapped[int] = mapped_column(
+    file_id: Mapped[FileId] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="CASCADE"), primary_key=True
     )
     tag_id: Mapped[int] = mapped_column(
@@ -236,7 +237,7 @@ class FileTag(Base):
 class Order(Base):
     __tablename__ = "orders"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[OrderId] = mapped_column(primary_key=True)
     order_type: Mapped[str] = mapped_column(String(20))  # "customer" | "internal"
     customer: Mapped[str] = mapped_column(String(255))
     title: Mapped[str] = mapped_column(String(255))
@@ -260,14 +261,14 @@ class Job(Base):
     # Never reuse an id: events, webhooks and logs name a job by it (v054).
     __table_args__ = {"sqlite_autoincrement": True}
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    uploaded_file_id: Mapped[int] = mapped_column(ForeignKey("uploaded_files.id"))
+    id: Mapped[JobId] = mapped_column(primary_key=True)
+    uploaded_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id"))
     plate_number: Mapped[int] = mapped_column(default=1)
-    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
-    assigned_printer_id: Mapped[Optional[int]] = mapped_column(ForeignKey("printers.id"), nullable=True)
+    order_id: Mapped[Optional[OrderId]] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    assigned_printer_id: Mapped[Optional[PrinterId]] = mapped_column(ForeignKey("printers.id"), nullable=True)
     queue_position: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     status: Mapped[JobStatus] = mapped_column(String(20), default=JobStatus.QUEUED)
-    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
+    project_id: Mapped[Optional[ProjectId]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     block_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Printer id -> all unmatched model filament numbers, captured by the fleet-wide block sweep.
     unmatched_filaments: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
@@ -325,8 +326,8 @@ class JobPrinterConfig(Base):
     __tablename__ = "job_printer_configs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id"))
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id"))
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id"))
     print_profile: Mapped[str] = mapped_column(String(512))
     filament_profile: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     filament_id: Mapped[Optional[int]] = mapped_column(nullable=True)
@@ -371,7 +372,7 @@ class JobModelTarget(Base):
     __tablename__ = "job_model_targets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     # NULL = "Any printer" (BIZ-357): every printer, including ones with no registry model and ones added later.
     model_uuid: Mapped[Optional[str]] = mapped_column(ForeignKey("printer_models.id"), index=True, nullable=True)
     print_profile: Mapped[str] = mapped_column(String(512))
@@ -394,8 +395,8 @@ class GcodeFile(Base):
     __tablename__ = "gcode_files"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id"))
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id"))
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id"))
     path: Mapped[str] = mapped_column(String(1024))
     filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -477,7 +478,7 @@ class SpoolmanConfig(Base):
 class Customer(Base):
     __tablename__ = "customers"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[CustomerId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
@@ -494,7 +495,7 @@ PROJECT_STAGES = ("draft", "planning", "queued")
 class Project(Base):
     __tablename__ = "projects"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[ProjectId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
     customer: Mapped[str] = mapped_column(String(255), default="")
     order_type: Mapped[str] = mapped_column(String(20), default="internal")  # "customer" | "internal"
@@ -504,10 +505,10 @@ class Project(Base):
     machine_uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     process_uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    result_file_id: Mapped[Optional[int]] = mapped_column(
+    result_file_id: Mapped[Optional[FileId]] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True
     )
-    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    order_id: Mapped[Optional[OrderId]] = mapped_column(ForeignKey("orders.id"), nullable=True)
     source_app: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     source_user: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     source_layout_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -528,7 +529,7 @@ class Project(Base):
     # When the customer accepted the shown quote; cleared if the price changes afterwards.
     quote_accepted_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     stage: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
-    customer_id: Mapped[Optional[int]] = mapped_column(
+    customer_id: Mapped[Optional[CustomerId]] = mapped_column(
         ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
     )
     # Set by migration v032 when this project was created from a legacy customer order (provenance; plain int).
@@ -548,10 +549,10 @@ class ProjectItem(Base):
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(
+    project_id: Mapped[ProjectId] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE")
     )
-    file_id: Mapped[int] = mapped_column(
+    file_id: Mapped[FileId] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="RESTRICT")
     )
     quantity: Mapped[int] = mapped_column(Integer, default=1)
@@ -605,7 +606,7 @@ class PartWaiver(Base):
     __table_args__ = (UniqueConstraint("printer_id", "part_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
     part_key: Mapped[str] = mapped_column(String(160))
     file_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)       # for display; the key is what matches
     failures: Mapped[int] = mapped_column(Integer, default=0)
@@ -623,7 +624,7 @@ class ProjectGroup(Base):
     __table_args__ = (Index("ux_project_groups_one_default", "project_id", unique=True, sqlite_where=text("is_default = 1")),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
@@ -695,7 +696,7 @@ class ProjectLink(Base):
     __tablename__ = "project_links"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     url: Mapped[str] = mapped_column(String(2048))
     label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -711,7 +712,7 @@ class ProjectPayment(Base):
     __tablename__ = "project_payments"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     amount: Mapped[float] = mapped_column(Float)
     received_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD — the day the money arrived
     method: Mapped[str] = mapped_column(String(20), default="other", server_default="other")
@@ -724,7 +725,7 @@ class ProjectLabor(Base):
     __tablename__ = "project_labor"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     minutes: Mapped[int] = mapped_column(Integer)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     logged_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
@@ -737,7 +738,7 @@ class ProjectPart(Base):
     __tablename__ = "project_parts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(255))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     allocated: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -751,7 +752,7 @@ class JobItemFailure(Base):
     __tablename__ = "job_item_failures"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
     project_item_id: Mapped[int] = mapped_column(ForeignKey("project_items.id", ondelete="CASCADE"))
     quantity_failed: Mapped[int] = mapped_column(Integer)
     quantity_on_plate: Mapped[int] = mapped_column(Integer)
@@ -796,7 +797,7 @@ class PrinterMaintenanceState(Base):
     __table_args__ = (UniqueConstraint("printer_id", "maintenance_item_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"))
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"))
     maintenance_item_id: Mapped[int] = mapped_column(
         ForeignKey("maintenance_items.id", ondelete="CASCADE")
     )
@@ -820,7 +821,7 @@ class ApiKey(Base):
     revoked_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     expires_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     # Set for customer login sessions; NULL for staff/integration API keys.
-    customer_id: Mapped[Optional[int]] = mapped_column(
+    customer_id: Mapped[Optional[CustomerId]] = mapped_column(
         ForeignKey("customers.id", ondelete="CASCADE"), nullable=True
     )
     # True for admin login sessions: hidden from the key list, revoked on admin password change.
@@ -851,7 +852,7 @@ class PrinterAlarm(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
     code: Mapped[str] = mapped_column(String(80))
     severity: Mapped[str] = mapped_column(String(10))            # info | warning | error | fatal
     message: Mapped[str] = mapped_column(Text)
@@ -946,7 +947,7 @@ class JobSpoolSnapshot(Base):
     __table_args__ = (UniqueConstraint("job_id", "attempt_id", "provider", "spool_ref", name="ux_job_spool_snapshots"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     # BIZ-366 v2: the physical print attempt (filament_usage_context.attempt_id); '' = written before attempts existed (v066).
     attempt_id: Mapped[str] = mapped_column(String(200), default="", server_default="")
     printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -1085,7 +1086,7 @@ class JobDetail(Base):
     __table_args__ = (UniqueConstraint("job_id", "field", "origin", name="ux_job_details"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     field: Mapped[str] = mapped_column(String(64))
     origin: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12), default="ok", server_default="ok")
@@ -1106,7 +1107,7 @@ class LibraryCatalogEntry(Base):
     last_seen_sweep: Mapped[str] = mapped_column(String(36))
     missing: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     updated_at: Mapped[str] = mapped_column(String(40))
-    cached_file_id: Mapped[Optional[int]] = mapped_column(ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True)
+    cached_file_id: Mapped[Optional[FileId]] = mapped_column(ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True)
 
 
 class LibraryCatalogSyncLease(Base):
@@ -1119,7 +1120,7 @@ class LibraryCatalogSyncLease(Base):
 class LibrarySourceRevision(Base):
     """Immutable source attribution for a materialized local file revision."""
     __tablename__ = 'library_source_revisions'
-    file_id: Mapped[int] = mapped_column(ForeignKey('uploaded_files.id', ondelete='CASCADE'), primary_key=True)
+    file_id: Mapped[FileId] = mapped_column(ForeignKey('uploaded_files.id', ondelete='CASCADE'), primary_key=True)
     entry_id: Mapped[str] = mapped_column(ForeignKey('library_catalog_entries.id', ondelete='CASCADE'), index=True)
     revision: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     descriptor: Mapped[dict] = mapped_column(JSON)

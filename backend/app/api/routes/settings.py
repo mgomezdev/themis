@@ -28,6 +28,7 @@ from ...plugins import get_plugin
 from ...services.print_artifacts import MODEL_INPUTS, PRINT_OUTPUTS
 from ...services.providers.contract import ArtifactKind, InputKind
 from ...services.providers.slicing import enabled_provider_ids, gcode_producer_for
+from ...ids import PrinterId
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -451,7 +452,7 @@ async def fleet_import(
 
     warnings: list[str] = []
     imported = 0
-    new_ids: list[int] = []
+    new_ids: list[PrinterId] = []
     skipped = 0
 
     await model_registry.sync_registry(session)

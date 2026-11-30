@@ -19,6 +19,7 @@ from ..models import Job, Printer
 from . import job_details
 from .filament_usage import UsageReport
 from ..enums import JobStatus
+from ..ids import JobId, PrinterId
 
 KINDS = ("started", "complete", "failed", "blocked")
 REPORT_FIELD = "filament_usage_report"     # the plugin's latest usage report for the current attempt (BIZ-366 v2)
@@ -29,7 +30,7 @@ class JobReportError(Exception):
     """The report cannot be accepted: unknown job or kind, a job on another plugin's printer, a disabled plugin, a wrong state."""
 
 
-async def _in_cancel_grace(session, job_id: int, printer_id: int, context, attempt_id: str) -> bool:
+async def _in_cancel_grace(session, job_id: JobId, printer_id: PrinterId, context, attempt_id: str) -> bool:
     """A cancelled print's attempt still takes reports until it is settled (its `job.attempt_ended` is delivered after a grace period,
     so the plugin's final summary, sent once the printer stopped, still counts)."""
     from ..models import EventOutbox
@@ -48,7 +49,7 @@ class JobReporter:
     def __init__(self, plugin_id: str) -> None:
         self.plugin_id = plugin_id
 
-    async def report_usage(self, job_id: int, report: Mapping[str, Any], *, printer_id: int | None = None) -> bool:
+    async def report_usage(self, job_id: JobId, report: Mapping[str, Any], *, printer_id: PrinterId | None = None) -> bool:
         """Persist the plugin's cumulative per-slot usage (contract v2, `filament_usage.UsageReport`) for the current physical print.
 
         Plugins read `filament_usage_context.attempt_id` through ctx.job_details, then send monotonically
@@ -87,7 +88,7 @@ class JobReporter:
             await session.commit()
         return True
 
-    async def _job_and_printer(self, job_id: int, printer_id: int | None = None) -> tuple[Job, int]:
+    async def _job_and_printer(self, job_id: JobId, printer_id: PrinterId | None = None) -> tuple[Job, PrinterId]:
         from ..eventing.hub import hub
         from ..plugins.host import plugin_host
         if not plugin_host.is_enabled(self.plugin_id):
@@ -110,8 +111,8 @@ class JobReporter:
                 raise JobReportError(f"job {job_id} is on printer {printer.id}, not printer {printer_id}")
             return job, printer.id
 
-    async def report(self, job_id: int, kind: str, details: Mapping[str, Any] | None = None, *, reason: str | None = None,
-                     printer_id: int | None = None) -> bool:
+    async def report(self, job_id: JobId, kind: str, details: Mapping[str, Any] | None = None, *, reason: str | None = None,
+                     printer_id: PrinterId | None = None) -> bool:
         """Report `kind` for `job_id`. Returns True when it changed something, False for a duplicate or a job that is not in a state
         the report applies to (nothing is written or published then). Raises `JobReportError` for a report core must not accept. A plugin
         that serves several printers should pass the reporting `printer_id`: the report is refused when the job is on another one."""
@@ -134,7 +135,7 @@ class JobReporter:
 
 class JobDetailsReader:
     """Read-only `ctx.job_details`: `await ctx.job_details.get(job_id, ["filament_usage"])`."""
-    async def get(self, job_id: int, fields: Sequence[str], origin: str | None = None) -> dict[str, job_details.DetailResult]:
+    async def get(self, job_id: JobId, fields: Sequence[str], origin: str | None = None) -> dict[str, job_details.DetailResult]:
         return await job_details.get_details(job_id, fields, origin)
 
 
@@ -144,7 +145,7 @@ class JobDetailsWriter:
     def __init__(self, plugin_id: str) -> None:
         self.plugin_id = plugin_id
 
-    async def set(self, job_id: int, details: Mapping[str, Any]) -> None:
+    async def set(self, job_id: JobId, details: Mapping[str, Any]) -> None:
         from ..eventing.hub import hub
         from ..plugins.host import plugin_host
         if not plugin_host.is_enabled(self.plugin_id):

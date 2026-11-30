@@ -163,6 +163,13 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   members, never literals; a member equals its stored string, so DB values and JSON are unchanged. ORM columns stay `String`
   (annotated `Mapped[JobStatus]`, never SQLAlchemy `Enum`: no CHECK, no migration) and read back as plain `str`. Raw SQL text still
   spells the literal. `tests/test_enums.py` pins every value; changing one needs a data migration.
+- **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`; `SpoolId`/`MaterialId` name provider-owned
+  strings and are not on ORM columns): `NewType`s over the stored value, so pyright rejects a `JobId` where a `PrinterId` is expected. Types only:
+  runtime is the plain int, `openapi.json` is unchanged. ORM PK/FK columns are `Mapped[PrinterId]` etc. (registered in `Base.type_annotation_map`
+  in `database.py`), so ids read off a row arrive typed. Annotate signatures (`job_id: JobId`) and pydantic/path fields (`Optional[JobId]`) instead of
+  wrapping; wrap `PrinterId(raw)` only where a raw int enters with no annotation to carry it (an event-envelope entity, a sentinel probe). Use `JobId`
+  for ids in `list[...]`/`dict[...]` params too: those containers are invariant, so a `list[int]` won't accept a `list[JobId]`. Inventory
+  provider ids stay plain strings.
 - **Every route declares its response** (type-safety track R): a pydantic model in `backend/app/api/schemas/<area>.py` (shared
   pieces in `schemas/common.py`), set as `response_model=` on the route, or `status_code=204` with no body.
   `tests/api/test_routes_have_response_models.py` fails for a route without one (a `-> dict` annotation does not count: it declares

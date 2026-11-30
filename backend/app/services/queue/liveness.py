@@ -26,6 +26,7 @@ from .. import filament_matching, filament_tuple
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus
+from ...ids import JobId, PrinterId
 
 
 class LivenessMixin(EngineContract):
@@ -41,7 +42,7 @@ class LivenessMixin(EngineContract):
             _qe.logger.exception("Failed to read the printer dead-after setting; using 30 minutes")
             return 30
 
-    async def on_connectivity(self, printer_id: int, edge: str, was_dead: bool) -> None:
+    async def on_connectivity(self, printer_id: PrinterId, edge: str, was_dead: bool) -> None:
         """A printer that was offline is back. Nothing happens for a blip that healed before the cutoff, unless work is waiting for
         it: a job sliced for it while it was away (undead) is picked up by waking the queue, and the normal ready path uploads and
         starts it only if the printer is idle with a clear plate. A dead printer returning reopens what its absence blocked."""
@@ -72,7 +73,7 @@ class LivenessMixin(EngineContract):
             except Exception:
                 _qe.logger.exception("Declaring printer %s dead failed", printer_id)
 
-    async def _declare_dead(self, printer_id: int, cutoff_minutes: int) -> None:
+    async def _declare_dead(self, printer_id: PrinterId, cutoff_minutes: int) -> None:
         """A dead printer cannot hold its work. Its `printing` job fails (`job.failed`, origin core) and returns to the TOP of the queue;
         a job merely sliced for it (not started) goes back to `queued` where it was, because only that printer could start it. The
         plate gate stays set: a half-printed part may be on the bed, so the user still clears it when the printer returns."""
@@ -88,7 +89,7 @@ class LivenessMixin(EngineContract):
             await self._release_sliced_job(job_id, printer_id)
         self.wake()
 
-    async def requeue_dead_print(self, job_id: int, printer_id: int, reason: str) -> bool:
+    async def requeue_dead_print(self, job_id: JobId, printer_id: PrinterId, reason: str) -> bool:
         async with self._factory() as session:
             now = _qe._now()
             top = (await session.execute(select(func.min(Job.queue_position)).where(
@@ -112,7 +113,7 @@ class LivenessMixin(EngineContract):
         await self._fire_notifications(job_id, "job.failed", printer_id=printer_id, reason=reason, origin="core")
         return True
 
-    async def _release_sliced_job(self, job_id: int, printer_id: int) -> None:
+    async def _release_sliced_job(self, job_id: JobId, printer_id: PrinterId) -> None:
         async with self._factory() as session:
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.SLICED).values(
                 status=JobStatus.QUEUED, assigned_printer_id=None, updated_at=_qe._now()))
@@ -197,7 +198,7 @@ class LivenessMixin(EngineContract):
         it. A job this sweep blocked is released back to `queued` as soon as a match exists (a printer added or back, filament
         loaded). Blocks with any other cause are left alone."""
         cutoff = await self._dead_after_minutes()
-        if not isinstance(self._mgr.liveness(0, cutoff), (str, type(None))):
+        if not isinstance(self._mgr.liveness(PrinterId(0), cutoff), (str, type(None))):
             return                                           # a manager that cannot report liveness: no basis to decide
         now = _qe._now()
         async with self._factory() as session:

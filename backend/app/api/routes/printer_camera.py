@@ -19,6 +19,7 @@ from .printers import (  # noqa: I001
     _get_or_404,
     router,
 )
+from ...ids import PrinterId
 
 
 async def _activate_camera(client) -> None:
@@ -38,7 +39,7 @@ async def _activate_camera(client) -> None:
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def stream_camera(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> StreamingResponse:
     """MJPEG multipart stream from the printer camera. The printer's client produces the feed (native
@@ -97,7 +98,7 @@ async def stream_camera(
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def snapshot_camera(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """Return a single JPEG frame from any camera source (MJPEG or RTSP)."""
