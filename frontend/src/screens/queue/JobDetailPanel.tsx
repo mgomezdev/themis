@@ -62,7 +62,7 @@ export function JobDetailPanel({
       .then(d => {
         if (!alive) return;
         setVerifyConfigs(d.printer_configs);
-        if (d.printer_configs.length === 1) setVerifyPrinterId(d.printer_configs[0].printer_id);
+        if (d.printer_configs.length === 1) setVerifyPrinterId(d.printer_configs[0]!.printer_id);
       })
       .catch(() => {});
     return () => { alive = false; };

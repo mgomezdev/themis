@@ -23,7 +23,7 @@ function extractMaterialAndBrand(name: string): { material: string; brand: strin
     const regex = new RegExp(`(^|\\s|-)${m}([^a-zA-Z0-9]|$)`, 'i');
     const match = regex.exec(base);
     if (match) {
-      const matStart = match.index + match[1].length;
+      const matStart = match.index + match[1]!.length;
       const brand = base.slice(0, matStart).trim();
       return { material: m.toUpperCase(), brand: brand || 'Generic' };
     }

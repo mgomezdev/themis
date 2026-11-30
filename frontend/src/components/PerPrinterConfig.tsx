@@ -70,7 +70,7 @@ function MatchChip({ ask, slots, conflicts, testId }: { ask: FilamentAsk; slots:
   const undefinedAsk = askIsUndefined(ask);
   const tone = idx !== null || undefinedAsk ? 'tone-ok' : 'tone-warn';
   const text = idx !== null
-    ? `✓ T${idx} · ${describeAsk({ ...NO_ASK, filament_type: slots[idx].type || null, filament_subtype: slots[idx].subtype ?? null, filament_color: slots[idx].color || null })}`
+    ? `✓ T${idx} · ${describeAsk({ ...NO_ASK, filament_type: slots[idx]!.type || null, filament_subtype: slots[idx]!.subtype ?? null, filament_color: slots[idx]!.color || null })}`
     : undefinedAsk ? '◉ Any loaded filament' : `⚠ nothing loaded matches ${describeAsk(ask)} — the job waits in the queue`;
   return (
     <span data-testid={testId} className={`tint tone-text ${tone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, padding: '3px 8px', borderRadius: 4 }}>
@@ -165,7 +165,7 @@ export function PerPrinterConfig({ printerId, printers, config, onChange, modelF
                 const byAsk = entry.tool_index === null;
                 const noMatch = byAsk
                   ? firstMatchingSlot(entryAsk(entry), slots, conflicts) === null
-                  : !slots[entry.tool_index!] || !slotIsLoaded(slots[entry.tool_index!]) || conflicts.includes(entry.tool_index!);
+                  : !slots[entry.tool_index!] || !slotIsLoaded(slots[entry.tool_index!]!) || conflicts.includes(entry.tool_index!);
                 const unmatched = noMatch || unmatchedFilaments.includes(f.index);
                 return (
                   <div key={f.index}>

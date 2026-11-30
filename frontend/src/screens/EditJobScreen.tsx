@@ -83,7 +83,7 @@ export function EditJobScreen() {
         };
       }
       setPerPrinter(pp);
-      if (j.printer_configs.length === 1) setVerifyPrinterId(j.printer_configs[0].printer_id);
+      if (j.printer_configs.length === 1) setVerifyPrinterId(j.printer_configs[0]!.printer_id);
       // Pre-populate overrides from saved job data
       setConfirmedOverrides(j.overrides ?? {});
 
@@ -115,7 +115,7 @@ export function EditJobScreen() {
   }
 
   function patchPerPrinter(sid: string, patch: Partial<PerPrinterCfg>) {
-    setPerPrinter(prev => ({ ...prev, [sid]: { ...prev[sid], ...patch } }));
+    setPerPrinter(prev => ({ ...prev, [sid]: { ...prev[sid]!, ...patch } }));
   }
 
   // A pre-sliced (.gcode / .gcode.3mf) job is never sliced: no print profile, no 3MF overrides, no test slice.

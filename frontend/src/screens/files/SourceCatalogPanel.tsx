@@ -65,7 +65,7 @@ export function SourceCatalogPanel() {
     </div>}
     {!loading && !loadError && (entries.length === 0 ? <p>No synchronized files yet.</p> : <table className="tbl w-full"><thead><tr>
       <th>File</th><th>Source</th><th>Creator</th><th>Source license</th><th>Availability</th><th>Local file</th>
-    </tr></thead><tbody>{entries.map(entry => <tr key={entry.id} data-testid={`catalog-${entry.id}`}>
+    </tr></thead><tbody>{entries.map(entry => { const prep = prepared[entry.id]; return <tr key={entry.id} data-testid={`catalog-${entry.id}`}>
       <td><a href={entry.source_url} target="_blank" rel="noopener noreferrer">{entry.name}</a></td>
       <td>{sources.find(s => s.plugin_id === entry.provider_plugin_id)?.name ?? 'Unavailable source'}</td>
       <td>{entry.metadata.creator?.name || 'Unknown'}</td><td>{entry.metadata.license_code || 'Unknown'}</td>
@@ -73,13 +73,13 @@ export function SourceCatalogPanel() {
       <td><button className="btn sm" disabled={busy !== null} onClick={() => void prepare(entry.id)}>
         {busy === entry.id ? 'Preparing…' : 'Prepare locally'}
       </button>
-      {prepared[entry.id] && <div>
-        {prepared[entry.id].warning && <p role="alert">{prepared[entry.id].warning}</p>}
-        <span>{prepared[entry.id].fresh ? 'Local file ready. ' : 'Last-known local file ready. '}</span>
-        <Link to={`/files?file=${prepared[entry.id].file_id}`}>Open local details</Link>{' · '}
-        <Link to="/queue/new" state={{ libraryFileId: prepared[entry.id].file_id }}>Use in job</Link>
+      {prep && <div>
+        {prep.warning && <p role="alert">{prep.warning}</p>}
+        <span>{prep.fresh ? 'Local file ready. ' : 'Last-known local file ready. '}</span>
+        <Link to={`/files?file=${prep.file_id}`}>Open local details</Link>{' · '}
+        <Link to="/queue/new" state={{ libraryFileId: prep.file_id }}>Use in job</Link>
         <p className="small muted">Also available in the local library for projects.</p>
       </div>}</td>
-    </tr>)}</tbody></table>)}
+    </tr>; })}</tbody></table>)}
   </div>;
 }

@@ -122,7 +122,7 @@ export function CameraWallScreen() {
       <div className="row gap-3" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
         {FILTERS.map(f => (
           <button key={f} className={`btn sm${prefs.filter === f ? ' primary' : ''}`} aria-pressed={prefs.filter === f}
-                  onClick={() => set({ filter: f })}>{f[0].toUpperCase() + f.slice(1)} · {count(f)}</button>
+                  onClick={() => set({ filter: f })}>{f.charAt(0).toUpperCase() + f.slice(1)} · {count(f)}</button>
         ))}
         <span className="grow" />
         <span className="wall-columns-control">

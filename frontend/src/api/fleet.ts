@@ -24,7 +24,7 @@ const ACCENTS = ['#22d3ee', '#3b82f6', '#a78bfa', '#34d399', '#fb923c', '#f472b6
 export function typeAccent(printerType: string): string {
   let h = 0;
   for (const ch of printerType) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return ACCENTS[h % ACCENTS.length];
+  return ACCENTS[h % ACCENTS.length]!;
 }
 
 /** Short badge for a type key: initials of a multi-word key (`acme_core_one` → ACO), else its first three letters. */

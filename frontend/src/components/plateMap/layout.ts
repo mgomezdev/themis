@@ -71,7 +71,7 @@ const unknownKey = (o: Obj, allowed: string[]) => Object.keys(o).find(k => !allo
 function polygonArea(pts: readonly Point[]): number {
   let a = 0;
   for (let i = 0; i < pts.length; i++) {
-    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    const [x1, y1] = pts[i]!, [x2, y2] = pts[(i + 1) % pts.length]!;
     a += x1 * y2 - x2 * y1;
   }
   return a / 2;
@@ -85,7 +85,7 @@ function validateFootprint(fp: unknown): string | null {
   if (('polygon' in fp) === ('box' in fp)) return 'footprint: needs polygon or box';
   if ('box' in fp) {
     const b = fp.box;
-    if (!Array.isArray(b) || b.length !== 4 || !b.every(isNum) || !(b[0] < b[2]) || !(b[1] < b[3]))
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(isNum) || !(b[0]! < b[2]!) || !(b[1]! < b[3]!))
       return 'footprint: box must be [x0, y0, x1, y1] with x0 < x1 and y0 < y1';
     return null;
   }
@@ -163,7 +163,7 @@ function anchorOf(pts: readonly Point[]): Point {
   const a = polygonArea(pts);
   let cx = 0, cy = 0;
   for (let i = 0; i < pts.length; i++) {
-    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    const [x1, y1] = pts[i]!, [x2, y2] = pts[(i + 1) % pts.length]!;
     const f = x1 * y2 - x2 * y1;
     cx += (x1 + x2) * f;
     cy += (y1 + y2) * f;
@@ -172,13 +172,14 @@ function anchorOf(pts: readonly Point[]): Point {
   cy /= 6 * a;
   const xs: number[] = [];
   for (let i = 0; i < pts.length; i++) {
-    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length];
+    const [ax, ay] = pts[i]!, [bx, by] = pts[(i + 1) % pts.length]!;
     if ((ay <= cy && cy < by) || (by <= cy && cy < ay)) xs.push(ax + ((cy - ay) * (bx - ax)) / (by - ay));
   }
   xs.sort((p, q) => p - q);
   let best: Point = [cx, cy], width = -1;
   for (let i = 0; i + 1 < xs.length; i += 2) {
-    if (xs[i + 1] - xs[i] > width) { width = xs[i + 1] - xs[i]; best = [(xs[i] + xs[i + 1]) / 2, cy]; }
+    const lo = xs[i]!, hi = xs[i + 1]!;
+    if (hi - lo > width) { width = hi - lo; best = [(lo + hi) / 2, cy]; }
   }
   return best;
 }
@@ -195,9 +196,9 @@ export function computePlateLayout(plate: Plate): PlateLayout {
 
   const objects: LaidOutObject[] = plate.objects.map((o, index) => {
     const si = stateIndex.get(o.state) ?? 0;
-    const state = plate.states[si];
+    const state = plate.states[si]!;
     const base = {
-      label: o.label, index, state, pattern: PATTERNS[si], fill: safeColor(state.color),
+      label: o.label, index, state, pattern: PATTERNS[si]!, fill: safeColor(state.color),
       selectable: o.selectable,
     };
     if (!hasGeometry || !o.footprint) return { ...base, points: null, hit: null, anchor: null, offBed: false, area: 0 };
@@ -230,7 +231,7 @@ export function computePlateLayout(plate: Plate): PlateLayout {
 function insidePolygon([px, py]: Point, pts: readonly Point[]): boolean {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    const [xi, yi] = pts[i]!, [xj, yj] = pts[j]!;
     if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
@@ -241,7 +242,7 @@ const insideRect = ([px, py]: Point, [x, y, w, h]: Rect) => px >= x && px <= x +
 /** The topmost object under a view point (real shape, or a tiny object's hit rect), selectable or not. */
 export function hitTest(layout: PlateLayout, p: Point): LaidOutObject | null {
   for (let i = layout.drawOrder.length - 1; i >= 0; i--) {
-    const o = layout.drawOrder[i];
+    const o = layout.drawOrder[i]!;
     if (insidePolygon(p, o.points!) || (o.hit && insideRect(p, o.hit))) return o;
   }
   return null;
@@ -257,7 +258,7 @@ export function pickLabel(layout: PlateLayout, p: Point): string | null {
 export function clientToView(
   rect: { left: number; top: number; width: number; height: number }, viewBox: readonly number[], clientX: number, clientY: number,
 ): Point {
-  const [vx, vy, vw, vh] = viewBox;
+  const vx = viewBox[0]!, vy = viewBox[1]!, vw = viewBox[2]!, vh = viewBox[3]!;
   const s = Math.min(rect.width / vw, rect.height / vh);
   const offX = (rect.width - vw * s) / 2, offY = (rect.height - vh * s) / 2;
   return [vx + (clientX - rect.left - offX) / s, vy + (clientY - rect.top - offY) / s];

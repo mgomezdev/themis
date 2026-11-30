@@ -68,8 +68,8 @@ function renderStl(canvas: HTMLCanvasElement, buf: ArrayBuffer, size: number) {
   type Tri = { px: number[]; py: number[]; depth: number; shade: number };
   const tris: Tri[] = verts.map((tv, i) => {
     const rv = tv.map(([x, y, z]) => rot((x - cx) * sc, (y - cy) * sc, (z - cz) * sc));
-    const depth = (rv[0][2] + rv[1][2] + rv[2][2]) / 3;
-    const [nx, ny, nz] = rot(...normals[i]);
+    const depth = (rv[0]![2] + rv[1]![2] + rv[2]![2]) / 3;
+    const [nx, ny, nz] = rot(...normals[i]!);
     const dot = nx * lx + ny * ly + nz * lz;
     const shade = Math.max(0.08, dot);
     return {
@@ -88,9 +88,9 @@ function renderStl(canvas: HTMLCanvasElement, buf: ArrayBuffer, size: number) {
 
   for (const t of tris) {
     ctx.beginPath();
-    ctx.moveTo(t.px[0], t.py[0]);
-    ctx.lineTo(t.px[1], t.py[1]);
-    ctx.lineTo(t.px[2], t.py[2]);
+    ctx.moveTo(t.px[0]!, t.py[0]!);
+    ctx.lineTo(t.px[1]!, t.py[1]!);
+    ctx.lineTo(t.px[2]!, t.py[2]!);
     ctx.closePath();
     // Slight blue-cyan tint matching the app's accent palette
     const v = Math.round(t.shade * 220);

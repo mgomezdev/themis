@@ -96,7 +96,7 @@ export function PrinterConsoleScreen() {
   }
 
   const go = (delta: number) => {
-    const next = printers[(idx + delta + printers.length) % printers.length];
+    const next = printers[(idx + delta + printers.length) % printers.length]!;
     navigate(`/fleet/${next.id}/console`);
   };
 

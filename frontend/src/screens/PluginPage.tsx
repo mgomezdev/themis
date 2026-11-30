@@ -28,7 +28,7 @@ export function PluginPage() {
   });
   if (tabs.length === 0) return <div className="card" style={{ padding: 24 }}><div className="small muted">{plugin.name} has no pages available.</div></div>;
   const active = tabs.find(t => t.id === tab);
-  if (!active) return <Navigate to={`/plugins/${plugin.id}/${tabs[0].id}`} replace />;
+  if (!active) return <Navigate to={`/plugins/${plugin.id}/${tabs[0]!.id}`} replace />;
 
   const Component = active.renderer === 'component' ? COMPONENT_TABS[active.component ?? ''] : undefined;
   return (

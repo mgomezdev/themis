@@ -59,7 +59,7 @@ export async function runPool<T, R>(items: T[], limit: number, fn: (t: T) => Pro
     while (next < items.length) {
       const i = next++;
       try {
-        out[i] = { status: 'fulfilled', value: await fn(items[i]) };
+        out[i] = { status: 'fulfilled', value: await fn(items[i]!) };
       } catch (reason) {
         out[i] = { status: 'rejected', reason };
       }

@@ -57,7 +57,7 @@ export function buildEligibility(
   const printer_configs: PrinterConfigInput[] = [];
   const model_targets: ModelTargetInput[] = [];
   for (const key of selected) {
-    const pp = perPrinter[key];
+    const pp = perPrinter[key]!;
     // null = undefined = matches anything; a type always carries a subtype (the editor guarantees it, the server enforces it).
     const ask = {
       print_profile: pp.printProfile ?? '',   // gcode jobs have none

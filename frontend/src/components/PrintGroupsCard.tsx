@@ -40,14 +40,14 @@ export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshK
   const move = (index: number, by: number) => {
     const ids = groups.map(g => g.id);
     const [id] = ids.splice(index, 1);
-    ids.splice(index + by, 0, id);
+    ids.splice(index + by, 0, id!);
     return run(() => orderProjectGroups(projectId, ids));
   };
 
   if (groupId !== undefined) {
     const i = groups.findIndex(g => g.id === groupId);
     if (i < 0) return null;
-    const g = groups[i];
+    const g = groups[i]!;
     return (
       <div data-testid="print-groups">
         {error && <div style={{ color: 'var(--err)', fontSize: 13, marginBottom: 8 }}>{error}</div>}
@@ -260,7 +260,7 @@ function TargetProcess({ label, value, printerIds, onChange }: {
       .then(rs => {
         if (!alive) return;
         const sets = rs.map(r => new Set(r.print_profiles));
-        setProfiles(sets.length ? [...sets[0]].filter(n => sets.every(s => s.has(n))).sort() : []);
+        setProfiles(sets.length ? [...sets[0]!].filter(n => sets.every(s => s.has(n))).sort() : []);
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

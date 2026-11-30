@@ -73,7 +73,7 @@ function TagEditorRow({ initial, isNew, onSave, onCancel }: {
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initial.name || '');
-  const [color, setColor] = useState(initial.color || TAG_COLOR_PALETTE[0]);
+  const [color, setColor] = useState(initial.color || TAG_COLOR_PALETTE[0]!);
   const [category, setCategory] = useState(initial.category || 'Custom');
 
   const previewTag: Tag = { id: -1, name: name || 'new tag', color, category, usage_count: 0 };
@@ -215,7 +215,7 @@ export function TagsPage() {
     try {
       await createTag({
         name: draft.name.trim(),
-        color: draft.color || TAG_COLOR_PALETTE[tags.length % TAG_COLOR_PALETTE.length],
+        color: draft.color || TAG_COLOR_PALETTE[tags.length % TAG_COLOR_PALETTE.length]!,
         category: draft.category?.trim() || 'Custom',
       });
       setCreating(false);

@@ -394,7 +394,7 @@ export function PrinterAddForm({
     // the server's registry match wins (stable UUID); the name match covers an older server / a model it could not place
     const matched = ofPlugin.find(t => p.model_uuid && t.model_uuid === p.model_uuid) ?? matchModel(ofPlugin, p.model);
     setData({
-      printerType: matched ?? ofPlugin[0],
+      printerType: matched ?? ofPlugin[0]!,
       nickname: data.nickname || p.name || p.model || '',
       connectionConfig: Object.fromEntries(Object.entries(p.connection_config).map(([k, v]) => [k, String(v)])),
     });

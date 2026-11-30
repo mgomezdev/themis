@@ -51,7 +51,7 @@ export function ItemSourcePicker({ fileId, fileKind, plateCount, kind, sourceRef
   const value = kind === '3mf_object' ? `o:${sourceRef}` : `p:${sourceRef ?? '1'}`;
   const pick = (v: string) => {
     const nextKind: ItemKind = v.startsWith('o:') ? '3mf_object' : kind === 'gcode' ? 'gcode' : '3mf_plate';
-    const rule = RULES[nextKind].includes(packRule) ? packRule : RULES[nextKind][0];
+    const rule = RULES[nextKind].includes(packRule) ? packRule : RULES[nextKind][0]!;
     onChange({ kind: nextKind, source_ref: v.slice(2), pack_rule: rule });
   };
 

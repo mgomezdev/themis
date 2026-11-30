@@ -81,7 +81,7 @@ export function NewJobScreen() {
 
   useEffect(() => {
     if (plates.length > 0 && !plates.find(p => p.id === activePlateId)) {
-      setActivePlateId(plates[0].id);
+      setActivePlateId(plates[0]!.id);
     }
   }, [plates, activePlateId]);
 
@@ -245,7 +245,7 @@ export function NewJobScreen() {
 
   // ---- plate config mutators ----
   function setPlateConfig(plateId: string, patch: Partial<PlateConfig>) {
-    setPlateConfigs(prev => ({ ...prev, [plateId]: { ...prev[plateId], ...patch } }));
+    setPlateConfigs(prev => ({ ...prev, [plateId]: { ...prev[plateId]!, ...patch } }));
   }
 
   function togglePlate(plateId: string, value: boolean) {
@@ -285,16 +285,19 @@ export function NewJobScreen() {
   }
 
   function setPerPrinter(plateId: string, printerId: string, patch: Partial<PerPrinterCfg>) {
-    setPlateConfigs(prev => ({
-      ...prev,
-      [plateId]: {
-        ...prev[plateId],
-        perPrinter: {
-          ...prev[plateId].perPrinter,
-          [printerId]: { ...prev[plateId].perPrinter[printerId], ...patch },
+    setPlateConfigs(prev => {
+      const cur = prev[plateId]!;
+      return {
+        ...prev,
+        [plateId]: {
+          ...cur,
+          perPrinter: {
+            ...cur.perPrinter,
+            [printerId]: { ...cur.perPrinter[printerId]!, ...patch },
+          },
         },
-      },
-    }));
+      };
+    });
   }
 
   function setProjectForPlate(plateId: string, projectId: number | null) {
@@ -326,7 +329,7 @@ export function NewJobScreen() {
     try {
       for (const id of selectedPlateIds) {
         const plate = plates.find(p => p.id === id)!;
-        const cfg = plateConfigs[id];
+        const cfg = plateConfigs[id]!;
         await createJob({
           uploaded_file_id: uploadedFileId,
           plate_number: plate.index,
@@ -347,7 +350,7 @@ export function NewJobScreen() {
       if (created.length > 0) {
         setPlateConfigs(prev => {
           const next = { ...prev };
-          for (const id of created) next[id] = { ...next[id], selected: false };
+          for (const id of created) next[id] = { ...next[id]!, selected: false };
           return next;
         });
       }
@@ -529,7 +532,7 @@ export function NewJobScreen() {
                   overflow: 'auto',
                 }}>
                   {plates.map(plate => {
-                    const cfg = plateConfigs[plate.id];
+                    const cfg = plateConfigs[plate.id]!;
                     const isActive = activePlateId === plate.id;
                     const queued = !!cfg?.selected;
                     const complete = plateIsComplete(plate.id);
@@ -574,7 +577,7 @@ export function NewJobScreen() {
               <div style={{ padding: 20 }}>
                 <PlateConfigPanel
                   plate={plates.find(p => p.id === activePlateId)!}
-                  config={plateConfigs[activePlateId]}
+                  config={plateConfigs[activePlateId]!}
                   isMultiPlate={plates.length > 1}
                   gcode={isPreslicedKind(file?.type)}
                   printers={printers}

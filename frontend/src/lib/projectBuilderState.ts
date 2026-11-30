@@ -159,7 +159,7 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
         ...s,
         draft: { ...d, items: d.items.filter(it => !a.localIds.includes(it.localId)) },
         deleted: { ...s.deleted, itemIds: [...s.deleted.itemIds, ...removed.map(r => r.item.serverId).filter((x): x is number => !!x)] },
-        lastRemoved: { kind: 'item', label: removed.length === 1 ? removed[0].item.file_name : `${removed.length} items`, removed },
+        lastRemoved: { kind: 'item', label: removed.length === 1 ? removed[0]!.item.file_name : `${removed.length} items`, removed },
         removalSeq: s.removalSeq + 1,
       };
     }
@@ -167,7 +167,7 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       if (a.kind === 'link') {
         const index = d.links.findIndex(l => l.localId === a.localId);
         if (index === -1) return s;
-        const link = d.links[index];
+        const link = d.links[index]!;
         return {
           ...s,
           draft: { ...d, links: d.links.filter(l => l.localId !== a.localId) },
@@ -178,7 +178,7 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       }
       const index = d.parts.findIndex(p => p.localId === a.localId);
       if (index === -1) return s;
-      const part = d.parts[index];
+      const part = d.parts[index]!;
       return {
         ...s,
         draft: { ...d, parts: d.parts.filter(p => p.localId !== a.localId) },

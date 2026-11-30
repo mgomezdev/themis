@@ -9,7 +9,7 @@ export function groupColour(groups: ProjectGroup[], groupId: number | null): str
   const g = groups.find(x => x.id === groupId);
   if (!g || g.is_default) return DEFAULT_COLOUR;
   const others = groups.filter(x => !x.is_default);
-  return PALETTE[others.findIndex(x => x.id === g.id) % PALETTE.length];
+  return PALETTE[others.findIndex(x => x.id === g.id) % PALETTE.length]!;
 }
 
 /** `localIds` dragged from the item list travel as text/plain JSON under this type prefix. */

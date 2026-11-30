@@ -43,7 +43,7 @@ function LateReportModal({ job, onClose, onSaved }: { job: HistoryJob; onClose: 
       setPending({
         job_id: job.id, project_id: job.project_id, test_print_waiver_id: null, print_failed: job.status === 'failed',
         parts: proj.items.filter(it => String(it.id) in qty)
-          .map(it => ({ project_item_id: it.id, file_name: it.file_name, quantity: qty[String(it.id)] })),
+          .map(it => ({ project_item_id: it.id, file_name: it.file_name, quantity: qty[String(it.id)]! })),
       });
     }).catch(e => setLoadError(e instanceof Error ? e.message : String(e)));
   }, [job]);

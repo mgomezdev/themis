@@ -205,7 +205,7 @@ export function JobDetailScreen() {
     setCompleteError(null);
     setCompletePrinterId(
       job.assigned_printer?.id
-      ?? (job.printer_configs.length === 1 ? job.printer_configs[0].printer_id : null),
+      ?? (job.printer_configs.length === 1 ? job.printer_configs[0]!.printer_id : null),
     );
     setShowCompletePanel(true);
   }
