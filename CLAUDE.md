@@ -118,7 +118,7 @@ Recipes live in `docs/agent/conventions.md` (§ Tests) and the two review checkl
   (`tests/api/test_response_contracts.py`) and frontend (`src/api/responseKeys.contract.test.ts`) both check
   it, and `src/api/contract.test.ts` checks every API URL against `openapi.json`. Update the JSON when you
   rename or add a consumed field; regenerate `openapi.json` (`python scripts/export_openapi.py`, from the repo root) when routes
-  or params change (CI diffs it).
+  or params change (CI diffs it), then `npm run gen:api` in `frontend/` (a test fails while `src/api/schema.gen.ts` is stale).
 - **Coverage floors are ratchets** (`fail_under` in `backend/pyproject.toml`, thresholds in
   `frontend/vitest.config.ts`): raise them when coverage grows, never lower one to make a change pass.
 - **Hardware-dependent protocols:** implement against the *documented* protocol, drive the gate/action tests with a
