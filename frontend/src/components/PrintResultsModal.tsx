@@ -29,8 +29,8 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
     setSaving(true);
     setError(null);
     try {
-      const results = pending.parts.filter(p => failed[p.project_item_id] > 0)
-        .map(p => ({ project_item_id: p.project_item_id, quantity_failed: failed[p.project_item_id] }));
+      const results = pending.parts.filter(p => (failed[p.project_item_id] ?? 0) > 0)
+        .map(p => ({ project_item_id: p.project_item_id, quantity_failed: failed[p.project_item_id]! }));
       if (onSubmit) await onSubmit(results);
       else await markPlateCleared(printerId as string, {
         job_id: pending.job_id,

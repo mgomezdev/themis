@@ -126,7 +126,7 @@ export function PlateMap({ plate, onObjectClick }: PlateMapProps) {
         <ul className="plate-map-legend" aria-label="States">
           {plate.states.map((s, i) => (
             <li key={s.id} className="plate-map-legend-item">
-              <Swatch prefix={prefix} color={safeColor(s.color)} pattern={PATTERNS[i]} />
+              <Swatch prefix={prefix} color={safeColor(s.color)} pattern={PATTERNS[i]!} />
               <span>{s.name}</span>
             </li>
           ))}

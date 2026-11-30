@@ -69,7 +69,7 @@ export function FileDetailPanel({
   const available = tags.filter(t => !fileTagIds.has(t.id));
   const thumbs = file.plate_thumbnails ?? [];
   const [activePlate, setActivePlate] = useState<number>(
-    thumbs.length > 0 ? thumbs[0].plate_number : 1
+    thumbs.length > 0 ? thumbs[0]!.plate_number : 1
   );
   const activeThumb = thumbs.find(t => t.plate_number === activePlate);
 

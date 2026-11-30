@@ -171,5 +171,5 @@ export function settingsKind(prop: JsonSchemaProperty, defs?: JsonSchema['$defs'
       kinds.add(items.enum?.length ? 'choices' : 'list');
     } else return null;
   }
-  return kinds.size === 1 ? [...kinds][0] : null;
+  return kinds.size === 1 ? [...kinds][0] ?? null : null;
 }

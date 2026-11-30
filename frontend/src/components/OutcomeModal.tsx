@@ -55,7 +55,7 @@ export function OutcomeModal({ job, onClose, onSaved }: Props) {
     try {
       const payload = items
         .filter(it => (failures[it.id] ?? 0) > 0)
-        .map(it => ({ project_item_id: it.id, quantity_failed: failures[it.id] }));
+        .map(it => ({ project_item_id: it.id, quantity_failed: failures[it.id]! }));
       await markJobOutcome(job.id, payload);
       onSaved();
       onClose();

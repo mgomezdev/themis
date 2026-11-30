@@ -22,7 +22,7 @@ export function ProcessPresetPicker({ printerIds, value, onChange }: {
       if (!alive) return;
       const sets = results.map(r => new Set(r.print_profiles));
       const common = sets.length
-        ? [...sets[0]].filter(name => sets.every(s => s.has(name))).sort()
+        ? [...sets[0]!].filter(name => sets.every(s => s.has(name))).sort()
         : [];
       setProfiles(common);
     });

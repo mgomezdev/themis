@@ -49,7 +49,7 @@ interface NavSection {
 const PAGE_IDS: PageId[] = ['tags', 'print', 'costs', 'printer-models', 'maintenance', 'inventory', 'plugins', 'capabilities', 'webhook', 'fleet-backup', 'api-keys', 'admin-account', 'about'];
 
 function pageFromPath(pathname: string): PageId {
-  const seg = pathname.replace(/^\/settings\/?/, '').split('/')[0];
+  const seg = pathname.replace(/^\/settings\/?/, '').split('/')[0]!;
   return (PAGE_IDS as string[]).includes(seg) ? (seg as PageId) : 'tags';
 }
 

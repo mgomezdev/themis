@@ -10,7 +10,7 @@ function reason(err: unknown): string {
   const m = /^\d{3} (\{.*\})$/s.exec(msg);
   if (m) {
     try {
-      const detail = (JSON.parse(m[1]) as { detail?: unknown }).detail;
+      const detail = (JSON.parse(m[1]!) as { detail?: unknown }).detail;
       if (typeof detail === 'string' && detail) return detail;
     } catch { /* not JSON: keep the message */ }
   }

@@ -110,7 +110,7 @@ export function ProjectBuilderScreen() {
   // The Groups tab has no "All": it always edits one group.
   useEffect(() => {
     if (tab === 'groups' && (bannerSel === 'all' || !groups.some(g => g.id === bannerSel)) && groups.length) {
-      setBannerSel(defaultGroupId ?? groups[0].id);
+      setBannerSel(defaultGroupId ?? groups[0]!.id);
     }
   }, [tab, bannerSel, groups, defaultGroupId]);
 
@@ -415,11 +415,11 @@ export function ProjectBuilderScreen() {
             <button className="btn sm" onClick={() => navigate(projectId ? `/projects/${projectId}` : '/projects')} disabled={saving || generating}>
               Cancel
             </button>
-            {at > 0 && <button className="btn ghost sm" onClick={() => setTab(ORDER[at - 1])}>← Back</button>}
+            {at > 0 && <button className="btn ghost sm" onClick={() => setTab(ORDER[at - 1]!)}>← Back</button>}
           </div>
           <span className="tiny muted">{tab === 'review' && open ? `Fix ${open} issue${open === 1 ? '' : 's'} to queue` : ''}</span>
           {tab !== 'review'
-            ? <button className="btn primary sm" onClick={() => setTab(ORDER[at + 1])}>Next →</button>
+            ? <button className="btn primary sm" onClick={() => setTab(ORDER[at + 1]!)}>Next →</button>
             : receipt ? <button className="btn primary sm" onClick={() => navigate('/queue')}>View queue</button> : (
               <button className="btn primary sm" onClick={handleQueue} disabled={queueBlocked || !canSave}
                       title={isDraft ? 'Promote to planning before creating jobs' : undefined}>

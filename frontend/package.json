@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint . --max-warnings 24",
+    "lint": "eslint . --max-warnings 24 && npm run check:index-access",
+    "check:index-access": "tsc -p tsconfig.strict-check.json",
     "preview": "vite preview",
     "test": "vitest",
     "test:run": "vitest run",

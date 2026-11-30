@@ -224,7 +224,7 @@ function AppShell() {
     : segments[0] === 'customers' && segments.length >= 2
     ? '/customers/detail'
     : '/' + segments.slice(0, 2).join('/');
-  const baseCfg = screenConfig[path] ?? screenConfig['/queue'];
+  const baseCfg = screenConfig[path] ?? screenConfig['/queue']!;
   const override = topbarOverride?.path === location.pathname ? topbarOverride : null;
   const cfg = {
     ...baseCfg,

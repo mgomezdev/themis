@@ -23,7 +23,7 @@ function readable(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const m = msg.match(/^\d{3}\s+(\{.*\})$/s);
   if (m) {
-    try { const d = JSON.parse(m[1])?.detail; if (typeof d === 'string') return d; } catch { /* fall through */ }
+    try { const d = JSON.parse(m[1]!)?.detail; if (typeof d === 'string') return d; } catch { /* fall through */ }
   }
   return msg;
 }
@@ -69,7 +69,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [busy, setBusy] = useState(false);
 
-  const patch = (key: string, p: Partial<Row>) => setRows(prev => ({ ...prev, [key]: { ...prev[key], ...p } }));
+  const patch = (key: string, p: Partial<Row>) => setRows(prev => ({ ...prev, [key]: { ...prev[key]!, ...p } }));
   const optionsFor = (p: DiscoveredPrinter) =>
     types.filter(t => t.plugin_id === p.plugin_id && t.plugin_enabled && t.model_enabled);
   const typeOf = (p: DiscoveredPrinter, row: Row | undefined) => optionsFor(p).find(t => modelKey(t) === row?.model) ?? null;
@@ -137,7 +137,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
 
   async function add(p: DiscoveredPrinter) {
     const key = keyOf(p);
-    const row = rows[key];
+    const row = rows[key]!;
     const t = typeOf(p, row);
     if (!t) return;
     patch(key, { status: 'adding', error: undefined, checked: false });
@@ -165,7 +165,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
 
   async function test(p: DiscoveredPrinter) {
     const key = keyOf(p);
-    const row = rows[key];
+    const row = rows[key]!;
     patch(key, { status: 'testing', error: undefined });
     try {
       if (row.printerId !== undefined) {
@@ -216,7 +216,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
   const pending = (p: DiscoveredPrinter) => rows[keyOf(p)]?.printerId === undefined && rows[keyOf(p)]?.status !== 'exists';
   const selected = fresh.filter(p => rows[keyOf(p)]?.checked && pending(p));
   const addableSel = selected.filter(p => typeOf(p, rows[keyOf(p)]));
-  const incomplete = addableSel.filter(p => derived(p, rows[keyOf(p)]).status === 'missing');
+  const incomplete = addableSel.filter(p => derived(p, rows[keyOf(p)]!).status === 'missing');
   const noModel = selected.filter(p => !typeOf(p, rows[keyOf(p)]));
   const select = (pred: (p: DiscoveredPrinter) => boolean) =>
     setRows(prev => Object.fromEntries(Object.entries(prev).map(([k, r]) => {
@@ -288,7 +288,8 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
                     const key = keyOf(p);
                     const row = rows[key];
                     if (!row || !p.added_printer) return null;
-                    const fields = (typeOf(p, row) ?? optionsFor(p)[0]) ? quickAddFields(typeOf(p, row) ?? optionsFor(p)[0]) : [];
+                    const fieldType = typeOf(p, row) ?? optionsFor(p)[0];
+                    const fields = fieldType ? quickAddFields(fieldType) : [];
                     const status = row.status ?? (p.added_printer.configured ? 'added_configured' : 'added_unconfigured');
                     const detail = row.status ? row.detail : p.added_printer.config_error ?? undefined;
                     return (
@@ -322,7 +323,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
             <div className="row gap-2" style={{ marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }} data-testid="discover-footer">
               <span className="small">{selected.length} selected</span>
               <button className="btn ghost sm" onClick={() => select(p => !p.ip_in_use_by)}>All new</button>
-              <button className="btn ghost sm" onClick={() => select(p => !p.ip_in_use_by && derived(p, rows[keyOf(p)]).status === 'ready')}>Complete only</button>
+              <button className="btn ghost sm" onClick={() => select(p => !p.ip_in_use_by && derived(p, rows[keyOf(p)]!).status === 'ready')}>Complete only</button>
               <button className="btn ghost sm" onClick={() => select(() => false)}>None</button>
               {incomplete.length > 0 && <span className="tiny text-warn">
                 {incomplete.length} selected {incomplete.length === 1 ? 'printer is' : 'printers are'} missing details — {incomplete.length === 1 ? 'it' : 'they'} will be added as not configured and kept out of the queue until finished.

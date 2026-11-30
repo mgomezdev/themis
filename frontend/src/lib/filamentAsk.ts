@@ -37,7 +37,7 @@ export function splitType(raw: string | null | undefined): { type: string | null
   if (!text) return { type: null, subtype: null };
   let base: string, suffix: string;
   if (text.endsWith('+')) { base = text.slice(0, -1).trim(); suffix = '+'; }
-  else { const m = text.split(/[\s_/-]+/); base = m[0]; suffix = m.slice(1).join(' ').trim(); }
+  else { const m = text.split(/[\s_/-]+/); base = m[0]!; suffix = m.slice(1).join(' ').trim(); }
   if (!base) return { type: text, subtype: STANDARD };
   if (!suffix) return { type: base, subtype: STANDARD };
   if (BASE_TYPES.has(base.toLowerCase()) && BASE_TYPES.has(suffix.toLowerCase())) return { type: text, subtype: STANDARD };   // a blend (PC-ABS) is one type

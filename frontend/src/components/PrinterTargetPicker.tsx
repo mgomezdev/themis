@@ -68,10 +68,10 @@ export function PrinterTargetPicker({ printers, selected, onToggle }: {
             <MenuItem label="Any printer" hint="every printer, including ones added later"
                       disabled={anyChosen} onPick={() => pick(ANY_KEY)} />
           )}
-          {groups.filter(([, members]) => hit(`Any ${members[0].model_label ?? ''}`)).map(([uuid, members]) => {
+          {groups.filter(([, members]) => hit(`Any ${members[0]!.model_label ?? ''}`)).map(([uuid, members]) => {
             const key = modelKey(uuid);
             return (
-              <MenuItem key={key} label={`Any ${members[0].model_label ?? 'printer of this model'}`}
+              <MenuItem key={key} label={`Any ${members[0]!.model_label ?? 'printer of this model'}`}
                         hint={`${members.length} printer${members.length === 1 ? '' : 's'} now`}
                         disabled={anyChosen || selected.includes(key)} onPick={() => pick(key)} />
             );
