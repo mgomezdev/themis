@@ -28,6 +28,10 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# A test stuck this long dumps every thread's stack (built-in faulthandler; does not fail or kill the test). The suite has
+# hung rarely at ~98% with one xdist worker at 100% CPU (once in CI, hitting the 15 min job limit); this makes the next one
+# name itself in the log.
+faulthandler_timeout = 120
 testpaths = ["tests"]
 markers = [
     "shipped_defaults: keep the real plugin defaults.toml (the suite blanks the Laminus URL default so slicing is unconfigured unless a test configures it)",
