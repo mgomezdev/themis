@@ -1,30 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, openLiveSocket } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 export type Severity = 'info' | 'warning' | 'error' | 'fatal';
 export const SEVERITIES: Severity[] = ['info', 'warning', 'error', 'fatal'];
 
-export interface PrinterAlarm {
-  id: number;
-  printer_id: number;
-  printer_name: string | null;
-  code: string;
-  severity: Severity;
-  message: string;
-  source: string | null;
-  help_url: string | null;
-  first_seen: string;
-  last_seen: string;
-  resolved_at: string | null;
-  acknowledged_at: string | null;
-  active: boolean;
-}
+// `severity` and `worst` are plain strings in the OpenAPI schema; the backend only emits the `Severity` values.
+export type PrinterAlarm = Refine<Schemas['AlarmOut'], { severity: Severity }>;
 
-export interface AlarmSummary {
-  count: number;
+export type AlarmSummary = Refine<Schemas['AlarmSummaryOut'], {
   worst: Severity | null;
-  printers: Array<{ printer_id: number; count: number; worst: Severity }>;
-}
+  printers: Array<Refine<Schemas['AlarmPrinterSummaryOut'], { worst: Severity }>>;
+}>;
 
 export type AlarmStatus = 'active' | 'unacknowledged' | 'all';
 
@@ -45,11 +32,11 @@ export function acknowledgeAlarm(id: number): Promise<PrinterAlarm> {
   return request(`/api/v1/alarms/${id}/acknowledge`, { method: 'POST' });
 }
 
-export function acknowledgeAll(printerId?: number): Promise<{ acknowledged: number }> {
+export function acknowledgeAll(printerId?: number): Promise<Schemas['AcknowledgedAllOut']> {
   return request(`/api/v1/alarms/acknowledge-all${printerId != null ? `?printer_id=${printerId}` : ''}`, { method: 'POST' });
 }
 
-export function getAlarmSettings(): Promise<{ min_severity: Severity; severities: Severity[] }> {
+export function getAlarmSettings(): Promise<Refine<Schemas['AlarmSettingsOut'], { min_severity: Severity; severities: Severity[] }>> {
   return request('/api/v1/alarms/settings');
 }
 

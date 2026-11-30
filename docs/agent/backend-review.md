@@ -30,14 +30,11 @@ author didn't conflate two of the above.
 
 ## 2. Contract fidelity with the frontend
 
-This codebase has no schema-sharing or codegen between backend and frontend — every shared contract
-(API response field names, the `SCOPES` registry mirrored by hand in `frontend/src/api/apiKeys.ts`,
-`Sidebar.tsx`'s hand-duplicated settings nav) is kept in sync manually, which means it can drift
-silently and both sides' own tests can still pass (each side tests against what it assumes the other
-does, not what the other actually does). Partial safety net: `contracts/response-keys.json` lists the keys
-the FE reads for the main shapes — `tests/api/test_response_contracts.py` checks real backend responses against it and
-the FE's `responseKeys.contract.test.ts` checks its TS types; `frontend/src/api/contract.test.ts` checks every FE
-URL/method against `openapi.json`. Update the JSON when you rename or add a consumed field (still grep the FE).
+API response types flow to the frontend by codegen: route `response_model` -> `openapi.json` -> `npm run gen:api` in
+`frontend/` -> `src/api/schema.gen.ts` (a test fails while it is stale), so a renamed/dropped response field fails the FE's
+`tsc -b`. A field a model leaves free-form (`JsonValue`/`JsonObject`) is hand-narrowed on the FE with `Refine`, so type it in the
+model when you can. Still hand-synced: the `SCOPES` registry mirrored in `frontend/src/api/apiKeys.ts`, `Sidebar.tsx`'s settings
+nav, WebSocket payloads. `frontend/src/api/contract.test.ts` checks every FE URL/method against `openapi.json`.
 
 If a change adds or renames a response field the frontend consumes, grep the frontend for where it's
 read and confirm the key matches byte-for-byte — don't trust a plan, a negotiated contract, or "I
@@ -124,9 +121,9 @@ sufficient — check that each test could fail:
 - **Isolation.** No real network, vendor connects, or `<repo-root>/data/themis.db`; the `printer_manager`
   singleton is reset between API tests. Test data with unstable bytes (zip timestamps) makes hash-based
   assertions flaky — `make_3mf_bytes` fixes them.
-- **Contracts.** A renamed/added field the frontend reads → `contracts/response-keys.json` (checked by
-  `tests/api/test_response_contracts.py` and the FE); a changed route or param → regenerate `openapi.json`
-  (`python scripts/export_openapi.py` from the repo root; CI diffs it). Endpoints not in the JSON are protected only by a hand
+- **Contracts.** A renamed/added response field, changed route or param → regenerate `openapi.json`
+  (`python scripts/export_openapi.py` from the repo root; CI diffs it) then `npm run gen:api` in `frontend/` and fix the
+  `tsc -b` errors. Routes without a `response_model` (the allowlist) and WebSocket payloads are protected only by a hand
   grep of both sides — do it.
 - **Ratchets.** `fail_under` in `pyproject.toml` only goes up. A diff that lowers it, adds `# pragma: no
   cover`, skips/xfails a test, or deletes one without a replacement needs a stated reason in the PR.
@@ -164,7 +161,7 @@ core import of an adapter-internal module, a vendor symbol, or a new `httpx` imp
 - **Sync vs async.** Slicing-provider methods block (poll ≤ ~620 s): only from the queue thread pool,
   `asyncio.to_thread`, or `run_in_executor` — never on the event loop. Inventory methods are awaited.
 - **Legacy shapes.** Routes that return vendor JSON use the DTO's `raw` (`[f.raw for f in …]`) so
-  `openapi.json` / `contracts/response-keys.json` don't move. Persisted ids stay opaque strings/ints as stored.
+  `openapi.json` doesn't move. Persisted ids stay opaque strings/ints as stored.
 - **Format knowledge** (gcode estimates, override inspection, curated settings + labels) goes through
   `get_format_provider()` (offline `FormatProvider`, returns frozen DTOs; the route serializes them) — it works with no
   server configured; `get_slicing_provider()` returns `None` then. `compatible_presets` needs a catalog: it stays on `SlicingProvider`.

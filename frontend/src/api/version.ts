@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './client';
+import type { Schemas } from './schemaTypes';
 
-export interface BuildInfo {
-  version: string;
-  git_sha: string;
-}
+export type BuildInfo = Pick<Schemas['HealthOut'], 'version' | 'git_sha'>;
 
 export const UNKNOWN_SHA = 'unknown';
 

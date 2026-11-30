@@ -147,7 +147,7 @@ npx playwright test             # e2e specs (mocked API; `e2e/mock-api.ts`)
   no FKs). Factories in `tests/conftest.py` (`create_printer`, `create_job`, `upload_3mf`, `make_3mf`; `make_3mf_bytes`
   uses fixed zip timestamps so content hashes are stable); `tests/waiting.py` `wait_until` instead of `sleep`.
   Frontend: Vitest + Testing Library with `src/test/fetchStub.ts` (or `vi.stubGlobal('fetch', …)`) and a `FakeWS` stub.
-  A response field the FE reads goes in `contracts/response-keys.json` (checked by both suites).
+  A response field the FE reads is typed from the generated `schema.gen.ts` (see § Types).
   Golden files (BIZ-204): `tests/golden.py` `assert_golden(name, value)` pins wire format byte-for-byte in `tests/golden/`
   (`UPDATE_GOLDEN=1` regenerates; mask timestamps with `mask()`); `tests/v032_fixture.py` builds a seeded v032 DB for migration tests.
 
@@ -190,11 +190,13 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` �
   `<dir>/<worker>.jsonl` per xdist worker, and masks test IPs, UUIDs, API keys and datetime digits (the zone suffix is kept, so a
   `Z`/`+00:00` change shows). A few responses depend on timing (a mock printer's `connected` right after create): record the
   baseline twice and pass the second as `--also-before`.
-- **Frontend response types come from `openapi.json`** (type-safety track F, in progress). `npm run gen:api` (in `frontend/`) writes
+- **Frontend response types come from `openapi.json`** (type-safety track F). `npm run gen:api` (in `frontend/`) writes
   `src/api/schema.gen.ts`; `schema.gen.test.ts` fails when it is stale, so regenerate and commit it with any `openapi.json` change.
   A migrated `src/api/*.ts` module exports `type X = Schemas['XOut']` (`src/api/schemaTypes.ts`); where the backend declares a field as
   free-form JSON (`unknown`: `loaded_filaments`, `topology`, a connection field list) narrow it with `Refine<Gen, { field: Shape }>`
   rather than a hand-written copy, and prefer typing the field in the backend model so the override can go. Tests build partial rows
-  with `fleetPrinter()` / `apiPrinter()` / `apiJobOut()` / `apiJobDetails()` (`src/test/apiFixtures.ts`). Hand-kept interfaces remain in modules not yet migrated.
+  with `fleetPrinter()` / `apiPrinter()` / `apiJobOut()` / `apiJobDetails()` (`src/test/apiFixtures.ts`).
+  Every `src/api` module's response types are generated, except plugin-owned/free-form shapes (`uiSchema.ts`/`TabSchema`, the Laminus
+  catalog passthrough in `orca.ts`) and WebSocket payloads. `contracts/response-keys.json` is gone: `tsc` plus the staleness test replace it.
   `ApiJob` is the one deliberate superset: `/queue`, `/jobs` and the job mutations return different shapes, so only their shared keys are
   required; mutations return `ApiJobOut` (the full `JobOut` row).

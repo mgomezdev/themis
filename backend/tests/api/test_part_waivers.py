@@ -64,8 +64,6 @@ async def test_two_failures_of_a_part_on_one_printer_waive_it_in_every_project(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     a, b, wid = await _waive(client, upload_3mf, create_printer, session_factory, tmp_path)
     (w,) = (await client.get(f"/api/v1/printers/{a}/waivers")).json()
-    from tests.api.test_response_contracts import assert_carries
-    assert_carries("part_waiver", w)
     assert (w["file_name"], w["failures"], sorted(w["projects"])) == ("part.stl", 2, ["P1", "P2"])
     assert w["last_failure_at"]
     assert (await client.get(f"/api/v1/printers/{b}/waivers")).json() == []

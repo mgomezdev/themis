@@ -2,42 +2,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchPrinters, fetchMachineCatalog, type ApiPrinter, type MachinePreset } from './printers';
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 export type TriggerType = 'calendar' | 'job_time' | 'job_count';
 export type CalendarUnit = 'hours' | 'days' | 'weeks' | 'months';
 
-export interface MaintenanceTrigger {
-  id?: number;
-  trigger_type: TriggerType;
-  amount: number;
-  unit: CalendarUnit | null;
-}
+// `trigger_type`, `unit` and `scope` are plain strings in the OpenAPI schema; the backend only emits these values. `id` is absent on a
+// trigger the client is still composing (the same shape is sent back when replacing a trigger set).
+export type MaintenanceTrigger = Refine<Schemas['TriggerOut'], { id?: number; trigger_type: TriggerType; unit: CalendarUnit | null }>;
 
-export interface MaintenanceItem {
-  id: number;
-  name: string;
-  scope: 'general' | 'model';
-  machine_vendor: string | null;
-  machine_model: string | null;
-  enabled: boolean;
-  notes: string | null;
-  triggers: MaintenanceTrigger[];
-}
+export type MaintenanceItem = Refine<Schemas['MaintenanceItemOut'], { scope: 'general' | 'model'; triggers: MaintenanceTrigger[] }>;
 
-export interface MaintenanceTemplate {
-  name: string;
-  description: string;
-  triggers: MaintenanceTrigger[];
-}
+export type MaintenanceTemplate = Refine<Schemas['MaintenanceTemplateOut'], { triggers: MaintenanceTrigger[] }>;
 
-export interface MaintenanceStatusRow {
-  printer_id: number;
-  printer_name: string;
-  item_id: number;
-  item_name: string;
-  due: boolean;
-  last_done_at: string;
-}
+export type MaintenanceStatusRow = Schemas['DueStatusOut'];
 
 export interface FleetVendorModel {
   vendor: string;
@@ -111,14 +89,14 @@ export const setMaintenanceTriggers = (id: number, triggers: MaintenanceTrigger[
   request<MaintenanceItem>(`/api/v1/maintenance/items/${id}/triggers`, jsonInit('PUT', { triggers }));
 
 export const deleteMaintenanceItem = (id: number) =>
-  request<{ deleted: number }>(`/api/v1/maintenance/items/${id}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(`/api/v1/maintenance/items/${id}`, { method: 'DELETE' });
 
 export const getMaintenanceTemplates = () => request<MaintenanceTemplate[]>('/api/v1/maintenance/templates');
 
 export const getMaintenanceStatus = () => request<MaintenanceStatusRow[]>('/api/v1/maintenance/status');
 
 export const completeMaintenanceItem = (printerId: number, itemId: number) =>
-  request<{ printer_id: number; item_id: number; last_done_at: string }>(
+  request<Schemas['MaintenanceDoneOut']>(
     `/api/v1/maintenance/printers/${printerId}/items/${itemId}/complete`, { method: 'POST' });
 
 export function useMaintenanceItems(): { items: MaintenanceItem[]; refetch: () => void } {

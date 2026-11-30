@@ -114,11 +114,11 @@ Recipes live in `docs/agent/conventions.md` (§ Tests) and the two review checkl
   the app's production pragmas (foreign keys ON, a connection per session). Never use `sqlite+aiosqlite:///:memory:`
   (one shared connection, no FKs). Seed parent rows (`create_printer`, `create_job`, `upload_3mf`, …) —
   orphan rows fail. Wait with `tests/waiting.py:wait_until`, never `sleep`.
-- **Contracts:** `contracts/response-keys.json` lists the response keys the frontend reads; the backend
-  (`tests/api/test_response_contracts.py`) and frontend (`src/api/responseKeys.contract.test.ts`) both check
-  it, and `src/api/contract.test.ts` checks every API URL against `openapi.json`. Update the JSON when you
-  rename or add a consumed field; regenerate `openapi.json` (`python scripts/export_openapi.py`, from the repo root) when routes
-  or params change (CI diffs it), then `npm run gen:api` in `frontend/` (a test fails while `src/api/schema.gen.ts` is stale).
+- **Contracts:** frontend response types are generated: backend `response_model` -> `openapi.json` -> `npm run gen:api`
+  (in `frontend/`) -> `src/api/schema.gen.ts`; `src/api/*.ts` alias those types, so `tsc -b` catches a renamed/dropped field.
+  `src/api/contract.test.ts` checks every API URL against `openapi.json`. Regenerate `openapi.json`
+  (`python scripts/export_openapi.py`, from the repo root) when routes, params or response models change (CI diffs it), then
+  `npm run gen:api` (a test fails while `schema.gen.ts` is stale). Free-form (`unknown`) fields are narrowed with `Refine`.
 - **Coverage floors are ratchets** (`fail_under` in `backend/pyproject.toml`, thresholds in
   `frontend/vitest.config.ts`): raise them when coverage grows, never lower one to make a change pass.
 - **Hardware-dependent protocols:** implement against the *documented* protocol, drive the gate/action tests with a
@@ -156,10 +156,10 @@ Critical/Important findings are addressed and the suites are green; any later co
 
 Review a change against the checklist(s) for what it touches — `docs/agent/backend-review.md` (backend),
 `docs/agent/frontend-review.md` (frontend) — covering this codebase's systemic gotchas (recurring ID
-confusions, hand-duplicated contracts with no codegen, the queue loop's blocking-I/O constraint). For a
+confusions, hand-synced non-API contracts, the queue loop's blocking-I/O constraint). For a
 cross-cutting change, verify a shared API field's key matches byte-for-byte between the backend route that
-returns it and the frontend code that reads it. `contracts/response-keys.json` catches drift only in the
-top-level keys it lists, not nested or unlisted ones, so still grep both sides.
+returns it and the frontend code that reads it. Generated types cover routes with a `response_model`; fields narrowed
+with `Refine` and WebSocket payloads are still hand-typed, so grep both sides for those.
 
 ## Spec & Plans
 - Design spec: `docs/superpowers/specs/2026-05-20-themis-print-farm-manager-design.md`
