@@ -342,3 +342,12 @@ because they share one branch.
 - ruff `ANN` rules: pyright `standard` with inference covers most of the value. Revisit after B4.
 - pyright `strict` per directory, starting with `services/queue/`: revisit after E1.
 - Branded IDs on the frontend, generated from `NewType` through OpenAPI `format` hints.
+- Typed-lint rules from `recommendedTypeChecked` not enabled in T3 (counts non-test / test, 2026-11-30). Enabled instead:
+  `no-floating-promises`, `await-thenable`, `no-misused-promises` (with `checksVoidReturn.attributes: false`).
+  - `no-misused-promises` `attributes` check (async JSX handlers): 186 / 0. Idiomatic React; revisit only if wanted.
+  - `no-unnecessary-type-assertion`: 20 / 197 (autofixable).
+  - `require-await`: 0 / 102 (async test mocks).
+  - `no-unsafe-member-access` 26 / 54, `no-unsafe-assignment` 22 / 36, `no-unsafe-return` 32 / 14,
+    `no-unsafe-argument` 12 / 5, `no-unsafe-call` 0 / 4.
+  - `no-base-to-string`: 13 / 5. `prefer-promise-reject-errors`: 2 / 0. `restrict-template-expressions`: 1 / 0.
+  - `unbound-method`: 0 / 1. `no-redundant-type-constituents`: 0 / 1.

@@ -28,6 +28,22 @@ export default tseslint.config(
     },
   },
   {
+    // Type-aware rules: only files in tsconfig.app.json (src/) are in the TS project.
+    // Enabled one by one (not the whole `recommendedTypeChecked` set); the rest are tracked under "Deferred"
+    // in docs/superpowers/plans/2026-11-28-type-safety.md.
+    files: ["src/**/*.{ts,tsx}"],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/await-thenable": "error",
+      // `attributes: false`: async JSX handlers (`onClick={async () => ...}`) are idiomatic React and number ~186;
+      // conditionals and function-argument checks stay on.
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+    },
+  },
+  {
     // Tests and e2e stubs cast freely to fake fetch/DOM shapes; keep `any` a warning in app code only.
     files: ["**/*.test.{ts,tsx}", "e2e/**", "src/test/**"],
     rules: {

@@ -192,7 +192,7 @@ export function ProjectBuilderScreen() {
       setGenerateResult({ jobCount: result.jobs.length, pools: pooledGroups(result), warnings: generateWarnings(result),
                           poolParts: queuedParts.length ? queuedParts.reduce((total, count) => total + count, 0) : undefined,
                           snapshot: currentSnap, groupRevision: groupsTick });
-      loadReview(pid, currentSnap);
+      void loadReview(pid, currentSnap);
     } catch (e) {
       setGenerateError(parseGenerateError(e instanceof Error ? e.message : String(e)));
     } finally {
@@ -213,13 +213,13 @@ export function ProjectBuilderScreen() {
     if (reviewFor.current === key) return;
     reviewFor.current = key;
     const snap = currentSnap;
-    (async () => {
+    void (async () => {
       if (isDirty && canSave && (await handleSave()) === null) {
         setReview(null);                 // the checks would describe what isn't saved
         setReviewedSnap(null);
         return;
       }
-      loadReview(projectId, snap);
+      void loadReview(projectId, snap);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, projectId, currentSnap, groupsTick]);
@@ -236,7 +236,7 @@ export function ProjectBuilderScreen() {
   const banner = (showAll: boolean, editing: boolean) => (
     <GroupBanner groups={groups} counts={counts} selected={bannerSel} onSelect={setBannerSel} showAll={showAll}
                  onDropItems={editing ? undefined : (ids, target) => {
-                   if (target === 'new') newGroup(ids);
+                   if (target === 'new') void newGroup(ids);
                    else dispatch({ type: 'moveItems', localIds: ids, groupId: target });
                  }}
                  onNewGroup={() => newGroup()}

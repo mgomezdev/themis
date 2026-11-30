@@ -45,7 +45,7 @@ function ProjectCard({
   onOpen: () => void;
   onEdit: () => void;
   onDelete: () => void;
-  onGenerate: () => void;
+  onGenerate: () => void | Promise<void>;
 }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');

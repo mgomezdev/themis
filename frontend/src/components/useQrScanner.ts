@@ -30,7 +30,7 @@ export function useQrScanner(active: boolean, onCode: (text: string) => void) {
     let last = '';
     setError(null);
 
-    (async () => {
+    void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }

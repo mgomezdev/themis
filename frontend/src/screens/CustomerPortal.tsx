@@ -42,7 +42,7 @@ function DraftEditor({ project, onSaved }: { project: PortalProject; onSaved: (p
                  onChange={e => {
                    const f = e.target.files?.[0];
                    e.target.value = '';
-                   if (f) run(() => uploadToDraft(project.id, f));
+                   if (f) void run(() => uploadToDraft(project.id, f));
                  }} />
         </label>
         {error && <span className="small text-err">{error}</span>}

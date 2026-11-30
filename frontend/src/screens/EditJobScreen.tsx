@@ -88,7 +88,7 @@ export function EditJobScreen() {
       setConfirmedOverrides(j.overrides ?? {});
 
       if (j.file?.id) {
-        Promise.all([
+        void Promise.all([
           getModelFilaments(j.file.id).catch(() => [] as ModelFilament[]),
           getEmbeddedSettings(j.file.id).catch(() => [] as EmbeddedSetting[]),
         ]).then(([filaments, settings]) => {
