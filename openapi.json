@@ -9638,7 +9638,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialsOut"
+                }
               }
             }
           },
@@ -9681,7 +9683,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvMaterialOut"
+                }
               }
             }
           },
@@ -9722,7 +9726,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SpoolsOut"
+                }
               }
             }
           },
@@ -9765,7 +9771,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvSpoolOut"
+                }
               }
             }
           },
@@ -9793,7 +9801,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SyncNowOut"
+                }
               }
             }
           },
@@ -9818,7 +9828,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatusOut"
+                }
               }
             }
           }
@@ -9858,7 +9870,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvMaterialOut"
+                }
               }
             }
           },
@@ -9914,7 +9928,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvMaterialOut"
+                }
               }
             }
           },
@@ -9963,7 +9979,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvSpoolOut"
+                }
               }
             }
           },
@@ -10019,7 +10037,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvSpoolOut"
+                }
               }
             }
           },
@@ -10068,7 +10088,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvSpoolOut"
+                }
               }
             }
           },
@@ -10125,7 +10147,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeTrackingOut"
+                }
               }
             }
           },
@@ -10153,7 +10177,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingOut"
+                }
               }
             }
           }
@@ -10172,7 +10198,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PendingWritesOut"
+                }
               }
             }
           }
@@ -10191,7 +10219,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/FlushedOut"
+                }
               }
             }
           }
@@ -10221,7 +10251,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PendingWriteOut"
+                }
               }
             }
           },
@@ -10281,7 +10313,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PendingWriteOut"
+                }
               }
             }
           },
@@ -10334,7 +10368,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PendingWriteOut"
+                }
               }
             }
           },
@@ -10372,7 +10408,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedLabelOut"
+                }
               }
             }
           },
@@ -10425,7 +10463,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InvMaterialOut"
+                }
               }
             }
           },
@@ -10460,7 +10500,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySettingsOut"
+                }
               }
             }
           }
@@ -10487,7 +10529,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySettingsOut"
+                }
               }
             }
           },
@@ -15543,6 +15587,19 @@
         "title": "FleetPrinterOut",
         "description": "One printer's stored settings merged with its live telemetry. Serve with `response_model_exclude_unset=True`: an offline\nprinter's live block has fewer keys than a connected one's, and a key it does not report must stay absent (not become `null`).\nA plugin may report keys beyond the ones named here; they pass through."
       },
+      "FlushedOut": {
+        "properties": {
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "applied"
+        ],
+        "title": "FlushedOut"
+      },
       "FolderCreate": {
         "properties": {
           "path": {
@@ -16488,6 +16545,333 @@
         "title": "InputKind",
         "description": "What a provider may be handed. G-code kinds are listed for the resolver only; no provider accepts them."
       },
+      "InvMaterialOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color_hex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Hex"
+          },
+          "vendor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor"
+          },
+          "density": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Density"
+          },
+          "diameter": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter"
+          },
+          "profile_links": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Links"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "default": false
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "ref"
+        ],
+        "title": "InvMaterialOut"
+      },
+      "InvSpoolListItemOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "material_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Ref"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvMaterialOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remaining_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining G"
+          },
+          "initial_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial G"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "default": false
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "unsynced": {
+            "type": "boolean",
+            "title": "Unsynced",
+            "default": false
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "ref"
+        ],
+        "title": "InvSpoolListItemOut",
+        "description": "A listed spool: `unsynced` is true while a queued weight write overrides what the provider reported."
+      },
+      "InvSpoolOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "material_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Ref"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvMaterialOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remaining_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining G"
+          },
+          "initial_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial G"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "default": false
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "ref"
+        ],
+        "title": "InvSpoolOut"
+      },
       "InventoryResolutionEntry": {
         "properties": {
           "printer_preset": {
@@ -16516,6 +16900,35 @@
           "stale_name"
         ],
         "title": "InventoryResolutionEntry"
+      },
+      "InventorySettingsOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "deduct_on_complete": {
+            "type": "boolean",
+            "title": "Deduct On Complete"
+          },
+          "low_stock": {
+            "$ref": "#/components/schemas/LowStockOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "deduct_on_complete",
+          "low_stock"
+        ],
+        "title": "InventorySettingsOut"
       },
       "JobConfigsUpdate": {
         "properties": {
@@ -19749,6 +20162,44 @@
         "title": "LowStockConfig",
         "description": "Grams below which a spool raises a `spool.low` event. `overrides` maps a Spoolman filament id (as a\nstring) to its own threshold and wins over `default_g`; with neither set nothing alerts."
       },
+      "LowStockOut": {
+        "properties": {
+          "default_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default G"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "default_g",
+          "overrides"
+        ],
+        "title": "LowStockOut"
+      },
       "MachineCandidateOut": {
         "properties": {
           "name": {
@@ -20209,6 +20660,38 @@
           "warning"
         ],
         "title": "MaterializationOut"
+      },
+      "MaterialsOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvMaterialOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "stale",
+          "as_of",
+          "items"
+        ],
+        "title": "MaterialsOut",
+        "description": "`provider` is the active provider id; `stale`/`as_of`: answered from the last-known cache when it is unreachable."
       },
       "MinBed": {
         "properties": {
@@ -21508,6 +21991,167 @@
         },
         "type": "object",
         "title": "PaymentPatch"
+      },
+      "PendingWriteOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "spool_ref": {
+            "type": "string",
+            "title": "Spool Ref"
+          },
+          "target_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Target G"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "printer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "pre_weight_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Weight G"
+          },
+          "conflict_current_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conflict Current G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "spool_ref",
+          "target_g",
+          "job_id",
+          "printer_id",
+          "source",
+          "created_at",
+          "attempts",
+          "last_attempt_at",
+          "last_error",
+          "status",
+          "pre_weight_g",
+          "conflict_current_g"
+        ],
+        "title": "PendingWriteOut"
+      },
+      "PendingWritesOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingWriteOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "items"
+        ],
+        "title": "PendingWritesOut"
       },
       "PlateClearedOut": {
         "properties": {
@@ -26198,6 +26842,26 @@
         "type": "object",
         "title": "ResolveBody"
       },
+      "ResolvedLabelOut": {
+        "properties": {
+          "spool_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spool Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spool_ref"
+        ],
+        "title": "ResolvedLabelOut"
+      },
       "RestartBody": {
         "properties": {
           "force": {
@@ -26227,6 +26891,29 @@
         },
         "type": "object",
         "title": "ResumeBody"
+      },
+      "ResumeTrackingOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "spool_ref": {
+            "type": "string",
+            "title": "Spool Ref"
+          },
+          "tracking": {
+            "type": "string",
+            "title": "Tracking"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "spool_ref",
+          "tracking"
+        ],
+        "title": "ResumeTrackingOut"
       },
       "ReviewCheckOut": {
         "properties": {
@@ -27323,6 +28010,37 @@
         ],
         "title": "SpoolmanConfigOut"
       },
+      "SpoolsOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvSpoolListItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "stale",
+          "as_of",
+          "items"
+        ],
+        "title": "SpoolsOut"
+      },
       "StoredFilePrintOut": {
         "properties": {
           "ok": {
@@ -27346,6 +28064,59 @@
         ],
         "title": "StoredFilePrintOut"
       },
+      "SuspendedSpoolOut": {
+        "properties": {
+          "spool_ref": {
+            "type": "string",
+            "title": "Spool Ref"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spool_ref",
+          "reason",
+          "since",
+          "job_id"
+        ],
+        "title": "SuspendedSpoolOut"
+      },
+      "SyncNowOut": {
+        "properties": {
+          "material_count": {
+            "type": "integer",
+            "title": "Material Count"
+          },
+          "spool_count": {
+            "type": "integer",
+            "title": "Spool Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "material_count",
+          "spool_count"
+        ],
+        "title": "SyncNowOut"
+      },
       "SyncOut": {
         "properties": {
           "entries": {
@@ -27363,6 +28134,138 @@
           "full_scan"
         ],
         "title": "SyncOut"
+      },
+      "SyncStatusOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_minutes": {
+            "type": "integer",
+            "title": "Interval Minutes"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Code"
+          },
+          "disconnected_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disconnected Since"
+          },
+          "max_disconnect_minutes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disconnect_alerted": {
+            "type": "boolean",
+            "title": "Disconnect Alerted"
+          },
+          "pending_count": {
+            "type": "integer",
+            "title": "Pending Count"
+          },
+          "cache_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "capabilities",
+          "enabled",
+          "interval_minutes",
+          "last_sync_at",
+          "last_attempt_at",
+          "last_error",
+          "last_error_code",
+          "disconnected_since",
+          "max_disconnect_minutes",
+          "disconnect_alerted",
+          "pending_count",
+          "cache_as_of"
+        ],
+        "title": "SyncStatusOut",
+        "description": "Never fails: with no provider selected `provider` is null, `capabilities` empty and the health fields are defaults.\n`max_disconnect_minutes` is a plugin setting (any JSON the user saved), so it is not narrowed."
       },
       "SyncStatusResponse": {
         "properties": {
@@ -27643,6 +28546,34 @@
           "revision"
         ],
         "title": "TopologyRefreshOut"
+      },
+      "TrackingOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SuspendedSpoolOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "items"
+        ],
+        "title": "TrackingOut"
       },
       "TriggerIn": {
         "properties": {
