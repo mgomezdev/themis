@@ -9,28 +9,10 @@ import { reportJobResults } from '../api/queue';
 import type { PlateResults } from '../api/printers';
 import type { StatusKey } from '../data/types';
 import { apiFetch } from '../api/client';
+import type { Refine, Schemas } from '../api/schemaTypes';
 
-interface HistoryJob {
-  id: number;
-  uploaded_file_id: number;
-  plate_number: number;
-  order_id: number | null;
-  project_id: number | null;
-  assigned_printer_id: number | null;
-  status: string;
-  outcome: string | null;
-  project_item_quantities: Record<string, number> | null;
-  created_at: string;
-  updated_at: string;
-  completed_at: string | null;
-  file_name: string | null;
-  printer_name: string | null;
-  project_name: string | null;
-  estimate_filament_grams: number | null;
-  estimate_seconds: number | null;
-  actual_filament_grams: number | null;
-  actual_seconds: number | null;
-}
+// `project_item_quantities` (item id -> quantity) is free-form JSON in the OpenAPI schema.
+type HistoryJob = Refine<Schemas['JobHistoryOut'], { project_item_quantities: Record<string, number> | null }>;
 
 function fmtTime(minutes: number): string {
   const h = Math.floor(minutes / 60);

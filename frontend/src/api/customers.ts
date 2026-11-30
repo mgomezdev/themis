@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
@@ -15,74 +16,34 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 // ---- Staff: customer accounts ----
 
-export interface Customer {
-  id: number;
-  name: string;
-  email: string;
-  enabled: boolean;
-  created_at: string;
-  phone: string | null;
-  company: string | null;
-  notes: string | null;
-  has_password: boolean;  // false → account exists but can't sign in to the portal yet
-}
+export type Customer = Schemas['CustomerOut'];   // `has_password` false: the account exists but can't sign in to the portal yet
 
 /** `GET /customers` row: the customer plus light project/balance rollups. */
-export interface CustomerListItem extends Customer {
-  project_count: number;
-  active_project_count: number;
-  outstanding: number;
-  last_project_at: string | null;
-}
+export type CustomerListItem = Schemas['CustomerListItemOut'];
 
 /** Same buckets as the Projects screen filter: no jobs yet / in progress / all jobs done. */
 export type CustomerProjectStatus = 'pending' | 'active' | 'completed';
 
-export interface CustomerProject {
-  id: number;
-  name: string;
+// `stage`, `status` and `payment_status` are strings the client narrows.
+export type CustomerProject = Refine<Schemas['CustomerProjectOut'], {
   stage: ProjectStage;
-  on_hold: boolean;
-  due_date: string | null;
-  created_at: string;
-  updated_at: string;
-  jobs_total: number;
-  jobs_complete: number;
   status: CustomerProjectStatus;
-  price: number | null;
-  amount_paid: number | null;
   payment_status: 'unpaid' | 'partial' | 'paid';
-  filament_cost_total: number | null;
-  costs?: ExpenseBreakdown & { total: number; machine_hours: number; labour_hours: number };
-  outstanding: number;
-}
+}>;
 
 export type FinancialWindow = '30d' | '60d' | '90d' | 'all';
 
-export interface ExpenseBreakdown {
-  filament: number;
-  machine: number;
-  labour: number;
-  parts: number;
-}
+export type ExpenseBreakdown = Schemas['ExpenseBreakdownOut'];
 
-export interface FinancialSummary {
-  expense_breakdown?: ExpenseBreakdown;   // absent on a server that predates job costing
-  project_count: number;
-  revenue: number;      // amount paid
-  expenses: number;     // job filament cost
-  profit: number;
-  billed: number;       // quoted price
-  outstanding: number;  // price - paid, unpaid/partial projects only
-}
+/** One window of a customer's financials: `revenue` = amount paid, `expenses` = job filament cost, `billed` = quoted price,
+ *  `outstanding` = price - paid (unpaid/partial projects only). */
+export type FinancialSummary = Schemas['FinancialWindowOut'];
 
-export interface CustomerDetail extends Customer {
+// `windows` is keyed by the four `FinancialWindow`s; `unpriced_unpaid` counts unpaid projects with no price set (balance unknown).
+export type CustomerDetail = Refine<Schemas['CustomerDetailOut'], {
   projects: CustomerProject[];
-  financials: {
-    windows: Record<FinancialWindow, FinancialSummary>;
-    unpriced_unpaid: number;  // unpaid projects with no price set (balance unknown)
-  };
-}
+  financials: { windows: Record<FinancialWindow, FinancialSummary>; unpriced_unpaid: number };
+}>;
 
 export interface CustomerFields {
   name: string;
@@ -99,20 +60,14 @@ export const createCustomer = (body: Partial<CustomerFields> & { name: string; e
 export const updateCustomer = (id: number, body: Partial<CustomerFields & { password: string; enabled: boolean }>) =>
   request<Customer>(`/api/v1/customers/${id}`, json('PATCH', body));
 export const deleteCustomer = (id: number) =>
-  request<{ deleted: number; projects_unlinked: number }>(`/api/v1/customers/${id}`, { method: 'DELETE' });
+  request<Schemas['CustomerDeletedOut']>(`/api/v1/customers/${id}`, { method: 'DELETE' });
 
-/** A project with a typed customer name but no linked account (`GET /customers/unlinked-projects`). */
-export interface UnlinkedProject {
-  project_id: number;
-  project_name: string;
-  customer_text: string;
-  created_at: string;
-  suggested_customer_id: number | null;  // set when the name matches exactly one account
-}
+/** A project with a typed customer name but no linked account (`GET /customers/unlinked-projects`); `suggested_customer_id` is set when the name matches exactly one account. */
+export type UnlinkedProject = Schemas['UnlinkedProjectOut'];
 
 export const getUnlinkedProjects = () => request<UnlinkedProject[]>('/api/v1/customers/unlinked-projects');
 export const linkProjects = (links: { project_id: number; customer_id: number }[]) =>
-  request<{ linked: number }>('/api/v1/customers/link-projects', json('POST', { links }));
+  request<Schemas['LinkedOut']>('/api/v1/customers/link-projects', json('POST', { links }));
 
 /** Portal state shown on staff screens. */
 export function portalStatus(c: Pick<Customer, 'enabled' | 'has_password'>): { label: string; tone: 'ok' | '' } {
@@ -127,49 +82,18 @@ export type ProjectStage = 'draft' | 'planning' | 'queued';
 export const NEXT_STAGE: Record<ProjectStage, ProjectStage | null> = { draft: 'planning', planning: 'queued', queued: null };
 
 export const promoteProject = (projectId: number, stage: ProjectStage) =>
-  request<unknown>(`/api/v1/projects/${projectId}/promote`, json('POST', { stage }));
+  request<Schemas['ProjectOut']>(`/api/v1/projects/${projectId}/promote`, json('POST', { stage }));
 
 // ---- Customer portal ----
 
-export interface PortalJob {
-  id: number;
-  status: string;
-  plate_number: number;
-  created_at: string;
-  completed_at: string | null;
-  estimate_seconds: number | null;
-}
+export type PortalJob = Schemas['PortalJobOut'];
 
-export interface PortalPayment {
-  id: number;
-  received_on: string;     // YYYY-MM-DD
-  amount: number;
-  method: string;
-}
+export type PortalPayment = Schemas['PortalPaymentOut'];   // `received_on` is YYYY-MM-DD
 
 /** Present only once staff have made the price visible; null = show nothing money-related. */
-export interface PortalQuote {
-  price: number;
-  paid: number;
-  balance: number;
-  accepted_at: string | null;
-  payments: PortalPayment[];
-}
+export type PortalQuote = Schemas['PortalQuoteOut'];
 
-export interface PortalProject {
-  id: number;
-  name: string;
-  notes: string | null;
-  stage: ProjectStage;
-  due_date: string | null;
-  created_at: string;
-  updated_at: string;
-  items: { id: number; filename: string; quantity: number }[];
-  jobs: PortalJob[];
-  jobs_total: number;
-  jobs_complete: number;
-  quote: PortalQuote | null;
-}
+export type PortalProject = Refine<Schemas['PortalProjectOut'], { stage: ProjectStage }>;
 
 export const listMyProjects = () => request<PortalProject[]>('/api/v1/customer/projects');
 export const createDraft = (body: { name: string; notes?: string }) =>

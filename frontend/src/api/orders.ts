@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { StatusKey } from '../data/types';
 import { apiFetch, openLiveSocket } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 export type OrderType = 'customer' | 'internal';
 export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
 
+// An order's parts are free-form JSON in the OpenAPI schema.
 export interface ApiOrderPart {
   id: string;
   name: string;
@@ -17,36 +19,17 @@ export interface ApiOrderPart {
   filament_color: string | null;
 }
 
-export interface OrderJobSummary {
-  id: number;
-  status: string;
-  plate_number: number;
-  uploaded_file_id: number;
-  queue_position: number | null;
-}
+export type OrderJobSummary = Schemas['OrderJobOut'];
 
-export interface ApiOrder {
-  id: number;
+// `progress` is 0..1. `jobs` is only on the single-order routes, so it is split off into `ApiOrderDetail`.
+export type ApiOrder = Refine<Omit<Schemas['OrderOut'], 'jobs'>, {
   order_type: OrderType;
-  customer: string;
-  title: string;
-  due_date: string | null;
-  notes: string | null;
-  on_hold: boolean;
   parts: ApiOrderPart[];
-  amount_paid: number | null;
   payment_status: PaymentStatus;
-  filament_cost_total: number | null;
   status: StatusKey;
-  progress: number;       // 0..1
-  job_count: number;
-  created_at: string;
-  updated_at: string;
-}
+}>;
 
-export interface ApiOrderDetail extends ApiOrder {
-  jobs: OrderJobSummary[];
-}
+export type ApiOrderDetail = ApiOrder & { jobs: OrderJobSummary[] };
 
 export interface OrderPartInput {
   id?: string;

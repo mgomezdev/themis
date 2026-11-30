@@ -195,4 +195,6 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   A migrated `src/api/*.ts` module exports `type X = Schemas['XOut']` (`src/api/schemaTypes.ts`); where the backend declares a field as
   free-form JSON (`unknown`: `loaded_filaments`, `topology`, a connection field list) narrow it with `Refine<Gen, { field: Shape }>`
   rather than a hand-written copy, and prefer typing the field in the backend model so the override can go. Tests build partial rows
-  with `fleetPrinter()` / `apiPrinter()` (`src/test/apiFixtures.ts`). Hand-kept interfaces remain in modules not yet migrated.
+  with `fleetPrinter()` / `apiPrinter()` / `apiJobOut()` / `apiJobDetails()` (`src/test/apiFixtures.ts`). Hand-kept interfaces remain in modules not yet migrated.
+  `ApiJob` is the one deliberate superset: `/queue`, `/jobs` and the job mutations return different shapes, so only their shared keys are
+  required; mutations return `ApiJobOut` (the full `JobOut` row).

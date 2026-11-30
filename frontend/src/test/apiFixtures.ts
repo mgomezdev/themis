@@ -3,6 +3,11 @@
 // `toFleetPrinter` still defaults the absent ones.
 import type { FleetPrinter } from '../api/fleet';
 import type { ApiPrinter } from '../api/printers';
+import type { ApiJobDetails, ApiJobOut, ApiJobPrinterConfig, LowStockWarning } from '../api/queue';
 
 export const fleetPrinter = (p: Partial<FleetPrinter>): FleetPrinter => p as FleetPrinter;
 export const apiPrinter = (p: Partial<ApiPrinter>): ApiPrinter => p as ApiPrinter;
+export const apiJobOut = (p: Partial<ApiJobOut>): ApiJobOut => p as ApiJobOut;
+export const apiJobPrinterConfig = (p: Partial<ApiJobPrinterConfig>): ApiJobPrinterConfig => p as ApiJobPrinterConfig;
+export const lowStockWarning = (p: Partial<LowStockWarning>): LowStockWarning => p as LowStockWarning;
+export const apiJobDetails = (p: Partial<ApiJobDetails>): ApiJobDetails => p as ApiJobDetails;

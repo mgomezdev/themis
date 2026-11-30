@@ -1,36 +1,16 @@
+import type { Schemas } from './schemaTypes';
+
 // Deliberately does NOT use apiFetch (api/client.ts) - this is called from
 // SharedProjectScreen, which has no API key and must not touch the authenticated
 // client's 401/403 handling. See docs/agent/conventions.md § Invariants.
 
-export interface PublicProjectItem {
-  name: string;
-  quantity: number;
-  quantity_completed: number;
-}
+export type PublicProjectItem = Schemas['PublicItemOut'];
 
-export interface PublicProjectPart {
-  name: string;
-  quantity: number;
-}
+export type PublicProjectPart = Schemas['PublicPartOut'];
 
-export interface PublicProjectLink {
-  url: string;
-  label: string | null;
-}
+export type PublicProjectLink = Schemas['PublicLinkOut'];
 
-export interface PublicProject {
-  name: string;
-  customer: string;
-  due_date: string | null;
-  on_hold: boolean;
-  items: PublicProjectItem[];
-  parts: PublicProjectPart[];
-  links: PublicProjectLink[];
-  jobs_total: number;
-  jobs_complete: number;
-  estimate_seconds_remaining: number | null;
-  updated_at: string;
-}
+export type PublicProject = Schemas['PublicProjectOut'];
 
 // Thrown specifically for a 404 (invalid/revoked/never-existed token) so callers can
 // tell "this link doesn't exist" apart from "the request failed" - a 500 or a network

@@ -15,6 +15,7 @@ vi.mock('../api/inventory', async importOriginal => ({
 
 import * as inventoryApi from '../api/inventory';
 import { noInventory } from '../test/inventoryFixtures';
+import { apiJobDetails, apiJobPrinterConfig } from '../test/apiFixtures';
 
 function mockSpoolmanDisconnected() {
   vi.mocked(inventoryApi.useInventory).mockReturnValue(noInventory());
@@ -58,7 +59,7 @@ const MULTI_PRINTER = {
   ],
 };
 
-const JOB_WITH_TOOL2: queueApi.ApiJobDetails = {
+const JOB_WITH_TOOL2 = apiJobDetails({
   id: 5,
   uploaded_file_id: 10,
   plate_number: 1,
@@ -84,15 +85,12 @@ const JOB_WITH_TOOL2: queueApi.ApiJobDetails = {
   estimate_filament_grams: null,
   estimate_filament_breakdown: null,
   estimate_preset_label: null,
-  materials: [],
-  eligible_printers: [],
   model_targets: [],
-  low_stock_warning: null,
   filament_cost: null,
   not_before: null,
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   printer_configs: [
-    {
+    apiJobPrinterConfig({
       printer_id: 3,
       printer_name: 'U1',
       printer_type: 'snapmaker_extended',
@@ -107,9 +105,9 @@ const JOB_WITH_TOOL2: queueApi.ApiJobDetails = {
       slice_failed: true,
       slice_error: 'profile mismatch',
       low_stock_warning: null,
-    },
+    }),
   ],
-};
+});
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
