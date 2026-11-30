@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ._filament_ask import row_tuple, tuple_columns
 from ...services.filament_tuple import FilamentTuple
 from ...auth import require_scope
+from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ReviewOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, SlicedVersion, UploadedFile
 from ...services import idempotency, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
@@ -221,6 +222,8 @@ def _filament_label(ask: FilamentTuple) -> str:
 @router.post(
     "/{project_id}/generate",
     summary="Pack STLs and queue jobs",
+    response_model=GenerateOut,
+    response_model_exclude_unset=True,      # a group entry carries only the keys that apply to it
     responses={
         404: {"description": "Project not found or a referenced file is missing"},
         422: {"description": "Project has no items or contains non-STL files"},
@@ -296,7 +299,7 @@ class HeldAction(BaseModel):
     action: Literal["reprint", "drop"]
 
 
-@router.get("/{project_id}/review", summary="Project Builder review checks (BIZ-363)",
+@router.get("/{project_id}/review", summary="Project Builder review checks (BIZ-363)", response_model=ReviewOut,
             description="What would stop the project queueing well, each naming the Builder tab that fixes it (`details`, `items`, "
                         "`groups`): `error` blocks queueing, `note` informs, `ok` confirms. `open` counts the errors. Checks: draft "
                         "stage, groups without eligible printers, \"Printer default\" on a printer with no default process profile, "
@@ -308,7 +311,7 @@ async def project_review(project_id: int, session: AsyncSession = Depends(get_se
     return pr.as_response(await pr.review(session, proj, _projects.get_project_constructor()))
 
 
-@router.get("/{project_id}/failures", summary="The project's failure log (BIZ-364)",
+@router.get("/{project_id}/failures", summary="The project's failure log (BIZ-364)", response_model=list[FailureOut],
             description="Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts "
                         "(`requeued`, `held`, `reprinted`, `dropped`).",
             dependencies=[Depends(require_scope("projects:read"))])
@@ -317,7 +320,7 @@ async def project_failures(project_id: int, session: AsyncSession = Depends(get_
     return await print_results.failure_log(session, project_id)
 
 
-@router.post("/{project_id}/items/{item_id}/held", summary="Reprint or drop an item's held parts (BIZ-364)",
+@router.post("/{project_id}/items/{item_id}/held", summary="Reprint or drop an item's held parts (BIZ-364)", response_model=HeldResolvedOut,
              responses={409: {"description": "Nothing of this item is held"}},
              dependencies=[Depends(require_scope("projects:write"))])
 async def resolve_held_parts(project_id: int, item_id: int, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:

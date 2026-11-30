@@ -16,6 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ._filament_ask import AskFields, ask_out
+from ..schemas.common import DeletedOut
+from ..schemas.projects import ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Customer, Job, PROJECT_STAGES, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
@@ -426,7 +428,7 @@ async def _get_project_or_404(project_id: int, session: AsyncSession) -> Project
 # Project CRUD
 # ---------------------------------------------------------------------------
 
-@router.get("", summary="List projects", dependencies=[Depends(require_scope("projects:read"))])
+@router.get("", summary="List projects", response_model=list[ProjectOut], dependencies=[Depends(require_scope("projects:read"))])
 async def list_projects(
     source_app: Optional[str] = Query(None, description="Only projects created by this source application"),
     external_ref: Optional[str] = Query(None, description="Only the project with this external ref (use with source_app)"),
@@ -526,7 +528,7 @@ async def _create_project(body: ProjectCreate, session: AsyncSession, progress: 
     return await _project_dict(proj, session), True
 
 
-@router.post("", status_code=201, summary="Create project",
+@router.post("", status_code=201, summary="Create project", response_model=ProjectOut,
              responses={200: {"description": "A project with this source_app + external_ref already exists: returned unchanged"},
                         409: {"description": "Another request with this Idempotency-Key is still running"},
                         422: {"description": "external_ref without source_app, or an Idempotency-Key reused for a different request"}},
@@ -577,6 +579,7 @@ async def create_project(
 @router.get(
     "/{project_id}",
     summary="Get project",
+    response_model=ProjectOut,
     responses={
         404: {"description": "Project not found"},
     },
@@ -593,6 +596,7 @@ async def get_project(
 @router.patch(
     "/{project_id}",
     summary="Update project",
+    response_model=ProjectOut,
     responses={
         404: {"description": "Project not found"},
     },
@@ -657,6 +661,7 @@ class ProjectPromote(BaseModel):
 @router.post(
     "/{project_id}/promote",
     summary="Promote project stage",
+    response_model=ProjectOut,
     responses={
         404: {"description": "Project not found"},
         409: {"description": "Not a forward transition (draft → planning → queued)"},
@@ -688,6 +693,7 @@ async def promote_project(
 @router.delete(
     "/{project_id}",
     summary="Delete project",
+    response_model=DeletedOut,
     responses={
         404: {"description": "Project not found"},
     },
@@ -772,6 +778,7 @@ async def delete_project_share(
 @router.get(
     "/{project_id}/jobs",
     summary="List project jobs",
+    response_model=list[ProjectJobOut],
     responses={
         404: {"description": "Project not found"},
     },

@@ -13,6 +13,8 @@ from ._filament_ask import ask_columns, normalize as _normalize_ask
 from ...auth import require_scope
 from ...database import get_session
 from ...models import ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
+from ..schemas.common import DeletedOut
+from ..schemas.projects import ProjectItemOut, ProjectLinkOut, ProjectPartOut
 
 from . import projects as _projects
 from .projects import (  # noqa: I001
@@ -45,6 +47,7 @@ from .projects import (  # noqa: I001
 @router.get(
     "/{project_id}/items",
     summary="List project items",
+    response_model=list[ProjectItemOut],
     responses={
         404: {"description": "Project not found"},
     },
@@ -62,6 +65,7 @@ async def list_items(
     "/{project_id}/items",
     status_code=201,
     summary="Add item to project",
+    response_model=ProjectItemOut,
     responses={
         404: {"description": "Project or file not found"},
         422: {"description": "The file is pre-sliced (.gcode / .gcode.3mf) — only models can be packed"},
@@ -103,6 +107,7 @@ async def add_item(
 @router.put(
     "/{project_id}/items/reorder",
     summary="Reorder project items",
+    response_model=list[ProjectItemOut],
     responses={
         404: {"description": "Project not found"},
         422: {"description": "One or more item IDs do not belong to this project"},
@@ -137,6 +142,7 @@ async def reorder_items(
 @router.put(
     "/{project_id}/items/{item_id}",
     summary="Update project item",
+    response_model=ProjectItemOut,
     responses={
         404: {"description": "Project or item not found"},
     },
@@ -190,6 +196,7 @@ async def update_item(
 @router.delete(
     "/{project_id}/items/{item_id}",
     summary="Remove item from project",
+    response_model=DeletedOut,
     responses={
         404: {"description": "Project or item not found"},
     },
@@ -216,6 +223,7 @@ async def delete_item(
 @router.get(
     "/{project_id}/links",
     summary="List project links",
+    response_model=list[ProjectLinkOut],
     responses={
         404: {"description": "Project not found"},
     },
@@ -233,6 +241,7 @@ async def list_links(
     "/{project_id}/links",
     status_code=201,
     summary="Add project link",
+    response_model=ProjectLinkOut,
     responses={
         404: {"description": "Project not found"},
     },
@@ -260,6 +269,7 @@ async def add_link(
 @router.put(
     "/{project_id}/links/{link_id}",
     summary="Update project link",
+    response_model=ProjectLinkOut,
     responses={
         404: {"description": "Project or link not found"},
     },
@@ -289,6 +299,7 @@ async def update_link(
 @router.delete(
     "/{project_id}/links/{link_id}",
     summary="Delete project link",
+    response_model=DeletedOut,
     responses={
         404: {"description": "Project or link not found"},
     },
@@ -315,6 +326,7 @@ async def delete_link(
 @router.get(
     "/{project_id}/parts",
     summary="List project parts",
+    response_model=list[ProjectPartOut],
     responses={
         404: {"description": "Project not found"},
     },
@@ -332,6 +344,7 @@ async def list_parts(
     "/{project_id}/parts",
     status_code=201,
     summary="Add non-printed part to project",
+    response_model=ProjectPartOut,
     responses={
         404: {"description": "Project not found"},
     },
@@ -361,6 +374,7 @@ async def add_part(
 @router.put(
     "/{project_id}/parts/{part_id}",
     summary="Update project part",
+    response_model=ProjectPartOut,
     responses={
         404: {"description": "Project or part not found"},
     },
@@ -394,6 +408,7 @@ async def update_part(
 @router.delete(
     "/{project_id}/parts/{part_id}",
     summary="Remove part from project",
+    response_model=DeletedOut,
     responses={
         404: {"description": "Project or part not found"},
     },

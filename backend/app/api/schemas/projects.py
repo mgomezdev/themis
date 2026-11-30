@@ -1,0 +1,220 @@
+"""Responses of `/api/v1/projects` (projects.py, project_children.py, project_groups.py, project_generate.py).
+
+The project dict is built by `projects._project_dict`, its children by `_item_dict` / `_link_dict` / `_part_dict`, a print group by
+`project_groups._dict` / `_full`. Keys a state can omit (a group target with no overrides, a group with no printer preference, a
+generate group entry that did not pack) default to `None` and their routes use `response_model_exclude_unset=True`."""
+from __future__ import annotations
+
+from pydantic import JsonValue
+
+from ...enums import JobStatus
+from .common import ApiModel, JsonObject, Number
+
+
+class ProjectItemOut(ApiModel):
+    id: int
+    project_id: int
+    file_id: int
+    file_name: str
+    quantity: int
+    quantity_completed: int
+    quantity_failed: int
+    filament_manufacturer: str | None
+    filament_type: str | None
+    filament_subtype: str | None
+    filament_color: str | None
+    sort_order: int
+    group_id: int | None
+    quantity_held: int
+    kind: str
+    source_ref: str | None
+    pack_rule: str
+    min_bed_mm: JsonObject | None
+    source_app: str | None
+    send_id: str | None
+
+
+class ProjectLinkOut(ApiModel):
+    id: int
+    project_id: int
+    url: str
+    label: str | None
+    sort_order: int
+    created_at: str
+
+
+class ProjectPartOut(ApiModel):
+    id: int
+    project_id: int
+    name: str
+    quantity: int
+    allocated: bool
+    sort_order: int
+    created_at: str
+    unit_cost: Number | None
+
+
+class ProjectCostsOut(ApiModel):
+    filament: Number
+    machine: Number
+    labour: Number
+    parts: Number
+    machine_hours: Number
+    labour_hours: Number
+    total: Number
+
+
+class ProjectOut(ApiModel):
+    """A project as `projects._project_dict` returns it: every key is always present, a value may be null."""
+    id: int
+    name: str
+    customer: str
+    order_type: str
+    on_hold: bool
+    due_date: str | None
+    notes: str | None
+    result_file_id: int | None
+    source_app: str | None
+    source_user: str | None
+    source_layout_id: int | None
+    external_ref: str | None
+    amount_paid: Number | None
+    price: Number | None
+    payment_status: str
+    price_visible: bool
+    quote_accepted_at: str | None
+    stage: str
+    customer_id: int | None
+    customer_name: str | None
+    created_at: str
+    updated_at: str
+    items: list[ProjectItemOut]
+    links: list[ProjectLinkOut]
+    parts: list[ProjectPartOut]
+    costs: ProjectCostsOut
+    jobs_total: int
+    jobs_complete: int
+    estimate_filament_grams_total: Number | None
+    estimate_seconds_total: Number | None
+    estimate_filament_grams_remaining: Number | None
+    estimate_seconds_remaining: Number | None
+    actual_filament_grams: Number | None
+    actual_seconds: Number | None
+    filament_cost_total: Number | None
+
+
+class ProjectJobOut(ApiModel):
+    id: int
+    plate_number: int
+    status: JobStatus
+    queue_position: Number | None
+    assigned_printer_id: int | None
+    block_reason: str | None
+    outcome: str | None
+    created_at: str
+    updated_at: str
+    completed_at: str | None
+    file_name: str | None
+    total_parts: Number
+
+
+class GroupTargetOut(ApiModel):
+    """`overrides`, `filament_profile` and `filament_map` are absent when the target has none."""
+    target_key: str
+    process_profile: str
+    overrides: JsonObject | None = None
+    filament_profile: str | None = None
+    filament_map: list[JsonValue] | None = None
+
+
+class GroupPoolOut(ApiModel):
+    done: Number
+    printing: Number
+    left: Number
+
+
+class GroupOut(ApiModel):
+    """A print group. `printer_preference` is absent when the group has none; `pool` / `pool_warning` are null for a fixed group."""
+    id: int
+    project_id: int
+    name: str
+    sort_order: int
+    is_default: bool
+    strategy: str
+    envelope_x: Number | None
+    envelope_y: Number | None
+    mix_colours: bool
+    targets: list[GroupTargetOut]
+    max_parts: int | None
+    overrides: JsonObject | None
+    printer_preference: JsonObject | None = None
+    pool: GroupPoolOut | None
+    pool_warning: str | None
+
+
+class GenerateJobOut(ApiModel):
+    id: int
+    group_id: int
+    uploaded_file_id: int
+    plate_number: int
+    queue_position: Number | None
+    status: JobStatus
+
+
+class GenerateFileOut(ApiModel):
+    id: int
+    original_filename: str
+    folder: str | None
+    plate_count: int
+    pack_reused: bool
+    cached_plates: int
+
+
+class GenerateGroupOut(ApiModel):
+    """One print group's outcome. A pool that left nothing to pack has only `id`, `pool`, `pool_parts` (and `warning`); a packed group
+    has `pack_bed_x` / `pack_bed_y` (and `pool_parts` when it also had a pool, `warning` when no printer can take its jobs)."""
+    id: int
+    pool: bool | None = None
+    pool_parts: Number | None = None
+    pack_bed_x: Number | None = None
+    pack_bed_y: Number | None = None
+    warning: str | None = None
+
+
+class GenerateOut(ApiModel):
+    project_id: int
+    jobs: list[GenerateJobOut]
+    files: list[GenerateFileOut]
+    eligible_printer_ids: list[int]
+    pack_bed_x: Number
+    pack_bed_y: Number
+    groups: list[GenerateGroupOut]
+
+
+class ReviewCheckOut(ApiModel):
+    level: str
+    tab: str
+    message: str
+    group_id: int | None
+    item_id: int | None
+
+
+class ReviewOut(ApiModel):
+    checks: list[ReviewCheckOut]
+    open: int
+
+
+class FailureOut(ApiModel):
+    id: int
+    project_item_id: int
+    file_name: str | None
+    job_id: int
+    printer_id: int | None
+    printer_name: str | None
+    quantity_failed: int
+    created_at: str | None
+    resolution: str | None
+
+
+class HeldResolvedOut(ApiModel):
+    requeued_job_ids: list[int]

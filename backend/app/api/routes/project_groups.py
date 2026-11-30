@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Project, ProjectGroup, ProjectGroupTarget, ProjectItem
+from ..schemas.projects import GroupOut
 from ...services import project_groups as pg
 from ...services.providers.slicing import get_format_provider
 from ...services.slicer_intent import OverrideFields, PrinterPreference, validate_preference
@@ -106,8 +107,8 @@ async def _group(session: AsyncSession, project_id: int, group_id: int) -> Proje
     return g
 
 
-@router.get("/{project_id}/groups", summary="List a project's print groups, in queue order",
-            dependencies=[Depends(require_scope("projects:read"))])
+@router.get("/{project_id}/groups", summary="List a project's print groups, in queue order", response_model=list[GroupOut],
+            response_model_exclude_unset=True, dependencies=[Depends(require_scope("projects:read"))])
 async def list_groups(project_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _project(session, project_id)
     groups = await pg.groups_of(session, project_id)
@@ -115,8 +116,8 @@ async def list_groups(project_id: int, session: AsyncSession = Depends(get_sessi
     return [await _full(session, g) for g in groups]
 
 
-@router.post("/{project_id}/groups", status_code=201, summary="Add a print group (last in queue order)",
-             dependencies=[Depends(require_scope("projects:write"))])
+@router.post("/{project_id}/groups", status_code=201, summary="Add a print group (last in queue order)", response_model=GroupOut,
+             response_model_exclude_unset=True, dependencies=[Depends(require_scope("projects:write"))])
 async def create_group(project_id: int, body: GroupCreate, session: AsyncSession = Depends(get_session)) -> dict:
     await _project(session, project_id)
     await pg.ensure_default_group(session, project_id)
@@ -127,7 +128,8 @@ async def create_group(project_id: int, body: GroupCreate, session: AsyncSession
     return await _full(session, g)
 
 
-@router.patch("/{project_id}/groups/{group_id}", summary="Configure a print group",
+@router.patch("/{project_id}/groups/{group_id}", summary="Configure a print group", response_model=GroupOut,
+              response_model_exclude_unset=True,
               description="Only the fields sent change. `targets` replaces the whole list; `envelope_x`/`envelope_y` null = auto "
                           "(the smallest bed among the printers the targets cover).",
               dependencies=[Depends(require_scope("projects:write"))])
@@ -171,8 +173,8 @@ async def patch_group(project_id: int, group_id: int, body: GroupPatch, session:
     return await _full(session, g)
 
 
-@router.put("/{project_id}/groups/order", summary="Set the queue order of a project's print groups",
-            dependencies=[Depends(require_scope("projects:write"))])
+@router.put("/{project_id}/groups/order", summary="Set the queue order of a project's print groups", response_model=list[GroupOut],
+            response_model_exclude_unset=True, dependencies=[Depends(require_scope("projects:write"))])
 async def order_groups(project_id: int, body: GroupOrder, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _project(session, project_id)
     groups = {g.id: g for g in await pg.groups_of(session, project_id)}
