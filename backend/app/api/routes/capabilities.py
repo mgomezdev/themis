@@ -15,6 +15,7 @@ from ...plugins import PluginError, capability_catalog, definer_of, get_plugin, 
 from ...plugins.capabilities.definition import CapabilityDef
 from ...plugins.host import plugin_host
 from ...plugins.manifest import PluginManifest
+from ..schemas.plugins import CapabilitiesOut, ProviderChoiceOut
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,7 @@ def _view(cap: CapabilityDef) -> dict:
 
 
 @router.get("/capabilities", summary="Every known capability, its providers and the selected one",
+            response_model=CapabilitiesOut,
             dependencies=[Depends(require_scope("settings:read"))])
 async def list_capabilities():
     catalog = capability_catalog()
@@ -72,6 +74,7 @@ async def list_capabilities():
 
 
 @router.put("/capabilities/{cap}/provider", summary="Choose the provider of a capability (null = none)",
+            response_model=ProviderChoiceOut,
             dependencies=[Depends(require_scope("settings:write"))])
 async def set_provider(cap: str, body: ProviderBody):
     try:

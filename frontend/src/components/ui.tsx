@@ -56,8 +56,10 @@ const SNAPSHOT_INTERVAL_MS = 2000;
 /** The printer model's picture, served by the printer's plugin (`GET /printers/{id}/image`). No picture (no plugin
  * image, plugin disabled/removed): a generic printer icon. Makes no camera requests. */
 export function PrinterImage({ printerId }: { printerId: string }) {
-  const [failed, setFailed] = React.useState(false);
-  React.useEffect(() => { setFailed(false); }, [printerId]);
+  // The id whose image failed: a new printerId shows its image again. Kept as state (not reset in an effect) because a
+  // mount-time reset effect can run after an early `error` event and wipe it.
+  const [failedFor, setFailedFor] = React.useState<string | null>(null);
+  const failed = failedFor === printerId;
   return (
     <div className="video" data-testid="printer-image"
          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-1)' }}>
@@ -67,7 +69,7 @@ export function PrinterImage({ printerId }: { printerId: string }) {
           </span>
         : <img src={withKeyParam(`/api/v1/printers/${printerId}/image`)} alt=""
                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', padding: 8 }}
-               onError={() => setFailed(true)} />}
+               onError={() => setFailedFor(printerId)} />}
     </div>
   );
 }
