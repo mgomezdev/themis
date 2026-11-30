@@ -11,6 +11,10 @@ from ...database import get_session
 from ...models import MaintenanceItem, MaintenanceTrigger, Printer, PrinterMaintenanceState
 from ...services import maintenance_service
 from ...services.maintenance_service import COMMON_MAINTENANCE_TEMPLATES
+from ..schemas.common import DeletedOut
+from ..schemas.maintenance import (
+    DueStatusOut, MaintenanceDoneOut, MaintenanceItemOut, MaintenanceTemplateOut,
+)
 from .printers import orca_machine_catalog
 
 router = APIRouter(prefix="/api/v1/maintenance", tags=["maintenance"])
@@ -78,7 +82,7 @@ async def _item_dict(session: AsyncSession, item: MaintenanceItem) -> dict:
     }
 
 
-@router.get("/items", summary="List maintenance items",
+@router.get("/items", summary="List maintenance items", response_model=list[MaintenanceItemOut],
            dependencies=[Depends(require_scope("maintenance:read"))])
 async def list_items(session: AsyncSession = Depends(get_session)) -> list[dict]:
     items = (await session.execute(select(MaintenanceItem).order_by(MaintenanceItem.name))).scalars().all()
@@ -86,7 +90,7 @@ async def list_items(session: AsyncSession = Depends(get_session)) -> list[dict]
 
 
 @router.post(
-    "/items", status_code=201, summary="Create maintenance item",
+    "/items", status_code=201, summary="Create maintenance item", response_model=MaintenanceItemOut,
     responses={422: {"description": "scope='model' requires machine_vendor and machine_model"}},
     dependencies=[Depends(require_scope("maintenance:write"))],
 )
@@ -115,7 +119,7 @@ async def create_item(body: MaintenanceItemCreate, session: AsyncSession = Depen
 
 
 @router.patch(
-    "/items/{item_id}", summary="Update maintenance item",
+    "/items/{item_id}", summary="Update maintenance item", response_model=MaintenanceItemOut,
     responses={
         404: {"description": "Maintenance item not found"},
         422: {"description": "scope='model' requires machine_vendor and machine_model"},
@@ -161,7 +165,7 @@ async def update_item(item_id: int, body: MaintenanceItemPatch, session: AsyncSe
 
 
 @router.delete(
-    "/items/{item_id}", summary="Delete maintenance item",
+    "/items/{item_id}", summary="Delete maintenance item", response_model=DeletedOut,
     responses={404: {"description": "Maintenance item not found"}},
     dependencies=[Depends(require_scope("maintenance:write"))],
 )
@@ -182,7 +186,7 @@ async def delete_item(item_id: int, session: AsyncSession = Depends(get_session)
 
 
 @router.put(
-    "/items/{item_id}/triggers", summary="Replace an item's triggers",
+    "/items/{item_id}/triggers", summary="Replace an item's triggers", response_model=MaintenanceItemOut,
     responses={404: {"description": "Maintenance item not found"}},
     dependencies=[Depends(require_scope("maintenance:write"))],
 )
@@ -203,7 +207,7 @@ async def replace_triggers(item_id: int, body: TriggersReplace, session: AsyncSe
     return await _item_dict(session, item)
 
 
-@router.get("/templates", summary="Suggested common maintenance items",
+@router.get("/templates", summary="Suggested common maintenance items", response_model=list[MaintenanceTemplateOut],
            dependencies=[Depends(require_scope("maintenance:read"))])
 async def list_templates() -> list[dict]:
     return COMMON_MAINTENANCE_TEMPLATES
@@ -212,7 +216,7 @@ async def list_templates() -> list[dict]:
 # N+1 by design: one query per (printer, applicable item) pair inside
 # compute_due_status. Fine at the expected scale (<20 printers, <30 items);
 # revisit with a batch fetch if that scale assumption changes.
-@router.get("/status", summary="Due status for every printer x applicable maintenance item",
+@router.get("/status", summary="Due status for every printer x applicable maintenance item", response_model=list[DueStatusOut],
            dependencies=[Depends(require_scope("maintenance:read"))])
 async def maintenance_status(session: AsyncSession = Depends(get_session)) -> list[dict]:
     printers = list((await session.execute(select(Printer))).scalars().all())
@@ -228,7 +232,7 @@ async def maintenance_status(session: AsyncSession = Depends(get_session)) -> li
 
 @router.post(
     "/printers/{printer_id}/items/{item_id}/complete",
-    summary="Mark a maintenance item done for a printer",
+    summary="Mark a maintenance item done for a printer", response_model=MaintenanceDoneOut,
     responses={404: {"description": "Printer or maintenance item not found"}},
     dependencies=[Depends(require_scope("maintenance:write"))],
 )

@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 
+from .api.schemas.health import HealthOut
 from .api.routes.admin_account import router as admin_account_router
 from .api.routes.api_keys import router as api_keys_router
 from .api.routes.customer_portal import router as customer_portal_router
@@ -289,7 +290,7 @@ async def _capability_unavailable(_: Request, exc: CapabilityUnavailable) -> JSO
 app.include_router(tags_router)
 
 
-@app.get("/api/v1/health", dependencies=[Depends(_api_key_header)])
+@app.get("/api/v1/health", response_model=HealthOut, dependencies=[Depends(_api_key_header)])
 async def health() -> dict:
     return {"status": "ok", "version": get_version(), "git_sha": get_git_sha()}
 

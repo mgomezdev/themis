@@ -16,6 +16,7 @@ from ...eventing.definitions import EVENT_NAME_RE
 from ...models import WebhookDestination
 from ...services import webhook_service
 from ...services.webhook_service import now_iso as _now
+from ..schemas.webhooks import WebhookDestinationOut, WebhookTestOut
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
@@ -87,12 +88,12 @@ async def _get_or_404(destination_id: int, session: AsyncSession) -> WebhookDest
     return row
 
 
-@router.get("", summary="List webhook destinations", dependencies=[Depends(require_scope("settings:read"))])
+@router.get("", summary="List webhook destinations", response_model=list[WebhookDestinationOut], dependencies=[Depends(require_scope("settings:read"))])
 async def list_destinations(session: AsyncSession = Depends(get_session)) -> list[dict]:
     return [_out(d) for d in (await session.execute(select(WebhookDestination).order_by(WebhookDestination.id))).scalars()]
 
 
-@router.post("", status_code=201, summary="Create a webhook destination",
+@router.post("", status_code=201, summary="Create a webhook destination", response_model=WebhookDestinationOut,
              responses={409: {"description": "A destination with this name exists"}},
              dependencies=[Depends(require_scope("settings:write"))])
 async def create_destination(body: DestinationIn, session: AsyncSession = Depends(get_session)) -> dict:
@@ -109,13 +110,13 @@ async def create_destination(body: DestinationIn, session: AsyncSession = Depend
     return _out(row)
 
 
-@router.get("/{destination_id}", summary="Get a webhook destination", responses={404: {"description": "Not found"}},
+@router.get("/{destination_id}", summary="Get a webhook destination", response_model=WebhookDestinationOut, responses={404: {"description": "Not found"}},
             dependencies=[Depends(require_scope("settings:read"))])
 async def get_destination(destination_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     return _out(await _get_or_404(destination_id, session))
 
 
-@router.patch("/{destination_id}", summary="Update a webhook destination",
+@router.patch("/{destination_id}", summary="Update a webhook destination", response_model=WebhookDestinationOut,
               responses={404: {"description": "Not found"}, 409: {"description": "Name already used"}},
               dependencies=[Depends(require_scope("settings:write"))])
 async def patch_destination(destination_id: int, body: DestinationPatch, session: AsyncSession = Depends(get_session)) -> dict:
@@ -148,7 +149,7 @@ async def delete_destination(destination_id: int, session: AsyncSession = Depend
     await session.commit()
 
 
-@router.post("/{destination_id}/test", summary="Send a test event to a destination",
+@router.post("/{destination_id}/test", summary="Send a test event to a destination", response_model=WebhookTestOut,
              responses={404: {"description": "Not found"}, 422: {"description": "The destination has no URL"}},
              dependencies=[Depends(require_scope("settings:write"))])
 async def test_destination(destination_id: int, session: AsyncSession = Depends(get_session)) -> dict:

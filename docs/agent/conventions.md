@@ -167,7 +167,8 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   pieces in `schemas/common.py`), set as `response_model=` on the route, or `status_code=204` with no body.
   `tests/api/test_routes_have_response_models.py` fails for a route without one (a `-> dict` annotation does not count: it declares
   nothing) unless it is in `tests/api/response_model_allowlist.txt`, which only shrinks and gives a reason per line. Binary/stream
-  routes (`FileResponse`, `StreamingResponse`) stay on it with that reason.
+  routes (`FileResponse`, `StreamingResponse`), relayed plugin routes and plugin-mounted routers stay on it with that reason; no phase tags
+  remain (type-safety track R is complete).
 - **A model reproduces today's body exactly.** FastAPI validates the returned dict against the model and drops undeclared keys, so:
   - Declare every key the route returns. No `extra="forbid"` on a response model (that is a request-side check); the guard is the
     parity recording below. A shape a plugin extends (live printer state) uses `OpenModel` (`extra="allow"`).

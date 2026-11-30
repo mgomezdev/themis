@@ -19,9 +19,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Get Account Api V1 Admin Account Get"
+                  "$ref": "#/components/schemas/AdminAccountOut"
                 }
               }
             }
@@ -50,9 +48,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Patch Account Api V1 Admin Account Patch"
+                  "$ref": "#/components/schemas/AdminAccountOut"
                 }
               }
             }
@@ -94,9 +90,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Set Password Api V1 Admin Account Password Put"
+                  "$ref": "#/components/schemas/AdminAccountOut"
                 }
               }
             }
@@ -126,7 +120,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Keys Api V1 Api Keys Get"
+                }
               }
             }
           }
@@ -153,7 +153,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreatedOut"
+                }
               }
             }
           },
@@ -182,7 +184,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Get Scopes Api V1 Api Keys Scopes Get"
+                }
               }
             }
           }
@@ -212,7 +220,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyOut"
+                }
               }
             }
           },
@@ -252,7 +262,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyDeletedOut"
+                }
               }
             }
           },
@@ -884,9 +896,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Login Api V1 Auth Login Post"
+                  "$ref": "#/components/schemas/LoginOut"
                 }
               }
             }
@@ -929,9 +939,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Me Api V1 Auth Me Get"
+                  "$ref": "#/components/schemas/SessionOut"
                 }
               }
             }
@@ -962,9 +970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Recover Api V1 Auth Recover Post"
+                  "$ref": "#/components/schemas/DetailOut"
                 }
               }
             }
@@ -995,9 +1001,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Recover Confirm Api V1 Auth Recover Confirm Post"
+                  "$ref": "#/components/schemas/DetailOut"
                 }
               }
             }
@@ -6316,8 +6320,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/AlarmOut"
                   },
                   "title": "Response List Alarms Api V1 Alarms Get"
                 }
@@ -6351,9 +6354,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Alarm Summary Api V1 Alarms Summary Get"
+                  "$ref": "#/components/schemas/AlarmSummaryOut"
                 }
               }
             }
@@ -6374,9 +6375,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Get Alarm Settings Api V1 Alarms Settings Get"
+                  "$ref": "#/components/schemas/AlarmSettingsOut"
                 }
               }
             }
@@ -6406,9 +6405,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Update Alarm Settings Api V1 Alarms Settings Put"
+                  "$ref": "#/components/schemas/AlarmSettingsOut"
                 }
               }
             }
@@ -6444,9 +6441,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Acknowledge Api V1 Alarms  Alarm Id  Acknowledge Post"
+                  "$ref": "#/components/schemas/AlarmOut"
                 }
               }
             }
@@ -6498,9 +6493,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Acknowledge All Api V1 Alarms Acknowledge All Post"
+                  "$ref": "#/components/schemas/AcknowledgedAllOut"
                 }
               }
             }
@@ -6846,8 +6839,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/MaintenanceItemOut"
                   },
                   "type": "array",
                   "title": "Response List Items Api V1 Maintenance Items Get"
@@ -6879,9 +6871,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Item Api V1 Maintenance Items Post"
+                  "$ref": "#/components/schemas/MaintenanceItemOut"
                 }
               }
             }
@@ -6926,9 +6916,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Item Api V1 Maintenance Items  Item Id  Patch"
+                  "$ref": "#/components/schemas/MaintenanceItemOut"
                 }
               }
             }
@@ -6964,9 +6952,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Delete Item Api V1 Maintenance Items  Item Id  Delete"
+                  "$ref": "#/components/schemas/DeletedOut"
                 }
               }
             }
@@ -7021,9 +7007,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Replace Triggers Api V1 Maintenance Items  Item Id  Triggers Put"
+                  "$ref": "#/components/schemas/MaintenanceItemOut"
                 }
               }
             }
@@ -7058,8 +7042,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/MaintenanceTemplateOut"
                   },
                   "type": "array",
                   "title": "Response List Templates Api V1 Maintenance Templates Get"
@@ -7084,8 +7067,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/DueStatusOut"
                   },
                   "type": "array",
                   "title": "Response Maintenance Status Api V1 Maintenance Status Get"
@@ -7129,9 +7111,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Complete Item Api V1 Maintenance Printers  Printer Id  Items  Item Id  Complete Post"
+                  "$ref": "#/components/schemas/MaintenanceDoneOut"
                 }
               }
             }
@@ -11550,8 +11530,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/WebhookDestinationOut"
                   },
                   "type": "array",
                   "title": "Response List Destinations Api V1 Webhooks Get"
@@ -11583,9 +11562,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Destination Api V1 Webhooks Post"
+                  "$ref": "#/components/schemas/WebhookDestinationOut"
                 }
               }
             }
@@ -11630,9 +11607,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Destination Api V1 Webhooks  Destination Id  Get"
+                  "$ref": "#/components/schemas/WebhookDestinationOut"
                 }
               }
             }
@@ -11685,9 +11660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Destination Api V1 Webhooks  Destination Id  Patch"
+                  "$ref": "#/components/schemas/WebhookDestinationOut"
                 }
               }
             }
@@ -11772,9 +11745,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Test Destination Api V1 Webhooks  Destination Id  Test Post"
+                  "$ref": "#/components/schemas/WebhookTestOut"
                 }
               }
             }
@@ -12456,9 +12427,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Health Api V1 Health Get"
+                  "$ref": "#/components/schemas/HealthOut"
                 }
               }
             }
@@ -12491,6 +12460,178 @@
         "type": "object",
         "title": "AccountPatch"
       },
+      "AcknowledgedAllOut": {
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "title": "Acknowledged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "acknowledged"
+        ],
+        "title": "AcknowledgedAllOut"
+      },
+      "AdminAccountOut": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password_set": {
+            "type": "boolean",
+            "title": "Password Set"
+          },
+          "allow_local_login": {
+            "type": "boolean",
+            "title": "Allow Local Login"
+          },
+          "full_access_keys": {
+            "type": "integer",
+            "title": "Full Access Keys"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password_set",
+          "allow_local_login",
+          "full_access_keys"
+        ],
+        "title": "AdminAccountOut"
+      },
+      "AlarmOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "help_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Url"
+          },
+          "first_seen": {
+            "type": "string",
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "type": "string",
+            "title": "Last Seen"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "printer_id",
+          "printer_name",
+          "code",
+          "severity",
+          "message",
+          "source",
+          "help_url",
+          "first_seen",
+          "last_seen",
+          "resolved_at",
+          "acknowledged_at",
+          "active"
+        ],
+        "title": "AlarmOut"
+      },
+      "AlarmPrinterSummaryOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "worst": {
+            "type": "string",
+            "title": "Worst"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "count",
+          "worst"
+        ],
+        "title": "AlarmPrinterSummaryOut"
+      },
       "AlarmSettings": {
         "properties": {
           "min_severity": {
@@ -12503,6 +12644,60 @@
           "min_severity"
         ],
         "title": "AlarmSettings"
+      },
+      "AlarmSettingsOut": {
+        "properties": {
+          "min_severity": {
+            "type": "string",
+            "title": "Min Severity"
+          },
+          "severities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Severities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_severity",
+          "severities"
+        ],
+        "title": "AlarmSettingsOut"
+      },
+      "AlarmSummaryOut": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "worst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst"
+          },
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/AlarmPrinterSummaryOut"
+            },
+            "type": "array",
+            "title": "Printers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "worst",
+          "printers"
+        ],
+        "title": "AlarmSummaryOut"
       },
       "AllPrinterFilesOut": {
         "properties": {
@@ -12740,6 +12935,179 @@
           "name"
         ],
         "title": "ApiKeyCreate"
+      },
+      "ApiKeyCreatedOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "key_prefix": {
+            "type": "string",
+            "title": "Key Prefix"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "scopes",
+          "enabled",
+          "created_at",
+          "last_used_at",
+          "revoked_at",
+          "expires_at",
+          "key"
+        ],
+        "title": "ApiKeyCreatedOut",
+        "description": "The create response: the listing shape plus the plaintext `key`, shown this once."
+      },
+      "ApiKeyDeletedOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "ApiKeyDeletedOut"
+      },
+      "ApiKeyOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "key_prefix": {
+            "type": "string",
+            "title": "Key Prefix"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "scopes",
+          "enabled",
+          "created_at",
+          "last_used_at",
+          "revoked_at",
+          "expires_at"
+        ],
+        "title": "ApiKeyOut"
       },
       "ArchiveBody": {
         "properties": {
@@ -14446,6 +14814,19 @@
         "title": "DetailFieldOut",
         "description": "One job detail field (`job_details.DetailResult`): `status` is ok | unsupported | unavailable | unknown_field."
       },
+      "DetailOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "DetailOut"
+      },
       "DiscoverOut": {
         "properties": {
           "ranges": {
@@ -14751,6 +15132,44 @@
         },
         "type": "object",
         "title": "DraftPatch"
+      },
+      "DueStatusOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name"
+          },
+          "due": {
+            "type": "boolean",
+            "title": "Due"
+          },
+          "last_done_at": {
+            "type": "string",
+            "title": "Last Done At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "item_id",
+          "item_name",
+          "due",
+          "last_done_at"
+        ],
+        "title": "DueStatusOut"
       },
       "EligibilityBody": {
         "properties": {
@@ -17006,6 +17425,29 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HealthOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "git_sha": {
+            "type": "string",
+            "title": "Git Sha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "git_sha"
+        ],
+        "title": "HealthOut"
       },
       "HeldAction": {
         "properties": {
@@ -20899,6 +21341,42 @@
         ],
         "title": "LoginBody"
       },
+      "LoginOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionCustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "admin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "customer"
+        ],
+        "title": "LoginOut",
+        "description": "The new session key. `admin` is present (true) only for an admin login, absent for a customer login: serve with\n`response_model_exclude_unset=True`."
+      },
       "LowStock": {
         "properties": {
           "default_g": {
@@ -21046,6 +21524,29 @@
         ],
         "title": "MachineCandidateOut"
       },
+      "MaintenanceDoneOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "last_done_at": {
+            "type": "string",
+            "title": "Last Done At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "item_id",
+          "last_done_at"
+        ],
+        "title": "MaintenanceDoneOut"
+      },
       "MaintenanceItemCreate": {
         "properties": {
           "name": {
@@ -21104,6 +21605,78 @@
           "name"
         ],
         "title": "MaintenanceItemCreate"
+      },
+      "MaintenanceItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "machine_vendor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Vendor"
+          },
+          "machine_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Model"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/TriggerOut"
+            },
+            "type": "array",
+            "title": "Triggers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "machine_vendor",
+          "machine_model",
+          "enabled",
+          "notes",
+          "triggers"
+        ],
+        "title": "MaintenanceItemOut"
       },
       "MaintenanceItemPatch": {
         "properties": {
@@ -21176,6 +21749,32 @@
         },
         "type": "object",
         "title": "MaintenanceItemPatch"
+      },
+      "MaintenanceTemplateOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateTriggerOut"
+            },
+            "type": "array",
+            "title": "Triggers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "triggers"
+        ],
+        "title": "MaintenanceTemplateOut"
       },
       "MappingCreate": {
         "properties": {
@@ -29046,6 +29645,85 @@
         ],
         "title": "SavedPrinterTestOut"
       },
+      "SessionCustomerOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "SessionCustomerOut"
+      },
+      "SessionOut": {
+        "properties": {
+          "local": {
+            "type": "boolean",
+            "title": "Local"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionCustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "key_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "local",
+          "role",
+          "customer",
+          "scopes"
+        ],
+        "title": "SessionOut",
+        "description": "`role` is `admin` / `staff` / `customer`, or null when the request carries no valid credential. `key_name` is present only\nwith `?include_identity=true` (serve with `response_model_exclude_unset=True`)."
+      },
       "SettingChangeOut": {
         "properties": {
           "key": {
@@ -30490,6 +31168,43 @@
         ],
         "title": "TagWithUsageOut"
       },
+      "TemplateTriggerOut": {
+        "properties": {
+          "trigger_type": {
+            "type": "string",
+            "title": "Trigger Type"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trigger_type",
+          "amount",
+          "unit"
+        ],
+        "title": "TemplateTriggerOut"
+      },
       "TestConnectionOut": {
         "properties": {
           "ok": {
@@ -30624,6 +31339,48 @@
           "amount"
         ],
         "title": "TriggerIn"
+      },
+      "TriggerOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "trigger_type": {
+            "type": "string",
+            "title": "Trigger Type"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "trigger_type",
+          "amount",
+          "unit"
+        ],
+        "title": "TriggerOut"
       },
       "TriggersReplace": {
         "properties": {
@@ -30934,6 +31691,149 @@
           "events"
         ],
         "title": "WebhookConfigOut"
+      },
+      "WebhookDestinationOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "has_secret": {
+            "type": "boolean",
+            "title": "Has Secret"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "has_secret",
+          "events",
+          "enabled",
+          "created_at",
+          "updated_at",
+          "last_attempt_at",
+          "last_success_at",
+          "last_status",
+          "last_error"
+        ],
+        "title": "WebhookDestinationOut"
+      },
+      "WebhookTestOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "status",
+          "error"
+        ],
+        "title": "WebhookTestOut"
       },
       "app__api__schemas__files__RescanOut": {
         "properties": {
