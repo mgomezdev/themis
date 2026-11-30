@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 const BASE = '/api/v1/printers';
 
@@ -25,38 +26,17 @@ export interface ConnectionField {
 }
 
 /** One printer model a plugin declares. The add-printer flow picks manufacturer -> model; the plugin serves the printer. */
-export interface PrinterType {
-  plugin_id: string;
-  manufacturer_id: string;
-  manufacturer_name: string;
-  model_id: string;
-  display_name: string;               // the model's name
+export type PrinterType = Refine<Schemas['PrinterTypeOut'], {
   bed_mm: [number, number];
-  toolheads: number;
   connection_fields: ConnectionField[];
-  plugin_enabled: boolean;            // a disabled plugin's models are listed but cannot be added
-  model_uuid: string | null;          // the core registry's stable id for this model
-  model_enabled: boolean;             // the user's subset: only enabled models are offered when adding a printer
-  custom: boolean;                    // a user-defined model: the add flow asks for its bed size (stored with the printer)
-}
+}>;
 
 /** A registry entry (`GET /printer-models`): a stable UUID plus whether the model is usable right now. */
-export interface PrinterModelEntry {
-  id: string;
-  plugin_id: string;
-  manufacturer_id: string;
-  manufacturer_name: string;
-  model_id: string;
-  display_name: string;
+export type PrinterModelEntry = Refine<Schemas['PrinterModelListItem'], {
   bed_mm: [number, number];
-  toolheads: number;
-  enabled: boolean;
-  dormant: boolean;
   dormant_reason: 'plugin_removed' | 'plugin_disabled' | 'model_removed' | null;
-  printer_count: number;              // printers that reference this model (a dormant model stays while referenced)
   slicer_profile_count?: number;      // slicer machine profiles mapped for this model (BIZ-294); absent on a PATCH response
-  default_slicer_plugin_id?: string | null;
-}
+}>;
 
 export interface LoadedFilament {
   slot: number;
@@ -105,53 +85,16 @@ export function refreshPrinterTopology(id: number, configuration?: Record<string
   return request(`${BASE}/${id}/topology/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration ? { configuration } : {}) });
 }
 
-export interface ApiPrinter {
-  topology?: PrinterTopology | null;
-  topology_revision?: number;
-  topology_error?: string | null;
-  id: number;
-  name: string;
-  printer_type: string;
-  plugin_id: string | null;
-  manufacturer_id: string | null;
-  model_id: string | null;
-  model_uuid: string | null;
-  connection_config: Record<string, unknown>;
-  awaiting_plate_clear: boolean;
-  orca_printer_profiles: string[];
-  machine_profile_override: string | null;   // advanced: a raw slicer machine profile that wins over the model's mapping
-  nozzle_variant: NozzleVariant | null;      // the physical nozzle; null = the model's default variant
-  machine_profile: string | null;            // what this printer slices with now (override, else model mapping + variant)
-  machine_profile_reason: string | null;     // why `machine_profile` is null ("no machine profile for P1S 0.6mm")
-  model_label: string | null;                // "<manufacturer> <model>" of the printer's registry model
-  enabled: boolean;
-  queue_on: boolean;
-  queue_paused_reason?: string | null;   // why Themis switched the queue off by itself; cleared when a person switches it on
-  configured: boolean;            // BIZ-369: a connection confirmed its setup; only configured printers take work
-  config_error: string | null;    // last test failure / missing-field reason
-  connected: boolean;
+// `loaded_filaments`, `topology`, `nozzle_variant`, `orca_printer_profiles` and `slice_overrides` are free-form JSON in the OpenAPI schema,
+// so they are narrowed here; `print_artifact_kind` stays the generated union (it also admits `project_3mf`).
+export type ApiPrinter = Refine<Schemas['PrinterOut'], {
+  topology: PrinterTopology | null;
   loaded_filaments: LoadedFilament[];
-  build_plate_type: string | null;
-  no_snapshots_while_idle: boolean;
-  bed_x_mm: number;
-  bed_y_mm: number;
-  bed_z_mm: number | null;               // BIZ-363: build height; null = the machine profile's (Review fit check)
-  machine_rate_per_hour: number | null;   // per-printer override of the shop machine rate; null = shop rate
-  preferred_slicer_plugin_id: string | null;   // the gcode.produce plugin this printer slices with; null = the capability default
-  model_slicer_plugin_id?: string | null;
-  brand_slicer_plugin_id?: string | null;
-  print_artifact_kind?: 'gcode' | 'gcode_3mf';
-  slicer_plugin_id?: string | null;
+  orca_printer_profiles: string[];
+  nozzle_variant: NozzleVariant | null;
   /** Slicer setting overrides for every job this printer slices; the job's and the 3MF's own changes win over them. */
   slice_overrides: Record<string, string>;
-  default_process_profile: string | null;   // what a "Printer default" job config slices with; null = none set
-  single_colour_only: boolean;              // never takes multicolour work
-  waiver_flag_at: number;                   // BIZ-365: flag at this many waived parts (0 = off)
-  waiver_stop_at: number;                   // stop taking queue work at this many (0 = off)
-  test_print_job_id: number | null;         // a pending test print: the only job it claims
-  quiet_start: string | null;   // server-local HH:MM; no new jobs start in [start, end)
-  quiet_end: string | null;
-}
+}>;
 
 export interface CreatePrinterBody {
   name?: string;                        // default: "<model> <last IP octet>"
@@ -194,20 +137,14 @@ export interface UpdatePrinterBody {
   quiet_end?: string | null;
 }
 
-export interface MachinePreset {
-  name: string;
-  vendor: string;
-  printer_model: string;
-  nozzle: string;
-  source: 'system' | 'user';
-}
+export type MachinePreset = Refine<Schemas['OrcaMachineOut'], { source: 'system' | 'user' }>;
 
 export function fetchMachineCatalog(providerId?: string): Promise<MachinePreset[]> {
   const query = providerId ? `?provider_plugin_id=${encodeURIComponent(providerId)}` : '';
   return request(`${BASE}/orca-machine-catalog${query}`);
 }
 
-export function rescanProfiles(): Promise<{ machine_presets: number }> {
+export function rescanProfiles(): Promise<Schemas['app__api__schemas__printers__RescanOut']> {
   return request(`${BASE}/rescan-profiles`, { method: 'POST' });
 }
 
@@ -246,7 +183,7 @@ export function fetchPrinters(): Promise<ApiPrinter[]> {
 }
 
 /** Indexes of the slots whose bound spool differs from what the printer reports (skipped by the queue's filament matching). */
-export interface SlotConflicts { conflicts: number[] }
+export type SlotConflicts = Schemas['SlotConflictsOut'];
 export function fetchSlotConflicts(id: number): Promise<SlotConflicts> {
   return request(`${BASE}/${id}/slot-conflicts`);
 }
@@ -278,7 +215,7 @@ export function deletePrinter(id: number): Promise<void> {
 export function testConnection(body: {
   printer_type: string;
   connection_config: Record<string, unknown>;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<Schemas['TestConnectionOut']> {
   return request(`${BASE}/test-connection`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -286,12 +223,7 @@ export function testConnection(body: {
   });
 }
 
-export interface SavedPrinterTest {
-  ok: boolean;
-  error: string | null;
-  configured: boolean;
-  config_error: string | null;
-}
+export type SavedPrinterTest = Schemas['SavedPrinterTestOut'];
 
 /** Test a saved printer with its stored config; success makes it configured (BIZ-369). */
 export function testSavedPrinter(id: number): Promise<SavedPrinterTest> {
@@ -383,7 +315,7 @@ export function setChamberTemp(id: string | number, celsius: number): Promise<vo
 /** Send a gcode/3mf/bgcode file straight to the printer, bypassing the queue; `start` also begins printing it. */
 export function uploadToPrinter(
   id: string | number, file: File, start: boolean,
-): Promise<{ ok: boolean; filename: string; started: boolean }> {
+): Promise<Schemas['PrinterUploadOut']> {
   const form = new FormData();
   form.append('file', file);
   form.append('start', start ? 'true' : 'false');
@@ -409,32 +341,16 @@ export interface PlateResultsIn {
   clear_waiver?: boolean;          // BIZ-365: a test print that came out fine clears its printer's waiver
 }
 
-export interface PlateClearedOut {
-  ok: boolean;
-  requeued_job_ids?: number[];                                  // failed parts packed again (reported results only)
+export type PlateClearedOut = Refine<Schemas['PlateClearedOut'], {
   /** Finished plates cleared without results: the default applied to each (see Settings → Print defaults). */
-  assumed?: { job_id: number; result: 'assumed_good' | 'assumed_failed'; requeued_job_ids?: number[] }[];
-  held?: { project_item_id: number; quantity: number }[];       // failed on too many printers: a person decides
-}
+  assumed?: (Refine<Schemas['AssumedPlate'], { result: 'assumed_good' | 'assumed_failed' }>)[] | null;
+}>;
 
 /** The project job whose results are still to report on this printer's plate; `job_id` null = nothing to ask. */
-export interface PlateResults {
-  job_id: number | null;
-  project_id: number | null;
-  parts: { project_item_id: number; file_name: string; quantity: number }[];
-  test_print_waiver_id: number | null;    // BIZ-365: this job is the printer's test print for that waiver
-  print_failed?: boolean;                 // the print ended in a failure: the dialog opens on "whole plate failed"
-}
+export type PlateResults = Schemas['PlateResultsOut'];
 
 /** A part this printer keeps failing and no longer gets (BIZ-365). */
-export interface PartWaiver {
-  id: number;
-  part_key: string;
-  file_name: string | null;
-  failures: number;
-  last_failure_at: string | null;
-  projects: string[];
-}
+export type PartWaiver = Schemas['WaiverOut'];
 
 export const listWaivers = (id: number) => request<PartWaiver[]>(`${BASE}/${id}/waivers`);
 export async function clearWaiver(id: number, waiverId: number): Promise<void> {
@@ -446,34 +362,15 @@ export async function clearAllWaivers(id: number): Promise<void> {
   if (!resp.ok) throw new Error(`${resp.status} ${await resp.text().catch(() => resp.statusText)}`);
 }
 export const testPrintWaiver = (id: number, waiverId: number) =>
-  request<{ job_id: number }>(`${BASE}/${id}/waivers/${waiverId}/test-print`, { method: 'POST' });
+  request<Schemas['TestPrintOut']>(`${BASE}/${id}/waivers/${waiverId}/test-print`, { method: 'POST' });
 
 export function getPlateResults(id: string | number): Promise<PlateResults> {
   return request(`${BASE}/${id}/plate-results`);
 }
 
-export interface DiscoveredPrinter {
-  model_uuid: string | null;       // the registry model the announcement matched, or null (the user picks a model / custom)
-  printer_type: string;
-  plugin_id: string | null;
-  display_name: string;
-  ip: string;
-  model: string | null;
-  name: string | null;
-  serial: string | null;
-  connection_config: Record<string, string | number>;
-  note: string | null;
-  already_added: boolean;          // a saved printer has this (IP, model)
-  added_printer: { printer_id: number; name: string; configured: boolean; config_error: string | null } | null;
-  ip_in_use_by: { printer_id: number; name: string; model: string | null } | null;   // the IP belongs to a printer of another model
-}
+export type DiscoveredPrinter = Refine<Schemas['DiscoveredPrinterOut'], { connection_config: Record<string, string | number> }>;
 
-export interface DiscoveryResult {
-  ranges: string[];
-  scanned: number;
-  truncated: boolean;
-  found: DiscoveredPrinter[];
-}
+export type DiscoveryResult = Refine<Schemas['DiscoverOut'], { found: DiscoveredPrinter[] }>;
 
 /** Sweep the given IP ranges (empty = the server's own /24) for printers answering a vendor's discovery signature. */
 export function discoverPrinters(ranges: string[], pluginId?: string): Promise<DiscoveryResult> {

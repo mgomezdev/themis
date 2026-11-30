@@ -6,7 +6,7 @@ import type { PrinterModelEntry } from '../api/printers';
 
 const entry = (over: Partial<PrinterModelEntry>): PrinterModelEntry => ({
   id: 'u1', plugin_id: 'acme', manufacturer_id: 'acme', manufacturer_name: 'Acme', model_id: 'x1', display_name: 'X1',
-  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, printer_count: 0, ...over,
+  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, default_slicer_plugin_id: null, printer_count: 0, ...over,
 });
 
 afterEach(() => vi.unstubAllGlobals());

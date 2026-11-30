@@ -31,11 +31,14 @@ const FILE_SOURCE_ORIGIN = { file_id: 1, entry_id: 1, provider_plugin_id: 1, sou
 const MATERIALIZATION = { file_id: 1, fresh: 1, warning: 1 } satisfies Record<keyof Materialization, 1>;
 const CATALOG_ENTRY = { id: 1, provider_plugin_id: 1, source_file_id: 1, source_url: 1, name: 1, missing: 1, cached_file_id: 1, metadata: 1 } satisfies Record<keyof CatalogEntry, 1>;
 
+// Keys the generated types (`schema.gen.ts`, from openapi.json) carry that the UI never reads, so they are not in the contract JSON.
+type GeneratedOnlyKey = 'topology' | 'topology_revision' | 'topology_error' | 'quiet_start' | 'quiet_end' | 'speed_factor' | 'klippy_state' | 'cover_url';
+
 const FLEET = {
   id: 1, name: 1, printer_type: 1, plugin_id: 1, dormant: 1, dormant_reason: 1, enabled: 1, queue_on: 1, queue_paused_reason: 1, configured: 1, config_error: 1, connected: 1, awaiting_plate_clear: 1, no_snapshots_while_idle: 1,
   loaded_filaments: 1, state: 1, progress: 1, remaining_time: 1, layer_num: 1, total_layers: 1, temperatures: 1,
   capabilities: 1, current_print: 1, fan_model: 1, fan_aux: 1, fan_box: 1, alarm_count: 1, alarm_severity: 1, waived_parts: 1, waiver_flag: 1, waiver_stopped: 1,
-} satisfies Record<keyof FleetPrinter, 1>;
+} satisfies Record<Exclude<keyof FleetPrinter, GeneratedOnlyKey>, 1>;
 
 const PRINTER = {
   topology: 1, topology_revision: 1, topology_error: 1,

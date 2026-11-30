@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 const BASE = '/api/v1/printers';
 
@@ -9,32 +10,12 @@ export interface PrinterFileMeta {
   slicer?: string;
 }
 
-export interface PrinterFileEntry {
-  id: string;                  // pass back to print / delete / to-library / as `directory`
-  name: string;
-  size: number;
-  modified_at: string | null;
-  is_dir: boolean;
-  metadata: PrinterFileMeta | null;
-  printable: boolean;
-}
+/** `id` is passed back to print / delete / to-library / as `directory`. `metadata` is free-form in the schema, so it is narrowed. */
+export type PrinterFileEntry = Refine<Schemas['PrinterFileOut'], { metadata: PrinterFileMeta | null }>;
 
-export interface PrinterFilesListing {
-  printer_id: number;
-  directory: string;
-  files: PrinterFileEntry[];
-  can_delete: boolean;
-  can_download: boolean;
-}
+export type PrinterFilesListing = Refine<Schemas['PrinterFileListOut'], { files: PrinterFileEntry[] }>;
 
-export interface MergedPrinterFiles {
-  printer_id: number;
-  printer_name: string;
-  files: PrinterFileEntry[];
-  error: string | null;
-  can_delete: boolean;
-  can_download: boolean;
-}
+export type MergedPrinterFiles = Refine<Schemas['PrinterFilesEntry'], { files: PrinterFileEntry[] }>;
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
@@ -55,13 +36,13 @@ export function listPrinterFiles(printerId: number, directory = '/'): Promise<Pr
   return request(`${BASE}/${printerId}/files?directory=${encodeURIComponent(directory)}`);
 }
 
-export function printStoredFile(printerId: number, fileId: string): Promise<{ ok: boolean }> {
+export function printStoredFile(printerId: number, fileId: string): Promise<Schemas['StoredFilePrintOut']> {
   return request(`${BASE}/${printerId}/files/print`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: fileId }),
   });
 }
 
-export function deleteStoredFile(printerId: number, fileId: string): Promise<{ ok: boolean }> {
+export function deleteStoredFile(printerId: number, fileId: string): Promise<Schemas['OkOut']> {
   return request(`${BASE}/${printerId}/files?file_id=${encodeURIComponent(fileId)}`, { method: 'DELETE' });
 }
 

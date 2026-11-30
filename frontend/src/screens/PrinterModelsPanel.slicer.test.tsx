@@ -12,7 +12,7 @@ const MAPPINGS = `/api/v1/printer-models/${MODEL}/slicer-profiles`;
 const SUGGEST = `${MAPPINGS}/suggestions?provider_plugin_id=laminus`;
 const entry = (over: Partial<PrinterModelEntry> = {}): PrinterModelEntry => ({
   id: MODEL, plugin_id: 'bambu', manufacturer_id: 'bambu', manufacturer_name: 'Bambu Lab', model_id: 'p1s', display_name: 'P1S',
-  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, printer_count: 3, slicer_profile_count: 0, ...over,
+  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, default_slicer_plugin_id: null, printer_count: 3, slicer_profile_count: 0, ...over,
 });
 const row = (id: number, d: number, name: string, is_default = false, flow: 'standard' | 'high_flow' = 'standard'): ModelSlicerProfile =>
   ({ id, model_uuid: MODEL, provider_plugin_id: 'laminus', nozzle_diameter_mm: d, flow, machine_profile: name, is_default });

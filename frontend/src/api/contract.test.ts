@@ -49,7 +49,7 @@ export function extractCalls(file: string, source: string): Call[] {
   return calls;
 }
 
-const apiModules = Object.entries(import.meta.glob('./*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
+const apiModules = Object.entries(import.meta.glob(['./*.ts', '!./schema.gen.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
   .filter(([file]) => !file.endsWith('.test.ts'))
   .map(([file, source]) => ({ file: file.replace('./', ''), source }));
 

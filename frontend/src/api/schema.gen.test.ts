@@ -1,0 +1,15 @@
+/// <reference types="vite/client" />
+// `schema.gen.ts` is generated from the repo-root openapi.json (`npm run gen:api`); a route or model change that updates
+// openapi.json without regenerating it would leave the frontend typed against a stale API. Regenerate in memory and compare.
+import { describe, expect, it } from 'vitest';
+import openapiTS, { astToString, COMMENT_HEADER } from 'openapi-typescript';
+import openapiRaw from '../../../openapi.json?raw';
+import committed from './schema.gen.ts?raw';
+
+describe('schema.gen.ts', () => {
+  it('matches what `npm run gen:api` would generate from openapi.json', async () => {
+    const fresh = COMMENT_HEADER + astToString(await openapiTS(JSON.parse(openapiRaw)));
+    // Compare as a boolean: a mismatch would otherwise print the whole 20k-line file.
+    expect(committed === fresh, 'schema.gen.ts is stale: run `npm run gen:api` in frontend/ and commit it').toBe(true);
+  });
+});

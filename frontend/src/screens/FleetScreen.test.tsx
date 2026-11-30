@@ -1,4 +1,5 @@
 import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
+import { fleetPrinter } from '../test/apiFixtures';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { FleetScreen } from './FleetScreen';
 import type { FleetPrinter } from '../api/fleet';
@@ -18,7 +19,7 @@ class MockWS {
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
-const PRINTER_1: FleetPrinter = {
+const PRINTER_1 = fleetPrinter({
   id: 1,
   name: 'Forge',
   printer_type: 'elegoo_centauri',
@@ -40,9 +41,9 @@ const PRINTER_1: FleetPrinter = {
   fan_model: 0,
   fan_aux: 0,
   fan_box: 0,
-};
+});
 
-const PRINTER_CONTROLS: FleetPrinter = {
+const PRINTER_CONTROLS = fleetPrinter({
   id: 1,
   name: 'Forge',
   printer_type: 'elegoo_centauri',
@@ -69,7 +70,7 @@ const PRINTER_CONTROLS: FleetPrinter = {
   fan_model: 80,
   fan_aux: 60,
   fan_box: 40,
-};
+});
 
 function mockFetch(data: FleetPrinter[], maintenanceRows: MaintenanceStatusRow[] = []) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
@@ -372,7 +373,7 @@ describe('FleetScreen', () => {
 
 import userEvent from '@testing-library/user-event';
 
-const SPOOL_INTEGRATION: FleetPrinter = {
+const SPOOL_INTEGRATION = fleetPrinter({
   id: 2,
   name: 'Atlas',
   printer_type: 'elegoo_centauri',
@@ -394,7 +395,7 @@ const SPOOL_INTEGRATION: FleetPrinter = {
   fan_model: 0,
   fan_aux: 0,
   fan_box: 0,
-};
+});
 
 const MOCK_SPOOL = mkSpool('3', {
   remaining_g: 500,

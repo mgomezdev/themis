@@ -190,3 +190,9 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   `<dir>/<worker>.jsonl` per xdist worker, and masks test IPs, UUIDs, API keys and datetime digits (the zone suffix is kept, so a
   `Z`/`+00:00` change shows). A few responses depend on timing (a mock printer's `connected` right after create): record the
   baseline twice and pass the second as `--also-before`.
+- **Frontend response types come from `openapi.json`** (type-safety track F, in progress). `npm run gen:api` (in `frontend/`) writes
+  `src/api/schema.gen.ts`; `schema.gen.test.ts` fails when it is stale, so regenerate and commit it with any `openapi.json` change.
+  A migrated `src/api/*.ts` module exports `type X = Schemas['XOut']` (`src/api/schemaTypes.ts`); where the backend declares a field as
+  free-form JSON (`unknown`: `loaded_filaments`, `topology`, a connection field list) narrow it with `Refine<Gen, { field: Shape }>`
+  rather than a hand-written copy, and prefer typing the field in the backend model so the override can go. Tests build partial rows
+  with `fleetPrinter()` / `apiPrinter()` (`src/test/apiFixtures.ts`). Hand-kept interfaces remain in modules not yet migrated.

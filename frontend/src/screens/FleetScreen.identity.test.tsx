@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { fleetPrinter } from '../test/apiFixtures';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FleetScreen } from './FleetScreen';
-import type { FleetPrinter } from '../api/fleet';
 import type { PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
 
@@ -15,12 +15,12 @@ const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'moonraker', manufacturer_id: 'voron', manufacturer_name: 'Voron', model_id: 'v2', display_name: '2.4', connection_fields: [HOSTNAME] }),
 ];
 
-const FLEET_PRINTER: FleetPrinter = {
+const FLEET_PRINTER = fleetPrinter({
   id: 2, name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
   enabled: true, queue_on: true, connected: true, awaiting_plate_clear: false, no_snapshots_while_idle: false,
   loaded_filaments: [], state: 'IDLE', progress: 0, remaining_time: 0, layer_num: null, total_layers: null,
   temperatures: { nozzle: 25, bed: 25 }, capabilities: {}, current_print: null, fan_model: 0, fan_aux: 0, fan_box: 0,
-};
+});
 
 const API_PRINTER = {
   id: 2, name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker', manufacturer_id: 'voron', model_id: 'v2',
