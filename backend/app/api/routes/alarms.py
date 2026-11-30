@@ -13,6 +13,7 @@ from ...models import Printer, PrinterAlarm, QueueConfig
 from ...services import alarms as alarm_service
 from ...services.printer_manager import printer_manager
 from ...services.abstract_printer_client import SEVERITIES
+from ..schemas.alarms import AcknowledgedAllOut, AlarmOut, AlarmSettingsOut, AlarmSummaryOut
 
 router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
@@ -33,7 +34,7 @@ def _dict(a: PrinterAlarm, printer_name: str | None) -> dict:
     }
 
 
-@router.get("", summary="List printer alarms", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("", summary="List printer alarms", response_model=list[AlarmOut], dependencies=[Depends(require_scope("printers:read"))])
 async def list_alarms(
     status: str = Query("active", pattern="^(active|unacknowledged|all)$"),
     printer_id: int | None = None,
@@ -56,7 +57,7 @@ async def list_alarms(
     return [_dict(a, name) for a, name in rows]
 
 
-@router.get("/summary", summary="Active alarm counts", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("/summary", summary="Active alarm counts", response_model=AlarmSummaryOut, dependencies=[Depends(require_scope("printers:read"))])
 async def alarm_summary(session: AsyncSession = Depends(get_session)) -> dict:
     """Unacknowledged active alarms: total, worst severity, and per printer — what badges show."""
     rows = (await session.execute(
@@ -79,12 +80,12 @@ class AlarmSettings(BaseModel):
     min_severity: str
 
 
-@router.get("/settings", summary="Alarm notification settings", dependencies=[Depends(require_scope("settings:read"))])
+@router.get("/settings", summary="Alarm notification settings", response_model=AlarmSettingsOut, dependencies=[Depends(require_scope("settings:read"))])
 async def get_alarm_settings(session: AsyncSession = Depends(get_session)) -> dict:
     return {"min_severity": await alarm_service.min_severity(session), "severities": list(SEVERITIES)}
 
 
-@router.put("/settings", summary="Update alarm notification settings", responses={422: {"description": "Unknown severity"}},
+@router.put("/settings", summary="Update alarm notification settings", response_model=AlarmSettingsOut, responses={422: {"description": "Unknown severity"}},
             dependencies=[Depends(require_scope("settings:write"))])
 async def update_alarm_settings(body: AlarmSettings, session: AsyncSession = Depends(get_session)) -> dict:
     """Lowest severity that raises a `printer.alarm` webhook/notification. The feed itself always shows everything."""
@@ -106,7 +107,7 @@ async def _get_or_404(alarm_id: int, session: AsyncSession) -> PrinterAlarm:
     return a
 
 
-@router.post("/{alarm_id}/acknowledge", summary="Acknowledge an alarm", responses={404: {"description": "Alarm not found"}},
+@router.post("/{alarm_id}/acknowledge", summary="Acknowledge an alarm", response_model=AlarmOut, responses={404: {"description": "Alarm not found"}},
              dependencies=[Depends(require_scope("printers:control"))])
 async def acknowledge(alarm_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     """Silence an alarm in badges and the unacknowledged list. It stays active until the printer stops reporting it."""
@@ -119,7 +120,7 @@ async def acknowledge(alarm_id: int, session: AsyncSession = Depends(get_session
     return _dict(a, printer.name if printer else None)
 
 
-@router.post("/acknowledge-all", summary="Acknowledge every active alarm",
+@router.post("/acknowledge-all", summary="Acknowledge every active alarm", response_model=AcknowledgedAllOut,
              dependencies=[Depends(require_scope("printers:control"))])
 async def acknowledge_all(printer_id: int | None = None, session: AsyncSession = Depends(get_session)) -> dict:
     q = select(PrinterAlarm).where(PrinterAlarm.resolved_at.is_(None), PrinterAlarm.acknowledged_at.is_(None))

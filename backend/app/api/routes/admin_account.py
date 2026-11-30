@@ -10,6 +10,7 @@ from ...auth import get_admin_account, require_scope
 from ...database import get_session
 from ...models import AdminAccount, ApiKey
 from ...services import admin_account as admin_svc
+from ..schemas.admin_account import AdminAccountOut
 
 router = APIRouter(prefix="/api/v1/admin-account", tags=["admin-account"])
 
@@ -41,7 +42,7 @@ async def _to_dict(a: AdminAccount, session: AsyncSession) -> dict:
             "full_access_keys": await _full_access_keys(session)}
 
 
-@router.get("", summary="Admin account settings")
+@router.get("", summary="Admin account settings", response_model=AdminAccountOut)
 async def get_account(session: AsyncSession = Depends(get_session),
                       _key: ApiKey | None = Depends(_admin_only("apikeys:read"))) -> dict:
     acct = await get_admin_account(session)
@@ -53,7 +54,7 @@ class PasswordBody(BaseModel):
     password: str
 
 
-@router.put("/password", summary="Set admin password")
+@router.put("/password", summary="Set admin password", response_model=AdminAccountOut)
 async def set_password(body: PasswordBody, session: AsyncSession = Depends(get_session),
                        key: ApiKey | None = Depends(_admin_only("apikeys:write"))) -> dict:
     """Signs out every other admin session (the caller's own session, if any, stays valid)."""
@@ -72,7 +73,7 @@ class AccountPatch(BaseModel):
     allow_local_login: bool | None = None
 
 
-@router.patch("", summary="Update admin account settings")
+@router.patch("", summary="Update admin account settings", response_model=AdminAccountOut)
 async def patch_account(body: AccountPatch, session: AsyncSession = Depends(get_session),
                         _key: ApiKey | None = Depends(_admin_only("apikeys:write"))) -> dict:
     acct = await get_admin_account(session)
