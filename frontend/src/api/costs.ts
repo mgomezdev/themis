@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { api, makeRequest, validationDetailOrStatus } from './client';
 import type { Schemas } from './schemaTypes';
 
 /** Shop-wide hourly rates behind every project's expenses; applied live, so a change re-prices past jobs. */
@@ -6,29 +6,16 @@ export type CostConfig = Schemas['CostConfigModel'];
 
 export type ProjectLabor = Schemas['LaborOut'];   // `logged_on` is YYYY-MM-DD
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const body = await resp.json().catch(() => ({}));
-    const detail = body?.detail;
-    throw new Error(typeof detail === 'string' ? detail
-      : Array.isArray(detail) && detail[0]?.msg ? String(detail[0].msg) : `${resp.status}`);
-  }
-  return resp.json();
-}
+const request = makeRequest(validationDetailOrStatus);
 
-const json = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+export const getCostConfig = () => request<CostConfig>(api.GET('/api/v1/settings/costs'));
+export const saveCostConfig = (cfg: CostConfig) => request<CostConfig>(api.PUT('/api/v1/settings/costs', { body: cfg }));
 
-export const getCostConfig = () => request<CostConfig>('/api/v1/settings/costs');
-export const saveCostConfig = (cfg: CostConfig) => request<CostConfig>('/api/v1/settings/costs', json('PUT', cfg));
-
-export const listLabor = (projectId: number) => request<ProjectLabor[]>(`/api/v1/projects/${projectId}/labor`);
+export const listLabor = (projectId: number) => request<ProjectLabor[]>(api.GET('/api/v1/projects/{project_id}/labor', { params: { path: { project_id: projectId } } }));
 export const addLabor = (projectId: number, body: { minutes: number; logged_on?: string; note?: string | null }) =>
-  request<ProjectLabor>(`/api/v1/projects/${projectId}/labor`, json('POST', body));
+  request<ProjectLabor>(api.POST('/api/v1/projects/{project_id}/labor', { params: { path: { project_id: projectId } }, body }));
 export const deleteLabor = (projectId: number, laborId: number) =>
-  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/labor/${laborId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/labor/{labor_id}', { params: { path: { project_id: projectId, labor_id: laborId } } }));
 
 export function fmtMinutes(m: number): string {
   const h = Math.floor(m / 60);

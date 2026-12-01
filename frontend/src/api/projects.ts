@@ -1,21 +1,10 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
 import type { ProjectStage } from './customers';
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from './client';
-import type { Refine, Schemas } from './schemaTypes';
+import { api, makeRequest, statusAndText } from './client';
+import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
-}
-
-const json = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+const request = makeRequest(statusAndText);
 
 // `min_bed_mm` is free-form JSON in the OpenAPI schema; `kind` (BIZ-356) and `pack_rule` are strings the client narrows. The filament ask is
 // manufacturer / type / subtype / color: null = undefined (matches anything); subtype "any" is a real value.
@@ -95,30 +84,29 @@ export interface ProjectGroupPatch {
 /** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts (`resolution`: requeued | held | reprinted | dropped). */
 export type ProjectFailure = Schemas['FailureOut'];
 
-export const listProjectFailures = (projectId: number) => request<ProjectFailure[]>(`/api/v1/projects/${projectId}/failures`);
+export const listProjectFailures = (projectId: number) => request<ProjectFailure[]>(api.GET('/api/v1/projects/{project_id}/failures', { params: { path: { project_id: projectId } } }));
 export const resolveHeldParts = (projectId: number, itemId: number, action: 'reprint' | 'drop') =>
-  request<Schemas['HeldResolvedOut']>(`/api/v1/projects/${projectId}/items/${itemId}/held`, json('POST', { action }));
+  request<Schemas['HeldResolvedOut']>(api.POST('/api/v1/projects/{project_id}/items/{item_id}/held', { params: { path: { project_id: projectId, item_id: itemId } }, body: { action } }));
 
-export const listProjectGroups = (projectId: number) => request<ProjectGroup[]>(`/api/v1/projects/${projectId}/groups`);
+export const listProjectGroups = (projectId: number) => request<ProjectGroup[]>(api.GET('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } } }));
 export const createProjectGroup = (projectId: number, name: string) =>
-  request<ProjectGroup>(`/api/v1/projects/${projectId}/groups`, json('POST', { name }));
+  request<ProjectGroup>(api.POST('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } }, body: { name } }));
 export const patchProjectGroup = (projectId: number, groupId: number, body: ProjectGroupPatch) =>
-  request<ProjectGroup>(`/api/v1/projects/${projectId}/groups/${groupId}`, json('PATCH', body));
+  request<ProjectGroup>(api.PATCH('/api/v1/projects/{project_id}/groups/{group_id}', { params: { path: { project_id: projectId, group_id: groupId } }, body }));
 export const orderProjectGroups = (projectId: number, groupIds: number[]) =>
-  request<ProjectGroup[]>(`/api/v1/projects/${projectId}/groups/order`, json('PUT', { group_ids: groupIds }));
+  request<ProjectGroup[]>(api.PUT('/api/v1/projects/{project_id}/groups/order', { params: { path: { project_id: projectId } }, body: { group_ids: groupIds } }));
 export async function deleteProjectGroup(projectId: number, groupId: number): Promise<void> {
-  const resp = await apiFetch(`/api/v1/projects/${projectId}/groups/${groupId}`, { method: 'DELETE' });   // 204: no body
-  if (!resp.ok) throw new Error(`${resp.status} ${await resp.text().catch(() => resp.statusText)}`);
+  await request(api.DELETE('/api/v1/projects/{project_id}/groups/{group_id}', { params: { path: { project_id: projectId, group_id: groupId } } }));   // 204: no body
 }
 
-export const getProjects = () => request<Project[]>('/api/v1/projects');
-export const getProject = (id: number) => request<Project>(`/api/v1/projects/${id}`);
+export const getProjects = () => request<Project[]>(api.GET('/api/v1/projects'));
+export const getProject = (id: number) => request<Project>(api.GET('/api/v1/projects/{project_id}', { params: { path: { project_id: id } } }));
 export const createProject = (body: ProjectCreate) =>
-  request<Project>('/api/v1/projects', json('POST', body));
+  request<Project>(api.POST('/api/v1/projects', { body }));
 export const patchProject = (id: number, body: Partial<ProjectCreate>) =>
-  request<Project>(`/api/v1/projects/${id}`, json('PATCH', body));
+  request<Project>(api.PATCH('/api/v1/projects/{project_id}', { params: { path: { project_id: id } }, body }));
 export const deleteProject = (id: number) =>
-  request<Schemas['DeletedOut']>(`/api/v1/projects/${id}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}', { params: { path: { project_id: id } } }));
 /** One Builder Review check (BIZ-363): `error` blocks queueing; `tab` is the Builder tab that fixes it. */
 export type ReviewCheck = Refine<Schemas['ReviewCheckOut'], {
   level: 'error' | 'note' | 'ok';
@@ -128,20 +116,18 @@ export type ReviewCheck = Refine<Schemas['ReviewCheckOut'], {
 /** `open`: errors still open; "Queue project" waits for 0. */
 export type ProjectReview = Refine<Schemas['ReviewOut'], { checks: ReviewCheck[] }>;
 
-export const getProjectReview = (projectId: number) => request<ProjectReview>(`/api/v1/projects/${projectId}/review`);
+export const getProjectReview = (projectId: number) => request<ProjectReview>(api.GET('/api/v1/projects/{project_id}/review', { params: { path: { project_id: projectId } } }));
 
 export const addProjectItem = (projectId: number, body: ProjectItemCreate) =>
-  request<ProjectItem>(`/api/v1/projects/${projectId}/items`, json('POST', body));
+  request<ProjectItem>(api.POST('/api/v1/projects/{project_id}/items', { params: { path: { project_id: projectId } }, body }));
 export const updateProjectItem = (
   projectId: number, itemId: number, body: Partial<ProjectItemCreate>,
-) => request<ProjectItem>(`/api/v1/projects/${projectId}/items/${itemId}`, json('PUT', body));
+) => request<ProjectItem>(api.PUT('/api/v1/projects/{project_id}/items/{item_id}', { params: { path: { project_id: projectId, item_id: itemId } }, body }));
 export const deleteProjectItem = (projectId: number, itemId: number) =>
-  request<Schemas['DeletedOut']>(
-    `/api/v1/projects/${projectId}/items/${itemId}`, { method: 'DELETE' },
-  );
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/items/{item_id}', { params: { path: { project_id: projectId, item_id: itemId } } }));
 export const reorderProjectItems = (
   projectId: number, items: { id: number; sort_order: number }[],
-) => request<ProjectItem[]>(`/api/v1/projects/${projectId}/items/reorder`, json('PUT', items));
+) => request<ProjectItem[]>(api.PUT('/api/v1/projects/{project_id}/items/reorder', { params: { path: { project_id: projectId } }, body: items }));
 export interface GenerateCacheOptions {
   /** Reuse an identical earlier pack and let each job print matching cached gcode (default on server-side too). */
   allowCached?: boolean;
@@ -158,60 +144,53 @@ export interface GenerateGroups {
 export const generateProject = (
   projectId: number, eligiblePrinterIds: number[] = [], processPreset: string | null = null,
   cache: GenerateCacheOptions = {}, groups: GenerateGroups = {},
-) => request<GenerateOut>(`/api/v1/projects/${projectId}/generate`, json('POST', {
-  eligible_printer_ids: eligiblePrinterIds,
-  eligible_model_uuids: groups.modelUuids ?? [],
-  eligible_any_printer: groups.anyPrinter ?? false,
-  process_preset: processPreset,
-  allow_cached: cache.allowCached ?? true,
-  save_slice: cache.saveSlice ?? false,
+) => request<GenerateOut>(api.POST('/api/v1/projects/{project_id}/generate', {
+  params: { path: { project_id: projectId } },
+  body: {
+    eligible_printer_ids: eligiblePrinterIds,
+    eligible_model_uuids: groups.modelUuids ?? [],
+    eligible_any_printer: groups.anyPrinter ?? false,
+    process_preset: processPreset,
+    allow_cached: cache.allowCached ?? true,
+    save_slice: cache.saveSlice ?? false,
+  },
 }));
 
 export type ProjectJob = Schemas['ProjectJobOut'];
 
 export const getProjectJobs = (projectId: number) =>
-  request<ProjectJob[]>(`/api/v1/projects/${projectId}/jobs`);
+  request<ProjectJob[]>(api.GET('/api/v1/projects/{project_id}/jobs', { params: { path: { project_id: projectId } } }));
 
 export type ProjectShare = Schemas['ProjectShareOut'];
 
 export const getProjectShare = (projectId: number) =>
-  request<ProjectShare>(`/api/v1/projects/${projectId}/share`);
+  request<ProjectShare>(api.GET('/api/v1/projects/{project_id}/share', { params: { path: { project_id: projectId } } }));
 export const createOrRegenerateProjectShare = (projectId: number) =>
-  request<ProjectShare>(`/api/v1/projects/${projectId}/share`, { method: 'PUT' });
+  request<ProjectShare>(api.PUT('/api/v1/projects/{project_id}/share', { params: { path: { project_id: projectId } } }));
 export const revokeProjectShare = (projectId: number) =>
-  request<ProjectShare>(`/api/v1/projects/${projectId}/share`, { method: 'DELETE' });
+  request<ProjectShare>(api.DELETE('/api/v1/projects/{project_id}/share', { params: { path: { project_id: projectId } } }));
 
-export interface ProjectLinkCreate {
-  url: string;
-  label?: string | null;
-  sort_order?: number;
-}
+export type ProjectLinkCreate = RequestSchemas['ProjectLinkCreate'];
 
 export const getProjectLinks = (projectId: number) =>
-  request<ProjectLink[]>(`/api/v1/projects/${projectId}/links`);
+  request<ProjectLink[]>(api.GET('/api/v1/projects/{project_id}/links', { params: { path: { project_id: projectId } } }));
 export const addProjectLink = (projectId: number, body: ProjectLinkCreate) =>
-  request<ProjectLink>(`/api/v1/projects/${projectId}/links`, json('POST', body));
+  request<ProjectLink>(api.POST('/api/v1/projects/{project_id}/links', { params: { path: { project_id: projectId } }, body }));
 export const updateProjectLink = (projectId: number, linkId: number, body: Partial<ProjectLinkCreate>) =>
-  request<ProjectLink>(`/api/v1/projects/${projectId}/links/${linkId}`, json('PUT', body));
+  request<ProjectLink>(api.PUT('/api/v1/projects/{project_id}/links/{link_id}', { params: { path: { project_id: projectId, link_id: linkId } }, body }));
 export const deleteProjectLink = (projectId: number, linkId: number) =>
-  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/links/${linkId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/links/{link_id}', { params: { path: { project_id: projectId, link_id: linkId } } }));
 
-export interface ProjectPartCreate {
-  name: string;
-  quantity: number;
-  allocated?: boolean;
-  sort_order?: number;
-  unit_cost?: number | null;
-}
+export type ProjectPartCreate = RequestSchemas['ProjectPartCreate'];
 
 export const getProjectParts = (projectId: number) =>
-  request<ProjectPart[]>(`/api/v1/projects/${projectId}/parts`);
+  request<ProjectPart[]>(api.GET('/api/v1/projects/{project_id}/parts', { params: { path: { project_id: projectId } } }));
 export const addProjectPart = (projectId: number, body: ProjectPartCreate) =>
-  request<ProjectPart>(`/api/v1/projects/${projectId}/parts`, json('POST', body));
+  request<ProjectPart>(api.POST('/api/v1/projects/{project_id}/parts', { params: { path: { project_id: projectId } }, body }));
 export const updateProjectPart = (projectId: number, partId: number, body: Partial<ProjectPartCreate>) =>
-  request<ProjectPart>(`/api/v1/projects/${projectId}/parts/${partId}`, json('PUT', body));
+  request<ProjectPart>(api.PUT('/api/v1/projects/{project_id}/parts/{part_id}', { params: { path: { project_id: projectId, part_id: partId } }, body }));
 export const deleteProjectPart = (projectId: number, partId: number) =>
-  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/parts/${partId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/parts/{part_id}', { params: { path: { project_id: projectId, part_id: partId } } }));
 
 export function useProjects() {
   const [projects, setProjects] = useState<Project[]>([]);

@@ -1,17 +1,9 @@
-import { apiFetch } from './client';
-import type { Refine, Schemas } from './schemaTypes';
+import { api, makeRequest, statusAndText, uploadForm } from './client';
+import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 
 const BASE = '/api/v1/printers';
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  if (resp.status === 204) return undefined as T;
-  return resp.json();
-}
+const request = makeRequest(statusAndText);
 
 export interface ConnectionField {
   name: string;
@@ -38,7 +30,7 @@ export type PrinterModelEntry = Refine<Schemas['PrinterModelListItem'], {
   slicer_profile_count?: number;      // slicer machine profiles mapped for this model (BIZ-294); absent on a PATCH response
 }>;
 
-export interface LoadedFilament {
+export type LoadedFilament = {
   slot: number;
   filament_id: string | null;          // Bambu AMS code (e.g. "GFL99") or null — NOT a Spoolman id
   name: string;
@@ -52,7 +44,7 @@ export interface LoadedFilament {
   /** The inventory spool loaded here: `{provider, spool_ref}` (null = unbound). Write this one. */
   inventory?: { provider: string; spool_ref: string } | null;
   spoolman_spool_id?: string | null;   // legacy mirror of `inventory.spool_ref` (read-only here; the server keeps it in sync)
-}
+};
 
 /** The provider every pre-namespacing row (a bare numeric `filament_id`, a `spoolman_spool_id`) belongs to. */
 export const LEGACY_PROVIDER = 'spoolman';
@@ -66,10 +58,10 @@ export function slotBinding(slot: Pick<LoadedFilament, 'inventory' | 'spoolman_s
 }
 
 /** A physical nozzle: diameter and flow. A model maps one slicer machine profile per variant (BIZ-294). */
-export interface NozzleVariant {
+export type NozzleVariant = {
   diameter_mm: number;
   flow: 'standard' | 'high_flow';
-}
+};
 
 export const variantLabel = (v: NozzleVariant): string => `${v.diameter_mm}mm${v.flow === 'high_flow' ? ' high-flow' : ''}`;
 export const sameVariant = (a: NozzleVariant | null | undefined, b: NozzleVariant | null | undefined): boolean =>
@@ -82,7 +74,7 @@ export interface PrinterTopology {
 }
 
 export function refreshPrinterTopology(id: number, configuration?: Record<string, unknown>): Promise<{ topology: PrinterTopology; revision: number }> {
-  return request(`${BASE}/${id}/topology/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration ? { configuration } : {}) });
+  return request(api.POST('/api/v1/printers/{printer_id}/topology/refresh', { params: { path: { printer_id: id } }, body: configuration ? { configuration } : {} }));
 }
 
 // `loaded_filaments`, `topology`, `nozzle_variant`, `orca_printer_profiles` and `slice_overrides` are free-form JSON in the OpenAPI schema,
@@ -96,64 +88,35 @@ export type ApiPrinter = Refine<Schemas['PrinterOut'], {
   slice_overrides: Record<string, string>;
 }>;
 
-export interface CreatePrinterBody {
-  name?: string;                        // default: "<model> <last IP octet>"
-  plugin_id: string;
-  manufacturer_id: string;
-  model_id: string;
-  connection_config: Record<string, unknown>;
-  bed_x_mm?: number;                    // default: the declared model's bed (a custom model's is the user's input)
-  bed_y_mm?: number;
-  orca_printer_profiles?: string[];
-  machine_profile_override?: string | null;
-  nozzle_variant?: NozzleVariant | null;
-  loaded_filaments?: LoadedFilament[];
-}
-
-export interface UpdatePrinterBody {
-  name?: string;
-  manufacturer_id?: string;
-  model_id?: string;
+/** The request-side shape of a printer body: free-form JSON fields narrowed to what the client sends. */
+type PrinterBodyFields = {
   connection_config?: Record<string, unknown>;
   orca_printer_profiles?: string[];
-  machine_profile_override?: string | null;
-  nozzle_variant?: NozzleVariant | null;   // null = the model's default variant; omit to leave unchanged
-  enabled?: boolean;
-  queue_on?: boolean;
+  nozzle_variant?: NozzleVariant | null;      // null = the model's default variant; omit to leave unchanged on update
   loaded_filaments?: LoadedFilament[];
-  build_plate_type?: string | null;
-  no_snapshots_while_idle?: boolean;
-  bed_x_mm?: number;
-  bed_y_mm?: number;
-  bed_z_mm?: number | null;                     // null clears (use the machine profile's height)
-  machine_rate_per_hour?: number | null;
-  preferred_slicer_plugin_id?: string | null;   // null clears (use the default); omit to leave unchanged
   slice_overrides?: Record<string, string> | null;   // whole-dict replace; null/{} clears; omit to leave unchanged
-  default_process_profile?: string | null;     // null clears; must be compatible with the printer's machine profile
-  single_colour_only?: boolean;
-  waiver_flag_at?: number;
-  waiver_stop_at?: number;
-  quiet_start?: string | null;
-  quiet_end?: string | null;
-}
+};
+
+export type CreatePrinterBody = Refine<RequestSchemas['PrinterCreate'], PrinterBodyFields & { connection_config: Record<string, unknown> }>;
+
+export type UpdatePrinterBody = Refine<RequestSchemas['PrinterUpdate'], PrinterBodyFields>;
 
 export type MachinePreset = Refine<Schemas['OrcaMachineOut'], { source: 'system' | 'user' }>;
 
 export function fetchMachineCatalog(providerId?: string): Promise<MachinePreset[]> {
-  const query = providerId ? `?provider_plugin_id=${encodeURIComponent(providerId)}` : '';
-  return request(`${BASE}/orca-machine-catalog${query}`);
+  return request(api.GET('/api/v1/printers/orca-machine-catalog', { params: { query: providerId ? { provider_plugin_id: providerId } : {} } }));
 }
 
 export function rescanProfiles(): Promise<Schemas['app__api__schemas__printers__RescanOut']> {
-  return request(`${BASE}/rescan-profiles`, { method: 'POST' });
+  return request(api.POST('/api/v1/printers/rescan-profiles'));
 }
 
 export function fetchPrinterTypes(): Promise<PrinterType[]> {
-  return request(`${BASE}/types`);
+  return request(api.GET('/api/v1/printers/types'));
 }
 
 export function fetchPrinterModels(): Promise<PrinterModelEntry[]> {
-  return request('/api/v1/printer-models');
+  return request(api.GET('/api/v1/printer-models'));
 }
 
 export function setPrinterModelEnabled(id: string, enabled: boolean): Promise<PrinterModelEntry> {
@@ -161,9 +124,7 @@ export function setPrinterModelEnabled(id: string, enabled: boolean): Promise<Pr
 }
 
 export function updatePrinterModel(id: string, body: { enabled?: boolean; default_slicer_plugin_id?: string | null }): Promise<PrinterModelEntry> {
-  return request(`/api/v1/printer-models/${encodeURIComponent(id)}`, {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
+  return request(api.PATCH('/api/v1/printer-models/{model_uuid}', { params: { path: { model_uuid: id } }, body }));
 }
 
 export type PrinterSlicerDraft = Pick<UpdatePrinterBody, 'preferred_slicer_plugin_id' | 'nozzle_variant' | 'machine_profile_override'>;
@@ -179,83 +140,63 @@ export function printerSlicerPatch(draft: PrinterSlicerDraft, printer: ApiPrinte
 }
 
 export function fetchPrinters(): Promise<ApiPrinter[]> {
-  return request(BASE);
+  return request(api.GET('/api/v1/printers'));
 }
 
 /** Indexes of the slots whose bound spool differs from what the printer reports (skipped by the queue's filament matching). */
 export type SlotConflicts = Schemas['SlotConflictsOut'];
 export function fetchSlotConflicts(id: number): Promise<SlotConflicts> {
-  return request(`${BASE}/${id}/slot-conflicts`);
+  return request(api.GET('/api/v1/printers/{printer_id}/slot-conflicts', { params: { path: { printer_id: id } } }));
 }
 
 export function fetchPrinter(id: number): Promise<ApiPrinter> {
-  return request(`${BASE}/${id}`);
+  return request(api.GET('/api/v1/printers/{printer_id}', { params: { path: { printer_id: id } } }));
 }
 
 export function createPrinter(body: CreatePrinterBody): Promise<ApiPrinter> {
-  return request(BASE, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return request(api.POST('/api/v1/printers', { body }));
 }
 
 export function updatePrinter(id: number, body: UpdatePrinterBody): Promise<ApiPrinter> {
-  return request(`${BASE}/${id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return request(api.PATCH('/api/v1/printers/{printer_id}', { params: { path: { printer_id: id } }, body }));
 }
 
 export function deletePrinter(id: number): Promise<void> {
-  return request(`${BASE}/${id}`, { method: 'DELETE' });
+  return request(api.DELETE('/api/v1/printers/{printer_id}', { params: { path: { printer_id: id } } }));
 }
 
 export function testConnection(body: {
   printer_type: string;
   connection_config: Record<string, unknown>;
 }): Promise<Schemas['TestConnectionOut']> {
-  return request(`${BASE}/test-connection`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return request(api.POST('/api/v1/printers/test-connection', { body }));
 }
 
 export type SavedPrinterTest = Schemas['SavedPrinterTestOut'];
 
 /** Test a saved printer with its stored config; success makes it configured (BIZ-369). */
 export function testSavedPrinter(id: number): Promise<SavedPrinterTest> {
-  return request(`${BASE}/${id}/test`, { method: 'POST' });
+  return request(api.POST('/api/v1/printers/{printer_id}/test', { params: { path: { printer_id: id } } }));
 }
 
 export function pausePrinter(id: string): Promise<void> {
-  return request(`${BASE}/${id}/pause`, { method: 'POST' });
+  return request(api.POST('/api/v1/printers/{printer_id}/pause', { params: { path: { printer_id: Number(id) } } }));
 }
 
 export function resumePrinter(id: string): Promise<void> {
-  return request(`${BASE}/${id}/resume`, { method: 'POST' });
+  return request(api.POST('/api/v1/printers/{printer_id}/resume', { params: { path: { printer_id: Number(id) } } }));
 }
 
 export function stopPrinter(id: string): Promise<void> {
-  return request(`${BASE}/${id}/stop`, { method: 'POST' });
+  return request(api.POST('/api/v1/printers/{printer_id}/stop', { params: { path: { printer_id: Number(id) } } }));
 }
 
 export function setLight(id: string, on: boolean): Promise<void> {
-  return request(`${BASE}/${id}/light`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ on }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/light', { params: { path: { printer_id: Number(id) } }, body: { on } }));
 }
 
 export function jogZ(id: string, distanceMm: number): Promise<void> {
-  return request(`${BASE}/${id}/jog-z`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ distance_mm: distanceMm }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/jog-z', { params: { path: { printer_id: Number(id) } }, body: { distance_mm: distanceMm } }));
 }
 
 export function setFanSpeed(
@@ -263,53 +204,29 @@ export function setFanSpeed(
   fan: 'model' | 'auxiliary' | 'box',
   speedPct: number,
 ): Promise<void> {
-  return request(`${BASE}/${id}/fan`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fan, speed_pct: speedPct }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/fan', { params: { path: { printer_id: Number(id) } }, body: { fan, speed_pct: speedPct } }));
 }
 
 export function setBedTemp(id: string, celsius: number): Promise<void> {
-  return request(`${BASE}/${id}/bed-temp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ celsius }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/bed-temp', { params: { path: { printer_id: Number(id) } }, body: { celsius } }));
 }
 
 export type Axis = 'X' | 'Y' | 'Z';
 
 export function jogAxis(id: string | number, axis: Axis, distanceMm: number): Promise<void> {
-  return request(`${BASE}/${id}/jog`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ axis, distance_mm: distanceMm }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/jog', { params: { path: { printer_id: Number(id) } }, body: { axis, distance_mm: distanceMm } }));
 }
 
 export function homePrinter(id: string | number, axes: 'all' | Axis = 'all'): Promise<void> {
-  return request(`${BASE}/${id}/home`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ axes }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/home', { params: { path: { printer_id: Number(id) } }, body: { axes } }));
 }
 
 export function setNozzleTemp(id: string | number, celsius: number): Promise<void> {
-  return request(`${BASE}/${id}/nozzle-temp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ celsius }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/nozzle-temp', { params: { path: { printer_id: Number(id) } }, body: { celsius } }));
 }
 
 export function setChamberTemp(id: string | number, celsius: number): Promise<void> {
-  return request(`${BASE}/${id}/chamber-temp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ celsius }),
-  });
+  return request(api.POST('/api/v1/printers/{printer_id}/chamber-temp', { params: { path: { printer_id: Number(id) } }, body: { celsius } }));
 }
 
 /** Send a gcode/3mf/bgcode file straight to the printer, bypassing the queue; `start` also begins printing it. */
@@ -319,19 +236,17 @@ export function uploadToPrinter(
   const form = new FormData();
   form.append('file', file);
   form.append('start', start ? 'true' : 'false');
-  return request(`${BASE}/${id}/upload`, { method: 'POST', body: form });
+  return uploadForm(`${BASE}/${id}/upload`, form, statusAndText);
 }
 
 export function reconnectPrinter(id: string): Promise<void> {
-  return request(`${BASE}/${id}/reconnect`, { method: 'POST' });
+  return request(api.POST('/api/v1/printers/{printer_id}/reconnect', { params: { path: { printer_id: Number(id) } } }));
 }
 
 /** Mark the printer ready for new work (plate cleared) so it can claim the next job.
  *  Same endpoint a QR code / home-automation trigger would hit. */
 export function markPlateCleared(id: string | number, results?: PlateResultsIn): Promise<PlateClearedOut> {
-  return request(`${BASE}/${id}/plate-cleared`, results
-    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(results) }
-    : { method: 'POST' });
+  return request(api.POST('/api/v1/printers/{printer_id}/plate-cleared', { params: { path: { printer_id: Number(id) } }, ...(results ? { body: results } : {}) }));
 }
 
 /** What printed on the plate being cleared (BIZ-364): parts not listed all succeeded. */
@@ -352,20 +267,18 @@ export type PlateResults = Schemas['PlateResultsOut'];
 /** A part this printer keeps failing and no longer gets (BIZ-365). */
 export type PartWaiver = Schemas['WaiverOut'];
 
-export const listWaivers = (id: number) => request<PartWaiver[]>(`${BASE}/${id}/waivers`);
+export const listWaivers = (id: number) => request<PartWaiver[]>(api.GET('/api/v1/printers/{printer_id}/waivers', { params: { path: { printer_id: id } } }));
 export async function clearWaiver(id: number, waiverId: number): Promise<void> {
-  const resp = await apiFetch(`${BASE}/${id}/waivers/${waiverId}`, { method: 'DELETE' });
-  if (!resp.ok) throw new Error(`${resp.status} ${await resp.text().catch(() => resp.statusText)}`);
+  await request(api.DELETE('/api/v1/printers/{printer_id}/waivers/{waiver_id}', { params: { path: { printer_id: id, waiver_id: waiverId } } }));
 }
 export async function clearAllWaivers(id: number): Promise<void> {
-  const resp = await apiFetch(`${BASE}/${id}/waivers`, { method: 'DELETE' });
-  if (!resp.ok) throw new Error(`${resp.status} ${await resp.text().catch(() => resp.statusText)}`);
+  await request(api.DELETE('/api/v1/printers/{printer_id}/waivers', { params: { path: { printer_id: id } } }));
 }
 export const testPrintWaiver = (id: number, waiverId: number) =>
-  request<Schemas['TestPrintOut']>(`${BASE}/${id}/waivers/${waiverId}/test-print`, { method: 'POST' });
+  request<Schemas['TestPrintOut']>(api.POST('/api/v1/printers/{printer_id}/waivers/{waiver_id}/test-print', { params: { path: { printer_id: id, waiver_id: waiverId } } }));
 
 export function getPlateResults(id: string | number): Promise<PlateResults> {
-  return request(`${BASE}/${id}/plate-results`);
+  return request(api.GET('/api/v1/printers/{printer_id}/plate-results', { params: { path: { printer_id: Number(id) } } }));
 }
 
 export type DiscoveredPrinter = Refine<Schemas['DiscoveredPrinterOut'], { connection_config: Record<string, string | number> }>;
@@ -374,9 +287,5 @@ export type DiscoveryResult = Refine<Schemas['DiscoverOut'], { found: Discovered
 
 /** Sweep the given IP ranges (empty = the server's own /24) for printers answering a vendor's discovery signature. */
 export function discoverPrinters(ranges: string[], pluginId?: string): Promise<DiscoveryResult> {
-  return request(`${BASE}/discover`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ranges, ...(pluginId ? { plugin_id: pluginId } : {}) }),
-  });
+  return request(api.POST('/api/v1/printers/discover', { body: { ranges, ...(pluginId ? { plugin_id: pluginId } : {}) } }));
 }

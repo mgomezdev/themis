@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type Severity = 'info' | 'warning' | 'error' | 'fatal';
@@ -15,35 +15,29 @@ export type AlarmSummary = Refine<Schemas['AlarmSummaryOut'], {
 
 export type AlarmStatus = 'active' | 'unacknowledged' | 'all';
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) throw new Error(`${resp.status} ${await resp.text().catch(() => resp.statusText)}`);
-  return resp.json();
-}
+const request = makeRequest(statusAndText);
 
 export async function listAlarms(status: AlarmStatus = 'active', printerId?: number): Promise<PrinterAlarm[]> {
-  const q = new URLSearchParams({ status });
-  if (printerId != null) q.set('printer_id', String(printerId));
-  const body = await request<PrinterAlarm[]>(`/api/v1/alarms?${q}`);
+  const body = await request<PrinterAlarm[]>(api.GET('/api/v1/alarms', {
+    params: { query: { status, ...(printerId != null ? { printer_id: printerId } : {}) } },
+  }));
   return Array.isArray(body) ? body : [];
 }
 
 export function acknowledgeAlarm(id: number): Promise<PrinterAlarm> {
-  return request(`/api/v1/alarms/${id}/acknowledge`, { method: 'POST' });
+  return request(api.POST('/api/v1/alarms/{alarm_id}/acknowledge', { params: { path: { alarm_id: id } } }));
 }
 
 export function acknowledgeAll(printerId?: number): Promise<Schemas['AcknowledgedAllOut']> {
-  return request(`/api/v1/alarms/acknowledge-all${printerId != null ? `?printer_id=${printerId}` : ''}`, { method: 'POST' });
+  return request(api.POST('/api/v1/alarms/acknowledge-all', { params: { query: printerId != null ? { printer_id: printerId } : {} } }));
 }
 
 export function getAlarmSettings(): Promise<Refine<Schemas['AlarmSettingsOut'], { min_severity: Severity; severities: Severity[] }>> {
-  return request('/api/v1/alarms/settings');
+  return request(api.GET('/api/v1/alarms/settings'));
 }
 
 export function saveAlarmSettings(minSeverity: Severity): Promise<{ min_severity: Severity }> {
-  return request('/api/v1/alarms/settings', {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ min_severity: minSeverity }),
-  });
+  return request(api.PUT('/api/v1/alarms/settings', { body: { min_severity: minSeverity } }));
 }
 
 /** Re-runs `load` on mount, whenever the server says alarms changed (WebSocket `alarms_changed`) and after a reconnect. */
@@ -72,7 +66,7 @@ const EMPTY_SUMMARY: AlarmSummary = { count: 0, worst: null, printers: [] };
 
 export function useAlarmSummary(): AlarmSummary {
   const [summary] = useAlarmFeed<AlarmSummary>(async () => {
-    const body = await request<AlarmSummary>('/api/v1/alarms/summary');
+    const body = await request<AlarmSummary>(api.GET('/api/v1/alarms/summary'));
     return typeof body?.count === 'number' ? body : EMPTY_SUMMARY;
   }, EMPTY_SUMMARY);
   return summary;

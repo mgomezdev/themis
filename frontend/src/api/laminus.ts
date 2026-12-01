@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { api, makeRequest } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type SyncOk = Schemas['CatalogSyncedOut'];
@@ -38,25 +38,19 @@ export type ConfirmResult = Schemas['RemapConfirmedOut'];
 /** How many references a confirmed remap rewrote, whatever they were (printers, jobs, inventory materials). */
 export const appliedRemapTotal = (r: ConfirmResult): number => r.applied.printers + r.applied.jobs + r.applied.inventory_filaments;
 
+const request = makeRequest(e => new Error(`${e.status}`));
+const confirmRequest = makeRequest(e => (e.status === 409
+  ? Object.assign(new Error('sync_superseded'), { status: 409 })
+  : new Error(`${e.status}`)));
+
 export async function refreshCatalog(): Promise<SyncResponse> {
-  const r = await apiFetch('/api/v1/laminus/catalog/refresh', { method: 'POST' });
-  if (!r.ok) throw new Error(`${r.status}`);
-  return r.json();
+  return request(api.POST('/api/v1/laminus/catalog/refresh'));
 }
 
 export async function rescanCatalog(): Promise<SyncResponse> {
-  const r = await apiFetch('/api/v1/laminus/catalog/rescan', { method: 'POST' });
-  if (!r.ok) throw new Error(`${r.status}`);
-  return r.json();
+  return request(api.POST('/api/v1/laminus/catalog/rescan'));
 }
 
 export async function confirmRemap(syncId: string, resolutions: Resolutions): Promise<ConfirmResult> {
-  const r = await apiFetch('/api/v1/laminus/catalog/confirm-remap', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sync_id: syncId, resolutions }),
-  });
-  if (r.status === 409) throw Object.assign(new Error('sync_superseded'), { status: 409 });
-  if (!r.ok) throw new Error(`${r.status}`);
-  return r.json();
+  return confirmRequest(api.POST('/api/v1/laminus/catalog/confirm-remap', { body: { sync_id: syncId, resolutions } }));
 }

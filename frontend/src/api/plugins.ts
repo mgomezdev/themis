@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { apiFetch } from './client';
-import type { Refine, Schemas } from './schemaTypes';
+import { api, apiFetch, errorInfo, makeRequest, uploadForm, type ErrorInfo } from './client';
+import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 
 export type PluginRenderer = 'default' | 'schema' | 'component';
 // Several string-valued fields (`renderer`, `mode`, `status`, ...) are plain `string` in the OpenAPI schema; the backend only emits the values below.
@@ -77,47 +77,49 @@ export type PendingChange = Refine<Schemas['PluginPendingOut'], { change: 'insta
 // `selections` is `Record<string, string>` in the schema but a capability with no provider selected is `null` here.
 export type PluginList = Refine<Schemas['PluginsOut'], { plugins: PluginSummary[]; selections: Record<string, string | null>; pending?: PendingChange[] }>;
 
-export interface PluginUpdate {
-  enabled?: boolean;
-  settings?: Record<string, unknown>;
-  /** Write-only: omit a key to keep the stored value, "" to clear it. */
-  secrets?: Record<string, string>;
+/** `secrets` is write-only: omit a key to keep the stored value, "" to clear it. */
+export type PluginUpdate = RequestSchemas['PluginUpdate'];
+
+/** The error every plugin call throws: the body's `detail`, else the plain-text body, else the status; carries `status`. */
+function pluginError(e: ErrorInfo): Error {
+  let body: unknown = e.text;
+  try { body = JSON.parse(e.text); } catch { /* plain text */ }
+  const detail = body && typeof body === 'object' ? (body as { detail?: unknown }).detail : null;
+  return Object.assign(
+    new Error(typeof detail === 'string' ? detail : typeof body === 'string' && body ? `${e.status} ${body}` : `${e.status}`),
+    { status: e.status });
 }
 
+/** Typed calls to Themis's own plugin routes. */
+export const typedPluginRequest = makeRequest(pluginError);
+
+/** Untyped: plugin-mounted routes whose path a plugin names at runtime (schema tabs, plugin settings pages) have no entry in
+ *  the OpenAPI schema, so they stay on `apiFetch`. */
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await apiFetch(url, init);
   if (!resp.ok) {
-    const raw = await resp.text().catch(() => '');
-    let body: unknown = raw;
-    try { body = JSON.parse(raw); } catch { /* plain text */ }
-    const detail = body && typeof body === 'object' ? (body as { detail?: unknown }).detail : null;
-    throw Object.assign(
-      new Error(typeof detail === 'string' ? detail : typeof body === 'string' && body ? `${resp.status} ${body}` : `${resp.status}`),
-      { status: resp.status });
+    const text = await resp.text().catch(() => '');
+    throw pluginError({ status: resp.status, statusText: resp.statusText, text, json: undefined });
   }
   return resp.json();
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
-
-export const fetchPlugins = (): Promise<PluginList> => request('/api/v1/plugins');
-export const fetchPlugin = (id: string): Promise<PluginDetail> => request(`/api/v1/plugins/${encodeURIComponent(id)}`);
+export const fetchPlugins = (): Promise<PluginList> => typedPluginRequest(api.GET('/api/v1/plugins'));
+export const fetchPlugin = (id: string): Promise<PluginDetail> => typedPluginRequest(api.GET('/api/v1/plugins/{plugin_id}', { params: { path: { plugin_id: id } } }));
 
 export async function updatePlugin(id: string, patch: PluginUpdate): Promise<PluginDetail> {
-  const detail = await request<PluginDetail>(`/api/v1/plugins/${encodeURIComponent(id)}`, json('PUT', patch));
+  const detail = await typedPluginRequest<PluginDetail>(api.PUT('/api/v1/plugins/{plugin_id}', { params: { path: { plugin_id: id } }, body: patch }));
   invalidatePlugins();
   return detail;
 }
 
 export async function testPlugin(id: string, draft: Pick<PluginUpdate, 'settings' | 'secrets'>): Promise<PluginTestResult> {
-  return request(`/api/v1/plugins/${encodeURIComponent(id)}/test`, json('POST', draft));
+  return typedPluginRequest(api.POST('/api/v1/plugins/{plugin_id}/test', { params: { path: { plugin_id: id } }, body: draft }));
 }
 
 export async function setCapabilityProvider(capability: string, pluginId: string | null): Promise<{ capability: string; plugin_id: string | null; explicit: boolean }> {
-  const r = await request<{ capability: string; plugin_id: string | null; explicit: boolean }>(
-    `/api/v1/capabilities/${encodeURIComponent(capability)}/provider`, json('PUT', { plugin_id: pluginId }));
+  const r = await typedPluginRequest<{ capability: string; plugin_id: string | null; explicit: boolean }>(
+    api.PUT('/api/v1/capabilities/{cap}/provider', { params: { path: { cap: capability } }, body: { plugin_id: pluginId } }));
   invalidatePlugins();
   return r;
 }
@@ -131,38 +133,39 @@ export function featuresOf(plugin: Pick<PluginSummary, 'provides'>, capability?:
 // ---- installation (admin session only) ----
 
 export type InstallPreview = Refine<Schemas['InstallPreviewDetailOut'], { source: 'upload' | 'github' }>;
+type InstallPreviewResult = Refine<Schemas['InstallPreviewOut'], { preview: InstallPreview }>;
 export interface GithubSource { repo_url: string; ref?: string; subdir?: string }
 
 export async function previewUpload(file: File): Promise<InstallPreview> {
   const body = new FormData();
   body.append('file', file);
-  return (await request<Refine<Schemas['InstallPreviewOut'], { preview: InstallPreview }>>('/api/v1/plugins/install?preview=true', { method: 'POST', body })).preview;
+  return (await uploadForm<InstallPreviewResult>('/api/v1/plugins/install?preview=true', body, pluginError)).preview;
 }
 export async function previewGithub(src: GithubSource): Promise<InstallPreview> {
-  return (await request<Refine<Schemas['InstallPreviewOut'], { preview: InstallPreview }>>('/api/v1/plugins/install-from-github', json('POST', { ...src, preview: true }))).preview;
+  return (await typedPluginRequest<InstallPreviewResult>(api.POST('/api/v1/plugins/install-from-github', { body: { ...src, preview: true } }))).preview;
 }
 export async function commitInstall(token: string): Promise<void> {
-  await request(`/api/v1/plugins/install/${encodeURIComponent(token)}/commit`, { method: 'POST' });
+  await typedPluginRequest(api.POST('/api/v1/plugins/install/{token}/commit', { params: { path: { token } } }));
   invalidatePlugins();
 }
 export async function discardInstall(token: string): Promise<void> {
-  await apiFetch(`/api/v1/plugins/install/${encodeURIComponent(token)}`, { method: 'DELETE' });
+  await api.DELETE('/api/v1/plugins/install/{token}', { params: { path: { token } } });
 }
 export const checkPluginUpdates = (id: string): Promise<Schemas['UpdateCheckOut']> =>
-  request(`/api/v1/plugins/${encodeURIComponent(id)}/updates`);
+  typedPluginRequest(api.GET('/api/v1/plugins/{plugin_id}/updates', { params: { path: { plugin_id: id } } }));
 export async function previewUpgrade(id: string): Promise<InstallPreview> {
-  return (await request<Refine<Schemas['InstallPreviewOut'], { preview: InstallPreview }>>(`/api/v1/plugins/${encodeURIComponent(id)}/upgrade`, json('POST', { preview: true }))).preview;
+  return (await typedPluginRequest<InstallPreviewResult>(api.POST('/api/v1/plugins/{plugin_id}/upgrade', { params: { path: { plugin_id: id } }, body: { preview: true } }))).preview;
 }
 export async function rollbackPlugin(id: string): Promise<void> {
-  await request(`/api/v1/plugins/${encodeURIComponent(id)}/rollback`, { method: 'POST' });
+  await typedPluginRequest(api.POST('/api/v1/plugins/{plugin_id}/rollback', { params: { path: { plugin_id: id } } }));
   invalidatePlugins();
 }
 export async function uninstallPlugin(id: string, removeData: boolean): Promise<void> {
-  await request(`/api/v1/plugins/${encodeURIComponent(id)}?remove_data=${removeData}`, { method: 'DELETE' });
+  await typedPluginRequest(api.DELETE('/api/v1/plugins/{plugin_id}', { params: { path: { plugin_id: id }, query: { remove_data: removeData } } }));
   invalidatePlugins();
 }
 export const fetchRestartStatus = (): Promise<Schemas['RestartStatusOut']> =>
-  request('/api/v1/system/restart');
+  typedPluginRequest(api.GET('/api/v1/system/restart'));
 /** How the restart screen waits for Themis to come back (a mutable object so tests can shorten it). */
 export const RECONNECT = { pollMs: 1500 };
 
@@ -183,12 +186,12 @@ export async function waitForRestart(signal: AbortSignal): Promise<boolean> {
 
 /** Restart Themis (applies every pending change). Resolves `{printing}` instead of restarting when printers are busy and `force` is false. */
 export async function restartThemis(force: boolean): Promise<{ restarting: boolean; printing?: string[] }> {
-  const resp = await apiFetch('/api/v1/system/restart', json('POST', { force }));
-  if (resp.status === 409) {
-    const body = await resp.json().catch(() => ({}));
+  const { response } = await api.POST('/api/v1/system/restart', { body: { force } });
+  if (response.status === 409) {
+    const body = (errorInfo(response).json ?? {}) as { detail?: { printers?: string[] } } | null;
     return { restarting: false, printing: body?.detail?.printers ?? [] };
   }
-  if (!resp.ok) throw new Error(`${resp.status}`);
+  if (!response.ok) throw new Error(`${response.status}`);
   return { restarting: true };
 }
 
@@ -274,7 +277,7 @@ export type SchemaBlock =
 export interface TabSchema { schema_version?: number; title?: string; blocks: SchemaBlock[] }
 
 export const fetchTabSchema = (pluginId: string, tabId: string): Promise<TabSchema> =>
-  request(`/api/v1/plugins/${encodeURIComponent(pluginId)}/ui/${encodeURIComponent(tabId)}`);
+  typedPluginRequest(api.GET('/api/v1/plugins/{plugin_id}/ui/{tab_id}', { params: { path: { plugin_id: pluginId, tab_id: tabId } } }));
 
 /** A path relative to the plugin's own API (under the plugin's id), as the schema names it. */
 export function pluginPath(pluginId: string, path: string, vars?: Record<string, unknown>): string {

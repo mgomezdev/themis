@@ -1,6 +1,6 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
-import { apiFetch, withKeyParam, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type ApiPlate = Schemas['PlateOut'];
@@ -64,7 +64,7 @@ export type ApiJobOut = Refine<Schemas['JobOut'], JobJson>;
 /** A pooled print group of a queued project (BIZ-362): one queue entry each idle printer packs its next plate from. */
 export type QueuePool = Schemas['QueuePoolOut'];
 
-export const getQueuePools = () => request<QueuePool[]>('/api/v1/queue/pools');
+export const getQueuePools = () => request<QueuePool[]>(api.GET('/api/v1/queue/pools'));
 
 /** The latest slicing-cache decision for a job (+ the outcome of saving its slice), for the job-details debug view. */
 export interface SliceCacheInfo {
@@ -119,34 +119,22 @@ export function plateThumbnailUrl(fileId: number, thumbnailPath: string | null |
   return withKeyParam(`/api/v1/files/${fileId}/thumbnails/${filename}`);
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
-}
+const request = makeRequest(statusAndText);
 
 export async function uploadFile(file: File, folder?: string): Promise<ApiUploadedFile> {
   const body = new FormData();
   body.append('file', file);
   if (folder) body.append('folder', folder);
-  const resp = await apiFetch('/api/v1/files/upload', { method: 'POST', body });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
+  return uploadForm('/api/v1/files/upload', body, statusAndText);
 }
 
 export async function getFilePlates(fileId: number): Promise<ApiPlate[]> {
-  const body = await request<Schemas['FilePlatesOut']>(`/api/v1/files/${fileId}/plates`);
+  const body = await request<Schemas['FilePlatesOut']>(api.GET('/api/v1/files/{file_id}/plates', { params: { path: { file_id: fileId } } }));
   return body.plates;
 }
 
 export async function getModelFilaments(fileId: number): Promise<ModelFilament[]> {
-  return request(`/api/v1/files/${fileId}/model-filaments`);
+  return request(api.GET('/api/v1/files/{file_id}/model-filaments', { params: { path: { file_id: fileId } } }));
 }
 
 export type EmbeddedSetting = Schemas['EmbeddedSettingOut'];
@@ -155,15 +143,15 @@ export type EmbeddedSetting = Schemas['EmbeddedSettingOut'];
 export type OverrideSetting = Refine<Schemas['OverrideSettingOut'], { kind: 'bool' | 'enum' | 'text' }>;
 
 export async function getOverrideSettings(): Promise<OverrideSetting[]> {
-  return request('/api/v1/jobs/override-settings');
+  return request(api.GET('/api/v1/jobs/override-settings'));
 }
 
 export async function getEmbeddedSettings(fileId: number): Promise<EmbeddedSetting[]> {
-  return request(`/api/v1/files/${fileId}/embedded-settings`);
+  return request(api.GET('/api/v1/files/{file_id}/embedded-settings', { params: { path: { file_id: fileId } } }));
 }
 
 export async function getPrinterProfiles(printerId: number, fileId?: number | null): Promise<PrinterProfiles> {
-  return request(`/api/v1/printers/${printerId}/profiles${fileId == null ? '' : `?file_id=${fileId}`}`);
+  return request(api.GET('/api/v1/printers/{printer_id}/profiles', { params: { path: { printer_id: printerId }, query: fileId == null ? {} : { file_id: fileId } } }));
 }
 
 export async function createJob(body: {
@@ -179,34 +167,22 @@ export async function createJob(body: {
   /** Pre-sliced file with unknown machine eligibility: the user confirmed it fits the chosen printers (BIZ-263). */
   confirm_unknown_eligibility?: boolean;
 }): Promise<ApiJobOut> {
-  return request('/api/v1/jobs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return request(api.POST('/api/v1/jobs', { body }));
 }
 
 /** Every job, in queue order (all statuses). */
 export async function listJobs(): Promise<ApiJob[]> {
-  return request('/api/v1/jobs');
+  return request(api.GET('/api/v1/jobs'));
 }
 
 /** Attach an existing job to a project, or detach it with null (a job moves between projects only via null first). */
 export async function setJobProject(jobId: number, projectId: number | null): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/project`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project_id: projectId }),
-  });
+  return request(api.PATCH('/api/v1/jobs/{job_id}/project', { params: { path: { job_id: jobId } }, body: { project_id: projectId } }));
 }
 
 /** Flag a job to keep its slice in the library (saved right away if it's already sliced), or stop a pending save. */
 export async function setJobSaveSlice(jobId: number, saveSlice: boolean, name?: string | null): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/save-slice`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ save_slice: saveSlice, name: name || null }),
-  });
+  return request(api.PATCH('/api/v1/jobs/{job_id}/save-slice', { params: { path: { job_id: jobId } }, body: { save_slice: saveSlice, name: name || null } }));
 }
 
 export type OverrideChange = Schemas['SettingChangeOut'];
@@ -221,25 +197,17 @@ export async function checkOverrides(body: {
   /** The job overrides picked so far, so the check compares against what will really be sliced. */
   overrides?: Record<string, string> | null;
 }): Promise<OverrideCheck> {
-  return request('/api/v1/jobs/check-overrides', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return request(api.POST('/api/v1/jobs/check-overrides', { body }));
 }
 
 export type QueueConfig = Schemas['QueueConfigOut'];
 
 export async function getQueueConfig(): Promise<QueueConfig> {
-  return request('/api/v1/settings/queue');
+  return request(api.GET('/api/v1/settings/queue'));
 }
 
 export async function saveQueueConfig(body: Partial<QueueConfig>): Promise<QueueConfig> {
-  return request('/api/v1/settings/queue', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return request(api.PUT('/api/v1/settings/queue', { body }));
 }
 
 export function useQueueConfig(): { config: QueueConfig | null; refetch: () => void } {
@@ -260,26 +228,22 @@ export function useQueueConfig(): { config: QueueConfig | null; refetch: () => v
 }
 
 export async function getQueue(): Promise<ApiJob[]> {
-  return request('/api/v1/queue');
+  return request(api.GET('/api/v1/queue'));
 }
 
 export async function cancelJob(jobId: number): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+  return request(api.POST('/api/v1/jobs/{job_id}/cancel', { params: { path: { job_id: jobId } } }));
 }
 
 export async function unblockJob(jobId: number): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/unblock`, { method: 'POST' });
+  return request(api.POST('/api/v1/jobs/{job_id}/unblock', { params: { path: { job_id: jobId } } }));
 }
 
 export async function reorderJob(
   jobId: number,
   action: 'promote' | 'demote' | 'front' | 'back',
 ): Promise<ApiJobOut> {
-  return request<ApiJobOut>(`/api/v1/jobs/${jobId}/reorder`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
-  });
+  return request<ApiJobOut>(api.POST('/api/v1/jobs/{job_id}/reorder', { params: { path: { job_id: jobId } }, body: { action } }));
 }
 
 export async function updateJobConfigs(
@@ -288,97 +252,65 @@ export async function updateJobConfigs(
   overrides?: Record<string, string> | null,
   modelTargets: ModelTargetInput[] = [],
 ): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/configs`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ printer_configs: configs, model_targets: modelTargets, overrides: overrides ?? null }),
-  });
+  return request(api.PATCH('/api/v1/jobs/{job_id}/configs', { params: { path: { job_id: jobId } }, body: { printer_configs: configs, model_targets: modelTargets, overrides: overrides ?? null } }));
 }
 
 export async function getJobDetails(jobId: number): Promise<ApiJobDetails> {
-  return request(`/api/v1/jobs/${jobId}/details`);
+  return request(api.GET('/api/v1/jobs/{job_id}/details', { params: { path: { job_id: jobId } } }));
 }
 
 export async function setJobCost(jobId: number, filamentCost: number | null): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/cost`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filament_cost: filamentCost }),
-  });
+  return request(api.PATCH('/api/v1/jobs/{job_id}/cost', { params: { path: { job_id: jobId } }, body: { filament_cost: filamentCost } }));
 }
 
 export async function setJobSchedule(jobId: number, notBefore: string | null): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/schedule`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ not_before: notBefore }),
-  });
+  return request(api.PATCH('/api/v1/jobs/{job_id}/schedule', { params: { path: { job_id: jobId } }, body: { not_before: notBefore } }));
 }
 
 export async function getSliceFailures(jobId: number): Promise<ApiSliceFailure[]> {
-  return request(`/api/v1/jobs/${jobId}/slice-failures`);
+  return request(api.GET('/api/v1/jobs/{job_id}/slice-failures', { params: { path: { job_id: jobId } } }));
 }
 
 export async function verifySlice(
   jobId: number,
   printerId: number,
 ): Promise<Schemas['VerifySliceOut']> {
-  return request(`/api/v1/jobs/${jobId}/verify-slice`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ printer_id: printerId }),
-  });
+  return request(api.POST('/api/v1/jobs/{job_id}/verify-slice', { params: { path: { job_id: jobId } }, body: { printer_id: printerId } }));
 }
 
 export async function completeJobManually(
   jobId: number,
   printerId: number,
 ): Promise<ApiJobOut> {
-  return request(`/api/v1/jobs/${jobId}/complete-manually`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ printer_id: printerId }),
-  });
+  return request(api.POST('/api/v1/jobs/{job_id}/complete-manually', { params: { path: { job_id: jobId } }, body: { printer_id: printerId } }));
 }
 
 export async function markJobOutcome(
   jobId: number,
   failures: { project_item_id: number; quantity_failed: number }[],
 ): Promise<Pick<Schemas['JobOutcomeOut'], 'failures'>> {
-  return request(`/api/v1/jobs/${jobId}/outcome`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ failures }),
-  });
+  return request(api.PUT('/api/v1/jobs/{job_id}/outcome', { params: { path: { job_id: jobId } }, body: { failures } }));
 }
 
 export type JobResultsOut = Schemas['JobResultsOut'];
+
+const resultsRequest = makeRequest(e => {
+  const body = (e.json ?? null) as { detail?: unknown } | null;
+  return new Error(typeof body?.detail === 'string' ? body.detail : `${e.status} ${e.statusText}`);
+});
 
 /** Report (or correct) what came off a finished project plate after it was cleared; failed parts are requeued. A 409 carries the reason in `detail`. */
 export async function reportJobResults(
   jobId: number,
   results: { project_item_id: number; quantity_failed: number }[],
 ): Promise<JobResultsOut> {
-  const resp = await apiFetch(`/api/v1/jobs/${jobId}/results`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ results }),
-  });
-  if (!resp.ok) {
-    const body = await resp.json().catch(() => null) as { detail?: unknown } | null;
-    throw new Error(typeof body?.detail === 'string' ? body.detail : `${resp.status} ${resp.statusText}`);
-  }
-  return resp.json();
+  return resultsRequest(api.POST('/api/v1/jobs/{job_id}/results', { params: { path: { job_id: jobId } }, body: { results } }));
 }
 
 export async function reorderQueue(
   positions: { job_id: number; queue_position: number }[],
 ): Promise<ApiJob[]> {
-  return request('/api/v1/queue/reorder', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ positions }),
-  });
+  return request(api.PATCH('/api/v1/queue/reorder', { body: { positions } }));
 }
 
 export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
@@ -445,7 +377,7 @@ export function useFilePlates(fileIds: number[]): {
     unique.forEach(id => {
       if (!_plateCallbacks.has(id)) {
         _plateCallbacks.set(id, new Set());
-        request<Schemas['FilePlatesOut']>(`/api/v1/files/${id}/plates`)
+        request<Schemas['FilePlatesOut']>(api.GET('/api/v1/files/{file_id}/plates', { params: { path: { file_id: id } } }))
           .then(body => {
             _plateCache.set(id, body.plates);
             _filenameCache.set(id, body.filename);

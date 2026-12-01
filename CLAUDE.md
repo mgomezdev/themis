@@ -116,9 +116,12 @@ Recipes live in `docs/agent/conventions.md` (§ Tests) and the two review checkl
   orphan rows fail. Wait with `tests/waiting.py:wait_until`, never `sleep`.
 - **Contracts:** frontend response types are generated: backend `response_model` -> `openapi.json` -> `npm run gen:api`
   (in `frontend/`) -> `src/api/schema.gen.ts`; `src/api/*.ts` alias those types, so `tsc -b` catches a renamed/dropped field.
-  `src/api/contract.test.ts` checks every API URL against `openapi.json`. Regenerate `openapi.json`
+  Requests go through the typed `api` client (`src/api/client.ts`, openapi-fetch): path, params and JSON body are checked against
+  `src/api/schema.request.gen.ts` (same spec, a field with a server default is optional), so `tsc -b` catches a misspelt route or
+  body field. Routes it can't type (multipart uploads, a blob download, plugin-named routes) stay on `apiFetch`/`uploadForm`;
+  `src/api/contract.test.ts` checks only those URLs against `openapi.json`. Regenerate `openapi.json`
   (`python scripts/export_openapi.py`, from the repo root) when routes, params or response models change (CI diffs it), then
-  `npm run gen:api` (a test fails while `schema.gen.ts` is stale). Free-form (`unknown`) fields are narrowed with `Refine`.
+  `npm run gen:api` (a test fails while `schema.gen.ts` or `schema.request.gen.ts` is stale). Free-form (`unknown`) fields are narrowed with `Refine`.
 - **Coverage floors are ratchets** (`fail_under` in `backend/pyproject.toml`, thresholds in
   `frontend/vitest.config.ts`): raise them when coverage grows, never lower one to make a change pass.
 - **Hardware-dependent protocols:** implement against the *documented* protocol, drive the gate/action tests with a

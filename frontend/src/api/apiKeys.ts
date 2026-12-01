@@ -1,35 +1,24 @@
 // frontend/src/api/apiKeys.ts
-import { apiFetch } from './client';
+import { api, makeRequest, statusAndText } from './client';
 import type { Schemas } from './schemaTypes';
 
 export type ApiKeyOut = Schemas['ApiKeyOut'];
 export type ApiKeyCreated = Schemas['ApiKeyCreatedOut'];
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
-}
+const request = makeRequest(statusAndText);
 
-const jsonInit = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+export const getApiKeys = () => request<ApiKeyOut[]>(api.GET('/api/v1/api-keys'));
 
-export const getApiKeys = () => request<ApiKeyOut[]>('/api/v1/api-keys');
-
-export const getApiKeyScopes = () => request<string[]>('/api/v1/api-keys/scopes');
+export const getApiKeyScopes = () => request<string[]>(api.GET('/api/v1/api-keys/scopes'));
 
 export const createApiKey = (name: string, scopes: string[]) =>
-  request<ApiKeyCreated>('/api/v1/api-keys', jsonInit('POST', { name, scopes }));
+  request<ApiKeyCreated>(api.POST('/api/v1/api-keys', { body: { name, scopes } }));
 
 export const revokeApiKey = (id: number) =>
-  request<ApiKeyOut>(`/api/v1/api-keys/${id}/revoke`, { method: 'POST' });
+  request<ApiKeyOut>(api.POST('/api/v1/api-keys/{key_id}/revoke', { params: { path: { key_id: id } } }));
 
 export const deleteApiKey = (id: number) =>
-  request<Schemas['ApiKeyDeletedOut']>(`/api/v1/api-keys/${id}`, { method: 'DELETE' });
+  request<Schemas['ApiKeyDeletedOut']>(api.DELETE('/api/v1/api-keys/{key_id}', { params: { path: { key_id: id } } }));
 
 /** Mirrors the backend scope registry (app/auth.py) — hand-written, no shared codegen. */
 export interface ScopeGroup {

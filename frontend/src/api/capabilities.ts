@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Refine, Schemas } from './schemaTypes';
-import { pluginRequest, usePlugins, type CapabilityRef } from './plugins';
+import { api } from './client';
+import { typedPluginRequest, usePlugins, type CapabilityRef } from './plugins';
 
 export type CapabilityMode = 'exclusive' | 'routed' | 'choose_one' | 'fan_out';
 export type CapabilityStatus = 'serving' | 'waiting' | 'error' | 'disabled' | 'none_selected' | 'no_provider' | 'dormant';
@@ -19,7 +20,7 @@ export type CapabilityInfo = Refine<Schemas['CapabilityOut'], {
 export type { CapabilityRef };
 
 export const fetchCapabilities = async (): Promise<CapabilityInfo[]> =>
-  (await pluginRequest<{ capabilities: CapabilityInfo[] }>('/api/v1/capabilities')).capabilities;
+  (await typedPluginRequest<{ capabilities: CapabilityInfo[] }>(api.GET('/api/v1/capabilities'))).capabilities;
 
 /** Every known capability. Refetches when the plugin list changes (a provider switch, enable toggle, install). */
 export function useCapabilityList(): { items: CapabilityInfo[]; loaded: boolean; error: string | null; reload: () => void } {

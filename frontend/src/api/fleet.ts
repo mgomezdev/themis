@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
-import { apiFetch, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
 
@@ -105,9 +105,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
 }
 
 async function fetchFleetPrinters(): Promise<FleetPrinter[]> {
-  const resp = await apiFetch('/api/v1/fleet');
-  if (!resp.ok) throw new Error(`${resp.status}`);
-  return resp.json();
+  return makeRequest(e => new Error(`${e.status}`))<FleetPrinter[]>(api.GET('/api/v1/fleet'));
 }
 
 /** Live fleet in the API's own shape (raw temperatures + capability flags), kept fresh over the WebSocket. */

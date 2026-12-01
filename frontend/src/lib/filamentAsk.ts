@@ -4,12 +4,13 @@
 import type { InvMaterial } from '../api/inventory';
 import type { LoadedFilament } from '../api/printers';
 
-export interface FilamentAsk {
+// A `type`, not an `interface`: an interface has no implicit index signature, so it can't be sent as a generated `{ [key: string]: unknown }` body field.
+export type FilamentAsk = {
   filament_manufacturer: string | null;
   filament_type: string | null;
   filament_subtype: string | null;   // "any" is the wildcard (a real value, never "undefined"); plain filament is "standard"
   filament_color: string | null;
-}
+};
 
 export const NO_ASK: FilamentAsk = { filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null };
 export const ANY = 'any';

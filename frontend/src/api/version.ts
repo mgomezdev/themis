@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch } from './client';
+import { api } from './client';
 import type { Schemas } from './schemaTypes';
 
 export type BuildInfo = Pick<Schemas['HealthOut'], 'version' | 'git_sha'>;
@@ -17,9 +17,9 @@ export function useBuildInfo(): BuildInfo | null {
 
   useEffect(() => {
     let alive = true;
-    apiFetch('/api/v1/health')
-      .then(r => r.json())
-      .then((d: Partial<BuildInfo>) => {
+    api.GET('/api/v1/health')
+      .then(r => r.data as Partial<BuildInfo>)
+      .then(d => {
         if (alive && typeof d.version === 'string' && typeof d.git_sha === 'string') {
           setInfo({ version: d.version, git_sha: d.git_sha });
         }

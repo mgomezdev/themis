@@ -1,5 +1,5 @@
-import { apiFetch } from './client';
-import type { Refine, Schemas } from './schemaTypes';
+import { api, makeRequest, validationDetailOrStatus } from './client';
+import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 
 export const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -18,35 +18,19 @@ export type ProjectPayment = Refine<Omit<Schemas['PaymentOut'], 'project_name'>,
 /** A payment in a customer's cross-project history (`GET /customers/{id}/payments`). */
 export type CustomerPayment = Refine<Schemas['PaymentOut'], { method: PaymentMethod; project_name: string }>;
 
-export interface NewPayment {
-  amount: number;
-  received_on?: string;
-  method: PaymentMethod;
-  note?: string | null;
-}
+export type NewPayment = RequestSchemas['PaymentCreate'];
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const body = await resp.json().catch(() => ({}));
-    const detail = body?.detail;
-    // FastAPI validation errors are a list of {msg}; everything else is a string.
-    throw new Error(typeof detail === 'string' ? detail
-      : Array.isArray(detail) && detail[0]?.msg ? String(detail[0].msg) : `${resp.status}`);
-  }
-  return resp.json();
-}
+// FastAPI validation errors are a list of {msg}; everything else is a string.
+const request = makeRequest(validationDetailOrStatus);
 
 export const listPayments = (projectId: number) =>
-  request<ProjectPayment[]>(`/api/v1/projects/${projectId}/payments`);
+  request<ProjectPayment[]>(api.GET('/api/v1/projects/{project_id}/payments', { params: { path: { project_id: projectId } } }));
 
 export const addPayment = (projectId: number, body: NewPayment) =>
-  request<ProjectPayment>(`/api/v1/projects/${projectId}/payments`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
+  request<ProjectPayment>(api.POST('/api/v1/projects/{project_id}/payments', { params: { path: { project_id: projectId } }, body }));
 
 export const deletePayment = (projectId: number, paymentId: number) =>
-  request<Schemas['DeletedOut']>(`/api/v1/projects/${projectId}/payments/${paymentId}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/payments/{payment_id}', { params: { path: { project_id: projectId, payment_id: paymentId } } }));
 
 export const getCustomerPayments = (customerId: number) =>
-  request<CustomerPayment[]>(`/api/v1/customers/${customerId}/payments`);
+  request<CustomerPayment[]>(api.GET('/api/v1/customers/{customer_id}/payments', { params: { path: { customer_id: customerId } } }));
