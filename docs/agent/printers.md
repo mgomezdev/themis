@@ -102,6 +102,7 @@ shared, vendor-neutral helper is `plugins/_protocols/payload.py` (`PayloadModel`
   `(printer, field)` the first occurrence logs, later ones inside `WARN_INTERVAL_S` (600 s, a constant in `payload.py`; no env var) are only
   counted, and the next one after the interval logs with "N similar suppressed". One `PayloadWarnings` per client; tests inject
   `clock` (no sleeps).
+- **Identifiers are not defaulted.** A Bambu AMS tray whose `id` is malformed is dropped whole (a *missing* id still reads as 0; a malformed unit `id` still reads as 0), so it can never be filed under another slot.
 - **Same coercions as before.** `PyFloat` / `PyInt` call `float()` / `int()` (so numeric strings still work and give the same value);
   `Number` keeps an int an int; `Scalar` keeps any JSON scalar as sent. Use `present(model, name)` for "sent" vs "absent".
 - **Scope.** Status/attribute streams only. Command-ack/response parsing (Elegoo `sdcp/response`) and HTTP bodies (Moonraker

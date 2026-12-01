@@ -124,11 +124,13 @@ def _drop(data: Any, loc: tuple) -> tuple[bool, tuple]:
 
 
 def decode_payload(model_cls: type[M], data: Any, *, printer: str, warnings: PayloadWarnings,
-                   field: str = "<payload>", prefix: str = "") -> tuple[M | None, dict]:
+                   field: str = "<payload>", prefix: str = "",
+                   drop_item_on: Callable[[tuple], bool] | None = None) -> tuple[M | None, dict]:
     """Decode `data` into `model_cls`, dropping (and warning about) every field that fails. Returns (model, cleaned):
     `cleaned` is `data` minus the dropped fields, for code that keeps the raw dict (topology, `raw` snapshots).
     A non-object payload returns (None, {}) after one warning. `prefix` is prepended to the field paths in warnings, for a
-    sub-object decoded on its own (e.g. `extruder1.`)."""
+    sub-object decoded on its own (e.g. `extruder1.`). `drop_item_on(loc)` marks a field whose failure makes the whole list
+    element it sits in unusable (an identifier): that element is removed, not just the field (the warning still names the field)."""
     if not isinstance(data, dict):
         warnings.warn(printer, field, data, "payload is not a JSON object")
         return None, {}
@@ -141,7 +143,10 @@ def decode_payload(model_cls: type[M], data: Any, *, printer: str, warnings: Pay
         first = errors[0]
         loc = tuple(first["loc"])
         value = _lookup(cleaned, loc)
-        removed, path = _drop(cleaned, loc)
+        drop_loc = loc[:-1] if drop_item_on and len(loc) >= 2 and isinstance(loc[-2], int) and drop_item_on(loc) else loc
+        removed, path = _drop(cleaned, drop_loc)
+        if drop_loc is not loc:
+            path = loc
         warnings.warn(printer, prefix + ".".join(str(c) for c in (path or loc)) or field, value, first["msg"])
         if not removed:
             return None, {}                                # cannot localise the error: treat the payload as unusable

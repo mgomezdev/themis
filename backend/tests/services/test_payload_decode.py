@@ -253,6 +253,17 @@ def test_bambu_drops_one_malformed_field_and_keeps_its_siblings(caplog):
     assert "n/a" not in json.dumps(c.state.raw_data)
 
 
+def test_bambu_tray_with_a_malformed_id_is_skipped_not_filed_under_slot_zero(caplog):
+    caplog.set_level(logging.WARNING)
+    c = bambu()
+    c._handle_message({"print": {"ams": {"ams": [{"id": "0", "tray": [
+        {"id": "x", "tray_type": "PLA"}, {"id": 0, "tray_type": "PETG"}]}]}}})
+    assert [(t["slot"], t["type"]) for t in c.state.ams_trays] == [(0, "PETG")]
+    assert "print.ams.ams.0.tray.0.id" in "".join(drops(caplog))
+    c._handle_message({"print": {"ams": {"ams": [{"id": "0", "tray": [{"tray_type": "PLA"}]}]}}})   # a MISSING id is still slot 0
+    assert [(t["slot"], t["type"]) for t in c.state.ams_trays] == [(0, "PLA")]
+
+
 def test_bambu_warning_is_throttled_per_field(caplog):
     caplog.set_level(logging.WARNING)
     c = bambu()

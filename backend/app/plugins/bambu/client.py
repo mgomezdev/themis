@@ -199,6 +199,11 @@ def serialize_bambu(state, printer_id: int) -> dict:
     }
 
 
+def _is_tray_id(loc: tuple) -> bool:
+    """A tray whose `id` is malformed is skipped whole (its slot is unknown, so it must not be filed under slot 0)."""
+    return len(loc) >= 3 and loc[-1] == "id" and loc[-3] == "tray"
+
+
 class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     printer_type: ClassVar[str] = "bambu"
     SSDP_PORTS: ClassVar[tuple[int, ...]] = SSDP_PORTS      # discovery listens for announcements on these
@@ -634,7 +639,8 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
 
     def _handle_message(self, raw_data: dict) -> None:
         who = f"Bambu {self._ip}"
-        report, data = decode_payload(BambuReport, raw_data, printer=who, warnings=self._payload_warnings)
+        report, data = decode_payload(BambuReport, raw_data, printer=who, warnings=self._payload_warnings,
+                                       drop_item_on=_is_tray_id)
         if report is None or report.print is None:
             return
         pm: BambuPrint = report.print
