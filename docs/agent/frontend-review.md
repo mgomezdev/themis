@@ -12,7 +12,10 @@ Response types are generated: backend `response_model` -> `openapi.json` -> `npm
 a new/changed type aliases the generated one rather than re-declaring it, and that `Refine` overrides (free-form `unknown`
 fields, plain-`string` enums) are narrow and honest. Still hand-synced: `api/apiKeys.ts`'s `SCOPES` (mirrors `app/auth.py`),
 `Sidebar.tsx`'s `settingsSubItems` (mirrors `SettingsScreen.tsx`'s own nav), WebSocket payloads, plugin-owned schemas
-(`uiSchema.ts`, the Laminus catalog passthrough). `src/api/contract.test.ts` checks every URL/method exists in `openapi.json`.
+(`uiSchema.ts`, the Laminus catalog passthrough). Requests go through `api.GET/POST/...` (`src/api/client.ts`, openapi-fetch typed by
+`schema.request.gen.ts`): a new call should use it, so path, params and body are checked by `tsc -b`; a body type is an alias of
+`RequestSchemas['XIn']`, not a copy. Calls left on `apiFetch`/`uploadForm` (multipart, blob, plugin-named routes) are checked by
+`src/api/contract.test.ts` (URL/method exists in `openapi.json`); the typed client cannot see excess properties on a non-literal body.
 
 When a screen or hook reads a field from an API response, grep the backend route that actually returns
 it and confirm the key matches byte-for-byte — don't trust a plan or a negotiated contract, verify it
@@ -87,7 +90,7 @@ sufficient — check that each test could fail:
 - **API doubles.** `src/test/fetchStub.ts` (`stubFetch` + `Reply`) for API-level tests; shapes copied from the
   real backend route/model (§6). If a screen consumes a new/changed field, regenerate the types
   and check `e2e/mock-api.ts`'s canned data too — a separate fixture source that drifts independently.
-  `contract.test.ts` only scans `src/api`, so grep both sides for anything not typed from `schema.gen.ts`.
+  `contract.test.ts` only scans the untyped calls in `src/api`, so grep both sides for anything not typed from `schema.gen.ts`.
 - **Timers and effects.** Don't fake `setInterval`/`setTimeout` around Testing Library `waitFor` (it hangs or
   never polls) — spy on them and fire the captured callback. Flush passive effects
   (`await act(async () => {})`) before firing window key events. `fetchStub` never unstubs: call

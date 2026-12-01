@@ -198,7 +198,10 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   `Z`/`+00:00` change shows). A few responses depend on timing (a mock printer's `connected` right after create): record the
   baseline twice and pass the second as `--also-before`.
 - **Frontend response types come from `openapi.json`** (type-safety track F). `npm run gen:api` (in `frontend/`) writes
-  `src/api/schema.gen.ts`; `schema.gen.test.ts` fails when it is stale, so regenerate and commit it with any `openapi.json` change.
+  `src/api/schema.gen.ts` (responses) and `src/api/schema.request.gen.ts` (the same spec with `--default-non-nullable false`, so a field the
+  server defaults is optional: what `api` in `client.ts` types requests against); `schema.gen.test.ts` fails when either is stale, so
+  regenerate and commit both with any `openapi.json` change. A call is `request(api.POST('/api/v1/x/{id}', { params: { path: { id } }, body }))`
+  with the module's `makeRequest(toError)` supplying its own error message; a body type aliases `RequestSchemas['XIn']`.
   A migrated `src/api/*.ts` module exports `type X = Schemas['XOut']` (`src/api/schemaTypes.ts`); where the backend declares a field as
   free-form JSON (`unknown`: `loaded_filaments`, `topology`, a connection field list) narrow it with `Refine<Gen, { field: Shape }>`
   rather than a hand-written copy, and prefer typing the field in the backend model so the override can go. Tests build partial rows

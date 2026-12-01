@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { StatusKey } from '../data/types';
-import { apiFetch, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type OrderType = 'customer' | 'internal';
@@ -56,41 +56,26 @@ export interface OrderCreateInput {
 
 export type OrderPatchInput = Partial<OrderCreateInput & { on_hold: boolean }>;
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
-}
-
-function jsonInit(method: string, body: unknown): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
+const request = makeRequest(statusAndText);
 
 export async function getOrders(): Promise<ApiOrder[]> {
-  return request('/api/v1/orders');
+  return request(api.GET('/api/v1/orders'));
 }
 
 export async function getOrder(id: number): Promise<ApiOrderDetail> {
-  return request(`/api/v1/orders/${id}`);
+  return request(api.GET('/api/v1/orders/{order_id}', { params: { path: { order_id: id } } }));
 }
 
 export async function createOrder(body: OrderCreateInput): Promise<ApiOrderDetail> {
-  return request('/api/v1/orders', jsonInit('POST', body));
+  return request(api.POST('/api/v1/orders', { body }));
 }
 
 export async function updateOrder(id: number, patch: OrderPatchInput): Promise<ApiOrderDetail> {
-  return request(`/api/v1/orders/${id}`, jsonInit('PATCH', patch));
+  return request(api.PATCH('/api/v1/orders/{order_id}', { params: { path: { order_id: id } }, body: patch }));
 }
 
 export async function deleteOrder(id: number): Promise<void> {
-  const resp = await apiFetch(`/api/v1/orders/${id}`, { method: 'DELETE' });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
+  await request(api.DELETE('/api/v1/orders/{order_id}', { params: { path: { order_id: id } } }));
 }
 
 /** Orders list that refetches when jobs change (so derived progress stays live). */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch } from './client';
+import { api, makeRequest } from './client';
 import type { Schemas } from './schemaTypes';
 
 export type AnalyticsStats = Schemas['AnalyticsTotals'];
@@ -8,13 +8,13 @@ export type AnalyticsPrinter = Schemas['AnalyticsPrinter'];
 export type AnalyticsMaterial = Schemas['AnalyticsMaterial'];
 export type FleetAnalytics = Schemas['FleetAnalyticsOut'];
 
+const request = makeRequest(e => {
+  const detail = (e.json as { detail?: unknown } | null | undefined)?.detail;
+  return new Error(typeof detail === 'string' ? detail : `${e.status} ${e.statusText}`);
+});
+
 export async function getFleetAnalytics(start: string, end: string): Promise<FleetAnalytics> {
-  const r = await apiFetch(`/api/v1/fleet/analytics?start=${start}&end=${end}`);
-  if (!r.ok) {
-    const detail = await r.json().then((b: { detail?: unknown }) => b.detail).catch(() => null);
-    throw new Error(typeof detail === 'string' ? detail : `${r.status} ${r.statusText}`);
-  }
-  return r.json();
+  return request<FleetAnalytics>(api.GET('/api/v1/fleet/analytics', { params: { query: { start, end } } }));
 }
 
 /** Pass null (e.g. while a custom range is invalid) to hold off fetching. */
