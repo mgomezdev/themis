@@ -10,12 +10,30 @@ import httpx  # noqa: F401  (the transport lives in plugins/_protocols/moonraker
 
 from ...services.filament_tuple import canon_subtype, split_type
 from ...services.abstract_printer_client import PrinterCapabilities
+from typing import Any
+
 from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState
+from .._protocols.moonraker.status import MoonrakerStatus
+from .._protocols.payload import PayloadModel
 
 logger = logging.getLogger(__name__)
 
 # Vendor-only Klipper object the U1 firmware adds: its per-tool filament setup.
 _SUBSCRIBE_OBJECTS = {"print_task_config": None}
+
+
+class PrintTaskConfig(PayloadModel):
+    """The U1's per-tool filament setup: one list entry per tool (T0..T3). Entries are read positionally and only by truthiness /
+    `str()`, so an element of any JSON type is tolerated; a field that is not a list is dropped."""
+    filament_exist: list[Any] | None = None
+    filament_type: list[Any] | None = None
+    filament_vendor: list[Any] | None = None
+    filament_sub_type: list[Any] | None = None
+    filament_color_rgba: list[Any] | None = None
+
+
+class SnapmakerStatus(MoonrakerStatus):
+    print_task_config: PrintTaskConfig | None = None
 
 
 def _trays_from_task_config(cfg: dict) -> list[dict]:
@@ -91,6 +109,7 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
     printer_type: ClassVar[str] = "snapmaker_extended"
     label = "Snapmaker"
     state: SnapmakerState
+    _status_model = SnapmakerStatus
 
     def __init__(self, ip_address: str, port: int | str = DEFAULT_PORT, api_key: str | None = None,
                  on_state_change=None, on_print_complete=None) -> None:

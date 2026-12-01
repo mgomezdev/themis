@@ -16,6 +16,8 @@ from typing import Callable, ClassVar
 import paho.mqtt.client as mqtt
 
 from . import camera, rfid
+from .status import BambuPrint, BambuReport
+from .._protocols.payload import PayloadWarnings, decode_payload, present
 from ...enums import PrinterState as NormState
 from ...services.filament_tuple import split_type
 
@@ -197,6 +199,11 @@ def serialize_bambu(state, printer_id: int) -> dict:
     }
 
 
+def _is_tray_id(loc: tuple) -> bool:
+    """A tray whose `id` is malformed is skipped whole (its slot is unknown, so it must not be filed under slot 0)."""
+    return len(loc) >= 3 and loc[-1] == "id" and loc[-3] == "tray"
+
+
 class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     printer_type: ClassVar[str] = "bambu"
     SSDP_PORTS: ClassVar[tuple[int, ...]] = SSDP_PORTS      # discovery listens for announcements on these
@@ -254,6 +261,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         self._flow_cali = _as_bool(flow_cali)
         self._timelapse = _as_bool(timelapse)
         self._use_ams = _as_bool(use_ams)
+        self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
         self._topology_report = {}
         self._topology_received = threading.Event()
         self._topology_lock = threading.Lock()
@@ -629,10 +637,14 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             return
         self._handle_message(data)
 
-    def _handle_message(self, data: dict) -> None:
-        if "print" not in data:
+    def _handle_message(self, raw_data: dict) -> None:
+        who = f"Bambu {self._ip}"
+        report, data = decode_payload(BambuReport, raw_data, printer=who, warnings=self._payload_warnings,
+                                       drop_item_on=_is_tray_id)
+        if report is None or report.print is None:
             return
-        p = data["print"]
+        pm: BambuPrint = report.print
+        p = data["print"]                                 # the cleaned dict: the fields that failed are gone
         with self._topology_lock:
             before = deepcopy(self._topology_report)
             for key in ('nozzle_diameter', 'vt_tray'):
@@ -645,45 +657,44 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         if changed:
             self.notify_topology_changed()
         prev_state = self.state.state
-        if "gcode_state" in p:
-            raw = p["gcode_state"]
+        if present(pm, "gcode_state"):
             self.state.state = {
                 "IDLE": NormState.IDLE,
                 "RUNNING": NormState.RUNNING,
                 "PAUSE": NormState.PAUSE,
                 "FINISH": NormState.FINISH,
                 "FAILED": NormState.FAILED,
-            }.get(raw, NormState.UNKNOWN)
-        if "hms" in p and isinstance(p["hms"], list):
-            self.state.hms_errors = p["hms"]          # present = the full current list (empty list = all cleared)
-        if "stg_cur" in p:
-            self.state.stg_cur = p["stg_cur"]
-        if "subtask_name" in p:
-            self.state.current_print = p["subtask_name"]
-        if "mc_percent" in p:
-            self.state.progress = float(p["mc_percent"])
-        if "mc_remaining_time" in p:
-            self.state.remaining_time = int(p["mc_remaining_time"])
-        if "layer_num" in p:
-            self.state.layer_num = int(p["layer_num"])
-        if "total_layer_num" in p:
-            self.state.total_layers = int(p["total_layer_num"])
+            }.get(pm.gcode_state, NormState.UNKNOWN)
+        if pm.hms is not None:
+            self.state.hms_errors = pm.hms            # present = the full current list (empty list = all cleared)
+        if present(pm, "stg_cur"):
+            self.state.stg_cur = pm.stg_cur
+        if present(pm, "subtask_name"):
+            self.state.current_print = pm.subtask_name
+        if present(pm, "mc_percent"):
+            self.state.progress = pm.mc_percent
+        if present(pm, "mc_remaining_time"):
+            self.state.remaining_time = pm.mc_remaining_time
+        if present(pm, "layer_num"):
+            self.state.layer_num = pm.layer_num
+        if present(pm, "total_layer_num"):
+            self.state.total_layers = pm.total_layer_num
         temps: dict = {}
-        if "nozzle_temper" in p:
-            temps["nozzle"] = float(p["nozzle_temper"])
-        if "bed_temper" in p:
-            temps["bed"] = float(p["bed_temper"])
-        if "chamber_temper" in p:
-            temps["chamber"] = float(p["chamber_temper"])
+        if present(pm, "nozzle_temper"):
+            temps["nozzle"] = pm.nozzle_temper
+        if present(pm, "bed_temper"):
+            temps["bed"] = pm.bed_temper
+        if present(pm, "chamber_temper"):
+            temps["chamber"] = pm.chamber_temper
         if temps:
             self.state.temperatures = temps
         # Fans report as 0–15 gears; scale to a 0–100 percentage.
-        if "cooling_fan_speed" in p:
-            self.state.fan_model = round(int(p["cooling_fan_speed"]) / 15 * 100)
-        if "big_fan1_speed" in p:
-            self.state.fan_aux = round(int(p["big_fan1_speed"]) / 15 * 100)
-        if "big_fan2_speed" in p:
-            self.state.fan_box = round(int(p["big_fan2_speed"]) / 15 * 100)
+        if present(pm, "cooling_fan_speed"):
+            self.state.fan_model = round(pm.cooling_fan_speed / 15 * 100)
+        if present(pm, "big_fan1_speed"):
+            self.state.fan_aux = round(pm.big_fan1_speed / 15 * 100)
+        if present(pm, "big_fan2_speed"):
+            self.state.fan_box = round(pm.big_fan2_speed / 15 * 100)
 
         # AMS: parse trays into loaded-filament dicts and notify on change.
         ams_changed = False
@@ -692,14 +703,14 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             if new_trays != self.state.ams_trays:
                 self.state.ams_trays = new_trays
                 ams_changed = True
-            tray_now = (p.get("ams") or {}).get("tray_now")
+            tray_now = pm.ams.tray_now if pm.ams else None
             if tray_now not in (None, "", "255"):
                 try:
                     self.state.ams_tray_now = int(tray_now)
                 except (TypeError, ValueError):
                     pass
 
-        self.state.raw_data = data
+        self.state.raw_data = data                      # the cleaned message
         if ams_changed and self._on_filament_change and self._loop:
             import asyncio
             asyncio.run_coroutine_threadsafe(

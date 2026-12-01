@@ -90,6 +90,25 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
 * **Setup:** Moonraker listens on 7125; if `[authorization]` requires an API key, paste it in the form (stored as the password field
   `api_key`, never returned by the API). Printers on a different VLAN need the range passed to discovery.
 
+## Status payload decode (E2)
+
+Every vendor plugin parses its MQTT/WebSocket status payload into pydantic models (`plugins/<vendor>/status.py`; Moonraker family in
+`plugins/_protocols/moonraker/status.py`) **before** anything reaches the client's state or `AbstractPrinterClient` consumers. The
+shared, vendor-neutral helper is `plugins/_protocols/payload.py` (`PayloadModel`, `decode_payload`, `PayloadWarnings`).
+- **Keep the good fields.** A field that fails validation is dropped, so the model and the cleaned dict (`state.raw` / `raw_data` hold
+  the cleaned payload) read exactly as if the printer had not sent it, and whatever the client does for an absent field happens.
+  Siblings still apply; one bad field never drops the message or blanks the state. A payload that is not a JSON object is dropped whole.
+- **Warn, throttled.** Each drop logs a warning naming the printer, the dotted field path and a short repr of the value. Per
+  `(printer, field)` the first occurrence logs, later ones inside `WARN_INTERVAL_S` (600 s, a constant in `payload.py`; no env var) are only
+  counted, and the next one after the interval logs with "N similar suppressed". One `PayloadWarnings` per client; tests inject
+  `clock` (no sleeps).
+- **Identifiers are not defaulted.** A Bambu AMS tray whose `id` is malformed is dropped whole (a *missing* id still reads as 0; a malformed unit `id` still reads as 0), so it can never be filed under another slot.
+- **Same coercions as before.** `PyFloat` / `PyInt` call `float()` / `int()` (so numeric strings still work and give the same value);
+  `Number` keeps an int an int; `Scalar` keeps any JSON scalar as sent. Use `present(model, name)` for "sent" vs "absent".
+- **Scope.** Status/attribute streams only. Command-ack/response parsing (Elegoo `sdcp/response`) and HTTP bodies (Moonraker
+  `printer/objects/query` used for topology, file listings) are not decoded this way.
+- **Adding a vendor:** model the fields the client reads, decode at the top of the message handler, read from the model.
+
 ## Status serialization (`AbstractPrinterClient.serialize_state`)
 
 Each client returns its normalized dict (module-level `serialize_bambu` / `serialize_elegoo` / `serialize_snapmaker` in the plugin's
