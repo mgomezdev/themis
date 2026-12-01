@@ -16,6 +16,8 @@ import httpx
 import websocket
 
 from ...enums import PrinterState
+from .._protocols.payload import PayloadWarnings, decode_payload, present
+from .status import AttributesMessage, Envelope, FanSpeedBlock, LightBlock, PrintInfoBlock, StatusMessage
 from ...services.abstract_printer_client import (
     AbstractPrinterClient,
     ConnectionField,
@@ -201,6 +203,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
         self._on_state_change = on_state_change
         self._on_print_complete = on_print_complete
 
+        self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
         self.state = ElegooState()
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -432,7 +435,10 @@ class ElegooCentauriClient(AbstractPrinterClient):
             data = json.loads(message)
         except Exception:
             return
-        topic = data.get("Topic", "")
+        envelope, data = decode_payload(Envelope, data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
+        if envelope is None:
+            return
+        topic = envelope.Topic or ""
         if "sdcp/status/" in topic or ("Status" in data and "Topic" not in data):
             self._parse_status_msg(data)
         elif "sdcp/attributes/" in topic:
@@ -447,9 +453,12 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # Message parsers
     # ------------------------------------------------------------------
 
-    def _parse_status_msg(self, data: dict) -> None:
-        status = data.get("Status") or {}
-        if not status:
+    def _parse_status_msg(self, raw_data: dict) -> None:
+        msg, data = decode_payload(StatusMessage, raw_data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
+        if msg is None or msg.Status is None:
+            return
+        status = msg.Status
+        if not data.get("Status"):
             return
 
         new = ElegooState()
@@ -466,14 +475,14 @@ class ElegooCentauriClient(AbstractPrinterClient):
         new.raw = data
 
         # CurrentStatus is a list of active state codes; 8 = print complete
-        codes = status.get("CurrentStatus", [])
+        codes = status.CurrentStatus if present(status, "CurrentStatus") else []
         if not isinstance(codes, list):
             codes = [codes]
         new.current_status = codes
         top = codes[0] if codes else 0
 
-        print_info = status.get("PrintInfo", {})
-        pi_status = print_info.get("Status")
+        pi = status.PrintInfo or PrintInfoBlock()
+        pi_status = pi.Status
 
         if 8 in codes:
             new.print_state = "complete"
@@ -486,49 +495,48 @@ class ElegooCentauriClient(AbstractPrinterClient):
 
         # PrintInfo fields (present during and after prints)
         try:
-            new.error_number = int(print_info.get("ErrorNumber") or 0)
+            new.error_number = int(pi.ErrorNumber or 0)
         except (TypeError, ValueError):
             new.error_number = 0
-        new.filename = print_info.get("Filename") or None
-        new.task_id = print_info.get("TaskId") or None
-        new.total_ticks = float(print_info.get("TotalTicks", 0))
-        new.current_ticks = float(print_info.get("CurrentTicks", 0))
-        total_layers = int(print_info.get("TotalLayer", 0))
-        current_layer = int(print_info.get("CurrentLayer", 0))
+        new.filename = pi.Filename or None
+        new.task_id = pi.TaskId or None
+        new.total_ticks = pi.TotalTicks
+        new.current_ticks = pi.CurrentTicks
+        total_layers = pi.TotalLayer
+        current_layer = pi.CurrentLayer
         new.total_layers = total_layers or None
         new.layer_num = current_layer or None
         if new.total_ticks > 0:
             new.progress = min(new.current_ticks / new.total_ticks * 100.0, 100.0)
         else:
-            new.progress = float(print_info.get("Progress", 0))
+            new.progress = pi.Progress
         if new.print_state == "complete" and new.total_ticks > 0:
             new.progress = 100.0  # hardware: a finished print reports CurrentTicks just short of TotalTicks (99.4%)
         # Hardware key is PrintSpeedPct (verified on a Centauri Carbon); PrintSpeed kept as a fallback.
-        new.print_speed_pct = int(print_info.get("PrintSpeedPct", print_info.get("PrintSpeed", 100)))
+        new.print_speed_pct = pi.PrintSpeedPct if present(pi, "PrintSpeedPct") else pi.PrintSpeed
 
         # Temperatures
         temps = {}
         for sdcp_key, norm_key in _TEMP_MAP.items():
-            if sdcp_key in status:
-                temps[norm_key] = round(float(status[sdcp_key]), 1)
+            if present(status, sdcp_key):
+                temps[norm_key] = round(getattr(status, sdcp_key), 1)
         new.temperatures = temps
 
         # Fans
-        fans = status.get("CurrentFanSpeed", {})
-        new.fan_model = int(fans.get("ModelFan", 0))
-        new.fan_aux = int(fans.get("AuxiliaryFan", 0))
-        new.fan_box = int(fans.get("BoxFan", 0))
+        fans = status.CurrentFanSpeed or FanSpeedBlock()
+        new.fan_model = fans.ModelFan
+        new.fan_aux = fans.AuxiliaryFan
+        new.fan_box = fans.BoxFan
 
         # Lights — RgbLight only updated when present to preserve accent color
-        lights = status.get("LightStatus", {})
-        new.chamber_light = bool(lights.get("SecondLight", False))
-        if "RgbLight" in lights:
-            new.rgb_light = list(lights["RgbLight"])
+        lights = status.LightStatus or LightBlock()
+        new.chamber_light = bool(lights.SecondLight)
+        if lights.RgbLight is not None:
+            new.rgb_light = list(lights.RgbLight)
 
         # Mainboard ID embedded in envelope
-        envelope_d = data.get("Data", {})
-        if envelope_d.get("MainboardID"):
-            new.mainboard_id = envelope_d["MainboardID"]
+        if msg.Data and msg.Data.MainboardID:
+            new.mainboard_id = msg.Data.MainboardID
 
         with self._lock:
             prev = self.state
@@ -550,18 +558,21 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 )
         self._prev_print_state = new.print_state
 
-    def _parse_attr_msg(self, data: dict) -> None:
+    def _parse_attr_msg(self, raw_data: dict) -> None:
+        msg, _ = decode_payload(AttributesMessage, raw_data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
+        if msg is None:
+            return
         # Attributes arrive either top-level or nested under Data.Data
-        attrs = data.get("Attributes") or data.get("Data", {}).get("Data", {})
+        attrs = msg.Attributes or (msg.Data.Data if msg.Data else None)
         if not attrs:
             return
         with self._lock:
-            if attrs.get("MainboardID"):
-                self.state.mainboard_id = attrs["MainboardID"]
-            if attrs.get("FirmwareVersion"):
-                self.state.firmware_version = attrs["FirmwareVersion"]
-            if attrs.get("MachineName"):
-                self.state.machine_name = attrs["MachineName"]
+            if attrs.MainboardID:
+                self.state.mainboard_id = attrs.MainboardID
+            if attrs.FirmwareVersion:
+                self.state.firmware_version = attrs.FirmwareVersion
+            if attrs.MachineName:
+                self.state.machine_name = attrs.MachineName
 
     def _parse_response_msg(self, data: dict) -> None:
         d = data.get("Data", {})

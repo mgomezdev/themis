@@ -29,7 +29,9 @@ from ....services.abstract_printer_client import (
     StartPrintOptions,
 )
 from . import files as mfiles
+from ..payload import PayloadWarnings, decode_payload, present
 from .alarms import klipper_alarms
+from .status import Heater, MoonrakerStatus, RpcResult
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +154,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._extruders = extruder_names(n)
         self._on_state_change = on_state_change
         self._on_print_complete = on_print_complete
+        self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
         self._on_filament_change = None          # wired by PrinterManager.connect_printer: persists loaded_filaments
         self.state = self._new_state()
         self._lock = threading.Lock()
@@ -171,6 +174,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def _extra_objects(self) -> dict:
         """Vendor-only Klipper objects to subscribe to besides the standard ones."""
         return {}
+
+    _status_model: ClassVar[type[MoonrakerStatus]] = MoonrakerStatus    # a vendor subclass extends it with its own objects
 
     def _apply_extra(self, status: dict) -> bool:
         """Apply vendor-only parts of a status update (caller holds the lock). True = loaded filaments changed."""
@@ -400,19 +405,22 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 self._ws_send("printer.info", {})
         elif "result" in data:
             result = data["result"]
-            if isinstance(result, dict) and "state_message" in result and result.get("state") in ("startup", "ready", "shutdown", "error"):
-                with self._lock:                               # `printer.info` reply
-                    self.state.klippy_state, self.state.klippy_message = result["state"], result.get("state_message")
-                self._fire_state_change()
             if isinstance(result, dict):
-                if "klippy_state" in result:
-                    with self._lock:
-                        self.state.klippy_ready = (result.get("klippy_state") == "ready")
+                rpc, _ = decode_payload(RpcResult, result, printer=f"{self.label} {self._ip}", warnings=self._payload_warnings, field="result")
+                if rpc is None:
+                    return
+                if present(rpc, "state_message") and rpc.state in ("startup", "ready", "shutdown", "error"):
+                    with self._lock:                               # `printer.info` reply
+                        self.state.klippy_state, self.state.klippy_message = rpc.state, rpc.state_message
                     self._fire_state_change()
-                if "status" in result and isinstance(result["status"], dict):
-                    self._apply_status(result["status"])
-                if isinstance(result.get("webcams"), list):
-                    self._apply_webcams(result["webcams"])
+                if present(rpc, "klippy_state"):
+                    with self._lock:
+                        self.state.klippy_ready = (rpc.klippy_state == "ready")
+                    self._fire_state_change()
+                if rpc.status is not None:
+                    self._apply_status(rpc.status)
+                if rpc.webcams is not None:
+                    self._apply_webcams(rpc.webcams)
 
     def _apply_webcams(self, webcams: list) -> None:
         """First enabled webcam's MJPEG stream (Moonraker's `stream_url`, relative to the host). A webcam list with only a
@@ -428,56 +436,62 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 break
         self._webcam_url = url
 
-    def _apply_status(self, status: dict) -> None:
+    def _apply_status(self, raw_status: dict) -> None:
+        who = f"{self.label} {self._ip}"
+        decoded, status = decode_payload(self._status_model, raw_status, printer=who, warnings=self._payload_warnings, field="status")
+        if decoded is None:
+            return
         observed = {k: status[k] for k in ('configfile', 'print_task_config') if k in status}
         if observed and any(self._topology_observed.get(k) != value for k, value in observed.items()):
             self._topology_observed.update(observed)
             self.notify_topology_changed()
         with self._lock:
             self.state.raw = status
-            wh = status.get("webhooks")
+            wh = decoded.webhooks
             if wh:
-                if "state" in wh:
-                    self.state.klippy_state = wh["state"]
-                if "state_message" in wh:
-                    self.state.klippy_message = wh["state_message"]
-            ps = status.get("print_stats")
+                if present(wh, "state"):
+                    self.state.klippy_state = wh.state
+                if present(wh, "state_message"):
+                    self.state.klippy_message = wh.state_message
+            ps = decoded.print_stats
             if ps:
-                if "message" in ps:
-                    self.state.print_message = ps.get("message") or None
-                if "state" in ps:
-                    self.state.print_state = ps["state"]
-                if "filename" in ps:
-                    self.state.filename = ps.get("filename") or None
-                if "print_duration" in ps:
-                    self.state.print_duration = ps.get("print_duration") or 0.0
-                info = ps.get("info") or {}
-                if info.get("current_layer") is not None:
-                    self.state.layer_num = info["current_layer"]
-                if info.get("total_layer") is not None:
-                    self.state.total_layers = info["total_layer"]
-            ds = status.get("display_status")
-            if ds and ds.get("progress") is not None:
-                self.state.progress = ds["progress"]
-            hb = status.get("heater_bed")
+                if present(ps, "message"):
+                    self.state.print_message = ps.message or None
+                if present(ps, "state"):
+                    self.state.print_state = ps.state
+                if present(ps, "filename"):
+                    self.state.filename = ps.filename or None
+                if present(ps, "print_duration"):
+                    self.state.print_duration = ps.print_duration or 0.0
+                info = ps.info
+                if info and info.current_layer is not None:
+                    self.state.layer_num = info.current_layer
+                if info and info.total_layer is not None:
+                    self.state.total_layers = info.total_layer
+            ds = decoded.display_status
+            if ds and ds.progress is not None:
+                self.state.progress = ds.progress
+            hb = decoded.heater_bed
             if hb:
-                if "temperature" in hb:
-                    self.state.bed_temp = hb["temperature"]
-                if "target" in hb:
-                    self.state.bed_target = hb["target"]
+                if present(hb, "temperature"):
+                    self.state.bed_temp = hb.temperature
+                if present(hb, "target"):
+                    self.state.bed_target = hb.target
             for i, name in enumerate(self._extruders):
-                ex = status.get(name)
+                if not status.get(name):
+                    continue
+                ex, _ = decode_payload(Heater, status[name], printer=who, warnings=self._payload_warnings, field=name, prefix=f"{name}.")
                 if ex and i < len(self.state.extruder_temps):
-                    if "temperature" in ex:
-                        self.state.extruder_temps[i] = ex["temperature"]
-                    if "target" in ex:
-                        self.state.extruder_targets[i] = ex["target"]
-            th = status.get("toolhead")
-            if th and th.get("extruder") and th["extruder"] in self._extruders:
-                self.state.active_extruder = self._extruders.index(th["extruder"])
-            fan = status.get("fan")
-            if fan and fan.get("speed") is not None:
-                self.state.fan_speed = float(fan["speed"])
+                    if present(ex, "temperature"):
+                        self.state.extruder_temps[i] = ex.temperature
+                    if present(ex, "target"):
+                        self.state.extruder_targets[i] = ex.target
+            th = decoded.toolhead
+            if th and th.extruder and th.extruder in self._extruders:
+                self.state.active_extruder = self._extruders.index(th.extruder)
+            fan = decoded.fan
+            if fan and fan.speed is not None:
+                self.state.fan_speed = fan.speed
             trays_changed = self._apply_extra(status)
             cur = self.state.print_state
             trays_now = list(getattr(self.state, "trays", []))
