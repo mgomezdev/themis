@@ -7,7 +7,10 @@ export type PluginRenderer = Schemas['PluginUiTabOut']['renderer'];
 export type PluginTab = Refine<Schemas['PluginUiTabOut'], { component?: string | null; requires?: string | null }>;
 /** `redirects`: old absolute app URLs -> the tab of this plugin that replaced them. `connection_status`: the settings page shows a
  *  persistent connection-state pill (probed via the plugin's test endpoint on load). */
+// `mode` and `nav_placement` are declared by the plugin and not validated server-side, so the schema keeps them `string`.
 export type PluginUi = Refine<Schemas['PluginUiOut'], {
+  mode: 'section' | 'page';
+  nav_placement: 'settings' | 'main';
   tabs: PluginTab[];
   redirects?: { from: string; tab: string }[] | null;
   connection_status?: boolean | null;
@@ -21,7 +24,7 @@ export type PluginConnectionResult = Pick<PluginTestResult, 'ok' | 'state'>;
 
 /** `selected`: this plugin is the stored choice for the capability. `mode`: `routed` / `fan_out` capabilities have no single selected
  *  provider: every enabled one serves them. */
-export type PluginProvides = Refine<Schemas['PluginProvideOut'], { mode?: Schemas['PluginProvideOut']['mode'] }>;
+export type PluginProvides = Refine<Schemas['PluginProvideOut'], { mode?: 'exclusive' | 'routed' | 'choose_one' | 'fan_out' }>;
 export type CapabilityRef = Schemas['PluginRefOut'];
 
 export type PluginDiagnostic = Schemas['PluginDiagnosticOut'];

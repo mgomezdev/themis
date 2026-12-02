@@ -77,6 +77,7 @@ export const rescanLibrary = () =>
 // `stale`: presets or OrcaSlicer changed since (null = couldn't tell, sidecar unreachable). `printable_now`: an enabled printer of
 // that make/model can print it now. `model_uuids`: printer models whose slicer profile this was sliced for (BIZ-294).
 export type SlicedVersion = Refine<Schemas['SlicedVersionOut'], {
+  kind: 'gcode' | 'gcode_3mf';   // not provably closed server-side (a slice request's output kind comes from a printer plugin)
   filament_presets: string[];
   bed_type: string | null;
   overrides: Record<string, string>;

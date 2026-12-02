@@ -4669,11 +4669,8 @@ export interface components {
             description: string;
             /** Definer */
             definer: string | null;
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "exclusive" | "routed" | "choose_one" | "fan_out";
+            /** Mode */
+            mode: string;
             dormant_default: components["schemas"]["CapabilityDormantDefaultOut"] | null;
             /** Features */
             features: string[];
@@ -7798,11 +7795,8 @@ export interface components {
             features: string[];
             /** Selected */
             selected: boolean;
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "exclusive" | "routed" | "choose_one" | "fan_out";
+            /** Mode */
+            mode: string;
             /**
              * Status
              * @enum {string}
@@ -7897,18 +7891,12 @@ export interface components {
         };
         /** PluginUiOut */
         PluginUiOut: {
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "section" | "page";
+            /** Mode */
+            mode: string;
             /** Nav Label */
             nav_label: string;
-            /**
-             * Nav Placement
-             * @enum {string}
-             */
-            nav_placement: "settings" | "main";
+            /** Nav Placement */
+            nav_placement: string;
             /** Nav Icon */
             nav_icon: string | null;
             /** Tabs */
@@ -9339,11 +9327,8 @@ export interface components {
             file_id: number;
             /** Name */
             name: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "gcode" | "gcode_3mf";
+            /** Kind */
+            kind: string;
             /** Plate Number */
             plate_number: number;
             /** Machine Preset */
@@ -9411,11 +9396,8 @@ export interface components {
             provider_plugin_id: string;
             /** Nozzle Diameter Mm */
             nozzle_diameter_mm: number;
-            /**
-             * Flow
-             * @enum {string}
-             */
-            flow: "standard" | "high_flow";
+            /** Flow */
+            flow: string;
             /** Machine Profile */
             machine_profile: string;
             /** Is Default */

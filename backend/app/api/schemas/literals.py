@@ -8,18 +8,17 @@ from __future__ import annotations
 
 from typing import Literal
 
-from ...plugins.capabilities.definition import Mode
 from ...plugins.host import CapabilityState
-from ...plugins.manifest import NavPlacement, Renderer, UiMode
+from ...plugins.manifest import Renderer
 from ...services.abstract_printer_client import Severity
 
 __all__ = [
-    "Mode", "CapabilityState", "NavPlacement", "Renderer", "UiMode", "Severity",
+    "CapabilityState", "Renderer", "Severity",
     "ProviderState", "InstallStatus", "InstallSource", "PendingChange", "DormantDefaultReason", "ModelDormantReason",
     "ProjectStage", "PaymentStatus", "PaymentMethod", "ItemKind", "PackRule", "ReviewLevel", "ReviewTab",
-    "OrderStatus", "CustomerProjectStatus", "CatalogState", "EligibilitySource", "LibraryFileKind", "SlicedFileKind",
+    "OrderStatus", "CustomerProjectStatus", "CatalogState", "EligibilitySource", "LibraryFileKind",
     "StaleReason", "PrinterRemapKind", "JobRemapKind", "PendingWriteSource", "PendingWriteStatus", "TriggerType",
-    "MaintenanceScope", "Flow", "AssumedResult",
+    "MaintenanceScope", "AssumedResult",
 ]
 
 # --- plugins / capabilities
@@ -46,11 +45,9 @@ CustomerProjectStatus = Literal["pending", "active", "completed"]               
 CatalogState = Literal["online", "building", "offline", "unconfigured"]
 EligibilitySource = Literal["manual", "target", "equivalent", "backfill"]
 LibraryFileKind = Literal["stl", "3mf", "gcode", "gcode_3mf"]
-SlicedFileKind = Literal["gcode", "gcode_3mf"]
 StaleReason = Literal["presets_changed", "slicer_version_changed"]
 PrinterRemapKind = Literal["machine", "filament"]
 JobRemapKind = Literal["process", "filament"]
-Flow = Literal["standard", "high_flow"]
 
 # --- inventory / maintenance / printers
 PendingWriteSource = Literal["queue", "manual_complete"]

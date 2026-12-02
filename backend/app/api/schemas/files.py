@@ -9,7 +9,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number
-from .literals import EligibilitySource, LibraryFileKind, SlicedFileKind, StaleReason
+from .literals import EligibilitySource, LibraryFileKind, StaleReason
 
 
 class TagOut(ApiModel):
@@ -111,7 +111,7 @@ class SlicedVersionOut(ApiModel):
     id: int
     file_id: int
     name: str
-    kind: SlicedFileKind
+    kind: str                           # written from a slice request whose output kind a printer plugin names; not provably closed
     plate_number: int
     machine_preset: str
     process_preset: str

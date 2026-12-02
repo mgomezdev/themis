@@ -13481,12 +13481,6 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "exclusive",
-              "routed",
-              "choose_one",
-              "fan_out"
-            ],
             "title": "Mode"
           },
           "dormant_default": {
@@ -24552,12 +24546,6 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "exclusive",
-              "routed",
-              "choose_one",
-              "fan_out"
-            ],
             "title": "Mode"
           },
           "status": {
@@ -24858,10 +24846,6 @@
         "properties": {
           "mode": {
             "type": "string",
-            "enum": [
-              "section",
-              "page"
-            ],
             "title": "Mode"
           },
           "nav_label": {
@@ -24870,10 +24854,6 @@
           },
           "nav_placement": {
             "type": "string",
-            "enum": [
-              "settings",
-              "main"
-            ],
             "title": "Nav Placement"
           },
           "nav_icon": {
@@ -30115,10 +30095,6 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "gcode",
-              "gcode_3mf"
-            ],
             "title": "Kind"
           },
           "plate_number": {
@@ -30376,10 +30352,6 @@
           },
           "flow": {
             "type": "string",
-            "enum": [
-              "standard",
-              "high_flow"
-            ],
             "title": "Flow"
           },
           "machine_profile": {

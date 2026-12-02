@@ -18,7 +18,6 @@ from app.plugins.manifest import RENDERERS
 from app.services import print_results
 from app.services.abstract_printer_client import SEVERITIES
 from app.services.gcode_eligibility import SOURCES
-from app.services.slicer_profiles import FLOWS
 
 
 def _vals(alias) -> set[str]:
@@ -31,7 +30,6 @@ def test_aliases_equal_the_constants_they_mirror():
     assert _vals(lit.PaymentMethod) == set(PAYMENT_METHODS)
     assert _vals(lit.TriggerType) == set(VALID_TRIGGER_TYPES)
     assert _vals(lit.EligibilitySource) == set(SOURCES)
-    assert _vals(lit.Flow) == set(FLOWS)
     assert _vals(lit.Renderer) == set(RENDERERS)
     assert _vals(lit.Severity) == set(SEVERITIES)
     assert _vals(lit.AssumedResult) == {print_results.ASSUMED_GOOD, print_results.ASSUMED_FAILED}
@@ -51,13 +49,11 @@ def _prop(schemas: dict, model: str, field: str) -> dict:
 
 CASES = [
     ("AlarmSettingsOut", "min_severity", lit.Severity), ("AlarmSettingsOut", "severities", lit.Severity),
-    ("PluginUiTabOut", "renderer", lit.Renderer), ("PluginUiOut", "mode", lit.UiMode), ("PluginUiOut", "nav_placement", lit.NavPlacement),
-    ("PluginInstallInfoOut", "status", lit.InstallStatus), ("PluginProvideOut", "mode", lit.Mode),
-    ("PluginProvideOut", "status", lit.ProviderState), ("PluginPendingOut", "change", lit.PendingChange),
-    ("InstallPreviewDetailOut", "source", lit.InstallSource), ("CapabilityOut", "mode", lit.Mode),
-    ("CapabilityOut", "status", lit.CapabilityState), ("CapabilityProviderOut", "status", lit.ProviderState),
+    ("PluginUiTabOut", "renderer", lit.Renderer), 
+    ("PluginInstallInfoOut", "status", lit.InstallStatus), ("PluginProvideOut", "status", lit.ProviderState), ("PluginPendingOut", "change", lit.PendingChange),
+    ("InstallPreviewDetailOut", "source", lit.InstallSource), ("CapabilityOut", "status", lit.CapabilityState), ("CapabilityProviderOut", "status", lit.ProviderState),
     ("CapabilityDormantDefaultOut", "reason", lit.DormantDefaultReason),
-    ("PrinterModelListItem", "dormant_reason", lit.ModelDormantReason), ("SlicerMappingOut", "flow", lit.Flow),
+    ("PrinterModelListItem", "dormant_reason", lit.ModelDormantReason),
     ("AssumedPlate", "result", lit.AssumedResult),
     ("ProjectItemOut", "kind", lit.ItemKind), ("ProjectItemOut", "pack_rule", lit.PackRule),
     ("ProjectOut", "payment_status", lit.PaymentStatus), ("ProjectOut", "stage", lit.ProjectStage),
@@ -67,8 +63,7 @@ CASES = [
     ("CustomerProjectOut", "payment_status", lit.PaymentStatus), ("PortalProjectOut", "stage", lit.ProjectStage),
     ("PaymentOut", "method", lit.PaymentMethod),
     ("CatalogStatusOut", "status", lit.CatalogState), ("EligibleModelOut", "source", lit.EligibilitySource),
-    ("LibraryFileOut", "kind", lit.LibraryFileKind), ("SlicedVersionOut", "kind", lit.SlicedFileKind),
-    ("SlicedVersionOut", "stale_reasons", lit.StaleReason),
+    ("LibraryFileOut", "kind", lit.LibraryFileKind), ("SlicedVersionOut", "stale_reasons", lit.StaleReason),
     ("PendingPrinterRemapOut", "options_kind", lit.PrinterRemapKind), ("PendingJobRemapOut", "options_kind", lit.JobRemapKind),
     ("PendingWriteOut", "source", lit.PendingWriteSource), ("PendingWriteOut", "status", lit.PendingWriteStatus),
     ("TriggerOut", "trigger_type", lit.TriggerType), ("MaintenanceItemOut", "scope", lit.MaintenanceScope),
@@ -93,5 +88,6 @@ def test_a_value_outside_the_set_is_not_served():
         TypeAdapter(PluginsOut).validate_python({"plugins": [{
             "id": "p", "name": "p", "version": "1", "can_test_connection": False, "description": "", "docs_url": None, "source": "upload",
             "loaded": True, "install": None, "provides": [], "requires": [], "optional": [], "defines": [], "diagnostics": [],
-            "ui": {"mode": "carousel", "nav_label": "p", "nav_placement": "settings", "nav_icon": None, "tabs": []},
+            "ui": {"mode": "section", "nav_label": "p", "nav_placement": "settings", "nav_icon": None,
+                   "tabs": [{"id": "t", "label": "t", "renderer": "carousel", "component": None, "requires": None}]},
             "enabled": True, "active": True, "error": None}], "selections": {}, "pending": []})

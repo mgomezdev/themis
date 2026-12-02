@@ -12,7 +12,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, OpenModel
-from .literals import CapabilityState, DormantDefaultReason, InstallSource, InstallStatus, Mode, NavPlacement, PendingChange, ProviderState, Renderer, UiMode
+from .literals import CapabilityState, DormantDefaultReason, InstallSource, InstallStatus, PendingChange, ProviderState, Renderer
 
 
 class PluginUiTabOut(ApiModel):
@@ -24,9 +24,9 @@ class PluginUiTabOut(ApiModel):
 
 
 class PluginUiOut(ApiModel):
-    mode: UiMode
+    mode: str                           # a plugin declares it; the manifest does not validate it at runtime, so it stays a string
     nav_label: str
-    nav_placement: NavPlacement
+    nav_placement: str                  # idem
     nav_icon: str | None
     tabs: list[PluginUiTabOut]
     redirects: list[dict[str, str]] | None = None          # `{from, tab}` (`from` is a Python keyword); absent for a plugin that is installed but not loaded
@@ -54,7 +54,7 @@ class PluginProvideOut(ApiModel):
     version: int
     features: list[str]
     selected: bool
-    mode: Mode
+    mode: str                           # a plugin-defined capability declares it unvalidated
     status: ProviderState
     waiting_on: list[str]
 
@@ -238,7 +238,7 @@ class CapabilityOut(ApiModel):
     label: str
     description: str
     definer: str | None
-    mode: Mode
+    mode: str                           # idem
     dormant_default: CapabilityDormantDefaultOut | None
     features: list[str]
     required_methods: list[str]

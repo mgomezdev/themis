@@ -4,7 +4,7 @@ import { api, makeRequest, type ErrorInfo } from './client';
 import type { NozzleVariant } from './printers';
 import type { Refine, Schemas } from './schemaTypes';
 
-export type ModelSlicerProfile = Schemas['SlicerMappingOut'];
+export type ModelSlicerProfile = Refine<Schemas['SlicerMappingOut'], { flow: 'standard' | 'high_flow' }>;
 
 export type ProfileCandidate = Refine<Schemas['MachineCandidateOut'], { flow: 'standard' | 'high_flow' }>;
 
