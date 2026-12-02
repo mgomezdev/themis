@@ -8,6 +8,11 @@ export class Reply {
   constructor(public status: number, public body: unknown = null) {}
 }
 
+/** A real JSON `Response`, for hand-rolled `fetch` doubles. */
+export function jsonResponse(body: unknown, status = 200): Response {
+  return new Response([204, 205, 304].includes(status) ? null : JSON.stringify(body), { status });
+}
+
 type Route = unknown | ((call: Call) => unknown);
 
 /**
@@ -26,15 +31,12 @@ export function stubFetch(routes: Record<string, Route>) {
     const route = routes[`${method} ${url}`];
     if (route === undefined) return Promise.reject(new Error(`unmocked fetch: ${method} ${url}`));
     const result = typeof route === 'function' ? (route as (c: Call) => unknown)(call) : route;
-    const reply = result instanceof Reply ? result : new Reply(200, result);
-    const ok = reply.status >= 200 && reply.status < 300;
-    const resp = {
-      ok, status: reply.status, statusText: ok ? 'OK' : 'Error',
-      json: () => Promise.resolve(reply.body),
-      text: () => Promise.resolve(typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body)),
-      clone: () => resp,
-    };
-    return Promise.resolve(resp);
+    // A route may answer with a promise (a request held open until the test releases it).
+    return Promise.resolve(result).then(settled => {
+      const reply = settled instanceof Reply ? settled : new Reply(200, settled);
+      const nullBody = [204, 205, 304].includes(reply.status);
+      return new Response(nullBody ? null : typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body), { status: reply.status, statusText: reply.status >= 200 && reply.status < 300 ? 'OK' : 'Error' });
+    });
   }));
   return {
     calls,

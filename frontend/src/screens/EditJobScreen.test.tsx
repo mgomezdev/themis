@@ -16,6 +16,7 @@ vi.mock('../api/inventory', async importOriginal => ({
 import * as inventoryApi from '../api/inventory';
 import { noInventory } from '../test/inventoryFixtures';
 import { apiJobDetails, apiJobPrinterConfig } from '../test/apiFixtures';
+import { jsonResponse } from '../test/fetchStub';
 
 function mockSpoolmanDisconnected() {
   vi.mocked(inventoryApi.useInventory).mockReturnValue(noInventory());
@@ -132,10 +133,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockSpoolmanDisconnected();
   // Printers endpoint
-  mockFetch.mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve([MULTI_PRINTER]),
-  });
+  mockFetch.mockImplementation(() => Promise.resolve(jsonResponse([MULTI_PRINTER])));
   vi.mocked(queueApi.getJobDetails).mockResolvedValue(JOB_WITH_TOOL2);
   vi.mocked(queueApi.updateJobConfigs).mockResolvedValue({ id: 5, status: 'queued' } as never);
 });

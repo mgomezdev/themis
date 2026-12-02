@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { OrdersScreen } from './OrdersScreen';
+import { jsonResponse } from '../test/fetchStub';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
@@ -16,11 +17,7 @@ const ORDER = {
 };
 
 function mockOk(body: unknown) {
-  mockFetch.mockResolvedValue({
-    ok: true, status: 200,
-    json: () => Promise.resolve(body),
-    text: () => Promise.resolve(JSON.stringify(body)),
-  });
+  mockFetch.mockImplementation(() => Promise.resolve(jsonResponse(body)));
 }
 
 const wrapper = ({ children }: { children: React.ReactNode }) => <MemoryRouter>{children}</MemoryRouter>;

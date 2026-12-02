@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FleetScreen } from './FleetScreen';
 import type { PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
+import { jsonResponse } from '../test/fetchStub';
 
 class MockWS { onmessage = null; close = vi.fn(); }
 
@@ -37,7 +38,7 @@ describe('FleetScreen — edit panel connection by plugin', () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      const reply = (b: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(b) });
+      const reply = (b: unknown) => Promise.resolve(jsonResponse(b));
       if (url === '/api/v1/fleet') return reply([FLEET_PRINTER]);
       if (url === '/api/v1/maintenance/status') return reply([]);
       if (url.includes('/printers/types')) return reply(TYPES);
@@ -66,7 +67,7 @@ describe('FleetScreen — dormant printers', () => {
   it('flags a printer whose plugin is disabled, and not a live one', async () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      const reply = (b: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(b) });
+      const reply = (b: unknown) => Promise.resolve(jsonResponse(b));
       if (url === '/api/v1/fleet') return reply([
         { ...FLEET_PRINTER, dormant: true, dormant_reason: 'plugin_disabled' },
         { ...FLEET_PRINTER, id: 3, name: 'Live', dormant: false, dormant_reason: null },

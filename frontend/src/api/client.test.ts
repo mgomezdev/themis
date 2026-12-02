@@ -108,15 +108,6 @@ describe('typed api client', () => {
     expect(await request(api.DELETE('/api/v1/tags/{tag_id}', { params: { path: { tag_id: 1 } } }))).toBeUndefined();
   });
 
-  it('lifts a bare { ok, json() } fetch double, reading a failure from the body method the caller always used', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [1, 2] })));
-    expect(await makeRequest(() => new Error('x'))(api.GET('/api/v1/tags'))).toEqual([1, 2]);
-
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ detail: 'down' }), text: async () => 'unavailable' })));
-    const { response } = await api.GET('/api/v1/tags');
-    expect(errorInfo(response)).toMatchObject({ status: 503, text: 'unavailable', json: { detail: 'down' } });
-  });
-
   it('sends calls to fetch in the order they were made', async () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (u: string) => { urls.push(u); return new Response('{}'); }));

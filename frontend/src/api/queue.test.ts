@@ -3,26 +3,17 @@ import {
   uploadFile, getFilePlates, getPrinterProfiles, createJob,
   getQueue, cancelJob, reorderQueue, getEmbeddedSettings, updateJobConfigs,
 } from './queue';
+import { jsonResponse } from '../test/fetchStub';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 function mockOk(body: unknown) {
-  mockFetch.mockResolvedValueOnce({
-    ok: true,
-    status: 200,
-    json: () => Promise.resolve(body),
-    text: () => Promise.resolve(JSON.stringify(body)),
-  });
+  mockFetch.mockResolvedValueOnce(jsonResponse(body));
 }
 
 function mockErr(status: number, text: string) {
-  mockFetch.mockResolvedValueOnce({
-    ok: false,
-    status,
-    text: () => Promise.resolve(text),
-    statusText: text,
-  });
+  mockFetch.mockResolvedValueOnce(new Response(text, { status, statusText: text }));
 }
 
 beforeEach(() => vi.clearAllMocks());

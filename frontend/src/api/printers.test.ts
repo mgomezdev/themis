@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { jsonResponse } from '../test/fetchStub';
 import {
   pausePrinter,
   resumePrinter,
@@ -16,7 +17,7 @@ import {
 
 function mockOkFetch() {
   vi.stubGlobal('fetch', vi.fn(() =>
-    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) }),
+    Promise.resolve(jsonResponse({ ok: true })),
   ));
 }
 
@@ -36,7 +37,7 @@ describe('pausePrinter', () => {
 
   it('throws on non-OK response', async () => {
     vi.stubGlobal('fetch', vi.fn(() =>
-      Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('Not connected') }),
+      Promise.resolve(new Response('Not connected', { status: 503 })),
     ));
     await expect(pausePrinter('5')).rejects.toThrow('503');
   });

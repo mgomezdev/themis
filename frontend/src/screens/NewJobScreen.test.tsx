@@ -21,6 +21,7 @@ vi.mock('../api/inventory', async importOriginal => ({
 import * as inventoryApi from '../api/inventory';
 import { activeInventory, mkMaterial, noInventory } from '../test/inventoryFixtures';
 import { pickPrinter } from '../test/pickPrinter';
+import { jsonResponse } from '../test/fetchStub';
 
 function mockSpoolmanConnected() {
   vi.mocked(inventoryApi.useInventory).mockReturnValue(activeInventory());
@@ -96,7 +97,7 @@ beforeEach(() => {
     } else {
       data = [];
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
+    return Promise.resolve(jsonResponse(data));
   });
   vi.mocked(queueApi.uploadFile).mockResolvedValue(MOCK_UPLOADED_FILE as never);
   vi.mocked(queueApi.createJob).mockResolvedValue({ id: 1, status: 'queued' } as never);
