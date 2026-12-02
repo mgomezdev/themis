@@ -28887,6 +28887,17 @@
             ],
             "title": "Order Id"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -28933,6 +28944,55 @@
           "updated_at": {
             "type": "string",
             "title": "Updated At"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "estimate_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Filament Grams"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
           },
           "save_slice": {
             "type": "boolean",
@@ -29027,12 +29087,17 @@
           "uploaded_file_id",
           "plate_number",
           "order_id",
+          "project_id",
           "assigned_printer_id",
           "queue_position",
           "status",
           "block_reason",
           "created_at",
           "updated_at",
+          "estimate_status",
+          "estimate_seconds",
+          "estimate_filament_grams",
+          "not_before",
           "save_slice",
           "save_slice_name",
           "allow_cached_slice",
@@ -29045,7 +29110,7 @@
           "low_stock_warning"
         ],
         "title": "QueueJobOut",
-        "description": "An active job (`queue._enrich`): fewer job keys than `JobOut`, plus its materials, eligible printers and low-stock warning."
+        "description": "An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."
       },
       "QueuePoolOut": {
         "properties": {

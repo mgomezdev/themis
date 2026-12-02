@@ -38,7 +38,7 @@ const nullEstimate = {
   deduction_skipped: null, estimate_status: null, estimate_seconds: null,
   estimate_filament_grams: null, estimate_filament_breakdown: null, estimate_preset_label: null,
   materials: [] as string[], eligible_printers: [] as Array<{ id: number; name: string }>, model_targets: [] as ApiJob['model_targets'],
-  low_stock_warning: null, filament_cost: null, not_before: null,
+  low_stock_warning: null, filament_cost: null, not_before: null, project_id: null,
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   pool_group_id: null,
 };
@@ -75,6 +75,19 @@ describe('QueueScreen', () => {
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4 }, mockJobs[0]!], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getAllByText('Bracket run')).toHaveLength(1);   // only the linked job's card
+  });
+
+  it('shows the slice estimate and the not-before time that /queue sends on a queued card', () => {
+    const notBefore = new Date(Date.now() + 3 * 3600_000).toISOString();
+    vi.mocked(queueApi.useQueue).mockReturnValue({
+      jobs: [{ ...mockJobs[1]!, estimate_status: 'done', estimate_seconds: 5400, estimate_filament_grams: 12.5, not_before: notBefore }],
+      refetch: vi.fn(),
+    });
+    render(<QueueScreen />, { wrapper });
+    expect(screen.getByText('EST. PRINT')).toBeTruthy();
+    expect(screen.getAllByText('1h 30m').length).toBeGreaterThan(0);   // estimate_seconds 5400, not the plate metadata
+    expect(screen.getByText('STARTS')).toBeTruthy();
+    expect(screen.getByText(/^in \dh \dm$/)).toBeTruthy();
   });
 
   it('opens the job panel with a project control that refetches the queue after a change', async () => {

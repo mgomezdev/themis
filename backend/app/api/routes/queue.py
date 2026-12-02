@@ -41,12 +41,18 @@ def _base_dict(j: Job) -> dict:
         "uploaded_file_id": j.uploaded_file_id,
         "plate_number": j.plate_number,
         "order_id": j.order_id,
+        "project_id": j.project_id,
         "assigned_printer_id": j.assigned_printer_id,
         "queue_position": j.queue_position,
         "status": j.status,
         "block_reason": j.block_reason,
         "created_at": j.created_at,
         "updated_at": j.updated_at,
+        # Same sources as `jobs._to_dict`: the queue card shows the project, the not-before time and the slice estimates
+        "estimate_status": j.estimate_status,
+        "estimate_seconds": j.estimate_seconds,
+        "estimate_filament_grams": j.estimate_filament_grams,
+        "not_before": j.not_before,
         # Slicing cache (BIZ-194 queue markers)
         "save_slice": bool(j.save_slice),
         "save_slice_name": j.save_slice_name,

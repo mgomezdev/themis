@@ -47,15 +47,14 @@ type JobJson = {
 type JobRow = Refine<Schemas['JobListOut'], JobJson & { model_targets: ApiModelTarget[] }>;
 // Keys every job-shaped response carries (`GET /jobs`, `GET /queue`, and the job mutations); the rest are optional on `ApiJob`.
 type JobCommonKey = 'id' | 'uploaded_file_id' | 'plate_number' | 'order_id' | 'assigned_printer_id' | 'queue_position' | 'status'
-  | 'created_at' | 'updated_at' | 'save_slice' | 'save_slice_name' | 'allow_cached_slice' | 'sliced_version_id' | 'slice_cache_info';
+  | 'created_at' | 'updated_at' | 'save_slice' | 'save_slice_name' | 'allow_cached_slice' | 'sliced_version_id' | 'slice_cache_info'
+  | 'project_id' | 'not_before' | 'estimate_status' | 'estimate_seconds' | 'estimate_filament_grams';
 type QueueRow = Refine<Schemas['QueueJobOut'], Pick<JobJson, 'slice_cache_info'> & { model_targets: ApiModelTarget[] }>;
 
 /**
  * One job as the screens read it. The backend returns three shapes: `/queue` rows (`QueueJobOut`: block reason, pool, low-stock
- * warning, no estimates/project), `/jobs` rows (`JobListOut`) and the job mutations (`JobOut`, no materials/eligible printers), so
- * only the keys they share are required. The Queue screen also reads `project_id`, `not_before` and `estimate_*` from `/queue`
- * rows, which the backend never sends there (undefined at runtime: see the BEHAVIOUR note in the F2 report).
- */
+ * warning, project, not-before and slice estimates), `/jobs` rows (`JobListOut`) and the job mutations (`JobOut`, no materials/eligible printers), so
+ * only the keys they share are required. */
 export type ApiJob = Pick<JobRow, JobCommonKey> & Partial<Omit<JobRow, JobCommonKey>> & Partial<Pick<QueueRow, 'block_reason' | 'pool_group_id' | 'low_stock_warning'>>;
 
 /** What the job mutations (`POST /jobs`, cancel, schedule, cost, project, ...) return: the full job row, without materials or eligible printers. */

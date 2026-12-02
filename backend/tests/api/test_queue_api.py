@@ -157,3 +157,31 @@ async def test_queue_preflight_ignores_a_spoolman_bound_slot_while_another_provi
 
     assert next(j for j in resp.json() if j["id"] == job_id)["low_stock_warning"] is None
     assert other.calls == []                                   # the Spoolman id was not applied to the other provider
+
+
+async def test_queue_carries_project_not_before_and_estimates(client, session_factory):
+    """GET /api/v1/queue sends the same project_id / not_before / estimate_* values the job detail does (the queue cards read them)."""
+    from app.models import Job, Project
+
+    job_id, _printer_id = await _seed_queue_spool_warning_fixture(session_factory, estimate_grams=12.5)
+    async with session_factory() as session:
+        project = Project(name="Bracket run", created_at="2026-01-01T00:00:00", updated_at="2026-01-01T00:00:00")
+        session.add(project)
+        await session.flush()
+        job = await session.get(Job, job_id)
+        job.project_id = project.id
+        job.not_before = "2030-01-01T09:00:00+00:00"
+        job.estimate_status = "done"
+        job.estimate_seconds = 5400
+        project_id = project.id
+        await session.commit()
+
+    queue_job = next(j for j in (await client.get("/api/v1/queue")).json() if j["id"] == job_id)
+    detail = (await client.get(f"/api/v1/jobs/{job_id}/details")).json()
+    assert queue_job["project_id"] == project_id
+    assert queue_job["not_before"] == "2030-01-01T09:00:00+00:00"
+    assert queue_job["estimate_status"] == "done"
+    assert queue_job["estimate_seconds"] == 5400
+    assert queue_job["estimate_filament_grams"] == 12.5
+    for key in ("project_id", "not_before", "estimate_status", "estimate_seconds", "estimate_filament_grams"):
+        assert queue_job[key] == detail[key]
