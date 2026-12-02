@@ -72,7 +72,7 @@ export function LinkJobsModal({ projectId, projectName, projectStage, onClose, o
                   )}
                 </div>
               </div>
-              <button className="btn sm" disabled={busyId !== null} onClick={() => link(job)}>
+              <button className="btn sm" disabled={busyId !== null} onClick={() => void link(job)}>
                 {busyId === job.id ? 'Linking…' : 'Link'}
               </button>
             </div>

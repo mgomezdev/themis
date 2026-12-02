@@ -297,7 +297,7 @@ export function RemapModal({ payload, onDone, onCancel }: Props) {
               Cancel
             </button>
             <button
-              onClick={handleConfirm}
+              onClick={() => void handleConfirm()}
               disabled={!canConfirm}
               style={{ padding: '6px 16px', background: canConfirm ? 'var(--accent)' : 'var(--bg-2)', color: canConfirm ? 'var(--bg-0)' : 'var(--text-3)', border: 'none', borderRadius: 4, cursor: canConfirm ? 'pointer' : 'default' }}
             >

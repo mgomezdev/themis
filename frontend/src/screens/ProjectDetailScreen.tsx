@@ -265,7 +265,7 @@ export function ProjectDetailScreen() {
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                          title={project.price == null ? 'Set a price first' : 'Show the price, what has been paid and the balance in the customer portal'}>
                     <input type="checkbox" checked={project.price_visible} disabled={project.price == null}
-                           onChange={e => handlePriceVisible(e.target.checked)} />
+                           onChange={e => void handlePriceVisible(e.target.checked)} />
                     Show price to customer
                   </label>
                 )}
@@ -277,7 +277,7 @@ export function ProjectDetailScreen() {
                   <select className="input" style={{ fontSize: 12, padding: '1px 4px' }}
                           value={project.customer_id ?? ''}
                           onFocus={loadCustomers}
-                          onChange={e => handleCustomerChange(e.target.value)}>
+                          onChange={e => void handleCustomerChange(e.target.value)}>
                     <option value="">None</option>
                     {project.customer_id != null && !customers?.some(c => c.id === project.customer_id) && (
                       <option value={project.customer_id}>{project.customer_name ?? `Customer #${project.customer_id}`}</option>
@@ -297,7 +297,7 @@ export function ProjectDetailScreen() {
 
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               {NEXT_STAGE[project.stage] && (
-                <button className="btn sm" onClick={handlePromote}>
+                <button className="btn sm" onClick={() => void handlePromote()}>
                   Promote to {STAGE_LABEL[NEXT_STAGE[project.stage]!]}
                 </button>
               )}
@@ -400,7 +400,7 @@ export function ProjectDetailScreen() {
                 <button className="btn sm" onClick={() => setShowPrinterPicker(false)}>Cancel</button>
                 <button
                   className={eligibleKeys.length === 0 ? 'btn sm' : 'btn primary sm'}
-                  onClick={handleGenerate}
+                  onClick={() => void handleGenerate()}
                   title={eligibleKeys.length === 0
                     ? 'No printers selected — jobs will be created but not dispatched'
                     : undefined}
@@ -449,7 +449,7 @@ export function ProjectDetailScreen() {
                 <p style={{ color: 'var(--text-3)', marginTop: 0 }}>
                   This project isn't shared. Anyone with the link can view its status - no login required.
                 </p>
-                <button className="btn primary sm" onClick={handleCreateOrRegenerateShare} disabled={shareBusy}>
+                <button className="btn primary sm" onClick={() => void handleCreateOrRegenerateShare()} disabled={shareBusy}>
                   {shareBusy ? 'Creating…' : 'Create share link'}
                 </button>
               </div>
@@ -465,7 +465,7 @@ export function ProjectDetailScreen() {
                   />
                   <button
                     className="btn sm"
-                    onClick={() => navigator.clipboard.writeText(`${window.location.origin}/share/${share.token}`)}
+                    onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/share/${share.token}`)}
                   >
                     Copy
                   </button>
@@ -496,7 +496,7 @@ export function ProjectDetailScreen() {
                     <button
                       className="btn primary sm"
                       disabled={shareBusy}
-                      onClick={confirmAction === 'regenerate' ? handleCreateOrRegenerateShare : handleRevokeShare}
+                      onClick={() => void (confirmAction === 'regenerate' ? handleCreateOrRegenerateShare() : handleRevokeShare())}
                     >
                       Confirm
                     </button>
@@ -639,7 +639,7 @@ export function ProjectDetailScreen() {
                     <input
                       type="checkbox"
                       checked={part.allocated}
-                      onChange={e => toggleAllocated(part.id, e.target.checked)}
+                      onChange={e => void toggleAllocated(part.id, e.target.checked)}
                     />
                     <span style={{ fontSize: 12, color: part.allocated ? 'var(--ok)' : 'var(--text-4)' }}>
                       {part.allocated ? 'Yes' : 'No'}

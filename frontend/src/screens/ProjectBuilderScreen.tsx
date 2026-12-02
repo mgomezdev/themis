@@ -239,16 +239,16 @@ export function ProjectBuilderScreen() {
                    if (target === 'new') void newGroup(ids);
                    else dispatch({ type: 'moveItems', localIds: ids, groupId: target });
                  }}
-                 onNewGroup={() => newGroup()}
-                 onReorder={editing && projectId ? async ids => {
+                 onNewGroup={() => void newGroup()}
+                 onReorder={editing && projectId ? ids => void (async () => {
                    try { setGroups(await orderProjectGroups(projectId, ids)); } catch { setGroupsTick(t => t + 1); }
-                 } : undefined}
+                 })() : undefined}
                  newGroupDisabled={projectId ? undefined : 'Save the draft first to add groups'} />
   );
   const needsSave = (what: string) => (
     <div className="card" style={{ padding: 20, textAlign: 'center' }}>
       <div className="small muted" style={{ marginBottom: 10 }}>Save the draft to {what}.</div>
-      <button className="btn primary sm" onClick={handleSave} disabled={!canSave}>Save draft</button>
+      <button className="btn primary sm" onClick={() => void handleSave()} disabled={!canSave}>Save draft</button>
     </div>
   );
 
@@ -269,7 +269,7 @@ export function ProjectBuilderScreen() {
           <div className="row gap-3" role="status" style={{ alignItems: 'center', padding: '10px 14px', borderRadius: 6,
                                                             border: '1px solid var(--border-1)', background: 'var(--bg-1)' }}>
             <span className="small grow">This is a draft (a customer request). Promote it to planning to queue it.</span>
-            <button className="btn sm" onClick={promote}>Promote to planning</button>
+            <button className="btn sm" onClick={() => void promote()}>Promote to planning</button>
           </div>
         )}
         <ProjectMetaFields fields={draft} projectId={projectId} onChange={setFields} />
@@ -379,7 +379,7 @@ export function ProjectBuilderScreen() {
                      setTab(t);
                    }} />
       {generateError && (
-        <QueueError message={generateError} busy={generating || saving} onRetry={handleQueue} />
+        <QueueError message={generateError} busy={generating || saving} onRetry={() => void handleQueue()} />
       )}
     </div>
   );
@@ -394,7 +394,7 @@ export function ProjectBuilderScreen() {
           <div style={{ fontSize: 18, fontWeight: 600 }}>{name || 'New project'}</div>
           <div className="row gap-2">
             {isDraft && <span className="pill idle">Draft</span>}
-            <button className="btn ghost sm" onClick={handleSave} disabled={!canSave || !isDirty}>
+            <button className="btn ghost sm" onClick={() => void handleSave()} disabled={!canSave || !isDirty}>
               {saving && !generating ? 'Saving…' : 'Save draft'}
             </button>
           </div>
@@ -421,7 +421,7 @@ export function ProjectBuilderScreen() {
           {tab !== 'review'
             ? <button className="btn primary sm" onClick={() => setTab(ORDER[at + 1]!)}>Next →</button>
             : receipt ? <button className="btn primary sm" onClick={() => navigate('/queue')}>View queue</button> : (
-              <button className="btn primary sm" onClick={handleQueue} disabled={queueBlocked || !canSave}
+              <button className="btn primary sm" onClick={() => void handleQueue()} disabled={queueBlocked || !canSave}
                       title={isDraft ? 'Promote to planning before creating jobs' : undefined}>
                 {generating ? 'Queueing…' : 'Queue project'}
               </button>

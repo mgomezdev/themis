@@ -52,8 +52,8 @@ export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshK
       <div data-testid="print-groups">
         {error && <div style={{ color: 'var(--err)', fontSize: 13, marginBottom: 8 }}>{error}</div>}
         <GroupRow key={g.id} group={g} index={i} count={groups.length} groups={groups} printers={printers} items={[]} scoped
-                  onPatch={body => patch(g, body)} onMove={by => move(i, by)}
-                  onDelete={() => run(() => deleteProjectGroup(projectId, g.id))}
+                  onPatch={body => void patch(g, body)} onMove={by => void move(i, by)}
+                  onDelete={() => void run(() => deleteProjectGroup(projectId, g.id))}
                   onMoveItem={() => {}} />
       </div>
     );
@@ -71,17 +71,17 @@ export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshK
           <GroupRow key={g.id} group={g} index={i} count={groups.length} groups={groups} printers={printers}
                     items={items.filter(it => it.group_id === g.id
                                               || (g.is_default && !groups.some(x => x.id === it.group_id)))}   // ungrouped → Default
-                    onPatch={body => patch(g, body)}
-                    onMove={by => move(i, by)}
-                    onDelete={() => run(() => deleteProjectGroup(projectId, g.id))}
-                    onMoveItem={(itemId, groupId) => run(() => updateProjectItem(projectId, itemId, { group_id: groupId }))} />
+                    onPatch={body => void patch(g, body)}
+                    onMove={by => void move(i, by)}
+                    onDelete={() => void run(() => deleteProjectGroup(projectId, g.id))}
+                    onMoveItem={(itemId, groupId) => void run(() => updateProjectItem(projectId, itemId, { group_id: groupId }))} />
         ))}
       </div>
       <div className="row gap-2" style={{ marginTop: 12 }}>
         <input className="input" placeholder="New group name" value={newName} onChange={e => setNewName(e.target.value)}
                style={{ maxWidth: 240 }} />
         <button className="btn sm" disabled={!newName.trim()}
-                onClick={() => run(async () => { await createProjectGroup(projectId, newName.trim()); setNewName(''); })}>
+                onClick={() => void run(async () => { await createProjectGroup(projectId, newName.trim()); setNewName(''); })}>
           + New group
         </button>
       </div>

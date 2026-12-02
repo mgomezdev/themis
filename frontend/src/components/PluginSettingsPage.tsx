@@ -164,12 +164,12 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
       )}
 
       <FieldRow label={`Enable ${plugin.name}`} hint="When off, Themis ignores this plugin entirely.">
-        <Toggle checked={plugin.enabled} onChange={setEnabled} label={`Enable ${plugin.name}`} />
+        <Toggle checked={plugin.enabled} onChange={v => void setEnabled(v)} label={`Enable ${plugin.name}`} />
       </FieldRow>
       {plugin.enabled && unselected.map(p => (
         <FieldRow key={p.capability} label={`Use for ${p.capability}`}
                   hint={`Another provider is selected for ${p.capability} (or none). Only the selected one is used.`}>
-          <button className="btn sm" onClick={() => makeActive(p.capability)} disabled={busy}
+          <button className="btn sm" onClick={() => void makeActive(p.capability)} disabled={busy}
                   aria-label={unselected.length > 1 ? `Use ${plugin.name} for ${p.capability}` : `Use ${plugin.name}`}>Use {plugin.name}</button>
         </FieldRow>
       ))}
@@ -238,8 +238,8 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
       })}
 
       <div className="row gap-2" style={{ padding: '16px 0', alignItems: 'center' }}>
-        <button className="btn primary sm" onClick={save} disabled={busy}>Save</button>
-        {plugin.can_test_connection !== false && <button className="btn sm" onClick={test} disabled={busy}>Test connection</button>}
+        <button className="btn primary sm" onClick={() => void save()} disabled={busy}>Save</button>
+        {plugin.can_test_connection !== false && <button className="btn sm" onClick={() => void test()} disabled={busy}>Test connection</button>}
         {msg && <span role={msg.ok ? 'status' : 'alert'} className="small" style={{ color: msg.ok ? 'var(--ok)' : 'var(--err)' }}>{msg.text}</span>}
         {testMsg && <span data-testid="test-result" className="small" style={{ color: testMsg.ok ? 'var(--ok)' : 'var(--err)' }}>{testMsg.text}</span>}
       </div>

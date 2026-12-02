@@ -89,7 +89,7 @@ export function WebhookPage() {
       </FieldRow>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
         {saved && <span className="pill ok" style={{ alignSelf: 'center' }}>Saved</span>}
-        <button className="btn primary" disabled={saving} onClick={save}>
+        <button className="btn primary" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>

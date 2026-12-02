@@ -343,8 +343,7 @@ because they share one branch.
 - pyright `strict` per directory, starting with `services/queue/`: revisit after E1.
 - Branded IDs on the frontend, generated from `NewType` through OpenAPI `format` hints.
 - Typed-lint rules from `recommendedTypeChecked` not enabled in T3 (counts non-test / test, 2026-11-30). Enabled instead:
-  `no-floating-promises`, `await-thenable`, `no-misused-promises` (with `checksVoidReturn.attributes: false`).
-  - `no-misused-promises` `attributes` check (async JSX handlers): 186 / 0. Idiomatic React; revisit only if wanted.
+  `no-floating-promises`, `await-thenable`, `no-misused-promises` (X2 later turned `checksVoidReturn.attributes` on; no carve-outs remain).
   - `no-unnecessary-type-assertion`: 20 / 197 (autofixable).
   - `require-await`: 0 / 102 (async test mocks).
   - `no-unsafe-member-access` 26 / 54, `no-unsafe-assignment` 22 / 36, `no-unsafe-return` 32 / 14,

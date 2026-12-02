@@ -82,7 +82,7 @@ export function QuickAddMaintenanceModal({ printer, fleetModels, onClose, onSave
               {error}
             </div>
           )}
-          <MaintenanceItemForm draft={draft} catalog={fleetModels} onChange={handleDraftChange} onSave={handleSave} onCancel={onClose} />
+          <MaintenanceItemForm draft={draft} catalog={fleetModels} onChange={handleDraftChange} onSave={() => void handleSave()} onCancel={onClose} />
         </div>
       </div>
     </div>

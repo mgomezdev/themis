@@ -58,7 +58,7 @@ export function CostSettings() {
             <span className="muted small">$ per hour of logged labour (setup, post-processing, assembly, packing).</span>
           </label>
           <div className="row gap-2">
-            <button className="btn primary sm" disabled={!valid || saving} onClick={save}>{saving ? 'Saving…' : 'Save rates'}</button>
+            <button className="btn primary sm" disabled={!valid || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save rates'}</button>
             {msg && <span role={msg.ok ? 'status' : 'alert'} className="small" style={{ color: msg.ok ? 'var(--ok)' : 'var(--err)' }}>{msg.text}</span>}
           </div>
         </div>

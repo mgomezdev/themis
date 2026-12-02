@@ -74,11 +74,11 @@ export function FileEligibilityEditor({ fileId, onSaved }: { fileId: number; onS
       {confirmEmpty && (
         <div className="tiny" role="alert" style={{ color: 'var(--warn)' }}>
           No printer model is ticked — saving will mean no printer is allowed to run this file.
-          <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={save}>Save with no printers</button>
+          <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={() => void save()}>Save with no printers</button>
           <button className="btn sm" style={{ marginLeft: 4 }} onClick={() => setConfirmEmpty(false)}>Cancel</button>
         </div>
       )}
-      <button className="btn sm" disabled={busy || known === null} onClick={onSave}>Save eligibility</button>
+      <button className="btn sm" disabled={busy || known === null} onClick={() => void onSave()}>Save eligibility</button>
     </div>
   );
 }

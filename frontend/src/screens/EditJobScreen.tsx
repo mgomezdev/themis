@@ -276,7 +276,7 @@ export function EditJobScreen() {
           <div className="card" style={{ padding: 18 }}>
             <button className="btn primary w-full"
                     disabled={!isComplete || saving || !job}
-                    onClick={handleSave}>
+                    onClick={() => void handleSave()}>
               {Icons.check} {saving ? 'Saving…' : 'Save & re-queue'}
             </button>
             <button className="btn ghost sm" style={{ width: '100%', marginTop: 8 }}
@@ -332,7 +332,7 @@ export function EditJobScreen() {
                   className="btn ghost sm"
                   style={{ width: '100%' }}
                   disabled={verifyRunning || verifyPrinterId === null}
-                  onClick={runVerify}
+                  onClick={() => void runVerify()}
                 >
                   {verifyRunning ? 'Slicing…' : `${Icons.refresh} Run test slice`}
                 </button>

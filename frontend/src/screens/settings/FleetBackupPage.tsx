@@ -60,7 +60,7 @@ export function FleetBackupPage() {
           hint="Saves a JSON file with every printer's connection config, Orca profiles, and filament slot setup. Tokens and IPs are included — keep the file secure."
         >
           <div className="col gap-2">
-            <button className="btn primary sm" disabled={downloading} onClick={handleDownload} style={{ width: 'fit-content' }}>
+            <button className="btn primary sm" disabled={downloading} onClick={() => void handleDownload()} style={{ width: 'fit-content' }}>
               {React.cloneElement(SettingsIcons.backup, { size: 14 } as React.SVGProps<SVGSVGElement>)}
               {downloading ? 'Exporting…' : 'Download backup'}
             </button>
@@ -93,7 +93,7 @@ export function FleetBackupPage() {
                 type="file"
                 accept=".json,application/json"
                 style={{ display: 'none' }}
-                onChange={handleFileChange}
+                onChange={e => void handleFileChange(e)}
               />
             </div>
             {importErr && (

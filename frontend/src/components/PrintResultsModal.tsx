@@ -78,7 +78,7 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
         {error && <div style={{ color: 'var(--err)', fontSize: 13, marginTop: 10 }}>{error}</div>}
         <div className="row gap-2" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
           <button className="btn ghost sm" onClick={onClose}>Cancel</button>
-          <button className="btn primary sm" disabled={saving} onClick={submit}>
+          <button className="btn primary sm" disabled={saving} onClick={() => void submit()}>
             {saving ? 'Saving…' : onSubmit ? 'Save results' : 'Clear plate'}
           </button>
         </div>

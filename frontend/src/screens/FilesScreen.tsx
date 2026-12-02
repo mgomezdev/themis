@@ -314,8 +314,8 @@ export function FilesScreen() {
           tree={tree}
           openFolders={openFolders}
           toggleFolder={toggleFolder}
-          onNewFolder={handleNewFolder}
-          onDeleteFolder={handleDeleteFolder}
+          onNewFolder={() => void handleNewFolder()}
+          onDeleteFolder={() => void handleDeleteFolder()}
         />
 
         {/* RIGHT: header + toolbar + filters + grid */}
@@ -338,13 +338,13 @@ export function FilesScreen() {
               <label className="btn ghost sm" style={{ cursor: 'pointer' }}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.upload}</span>
                 Upload
-                <input type="file" style={{ display: 'none' }} onChange={handleUpload} />
+                <input type="file" style={{ display: 'none' }} onChange={e => void handleUpload(e)} />
               </label>
-              <button className="btn ghost sm" onClick={handleNewFolder}>
+              <button className="btn ghost sm" onClick={() => void handleNewFolder()}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.plus}</span>
                 New folder
               </button>
-              <button className="btn ghost sm" onClick={handleRescan}>
+              <button className="btn ghost sm" onClick={() => void handleRescan()}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.refresh}</span>
                 Rescan
               </button>
@@ -387,7 +387,7 @@ export function FilesScreen() {
                   <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.files}</span>
                   Move
                 </button>
-                <button className="btn ghost sm" onClick={bulkDelete}>
+                <button className="btn ghost sm" onClick={() => void bulkDelete()}>
                   <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.trash}</span>
                   Delete
                 </button>
@@ -490,11 +490,11 @@ export function FilesScreen() {
           file={selectedLive}
           tags={tags}
           onClose={closeDetails}
-          onRename={handleRename}
+          onRename={f => void handleRename(f)}
           onMove={handleMove}
-          onDelete={handleDelete}
-          onAddTag={handleAddTag}
-          onRemoveTag={handleRemoveTag}
+          onDelete={f => void handleDelete(f)}
+          onAddTag={(f, tagId) => void handleAddTag(f, tagId)}
+          onRemoveTag={(f, tagId) => void handleRemoveTag(f, tagId)}
           onUseInJob={handleUseInJob}
           onEligibilitySaved={refetch}
         />
@@ -503,7 +503,7 @@ export function FilesScreen() {
       {movePicker && (
         <FolderPicker
           count={movePicker.ids.length}
-          onPick={applyMove}
+          onPick={folder => void applyMove(folder)}
           onClose={() => setMovePicker(null)}
         />
       )}
@@ -512,7 +512,7 @@ export function FilesScreen() {
         <DeleteVersionsDialog
           file={deleteChoice.file}
           versions={deleteChoice.versions}
-          onChoose={finishDelete}
+          onChoose={choice => void finishDelete(choice)}
           onCancel={() => setDeleteChoice(null)}
         />
       )}

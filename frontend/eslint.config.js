@@ -38,9 +38,7 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/await-thenable": "error",
-      // `attributes: false`: async JSX handlers (`onClick={async () => ...}`) are idiomatic React and number ~186;
-      // conditionals and function-argument checks stay on.
-      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+      "@typescript-eslint/no-misused-promises": "error",
     },
   },
   {

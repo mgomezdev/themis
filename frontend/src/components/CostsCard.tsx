@@ -85,7 +85,7 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
                   <td>{fmtMinutes(l.minutes)}</td>
                   <td className="muted">{l.note ?? ''}</td>
                   <td className="text-right">
-                    <button className="btn ghost sm" aria-label={`Delete ${fmtMinutes(l.minutes)} labour entry`} onClick={() => remove(l)}>Delete</button>
+                    <button className="btn ghost sm" aria-label={`Delete ${fmtMinutes(l.minutes)} labour entry`} onClick={() => void remove(l)}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -94,7 +94,7 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
         </div>
       )}
 
-      <form onSubmit={add} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+      <form onSubmit={e => void add(e)} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
         <label className="col gap-1">
           <span className="label">Minutes</span>
           <input className="input" type="number" min="1" step="1" placeholder="45" style={{ width: 90 }}

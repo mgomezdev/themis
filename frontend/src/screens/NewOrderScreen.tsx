@@ -272,7 +272,7 @@ export function NewOrderScreen() {
 
           <div className="card" style={{ padding: 18 }}>
             <button className="btn primary w-full"
-                    disabled={saving || !customer.trim() || !title.trim()} onClick={handleSubmit}>
+                    disabled={saving || !customer.trim() || !title.trim()} onClick={() => void handleSubmit()}>
               {Icons.check} {editingId == null ? 'Create order' : 'Save changes'}
             </button>
             <button className="btn ghost sm" style={{ width: '100%', marginTop: 8 }}

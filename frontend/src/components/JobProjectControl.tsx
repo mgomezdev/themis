@@ -58,7 +58,7 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
           <button className="btn ghost sm min-0" onClick={() => navigate(`/projects/${projectId}`)}>
             {projectName ?? `Project #${projectId}`}
           </button>
-          <button className="btn ghost sm" disabled={busy} onClick={() => run(() => setJobProject(jobId, null))}>
+          <button className="btn ghost sm" disabled={busy} onClick={() => void run(() => setJobProject(jobId, null))}>
             Unlink
           </button>
         </div>
@@ -71,12 +71,12 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
             {(projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <button className="btn primary sm" disabled={busy || !choice}
-                  onClick={() => run(() => setJobProject(jobId, Number(choice)))}>
+                  onClick={() => void run(() => setJobProject(jobId, Number(choice)))}>
             Link
           </button>
           <input aria-label="New project name" placeholder="…or a new project name" value={newName}
                  onChange={e => setNewName(e.target.value)} />
-          <button className="btn sm" disabled={busy || !newName.trim()} onClick={createAndLink}>
+          <button className="btn sm" disabled={busy || !newName.trim()} onClick={() => void createAndLink()}>
             Create & link
           </button>
           <button className="btn ghost sm" onClick={() => setPicking(false)}>Cancel</button>

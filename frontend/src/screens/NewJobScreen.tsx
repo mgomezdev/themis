@@ -106,7 +106,7 @@ export function NewJobScreen() {
     setVersionPrompt(null);
   }
 
-  async function useCachedVersion(version: SlicedVersion) {
+  async function applyCachedVersion(version: SlicedVersion) {
     if (uploadedFileId == null || !file || versionPrompt?.fileId !== uploadedFileId) return;
     const model = { id: uploadedFileId, info: file };
     setUploading(true);
@@ -386,7 +386,7 @@ export function NewJobScreen() {
         <div className="tone-warn tint" role="alert" data-testid="eligibility-prompt" style={{ padding: '10px 14px', borderRadius: 8, fontSize: 13 }}>
           <div>{eligibilityPrompt}</div>
           <div className="row gap-2" style={{ marginTop: 8 }}>
-            <button className="btn primary sm" disabled={submitting} onClick={() => doCreate(true)}>Send anyway — I confirm it fits</button>
+            <button className="btn primary sm" disabled={submitting} onClick={() => void doCreate(true)}>Send anyway — I confirm it fits</button>
             <button className="btn ghost sm" onClick={() => setEligibilityPrompt(null)}>Cancel</button>
           </div>
         </div>
@@ -445,7 +445,7 @@ export function NewJobScreen() {
                       key={f.id}
                       className="btn ghost"
                       style={{ justifyContent: 'space-between', width: '100%' }}
-                      onClick={() => selectLibraryFile(f.id)}>
+                      onClick={() => void selectLibraryFile(f.id)}>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {f.original_filename}
                       </span>
@@ -480,7 +480,7 @@ export function NewJobScreen() {
               type="file"
               accept=".3mf,.stl,.gcode"
               style={{ display: 'none' }}
-              onChange={e => handleFile(e.target.files?.[0])}
+              onChange={e => void handleFile(e.target.files?.[0])}
             />
           </div>
 
@@ -490,7 +490,7 @@ export function NewJobScreen() {
                 Printing cached gcode <b>{cachedFrom.version.name}</b> (sliced from {cachedFrom.model.name}).
                 {cachedFrom.version.stale && <> {staleLabels(cachedFrom.version.stale_reasons).join(', ')}.</>}
               </span>
-              <button className="btn ghost sm" onClick={resliceInstead}>Reslice instead</button>
+              <button className="btn ghost sm" onClick={() => void resliceInstead()}>Reslice instead</button>
             </div>
           )}
 
@@ -500,7 +500,7 @@ export function NewJobScreen() {
               plate={versionPrompt.plate}
               versions={versionPrompt.versions}
               useLatest={queueConfig?.slice_cache_use_latest_settings ?? true}
-              onUse={useCachedVersion}
+              onUse={version => void applyCachedVersion(version)}
               onReslice={dismissPrompt}
             />
           )}
@@ -610,7 +610,7 @@ export function NewJobScreen() {
               className="btn primary"
               style={{ width: '100%' }}
               disabled={!isComplete || submitting}
-              onClick={() => doCreate()}>
+              onClick={() => void doCreate()}>
               {submitting
                 ? 'Adding to queue…'
                 : <>{Icons.check} Add {selectedPlateIds.length || ''} job{selectedPlateIds.length === 1 ? '' : 's'} to queue</>

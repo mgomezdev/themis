@@ -265,7 +265,7 @@ export function JobDetailPanel({
                   className="btn sm primary"
                   style={{ width: '100%' }}
                   disabled={verifyRunning || verifyPrinterId === null}
-                  onClick={runVerify}
+                  onClick={() => void runVerify()}
                 >
                   <span style={verifyRunning ? { display: 'inline-flex', animation: 'spin 1s linear infinite' } : undefined}>
                     {Icons.refresh}

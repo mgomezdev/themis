@@ -133,7 +133,7 @@ function ProjectCard({
         <button className="btn sm" onClick={onEdit} style={{ flex: 1 }}>Edit</button>
         <button
           className="btn primary sm"
-          onClick={handleGenerate}
+          onClick={e => void handleGenerate(e)}
           disabled={generating || project.items.length === 0 || project.stage === 'draft'}
           title={project.stage === 'draft' ? 'Promote to planning before creating jobs' : undefined}
           style={{ flex: 1 }}
@@ -235,7 +235,7 @@ export function ProjectsScreen() {
               project={p}
               onOpen={() => navigate(`/projects/${p.id}`)}
               onEdit={() => navigate(`/projects/${p.id}/edit`)}
-              onDelete={() => handleDelete(p.id)}
+              onDelete={() => void handleDelete(p.id)}
               onGenerate={() => handleGenerate(p.id)}
             />
           ))}

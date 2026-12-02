@@ -78,7 +78,7 @@ export function PaymentsCard({ projectId, price, onChanged }: {
                   <td className="text-right">{fmtMoney(p.amount)}</td>
                   <td className="text-right">
                     <button className="btn ghost sm" aria-label={`Delete payment of ${fmtMoney(p.amount)}`}
-                            onClick={() => remove(p)}>Delete</button>
+                            onClick={() => void remove(p)}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -87,7 +87,7 @@ export function PaymentsCard({ projectId, price, onChanged }: {
         </div>
       )}
 
-      <form onSubmit={add} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+      <form onSubmit={e => void add(e)} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
         <label className="col gap-1">
           <span className="label">Amount</span>
           <input className="input" type="number" min="0" step="0.01" placeholder="0.00" style={{ width: 110 }}

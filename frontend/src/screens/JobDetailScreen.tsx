@@ -490,11 +490,11 @@ export function JobDetailScreen() {
                   value={startInput}
                   onChange={e => setStartInput(e.target.value)}
                 />
-                <button className="btn sm" disabled={savingStart} onClick={() => saveStart(startInput)}>
+                <button className="btn sm" disabled={savingStart} onClick={() => void saveStart(startInput)}>
                   {savingStart ? 'Saving…' : 'Save'}
                 </button>
                 {job.not_before && (
-                  <button className="btn ghost sm" disabled={savingStart} onClick={() => saveStart('')}>
+                  <button className="btn ghost sm" disabled={savingStart} onClick={() => void saveStart('')}>
                     Start as soon as possible
                   </button>
                 )}
@@ -519,7 +519,7 @@ export function JobDetailScreen() {
                 value={costInput}
                 onChange={e => setCostInput(e.target.value)}
               />
-              <button className="btn sm" disabled={savingCost} onClick={handleSaveCost}>
+              <button className="btn sm" disabled={savingCost} onClick={() => void handleSaveCost()}>
                 {savingCost ? 'Saving…' : 'Save'}
               </button>
             </div>
@@ -592,7 +592,7 @@ export function JobDetailScreen() {
                 className="btn primary sm"
                 style={{ width: '100%' }}
                 disabled={unblocking}
-                onClick={handleUnblock}
+                onClick={() => void handleUnblock()}
               >
                 {Icons.refresh} Unblock — retry at top of queue
               </button>
@@ -634,7 +634,7 @@ export function JobDetailScreen() {
                       className="btn primary sm"
                       style={{ flex: 1 }}
                       disabled={completing || completePrinterId == null}
-                      onClick={handleCompleteManually}
+                      onClick={() => void handleCompleteManually()}
                     >
                       {completing ? 'Slicing…' : 'Confirm'}
                     </button>
@@ -658,7 +658,7 @@ export function JobDetailScreen() {
                 className="btn ghost sm"
                 style={{ width: '100%', color: 'var(--err)' }}
                 disabled={cancelling}
-                onClick={handleCancel}
+                onClick={() => void handleCancel()}
               >
                 {Icons.trash} {job.status === 'failed' ? 'Remove failed job' : 'Remove from queue'}
               </button>
