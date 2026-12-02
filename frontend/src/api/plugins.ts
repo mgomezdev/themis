@@ -200,25 +200,31 @@ export async function restartThemis(force: boolean): Promise<{ restarting: boole
 interface Store { data: PluginList | null; loaded: boolean }
 let store: Store = { data: null, loaded: false };
 let inflight: Promise<void> | null = null;
+let stale = false;          // an invalidation arrived while a fetch was in flight: that fetch may predate the change
 const listeners = new Set<() => void>();
 
 function emit(next: Store) { store = next; listeners.forEach(l => l()); }
 
 function load(): Promise<void> {
   if (!inflight) {
+    stale = false;
     inflight = fetchPlugins()
       .then(data => emit({ data, loaded: true }))
       .catch(() => emit({ data: store.data, loaded: true }))      // unreachable / no permission: behave as "no plugins"
-      .finally(() => { inflight = null; });
+      .finally(() => { inflight = null; if (stale) void load(); });
   }
   return inflight;
 }
 
-/** Drop the cached plugin list and refetch (after a plugin or slot change). */
-export function invalidatePlugins(): void { void load(); }
+/** Drop the cached plugin list and refetch (after a plugin or slot change). A fetch already in flight may have read the
+ *  server before this change landed, so it is followed by a fresh one rather than reused as the answer. */
+export function invalidatePlugins(): void {
+  if (inflight) stale = true;
+  void load();
+}
 
 /** Forget everything (tests). */
-export function resetPluginStore(): void { store = { data: null, loaded: false }; inflight = null; }
+export function resetPluginStore(): void { store = { data: null, loaded: false }; inflight = null; stale = false; }
 
 function subscribe(l: () => void) {
   listeners.add(l);

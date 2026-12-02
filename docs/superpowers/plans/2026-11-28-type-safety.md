@@ -351,3 +351,37 @@ because they share one branch.
     `no-unsafe-argument` 12 / 5, `no-unsafe-call` 0 / 4.
   - `no-base-to-string`: 13 / 5. `prefer-promise-reject-errors`: 2 / 0. `restrict-template-expressions`: 1 / 0.
   - `unbound-method`: 0 / 1. `no-redundant-type-constituents`: 0 / 1.
+
+## Track X: follow-ups (requested 2026-12-01)
+Each agent runs in its own git worktree (`isolation: "worktree"`): it sets up its own `backend/.venv` and runs `npm ci` in
+`frontend/` before its gates. Agents can run in parallel; the main session lands them on the session branch one PR at a time,
+merging `develop` in and regenerating `openapi.json` / `schema*.gen.ts` where two phases touch them.
+
+### X1: queue cards read fields `/queue` never sends (bug fix, user-visible)
+- QueueScreen reads `project_id`, `not_before` and `estimate_*` from `/queue` rows; `QueueJobOut` has never sent them, so queue
+  cards never show the project name, the not-before time or slice estimates. Add them to the backend response (from the same
+  source the job detail uses), regenerate the contract, drop the optional fallbacks in the frontend types that hid the gap.
+- Tests: a backend test that `/queue` carries each field with the real value; a frontend test that the card renders them.
+- Gates: backend + frontend + contract + real-backend e2e.
+
+### X2: `no-misused-promises` for async JSX handlers
+- Turn `checksVoidReturn.attributes` back on and fix the ~186 sites without behaviour change (wrap: `onClick={() => void f()}`,
+  or a shared helper). No `await`, `.catch` or disable added. Remove the item from "Deferred".
+- Gates: frontend.
+
+### X3: drop the test-double shim from `client.ts`
+- `liftFake`/`fakeBodies` exist only so tests' bare `{ ok, json() }` fetch doubles keep working. Make those tests answer with
+  real `Response`s (via `src/test/fetchStub.ts` `Reply` or `new Response`), then delete the shim. No assertion changes.
+- Gates: frontend.
+
+### X4: flaky `e2e/local-inventory.spec.ts:102`
+- Fails under parallel load, passes alone. Find the root cause (shared state, ordering, a missing wait) and fix it; no retries,
+  no skip, no longer timeout as the fix.
+- Gates: frontend e2e (run the full mocked suite several times).
+
+### X5: backend response-schema gaps
+- Response models for `PUT /capabilities/{cap}/provider` and `PUT /alarms/settings`; `PluginsOut.selections` as
+  `dict[str, str | None]`; `Literal`/`StrEnum` for the string fields the frontend narrows with `Refine` (severity, mode, status,
+  kind, scope, …) where the backend's value set is closed, then drop those `Refine` overrides. `GET /laminus/catalog` stays
+  allowlisted (pre-serialized bytes). Response bodies byte-identical (parity recorder).
+- Gates: backend + frontend + contract + real-backend e2e.
