@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from .common import ApiModel, DeletedOut, Number
+from .literals import CustomerProjectStatus, PaymentStatus, ProjectStage
 from .projects import ProjectCostsOut
 
 
@@ -30,17 +31,17 @@ class CustomerListItemOut(CustomerOut):
 class CustomerProjectOut(ApiModel):
     id: int
     name: str
-    stage: str
+    stage: ProjectStage
     on_hold: bool
     due_date: str | None
     created_at: str
     updated_at: str
     jobs_total: int
     jobs_complete: int
-    status: str
+    status: CustomerProjectStatus
     price: Number | None
     amount_paid: Number | None
-    payment_status: str
+    payment_status: PaymentStatus
     filament_cost_total: Number | None
     costs: ProjectCostsOut
     outstanding: Number

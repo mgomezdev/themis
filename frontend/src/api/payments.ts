@@ -12,11 +12,11 @@ export type PaymentMethod = typeof PAYMENT_METHODS[number]['value'];
 
 export const methodLabel = (m: string): string => PAYMENT_METHODS.find(p => p.value === m)?.label ?? m;
 
-// `method` is a string the client narrows; `received_on` is YYYY-MM-DD, the day the money arrived.
-export type ProjectPayment = Refine<Omit<Schemas['PaymentOut'], 'project_name'>, { method: PaymentMethod }>;
+// `received_on` is YYYY-MM-DD, the day the money arrived.
+export type ProjectPayment = Omit<Schemas['PaymentOut'], 'project_name'>;
 
 /** A payment in a customer's cross-project history (`GET /customers/{id}/payments`). */
-export type CustomerPayment = Refine<Schemas['PaymentOut'], { method: PaymentMethod; project_name: string }>;
+export type CustomerPayment = Refine<Schemas['PaymentOut'], { project_name: string }>;
 
 export type NewPayment = RequestSchemas['PaymentCreate'];
 

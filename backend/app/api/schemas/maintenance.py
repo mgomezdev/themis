@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from .common import ApiModel, Number
+from .literals import MaintenanceScope, TriggerType
 
 
 class TriggerOut(ApiModel):
     id: int
-    trigger_type: str
+    trigger_type: TriggerType
     amount: Number
     unit: str | None
 
@@ -14,7 +15,7 @@ class TriggerOut(ApiModel):
 class MaintenanceItemOut(ApiModel):
     id: int
     name: str
-    scope: str
+    scope: MaintenanceScope
     machine_vendor: str | None
     machine_model: str | None
     enabled: bool
@@ -23,7 +24,7 @@ class MaintenanceItemOut(ApiModel):
 
 
 class TemplateTriggerOut(ApiModel):
-    trigger_type: str
+    trigger_type: TriggerType
     amount: Number
     unit: str | None
 

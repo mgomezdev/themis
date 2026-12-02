@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from types import ModuleType
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, get_args
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -17,7 +17,10 @@ from .capabilities.definition import CAP_ID_RE, CapabilityDef
 
 HOST_API = 1
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
-RENDERERS = ("default", "schema", "component")
+Renderer = Literal["default", "schema", "component"]
+UiMode = Literal["section", "page"]
+NavPlacement = Literal["settings", "main"]
+RENDERERS: tuple[str, ...] = get_args(Renderer)
 
 
 class PluginError(Exception):
@@ -30,7 +33,7 @@ class UiTab:
     label: str
     # default   -> the shared default plugin page; schema -> a generic form/table from a schema the plugin serves at
     # GET /api/v1/plugins/{id}/ui/{tab_id}; component -> a React component compiled into Themis (bundled plugins only)
-    renderer: Literal["default", "schema", "component"] = "default"
+    renderer: Renderer = "default"
     # component tabs only: the key of the compiled-in React component (frontend `plugins/registry.ts`) and the capability
     # feature flag the plugin must declare for the tab to exist. Core names no plugin id; the plugin declares both.
     component: str | None = None
@@ -40,9 +43,9 @@ class UiTab:
 @dataclass(frozen=True)
 class UiContribution:
     # "section": a collapsible section on Settings -> Plugins; "page": its own sidebar entry with tabs.
-    mode: Literal["section", "page"] = "section"
+    mode: UiMode = "section"
     nav_label: str | None = None
-    nav_placement: Literal["settings", "main"] = "settings"
+    nav_placement: NavPlacement = "settings"
     nav_icon: str | None = None
     tabs: tuple[UiTab, ...] = ()
     # (old absolute app URL, tab id): the frontend redirects the old URL to /plugins/{id}/{tab}

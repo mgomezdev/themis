@@ -167,12 +167,11 @@ export type StatusKey =
   | 'paused' | 'error' | 'offline' | 'idle' | 'ready' | 'complete'
   | 'hold' | 'in_progress' | 'partial' | 'blocked' | 'failed' | 'cancelled';
 
-// `kind` and the cached version's `filament_presets` are looser in the OpenAPI schema (plain string / JSON), so they are narrowed here.
+// The cached version's `filament_presets` is JSON in the OpenAPI schema, so it is narrowed here.
 /** `kind`: 3mf / stl = sliceable model; gcode / gcode_3mf = pre-sliced (BIZ-190). `sliced_version_count`: how many cached versions this model has (BIZ-196).
  *  `sliced_version`: set when this file IS a cached version of a model. `eligibility` (pre-sliced G-code only, BIZ-263): `known` false =
  *  legacy/unknown machine eligibility; `model_uuids` = printer models it may be sent to (registry ids); null for model files. */
 export type LibraryFile = Refine<Schemas['LibraryFileOut'], {
-  kind: 'stl' | '3mf' | 'gcode' | 'gcode_3mf';
   sliced_version: SlicedVersionSummary | null;
 }>;
 

@@ -4,14 +4,14 @@ import { fetchPrinters, fetchMachineCatalog, type ApiPrinter, type MachinePreset
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
-export type TriggerType = 'calendar' | 'job_time' | 'job_count';
+export type TriggerType = Schemas['TriggerOut']['trigger_type'];
 export type CalendarUnit = 'hours' | 'days' | 'weeks' | 'months';
 
-// `trigger_type`, `unit` and `scope` are plain strings in the OpenAPI schema; the backend only emits these values. `id` is absent on a
+// `unit` is a plain string in the OpenAPI schema (nothing validates it on input). `id` is absent on a
 // trigger the client is still composing (the same shape is sent back when replacing a trigger set).
-export type MaintenanceTrigger = Refine<Schemas['TriggerOut'], { id?: number; trigger_type: TriggerType; unit: CalendarUnit | null }>;
+export type MaintenanceTrigger = Refine<Schemas['TriggerOut'], { id?: number; unit: CalendarUnit | null }>;
 
-export type MaintenanceItem = Refine<Schemas['MaintenanceItemOut'], { scope: 'general' | 'model'; triggers: MaintenanceTrigger[] }>;
+export type MaintenanceItem = Refine<Schemas['MaintenanceItemOut'], { triggers: MaintenanceTrigger[] }>;
 
 export type MaintenanceTemplate = Refine<Schemas['MaintenanceTemplateOut'], { triggers: MaintenanceTrigger[] }>;
 

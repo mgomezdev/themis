@@ -11,6 +11,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, Number, OpenModel
+from .literals import PendingWriteSource, PendingWriteStatus
 
 
 class InvMaterialOut(OpenModel):
@@ -106,12 +107,12 @@ class PendingWriteOut(ApiModel):
     target_g: Number
     job_id: int | None
     printer_id: int | None
-    source: str
+    source: PendingWriteSource
     created_at: str
     attempts: int
     last_attempt_at: str | None
     last_error: str | None
-    status: str
+    status: PendingWriteStatus
     pre_weight_g: Number | None
     conflict_current_g: Number | None
 

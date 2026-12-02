@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
+from .literals import OrderStatus, PaymentStatus
 
 
 class OrderJobOut(ApiModel):
@@ -25,9 +26,9 @@ class OrderOut(ApiModel):
     on_hold: bool
     parts: list[JsonObject]
     amount_paid: Number | None
-    payment_status: str
+    payment_status: PaymentStatus
     filament_cost_total: Number | None
-    status: str
+    status: OrderStatus
     progress: Number
     job_count: int
     created_at: str

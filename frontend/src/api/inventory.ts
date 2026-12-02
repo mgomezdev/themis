@@ -56,10 +56,7 @@ export type InventorySettings = Schemas['InventorySettingsOut'];
 export type LowStockConfig = Schemas['LowStockOut'];
 
 /** `pre_weight_g`: the weight this target was computed from; `conflict_current_g` (status `conflict`): the weight found in the inventory instead. */
-export type PendingWrite = Refine<Schemas['PendingWriteOut'], {
-  source: 'queue' | 'manual_complete';
-  status: 'pending' | 'conflict' | 'applied' | 'superseded' | 'discarded';
-}>;
+export type PendingWrite = Schemas['PendingWriteOut'];
 export type ConflictChoice = 'themis' | 'provider' | 'subtract';
 
 export type SuspendedSpool = Schemas['SuspendedSpoolOut'];

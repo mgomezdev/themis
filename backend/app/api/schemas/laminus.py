@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import JsonValue
 
 from .common import ApiModel, Number
+from .literals import CatalogState, JobRemapKind, PrinterRemapKind
 
 
 class LaminusHealthOut(ApiModel):
@@ -34,7 +35,7 @@ class CatalogStatusOut(ApiModel):
     laminus_configured: bool
     laminus: LaminusHealthOut | None
     catalog_counts: CatalogCountsOut | None
-    status: str
+    status: CatalogState
 
 
 class CatalogSyncedOut(ApiModel):
@@ -45,7 +46,7 @@ class CatalogSyncedOut(ApiModel):
 class PendingPrinterRemapOut(ApiModel):
     field: str
     stale_value: str
-    options_kind: str
+    options_kind: PrinterRemapKind
     required: bool
     affected_printer_ids: list[int]
     affected_printer_names: list[str]
@@ -56,7 +57,7 @@ class PendingPrinterRemapOut(ApiModel):
 class PendingJobRemapOut(ApiModel):
     field: str
     stale_value: str
-    options_kind: str
+    options_kind: JobRemapKind
     required: bool
     affected_config_ids: list[int]
     affected_file_names: list[str]

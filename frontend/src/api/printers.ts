@@ -26,7 +26,6 @@ export type PrinterType = Refine<Schemas['PrinterTypeOut'], {
 /** A registry entry (`GET /printer-models`): a stable UUID plus whether the model is usable right now. */
 export type PrinterModelEntry = Refine<Schemas['PrinterModelListItem'], {
   bed_mm: [number, number];
-  dormant_reason: 'plugin_removed' | 'plugin_disabled' | 'model_removed' | null;
   slicer_profile_count?: number;      // slicer machine profiles mapped for this model (BIZ-294); absent on a PATCH response
 }>;
 
@@ -258,7 +257,7 @@ export interface PlateResultsIn {
 
 export type PlateClearedOut = Refine<Schemas['PlateClearedOut'], {
   /** Finished plates cleared without results: the default applied to each (see Settings → Print defaults). */
-  assumed?: (Refine<Schemas['AssumedPlate'], { result: 'assumed_good' | 'assumed_failed' }>)[] | null;
+  assumed?: Schemas['AssumedPlate'][] | null;
 }>;
 
 /** The project job whose results are still to report on this printer's plate; `job_id` null = nothing to ask. */

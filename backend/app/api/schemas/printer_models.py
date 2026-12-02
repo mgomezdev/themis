@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .common import ApiModel, Number
+from .literals import Flow, ModelDormantReason
 
 
 class PrinterModelOut(ApiModel):
@@ -16,7 +17,7 @@ class PrinterModelOut(ApiModel):
     toolheads: int
     enabled: bool
     dormant: bool
-    dormant_reason: str | None
+    dormant_reason: ModelDormantReason | None
     printer_count: int
     default_slicer_plugin_id: str | None
 
@@ -31,7 +32,7 @@ class SlicerMappingOut(ApiModel):
     model_uuid: str
     provider_plugin_id: str
     nozzle_diameter_mm: Number
-    flow: str
+    flow: Flow
     machine_profile: str
     is_default: bool
 

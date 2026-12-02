@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
-export type Severity = 'info' | 'warning' | 'error' | 'fatal';
+export type Severity = Schemas['AlarmSettingsOut']['min_severity'];
 export const SEVERITIES: Severity[] = ['info', 'warning', 'error', 'fatal'];
 
-// `severity` and `worst` are plain strings in the OpenAPI schema; the backend only emits the `Severity` values.
+// An alarm's own `severity` / `worst` stay plain strings in the schema: a printer plugin reports them and nothing validates them
+// (`services/alarms.rank` maps an unknown one to the lowest), so only the settings route, which does, is typed with the union.
 export type PrinterAlarm = Refine<Schemas['AlarmOut'], { severity: Severity }>;
 
 export type AlarmSummary = Refine<Schemas['AlarmSummaryOut'], {
@@ -32,7 +33,7 @@ export function acknowledgeAll(printerId?: number): Promise<Schemas['Acknowledge
   return request(api.POST('/api/v1/alarms/acknowledge-all', { params: { query: printerId != null ? { printer_id: printerId } : {} } }));
 }
 
-export function getAlarmSettings(): Promise<Refine<Schemas['AlarmSettingsOut'], { min_severity: Severity; severities: Severity[] }>> {
+export function getAlarmSettings(): Promise<Schemas['AlarmSettingsOut']> {
   return request(api.GET('/api/v1/alarms/settings'));
 }
 

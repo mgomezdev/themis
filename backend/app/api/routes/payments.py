@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Literal, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -12,12 +12,13 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import Project, ProjectPayment
 from ..schemas.common import DeletedOut
+from ..schemas.literals import PaymentMethod
 from ..schemas.payments import PaymentOut
 from ...services.payments import adopt_manual_amount, payment_dict, sync_project_totals
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/payments", tags=["payments"])
 
-Method = Literal["cash", "card", "bank_transfer", "check", "other"]
+Method = PaymentMethod
 
 
 def _today() -> date:

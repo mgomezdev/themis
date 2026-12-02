@@ -2,21 +2,18 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { api, apiFetch, errorInfo, makeRequest, uploadForm, type ErrorInfo } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 
-export type PluginRenderer = 'default' | 'schema' | 'component';
-// Several string-valued fields (`renderer`, `mode`, `status`, ...) are plain `string` in the OpenAPI schema; the backend only emits the values below.
+export type PluginRenderer = Schemas['PluginUiTabOut']['renderer'];
 /** `component` tabs: the registry key of the compiled-in component, and the capability feature the plugin must declare. */
-export type PluginTab = Refine<Schemas['PluginUiTabOut'], { renderer: PluginRenderer; component?: string | null; requires?: string | null }>;
+export type PluginTab = Refine<Schemas['PluginUiTabOut'], { component?: string | null; requires?: string | null }>;
 /** `redirects`: old absolute app URLs -> the tab of this plugin that replaced them. `connection_status`: the settings page shows a
  *  persistent connection-state pill (probed via the plugin's test endpoint on load). */
 export type PluginUi = Refine<Schemas['PluginUiOut'], {
-  mode: 'section' | 'page';
-  nav_placement: 'settings' | 'main';
   tabs: PluginTab[];
   redirects?: { from: string; tab: string }[] | null;
   connection_status?: boolean | null;
 }>;
 
-/** A plugin may name why a connection test came out as it did. */
+/** A plugin may name why a connection test came out as it did (plugin-defined, so `state` stays free-form in the schema). */
 export type ConnectionState = 'unconfigured' | 'unavailable' | 'healthy';
 /** The keys of a connection-test response the settings page's state pill reads. */
 export type PluginTestResult = Refine<Schemas['PluginTestOut'], { message?: string | null; version?: string; state?: ConnectionState }>;
@@ -24,10 +21,7 @@ export type PluginConnectionResult = Pick<PluginTestResult, 'ok' | 'state'>;
 
 /** `selected`: this plugin is the stored choice for the capability. `mode`: `routed` / `fan_out` capabilities have no single selected
  *  provider: every enabled one serves them. */
-export type PluginProvides = Refine<Schemas['PluginProvideOut'], {
-  mode?: 'exclusive' | 'routed' | 'choose_one' | 'fan_out';
-  status: 'serving' | 'waiting' | 'error' | 'disabled' | 'none_selected' | 'no_provider' | 'dormant' | 'not_selected';
-}>;
+export type PluginProvides = Refine<Schemas['PluginProvideOut'], { mode?: Schemas['PluginProvideOut']['mode'] }>;
 export type CapabilityRef = Schemas['PluginRefOut'];
 
 export type PluginDiagnostic = Schemas['PluginDiagnosticOut'];
@@ -70,12 +64,11 @@ export interface JsonSchemaProperty {
 }
 export interface JsonSchema { properties?: Record<string, JsonSchemaProperty>; required?: string[]; $defs?: Record<string, JsonSchemaProperty> }
 
-export type PluginInstall = Refine<Schemas['PluginInstallInfoOut'], { status: 'pending_restart' | 'active' | 'error' | 'pending_removal' }>;
+export type PluginInstall = Schemas['PluginInstallInfoOut'];
 
-export type PendingChange = Refine<Schemas['PluginPendingOut'], { change: 'install' | 'update' | 'uninstall' }>;
+export type PendingChange = Schemas['PluginPendingOut'];
 
-// `selections` is `Record<string, string>` in the schema but a capability with no provider selected is `null` here.
-export type PluginList = Refine<Schemas['PluginsOut'], { plugins: PluginSummary[]; selections: Record<string, string | null>; pending?: PendingChange[] }>;
+export type PluginList = Refine<Schemas['PluginsOut'], { plugins: PluginSummary[]; pending?: PendingChange[] }>;
 
 /** `secrets` is write-only: omit a key to keep the stored value, "" to clear it. */
 export type PluginUpdate = RequestSchemas['PluginUpdate'];
@@ -132,8 +125,8 @@ export function featuresOf(plugin: Pick<PluginSummary, 'provides'>, capability?:
 
 // ---- installation (admin session only) ----
 
-export type InstallPreview = Refine<Schemas['InstallPreviewDetailOut'], { source: 'upload' | 'github' }>;
-type InstallPreviewResult = Refine<Schemas['InstallPreviewOut'], { preview: InstallPreview }>;
+export type InstallPreview = Schemas['InstallPreviewDetailOut'];
+type InstallPreviewResult = Schemas['InstallPreviewOut'];
 export interface GithubSource { repo_url: string; ref?: string; subdir?: string }
 
 export async function previewUpload(file: File): Promise<InstallPreview> {

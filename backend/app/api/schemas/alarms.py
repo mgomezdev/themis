@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .common import ApiModel
+from .literals import Severity
 
 
 class AlarmOut(ApiModel):
@@ -33,8 +34,8 @@ class AlarmSummaryOut(ApiModel):
 
 
 class AlarmSettingsOut(ApiModel):
-    min_severity: str
-    severities: list[str]
+    min_severity: Severity
+    severities: list[Severity]
 
 
 class AcknowledgedAllOut(ApiModel):

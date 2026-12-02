@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ...enums import JobStatus
 from .common import ApiModel, Number
+from .literals import ProjectStage
 
 
 class PortalItemOut(ApiModel):
@@ -41,7 +42,7 @@ class PortalProjectOut(ApiModel):
     id: int
     name: str
     notes: str | None
-    stage: str
+    stage: ProjectStage
     due_date: str | None
     created_at: str
     updated_at: str

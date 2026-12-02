@@ -47,7 +47,7 @@ def test_a_loaded_plugin_keeps_redirects_and_connection_status():
           "redirects": [{"from": "/old", "tab": "t"}], "connection_status": False}
     loaded = {"id": "p", "name": "p", "version": "1", "can_test_connection": True, "description": "d", "docs_url": None, "source": "bundled",
               "loaded": True, "install": None,
-              "provides": [{"capability": "c", "version": 1, "features": ["f"], "selected": True, "mode": "exclusive", "status": "ready",
+              "provides": [{"capability": "c", "version": 1, "features": ["f"], "selected": True, "mode": "exclusive", "status": "serving",
                             "waiting_on": []}],
               "requires": [{"capability": "c", "min_version": 1}], "optional": [], "defines": ["d"], "ui": ui,
               "diagnostics": [{"scope": "ui.tab.t", "message": "m"}], "enabled": True, "active": True, "error": "boom"}

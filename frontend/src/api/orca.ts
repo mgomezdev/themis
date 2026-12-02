@@ -42,10 +42,9 @@ export const getOrcaCatalog = (): Promise<OrcaCatalog> =>
     return r.json();
   });
 
-// `status` is a plain string in the OpenAPI schema and the sidecar's health fields are free-form JSON, so they are narrowed here.
+// The sidecar's health fields are free-form JSON in the OpenAPI schema, so they are narrowed here.
 export type OrcaCatalogStatus = Refine<Schemas['CatalogStatusOut'], {
   laminus: { catalog_loaded: boolean; catalog_building: boolean; profile_count: number | null } | null;
-  status: 'online' | 'building' | 'offline' | 'unconfigured';
 }>;
 
 export const getOrcaCatalogStatus = (): Promise<OrcaCatalogStatus> =>

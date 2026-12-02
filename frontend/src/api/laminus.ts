@@ -3,9 +3,8 @@ import type { Refine, Schemas } from './schemaTypes';
 
 export type SyncOk = Schemas['CatalogSyncedOut'];
 
-// `options_kind` is a plain string in the OpenAPI schema; the backend only emits these values.
-export type PrinterPendingEntry = Refine<Schemas['PendingPrinterRemapOut'], { options_kind: 'machine' | 'filament' }>;
-export type JobPendingEntry = Refine<Schemas['PendingJobRemapOut'], { options_kind: 'process' | 'filament' }>;
+export type PrinterPendingEntry = Schemas['PendingPrinterRemapOut'];
+export type JobPendingEntry = Schemas['PendingJobRemapOut'];
 export type InventoryPendingEntry = Schemas['PendingInventoryRemapOut'];
 
 export type PendingRemaps = Refine<Schemas['CatalogPendingOut'], {
