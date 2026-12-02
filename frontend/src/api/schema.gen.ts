@@ -8925,7 +8925,7 @@ export interface components {
         };
         /**
          * QueueJobOut
-         * @description An active job (`queue._enrich`): fewer job keys than `JobOut`, plus its materials, eligible printers and low-stock warning.
+         * @description An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning.
          */
         QueueJobOut: {
             /** Id */
@@ -8936,6 +8936,8 @@ export interface components {
             plate_number: number;
             /** Order Id */
             order_id: number | null;
+            /** Project Id */
+            project_id: number | null;
             /** Assigned Printer Id */
             assigned_printer_id: number | null;
             /** Queue Position */
@@ -8947,6 +8949,13 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+            estimate_status: components["schemas"]["EstimateStatus"] | null;
+            /** Estimate Seconds */
+            estimate_seconds: number | null;
+            /** Estimate Filament Grams */
+            estimate_filament_grams: number | null;
+            /** Not Before */
+            not_before: string | null;
             /** Save Slice */
             save_slice: boolean;
             /** Save Slice Name */

@@ -233,17 +233,22 @@ class JobFieldOut(ApiModel):
 
 
 class QueueJobOut(ApiModel):
-    """An active job (`queue._enrich`): fewer job keys than `JobOut`, plus its materials, eligible printers and low-stock warning."""
+    """An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."""
     id: int
     uploaded_file_id: int
     plate_number: int
     order_id: int | None
+    project_id: int | None
     assigned_printer_id: int | None
     queue_position: Number | None
     status: JobStatus
     block_reason: str | None
     created_at: str
     updated_at: str
+    estimate_status: EstimateStatus | None
+    estimate_seconds: Number | None
+    estimate_filament_grams: Number | None
+    not_before: str | None
     save_slice: bool
     save_slice_name: str | None
     allow_cached_slice: bool

@@ -85,7 +85,7 @@ export function QueueScreen() {
         id: String(j.id),
         rawId: j.id,
         fileName: fileName ?? null,
-        projectId: j.project_id ?? null,
+        projectId: j.project_id,
         projectName: j.project_id != null ? (projectNames.get(j.project_id) ?? `Project #${j.project_id}`) : null,
         poolName: j.pool_group_id != null ? (poolNames.get(j.pool_group_id) ?? 'group') : null,
         sliceCache: {
@@ -95,7 +95,7 @@ export function QueueScreen() {
         plateName: `Plate ${j.plate_number}`,
         status: j.status,
         blockReason: j.block_reason ?? null,
-        notBefore: j.not_before ?? null,
+        notBefore: j.not_before,
         materials: j.materials ?? [],
         eligiblePrinters: j.eligible_printers ?? [],
         estTime,

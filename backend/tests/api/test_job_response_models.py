@@ -57,8 +57,9 @@ def test_a_printer_config_keeps_overrides_only_when_it_has_them():
 
 
 def test_queue_entry_without_a_printer_or_warning_round_trips():
-    entry = {"id": 1, "uploaded_file_id": 2, "plate_number": 1, "order_id": None, "assigned_printer_id": None,
+    entry = {"id": 1, "uploaded_file_id": 2, "plate_number": 1, "order_id": None, "project_id": 4, "assigned_printer_id": None,
              "queue_position": 1.0, "status": "queued", "block_reason": None, "created_at": "t", "updated_at": "t",
+             "estimate_status": "done", "estimate_seconds": 5400, "estimate_filament_grams": 12.5, "not_before": "2030-01-01T09:00:00+00:00",
              "save_slice": False, "save_slice_name": None, "allow_cached_slice": False, "sliced_version_id": None,
              "slice_cache_info": None, "pool_group_id": 7, "materials": [], "eligible_printers": [], "model_targets": [],
              "low_stock_warning": None}
