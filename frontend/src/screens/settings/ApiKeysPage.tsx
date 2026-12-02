@@ -163,7 +163,7 @@ function CreateKeyModal({ onClose, onCreated, allScopes }: {
         </div>
         <div style={{ padding: '14px 24px', borderTop: '1px solid var(--border-1)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button className="btn sm" onClick={onClose} disabled={saving}>Cancel</button>
-          <button className="btn primary sm" onClick={submit} disabled={saving || !name.trim() || scopes.size === 0}>
+          <button className="btn primary sm" onClick={() => void submit()} disabled={saving || !name.trim() || scopes.size === 0}>
             {saving ? 'Creating…' : 'Create key'}
           </button>
         </div>
@@ -204,7 +204,7 @@ function RevealKeyDialog({ apiKey, onClose }: { apiKey: ApiKeyCreated; onClose: 
             onFocus={e => e.currentTarget.select()}
             style={{ flex: 1, fontSize: 12.5 }}
           />
-          <button className="btn sm" onClick={copy}>
+          <button className="btn sm" onClick={() => void copy()}>
             {copied ? Icons.check : Icons.copy} {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
@@ -304,8 +304,8 @@ export function ApiKeysPage() {
                     key={k.id}
                     item={k}
                     allScopesLength={allScopes.length}
-                    onRevoke={() => handleRevoke(k.id, k.name)}
-                    onDelete={() => handleDelete(k.id, k.name)}
+                    onRevoke={() => void handleRevoke(k.id, k.name)}
+                    onDelete={() => void handleDelete(k.id, k.name)}
                   />
                 ))}
               </tbody>

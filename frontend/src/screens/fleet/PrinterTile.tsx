@@ -31,7 +31,7 @@ export function ReadyForWorkButton({ printerId, refetchFleet, block }: {
         className="btn primary sm"
         style={block ? { width: '100%' } : undefined}
         disabled={busy}
-        onClick={async (e) => {
+        onClick={(e) => void (async () => {
           e.stopPropagation();
           setBusy(true);
           try {
@@ -41,7 +41,7 @@ export function ReadyForWorkButton({ printerId, refetchFleet, block }: {
             await markPlateCleared(printerId);
             refetchFleet();
           } finally { setBusy(false); }
-        }}>
+        })()}>
         {Icons.check} Ready for new work
       </button>
       {asking && (

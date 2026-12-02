@@ -300,11 +300,11 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
           {customer.has_password ? 'Reset password' : 'Set password'}
         </button>
         <button type="button" className="btn ghost sm" disabled={saving}
-                onClick={() => run(() => updateCustomer(customer.id, { enabled: !customer.enabled }),
+                onClick={() => void run(() => updateCustomer(customer.id, { enabled: !customer.enabled }),
                                    customer.enabled ? 'Portal access disabled' : 'Portal access enabled')}>
           {customer.enabled ? 'Disable' : 'Enable'}
         </button>
-        <button type="button" className="btn ghost sm" disabled={saving} onClick={remove}
+        <button type="button" className="btn ghost sm" disabled={saving} onClick={() => void remove()}
                 style={{ color: 'var(--err)' }}>
           {Icons.trash} Delete
         </button>

@@ -5,6 +5,7 @@ import { PrintersScreen, EditForm } from './PrintersScreen';
 import type { ApiPrinter, PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
 import { apiPrinter } from '../test/apiFixtures';
+import { jsonResponse } from '../test/fetchStub';
 
 const SERIAL = { ...IP_FIELD, name: 'serial_number', label: 'Serial Number' };
 const HOSTNAME = { ...IP_FIELD, name: 'hostname', label: 'Hostname Of Box' };
@@ -25,7 +26,7 @@ const mk = (over: Partial<ApiPrinter>): ApiPrinter => apiPrinter({
 
 function stubApi(printers: ApiPrinter[], types: PrinterType[] = TYPES) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
-    const reply = (b: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(b) });
+    const reply = (b: unknown) => Promise.resolve(jsonResponse(b));
     if (url.includes('/printers/types')) return reply(types);
     if (url === '/api/v1/printers') return reply(printers);
     if (url === '/api/v1/plugins') return reply({ plugins: [], selections: {} });

@@ -75,9 +75,9 @@ const PRINTER_CONTROLS = fleetPrinter({
 function mockFetch(data: FleetPrinter[], maintenanceRows: MaintenanceStatusRow[] = []) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (url === '/api/v1/maintenance/status') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(maintenanceRows) });
+      return Promise.resolve(jsonResponse(maintenanceRows));
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
+    return Promise.resolve(jsonResponse(data));
   }));
 }
 
@@ -294,18 +294,15 @@ describe('FleetScreen', () => {
   it('pre-fills the quick-add modal with the printer\'s own resolved vendor/model', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url === '/api/v1/fleet') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([PRINTER_1]) });
+        return Promise.resolve(jsonResponse([PRINTER_1]));
       }
       if (url === '/api/v1/maintenance/status') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+        return Promise.resolve(jsonResponse([]));
       }
       if (url.includes('orca-machine-catalog')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve([
+        return Promise.resolve(jsonResponse([
             { name: 'Elegoo Centauri Carbon 0.4 nozzle', vendor: 'Elegoo', printer_model: 'Centauri Carbon', nozzle: '0.4', source: 'system' },
-          ]),
-        });
+          ]));
       }
       // Plural fleet-printers list (GET /api/v1/printers) — feeds useFleetVendorModels(),
       // which populates the form's own vendor/model dropdown options. This is a
@@ -314,29 +311,23 @@ describe('FleetScreen', () => {
       // real machine_profile data, or the dropdown has no options
       // even once pre-fill resolves.
       if (url === '/api/v1/printers') {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve([
+        return Promise.resolve(jsonResponse([
             { id: PRINTER_1.id, machine_profile: 'Elegoo Centauri Carbon 0.4 nozzle' },
-          ]),
-        });
+          ]));
       }
       // Individual printer fetch (GET /api/v1/printers/:id) — includes the field
       // resolveVendorModelForProfile needs, unlike the blanket mockFetch() helper
       // used by the sibling test above (which can't exercise this pre-fill path).
       if (url.match(/\/api\/v1\/printers\/\d+$/)) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({
+        return Promise.resolve(jsonResponse({
             id: PRINTER_1.id, name: PRINTER_1.name, printer_type: PRINTER_1.printer_type,
             enabled: true, no_snapshots_while_idle: false,
             machine_profile: 'Elegoo Centauri Carbon 0.4 nozzle',
             orca_printer_profiles: [], connection_config: {},
             loaded_filaments: [],
-          }),
-        });
+          }));
       }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      return Promise.resolve(jsonResponse({}));
     }));
 
     render(<FleetScreen />);
@@ -372,6 +363,7 @@ describe('FleetScreen', () => {
 // ── Integration: FilamentPicker + SlotSpoolPicker spool selection ─────────────
 
 import userEvent from '@testing-library/user-event';
+import { jsonResponse } from '../test/fetchStub';
 
 const SPOOL_INTEGRATION = fleetPrinter({
   id: 2,
@@ -418,39 +410,39 @@ function makeIntegrationFetch(
     capturedCalls.push([url, init]);
     // Fleet list
     if (url === '/api/v1/fleet') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([SPOOL_INTEGRATION]) });
+      return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
     }
     // The active inventory provider, its spools and materials
     if (url === '/api/v1/plugins') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(pluginsBody(mkPlugin({ id: 'spoolman' }))) });
+      return Promise.resolve(jsonResponse(pluginsBody(mkPlugin({ id: 'spoolman' }))));
     }
     if (url === '/api/v1/inventory/spools') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [MOCK_SPOOL] }) });
+      return Promise.resolve(jsonResponse({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [MOCK_SPOOL] }));
     }
     if (url === '/api/v1/inventory/materials') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [] }) });
+      return Promise.resolve(jsonResponse({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [] }));
     }
     // Printer types
     if (url.includes('/api/v1/printers/types')) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      return Promise.resolve(jsonResponse([]));
     }
     // Machine catalog
     if (url.includes('orca-machine-catalog')) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      return Promise.resolve(jsonResponse([]));
     }
     // Printer profiles
     if (url.match(/\/api\/v1\/printers\/\d+\/profiles/)) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ print_profiles: [], filament_profiles: [] }) });
+      return Promise.resolve(jsonResponse({ print_profiles: [], filament_profiles: [] }));
     }
     // Individual printer fetch
     if (url.match(/\/api\/v1\/printers\/\d+/) && !init?.method) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(MOCK_API_PRINTER) });
+      return Promise.resolve(jsonResponse(MOCK_API_PRINTER));
     }
     // PATCH save
     if (url.match(/\/api\/v1\/printers\/\d+/) && init?.method === 'PATCH') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(MOCK_API_PRINTER) });
+      return Promise.resolve(jsonResponse(MOCK_API_PRINTER));
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    return Promise.resolve(jsonResponse({}));
   });
 }
 
@@ -510,9 +502,9 @@ describe('FleetScreen — edit printer machine rate', () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      if (url === '/api/v1/fleet') return Promise.resolve({ ok: true, json: () => Promise.resolve([SPOOL_INTEGRATION]) });
+      if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
       if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return printerFetch(url);
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('types') || url.includes('catalog') ? [] : {}) });
+      return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
     }));
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Atlas'));
@@ -531,8 +523,7 @@ describe('FleetScreen — edit printer machine rate', () => {
   });
 
   it('enables Save once loaded and sends the stored machine rate back unchanged', async () => {
-    const calls = await openEdit(() => Promise.resolve({
-      ok: true, json: () => Promise.resolve({ ...MOCK_API_PRINTER, machine_rate_per_hour: 4.5 }) }));
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, machine_rate_per_hour: 4.5 })));
     const save = await screen.findByRole('button', { name: /save changes/i }) as HTMLButtonElement;
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
@@ -550,9 +541,9 @@ describe('FleetScreen — edit printer quiet hours', () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      if (url === '/api/v1/fleet') return Promise.resolve({ ok: true, json: () => Promise.resolve([SPOOL_INTEGRATION]) });
-      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve({ ok: true, json: () => Promise.resolve(apiPrinter) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('types') || url.includes('catalog') ? [] : {}) });
+      if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
+      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve(jsonResponse(apiPrinter));
+      return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
     }));
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Atlas'));
@@ -605,10 +596,10 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
       calls.push({ url, method });
       if (method === 'POST') {
         const ok = post(url);
-        return Promise.resolve({ ok, status: ok ? 200 : 503, json: () => Promise.resolve({ ok }), text: () => Promise.resolve('unavailable') });
+        return Promise.resolve(ok ? jsonResponse({ ok }) : new Response('unavailable', { status: 503 }));
       }
-      if (url === '/api/v1/maintenance/status') return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([printer()]) });
+      if (url === '/api/v1/maintenance/status') return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(jsonResponse([printer()]));
     }));
     return calls;
   }
@@ -677,12 +668,12 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
       if (method === 'POST') {
         posts.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
         cleared = true;
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, requeued_job_ids: [9], held: [] }) });
+        return Promise.resolve(jsonResponse({ ok: true, requeued_job_ids: [9], held: [] }));
       }
-      if (url === '/api/v1/printers/1/plate-results') return Promise.resolve({ ok: true, json: () => Promise.resolve(
-        { job_id: 5, project_id: 7, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 4 }] }) });
-      if (url === '/api/v1/maintenance/status') return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([{ ...AWAITING, awaiting_plate_clear: !cleared }]) });
+      if (url === '/api/v1/printers/1/plate-results') return Promise.resolve(jsonResponse(
+        { job_id: 5, project_id: 7, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 4 }] }));
+      if (url === '/api/v1/maintenance/status') return Promise.resolve(jsonResponse([]));
+      return Promise.resolve(jsonResponse([{ ...AWAITING, awaiting_plate_clear: !cleared }]));
     }));
     render(<FleetScreen />);
     fireEvent.click((await screen.findAllByRole('button', { name: /ready for new work/i }))[0]!);
@@ -736,7 +727,7 @@ describe('FleetScreen — inventory capability gating', () => {
     resetPluginStore();
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      const reply = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+      const reply = (body: unknown) => Promise.resolve(jsonResponse(body));
       if (url === '/api/v1/fleet') return reply([SPOOL_INTEGRATION]);
       if (url === '/api/v1/plugins') return reply({ plugins, selections: { 'inventory.filament': slot } });
       if (url === '/api/v1/inventory/spools') return reply({ provider: 'p', stale: false, as_of: 'x', items: [MOCK_SPOOL] });
@@ -787,10 +778,10 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      if (url === '/api/v1/fleet') return Promise.resolve({ ok: true, json: () => Promise.resolve([SPOOL_INTEGRATION]) });
-      if (url === '/api/v1/plugins') return Promise.resolve({ ok: true, json: () => Promise.resolve({ plugins, selections: {} }) });
-      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve({ ok: true, json: () => Promise.resolve(apiPrinter) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('types') || url.includes('catalog') ? [] : {}) });
+      if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
+      if (url === '/api/v1/plugins') return Promise.resolve(jsonResponse({ plugins, selections: {} }));
+      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve(jsonResponse(apiPrinter));
+      return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
     }));
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Atlas'));
@@ -861,10 +852,10 @@ describe('FleetScreen — edit printer nozzle variant', () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      if (url === '/api/v1/fleet') return Promise.resolve({ ok: true, json: () => Promise.resolve([SPOOL_INTEGRATION]) });
-      if (url === `/api/v1/printer-models/${MODEL}/slicer-profiles`) return Promise.resolve({ ok: true, json: () => Promise.resolve(mappings) });
-      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve({ ok: true, json: () => Promise.resolve(apiPrinter) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('types') || url.includes('catalog') ? [] : {}) });
+      if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
+      if (url === `/api/v1/printer-models/${MODEL}/slicer-profiles`) return Promise.resolve(jsonResponse(mappings));
+      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve(jsonResponse(apiPrinter));
+      return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
     }));
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Atlas'));

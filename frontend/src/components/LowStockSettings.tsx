@@ -92,7 +92,7 @@ export function LowStockSettings({ materials }: { materials: InvMaterial[] }) {
           </div>
 
           <div className="row gap-2">
-            <button className="btn sm primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save thresholds'}</button>
+            <button className="btn sm primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save thresholds'}</button>
             {msg && <span role={msg.ok ? 'status' : 'alert'} className="small" style={{ color: msg.ok ? 'var(--ok)' : 'var(--err)' }}>{msg.text}</span>}
           </div>
         </div>

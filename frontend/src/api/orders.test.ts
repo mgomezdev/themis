@@ -1,15 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getOrders, getOrder, createOrder, updateOrder, deleteOrder } from './orders';
+import { jsonResponse } from '../test/fetchStub';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 function mockOk(body: unknown) {
-  mockFetch.mockResolvedValueOnce({
-    ok: true, status: 200,
-    json: () => Promise.resolve(body),
-    text: () => Promise.resolve(JSON.stringify(body)),
-  });
+  mockFetch.mockResolvedValueOnce(jsonResponse(body));
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -42,7 +39,7 @@ describe('orders api', () => {
   });
 
   it('deleteOrder DELETEs', async () => {
-    mockFetch.mockResolvedValueOnce({ ok: true, status: 204, text: () => Promise.resolve(''), json: () => Promise.resolve(null) });
+    mockFetch.mockResolvedValueOnce(jsonResponse(null, 204));
     await deleteOrder(1);
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/orders/1', expect.objectContaining({ method: 'DELETE' }));
   });

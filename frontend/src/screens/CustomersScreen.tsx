@@ -35,7 +35,7 @@ function NewCustomerForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
   }
 
   return (
-    <form className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={submit}>
+    <form className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={e => void submit(e)}>
       <div style={{ fontSize: 14, fontWeight: 600 }}>New customer</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
         <label className="col gap-1"><span className="label">Name *</span>
@@ -127,7 +127,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
           </div>
           {error && <div className="small text-err">{error}</div>}
           <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
-            <button className="btn primary sm" disabled={saving || selected.length === 0} onClick={link}>
+            <button className="btn primary sm" disabled={saving || selected.length === 0} onClick={() => void link()}>
               {saving ? 'Linking…' : `Link ${selected.length} project${selected.length !== 1 ? 's' : ''}`}
             </button>
           </div>

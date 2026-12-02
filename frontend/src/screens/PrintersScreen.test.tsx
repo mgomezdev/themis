@@ -8,6 +8,7 @@ import type { PrinterType } from '../api/printers';
 import { mkPlugin, mkSpool, pluginsBody } from '../test/inventoryFixtures';
 import { resetPluginStore } from '../api/plugins';
 import { printerType } from '../test/printerTypes';
+import { jsonResponse } from '../test/fetchStub';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
@@ -49,12 +50,12 @@ const mockTypes = [
 ];
 
 function makeFetch(url: string) {
-  if (url.includes('/types')) return Promise.resolve({ ok: true, json: () => Promise.resolve(mockTypes) });
-  if (url === '/api/v1/printers') return Promise.resolve({ ok: true, json: () => Promise.resolve(mockPrinters) });
-  if (url.includes('/orca-machine-catalog')) return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-  if (url === '/api/v1/plugins') return Promise.resolve({ ok: true, json: () => Promise.resolve({ plugins: [], selections: {} }) });
-  if (url.includes('/profiles')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ print_profiles: [], filament_profiles: [] }) });
-  return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+  if (url.includes('/types')) return Promise.resolve(jsonResponse(mockTypes));
+  if (url === '/api/v1/printers') return Promise.resolve(jsonResponse(mockPrinters));
+  if (url.includes('/orca-machine-catalog')) return Promise.resolve(jsonResponse([]));
+  if (url === '/api/v1/plugins') return Promise.resolve(jsonResponse({ plugins: [], selections: {} }));
+  if (url.includes('/profiles')) return Promise.resolve(jsonResponse({ print_profiles: [], filament_profiles: [] }));
+  return Promise.resolve(jsonResponse({}));
 }
 
 beforeEach(() => {
@@ -106,11 +107,11 @@ describe('PrintersScreen', () => {
 
   it('shows filament swatch when loaded_filaments is populated', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.includes('/types')) return Promise.resolve({ ok: true, json: () => Promise.resolve(mockTypes) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([{
+      if (url.includes('/types')) return Promise.resolve(jsonResponse(mockTypes));
+      return Promise.resolve(jsonResponse([{
         ...mockPrinters[0],
         loaded_filaments: [{ slot: 0, filament_id: null, name: 'Bambu PLA', type: 'PLA', color: '#ff0000' }],
-      }]) });
+      }]));
     }));
     render(<PrintersScreen />, { wrapper });
     await waitFor(() => expect(document.querySelector('[title="Bambu PLA (PLA)"]')).toBeTruthy());
@@ -138,9 +139,9 @@ describe('PrintersScreen', () => {
     const calls: [string, RequestInit | undefined][] = [];
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      if (url.includes('/types')) return Promise.resolve({ ok: true, json: () => Promise.resolve(mockTypes) });
-      if (init?.method === 'PATCH') return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...mockPrinters[0] }) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(mockPrinters) });
+      if (url.includes('/types')) return Promise.resolve(jsonResponse(mockTypes));
+      if (init?.method === 'PATCH') return Promise.resolve(jsonResponse({ ...mockPrinters[0] }));
+      return Promise.resolve(jsonResponse(mockPrinters));
     }));
     const user = userEvent.setup();
     render(<PrintersScreen />, { wrapper });
@@ -159,11 +160,11 @@ describe('PrintersScreen', () => {
 
   it('renders slot with filament_id null without error', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.includes('/types')) return Promise.resolve({ ok: true, json: () => Promise.resolve(mockTypes) });
-      return Promise.resolve({ ok: true, json: () => Promise.resolve([{
+      if (url.includes('/types')) return Promise.resolve(jsonResponse(mockTypes));
+      return Promise.resolve(jsonResponse([{
         ...mockPrinters[0],
         loaded_filaments: [{ slot: 0, filament_id: null, name: 'Generic PLA', type: 'PLA', color: '#888888' }],
-      }]) });
+      }]));
     }));
     render(<PrintersScreen />, { wrapper });
     await waitFor(() => expect(document.querySelector('[title="Generic PLA (PLA)"]')).toBeTruthy());
@@ -225,24 +226,24 @@ describe('PrintersScreen EditForm + SlotSpoolPicker integration', () => {
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
         patchCalls.push([url, init as RequestInit]);
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(INTEGRATION_PRINTER) });
+        return Promise.resolve(jsonResponse(INTEGRATION_PRINTER));
       }
       if (url === '/api/v1/plugins') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(pluginsBody(mkPlugin({ id: 'spoolman' }))) });
+        return Promise.resolve(jsonResponse(pluginsBody(mkPlugin({ id: 'spoolman' }))));
       }
       if (url === '/api/v1/inventory/spools') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [INTEGRATION_SPOOL] }) });
+        return Promise.resolve(jsonResponse({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [INTEGRATION_SPOOL] }));
       }
       if (url === '/api/v1/inventory/materials') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [] }) });
+        return Promise.resolve(jsonResponse({ provider: 'spoolman', stale: false, as_of: '2026-01-01T00:00:00Z', items: [] }));
       }
       if (url.includes('orca-machine-catalog')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+        return Promise.resolve(jsonResponse([]));
       }
       if (url.match(/\/api\/v1\/printers\/\d+\/profiles/)) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ print_profiles: [], filament_profiles: [] }) });
+        return Promise.resolve(jsonResponse({ print_profiles: [], filament_profiles: [] }));
       }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      return Promise.resolve(jsonResponse({}));
     }));
   });
 

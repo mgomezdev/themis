@@ -167,9 +167,9 @@ function OrderAccordion({ order, expanded, onToggle, onChanged }: {
           <div className="row between" style={{ padding: '12px 18px', alignItems: 'center' }}>
             <div className="tiny muted">{order.notes || `${order.job_count} job${order.job_count === 1 ? '' : 's'} linked`}</div>
             <div className="row gap-2">
-              <button className="btn sm" disabled={busy} onClick={toggleHold}>{order.on_hold ? 'Release hold' : 'Hold'}</button>
+              <button className="btn sm" disabled={busy} onClick={e => void toggleHold(e)}>{order.on_hold ? 'Release hold' : 'Hold'}</button>
               <button className="btn sm" onClick={(e) => { e.stopPropagation(); navigate(`/orders/${order.id}/edit`); }}>{Icons.copy} Edit</button>
-              <button className="btn ghost sm" disabled={busy} style={{ color: 'var(--err)' }} onClick={remove}>{Icons.trash} Delete</button>
+              <button className="btn ghost sm" disabled={busy} style={{ color: 'var(--err)' }} onClick={e => void remove(e)}>{Icons.trash} Delete</button>
             </div>
           </div>
           <div style={{ padding: '0 0 8px' }}>

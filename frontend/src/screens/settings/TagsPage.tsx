@@ -281,7 +281,7 @@ export function TagsPage() {
           </div>
           {creating && (
             <TagEditorRow isNew initial={{ name: '', color: TAG_COLOR_PALETTE[0], category: filter === 'all' ? 'Custom' : filter }}
-                          onSave={handleCreate} onCancel={() => setCreating(false)} />
+                          onSave={draft => void handleCreate(draft)} onCancel={() => setCreating(false)} />
           )}
           {filtered.length === 0 && !creating && (
             <div className="col" style={{ alignItems: 'center', padding: '40px 20px', color: 'var(--text-3)' }}>
@@ -291,10 +291,10 @@ export function TagsPage() {
           {filtered.map(tag => (
             editingId === tag.id ? (
               <TagEditorRow key={tag.id} initial={tag}
-                            onSave={(patch) => handleSave(tag.id, patch)}
+                            onSave={(patch) => void handleSave(tag.id, patch)}
                             onCancel={() => setEditingId(null)} />
             ) : (
-              <TagRow key={tag.id} tag={tag} onEdit={() => setEditingId(tag.id)} onDelete={() => handleDelete(tag.id)} />
+              <TagRow key={tag.id} tag={tag} onEdit={() => setEditingId(tag.id)} onDelete={() => void handleDelete(tag.id)} />
             )
           ))}
         </div>

@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNDO_TIMEOUT_MS, useProjectDraft } from './useProjectDraft';
-import { Reply, stubFetch } from '../../test/fetchStub';
+import { Reply, stubFetch, jsonResponse } from '../../test/fetchStub';
 
 const PROJECT = {
   id: 7, name: 'Gridfinity', customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null,
@@ -38,7 +38,7 @@ describe('useProjectDraft', () => {
   it('ignores a slow load for a project it has since moved off', async () => {
     const pending: Record<string, (v: unknown) => void> = {};
     vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(r => { pending[url] = r; })));
-    const reply = (body: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(body) });
+    const reply = (body: unknown) => (jsonResponse(body));
     const { result, rerender } = renderHook(({ id }) => useProjectDraft(id, null), { initialProps: { id: 7 } });
     rerender({ id: 8 });
     await act(async () => { pending['/api/v1/projects/8']!(reply({ ...PROJECT, id: 8, name: 'Eight' })); });

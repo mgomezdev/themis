@@ -51,35 +51,13 @@ class SentRequest extends Request {
 }
 
 /** The typed client's transport. openapi-fetch hands over a `Request`; this replays it through `apiFetch` as the
- *  `(url, init)` pair every call site used before, so the API key, the 401/403 hooks and the relative URL are unchanged.
- *  A fake `fetch` that answers with a bare `{ ok, status, json() }` object is lifted into a real `Response`. */
+ *  `(url, init)` pair every call site used before, so the API key, the 401/403 hooks and the relative URL are unchanged. */
 async function typedFetch(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const body = (request as SentRequest).bodyText || undefined;
   // A GET carries no `method`, as before: callers (and test doubles) tell GET from a write by its absence.
   const init: RequestInit = { headers: request.headers, ...(request.method === 'GET' ? {} : { method: request.method }), ...(body === undefined ? {} : { body }) };
-  const resp = await apiFetch(url.pathname + url.search, init);
-  if (resp instanceof Response) return resp;
-  return liftFake(resp);
-}
-
-/** Bodies a fake `fetch` answer carried, kept apart so an error message reads the one (`text()` or `json()`) its module always did. */
-const fakeBodies = new WeakMap<Response, { text?: string; json?: unknown; hasJson: boolean }>();
-
-async function liftFake(fake: Partial<Response> & Pick<Response, 'status'>): Promise<Response> {
-  const ok = fake.ok ?? (fake.status === undefined || (fake.status >= 200 && fake.status < 300));
-  const status = fake.status ?? (ok ? 200 : 500);
-  const hasJson = typeof fake.json === 'function';
-  if (ok) {
-    // A success body was always read with json(), so that wins even when text() says otherwise.
-    const body = hasJson ? JSON.stringify(await fake.json!()) : await fake.text!();
-    return new Response([204, 205, 304].includes(status) ? null : body, { status, statusText: fake.statusText ?? '' });
-  }
-  const text = typeof fake.text === 'function' ? await fake.text().catch(() => undefined) : undefined;
-  const json = hasJson ? await fake.json!().catch(() => undefined) : undefined;
-  const lifted = new Response(text ?? JSON.stringify(json) ?? '', { status, statusText: fake.statusText ?? '' });
-  fakeBodies.set(lifted, { text, json, hasJson });
-  return lifted;
+  return apiFetch(url.pathname + url.search, init);
 }
 
 /** Typed REST client: paths, path/query params and JSON bodies are checked against `schema.request.gen.ts` (the generated
@@ -106,11 +84,9 @@ export interface ErrorInfo {
 }
 
 export function errorInfo(response: Response): ErrorInfo {
-  const fake = fakeBodies.get(response);
-  const text = fake ? (fake.text ?? '') : (errorTexts.get(response) ?? '');
+  const text = errorTexts.get(response) ?? '';
   let json: unknown;
-  if (fake?.hasJson) json = fake.json;
-  else { try { json = JSON.parse(text); } catch { json = undefined; } }
+  try { json = JSON.parse(text); } catch { json = undefined; }
   return { status: response.status, statusText: response.statusText, text, json };
 }
 
@@ -143,9 +119,8 @@ export function urlSearchQuery(query: Record<string, unknown>): string {
 export async function uploadForm<T>(url: string, form: FormData, toError: (e: ErrorInfo) => Error, method = 'POST'): Promise<T> {
   const resp = await apiFetch(url, { method, body: form });
   if (!resp.ok) {
-    const copy = () => (typeof resp.clone === 'function' ? resp.clone() : resp);
-    const text = typeof resp.text === 'function' ? await copy().text().catch(() => '') : '';
-    const json: unknown = typeof resp.json === 'function' ? await copy().json().catch(() => undefined) : undefined;
+    const text = await resp.clone().text().catch(() => '');
+    const json: unknown = await resp.clone().json().catch(() => undefined);
     throw toError({ status: resp.status, statusText: resp.statusText, text, json });
   }
   if (resp.status === 204) return undefined as T;

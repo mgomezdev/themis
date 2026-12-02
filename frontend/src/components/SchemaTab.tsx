@@ -71,7 +71,7 @@ function FormBlock({ pluginId, block }: { pluginId: string; block: Extract<Schem
             </FieldRow>
           ))}
           <div className="row gap-2" style={{ padding: '12px 0', alignItems: 'center' }}>
-            <button className="btn primary sm" onClick={save}>Save</button>
+            <button className="btn primary sm" onClick={() => void save()}>Save</button>
             {msg && <span role={msg.ok ? 'status' : 'alert'} className="small" style={{ color: msg.ok ? 'var(--ok)' : 'var(--err)' }}>{msg.text}</span>}
           </div>
         </>
@@ -126,7 +126,7 @@ function TableBlock({ pluginId, block }: { pluginId: string; block: Extract<Sche
                 {block.columns.map(c => <td key={c.key}>{r[c.key] == null ? '' : String(r[c.key])}</td>)}
                 {block.row_actions && (
                   <td className="row gap-2">
-                    {block.row_actions.map(a => <button key={a.label} className="btn ghost sm" onClick={() => act(a, r)}>{a.label}</button>)}
+                    {block.row_actions.map(a => <button key={a.label} className="btn ghost sm" onClick={() => void act(a, r)}>{a.label}</button>)}
                   </td>
                 )}
               </tr>
@@ -142,7 +142,7 @@ function TableBlock({ pluginId, block }: { pluginId: string; block: Extract<Sche
               <FieldInput f={f} value={draft[f.key]} onChange={v => setDraft(d => ({ ...d, [f.key]: v }))} />
             </label>
           ))}
-          <button className="btn sm" onClick={create}
+          <button className="btn sm" onClick={() => void create()}
                   disabled={visibleFields(block.create.fields, draft).some(f => f.required && (draft[f.key] === undefined || draft[f.key] === ''))}>
             {block.create.label ?? 'Add'}
           </button>

@@ -187,7 +187,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
                   <button
                     className="btn sm"
                     disabled={testing || saving}
-                    onClick={runTestConnection}
+                    onClick={() => void runTestConnection()}
                     style={{ width: 'fit-content' }}
                   >
                     {testing ? 'Testing…' : <>{Icons.link} Test connection</>}
@@ -272,19 +272,19 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           {confirmDelete ? (
             <div className="row gap-2">
               <span className="small text-err">Remove printer?</span>
-              <button className="btn ghost sm text-err" onClick={handleDelete}>
+              <button className="btn ghost sm text-err" onClick={() => void handleDelete()}>
                 {Icons.trash} Confirm
               </button>
               <button className="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
             </div>
           ) : (
-            <button className="btn ghost sm text-err" onClick={handleDelete}>
+            <button className="btn ghost sm text-err" onClick={() => void handleDelete()}>
               {Icons.trash} Remove printer
             </button>
           )}
           <div className="row gap-2">
             <button className="btn" onClick={onClose}>Cancel</button>
-            <button className="btn primary" onClick={save} disabled={saving || !loaded}>
+            <button className="btn primary" onClick={() => void save()} disabled={saving || !loaded}>
               {Icons.check} {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>

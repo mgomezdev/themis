@@ -158,12 +158,12 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
                 className="btn sm"
                 disabled={reconnecting}
                 title="Attempt to reconnect this printer"
-                onClick={async () => {
+                onClick={() => void (async () => {
                   setReconnecting(true);
                   try { await reconnectPrinter(p.id); refetchFleet(); }
                   catch { /* connection attempt launched — fleet will update via WS */ }
                   finally { setReconnecting(false); }
-                }}>
+                })()}>
                 {reconnecting ? 'Connecting…' : <>{Icons.refresh} Reconnect</>}
               </button>
             )}
@@ -174,10 +174,10 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               className={`btn sm${p.queueOn ? '' : ' ghost'}`}
               title={p.queueOn ? 'Disable queue pulling' : 'Enable queue pulling'}
               style={p.queueOn ? {} : { color: 'var(--text-3)' }}
-              onClick={async () => {
+              onClick={() => void (async () => {
                 await updatePrinter(Number(p.id), { queue_on: !p.queueOn });
                 refetchFleet();
-              }}>
+              })()}>
               {p.queueOn ? <>{Icons.queue} Queue on</> : <>{Icons.queue} Queue off</>}
             </button>
             <button className="btn sm">{Icons.camera} Snapshot</button>
@@ -226,14 +226,14 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             <div className="row gap-2" style={{ marginTop: 2 }}>
               {isPrinting && (
                 <>
-                  <button className="btn" onClick={() => pausePrinter(p.id).catch(console.error)}>{Icons.pause} Pause</button>
-                  <button className="btn" onClick={() => stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
+                  <button className="btn" onClick={() => void pausePrinter(p.id).catch(console.error)}>{Icons.pause} Pause</button>
+                  <button className="btn" onClick={() => void stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
                 </>
               )}
               {isPaused && (
                 <>
-                  <button className="btn" onClick={() => resumePrinter(p.id).catch(console.error)}>{Icons.play} Resume</button>
-                  <button className="btn" onClick={() => stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
+                  <button className="btn" onClick={() => void resumePrinter(p.id).catch(console.error)}>{Icons.play} Resume</button>
+                  <button className="btn" onClick={() => void stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
                 </>
               )}
               {!isPrinting && !isPaused && (

@@ -117,7 +117,7 @@ function MaterialCard({ material: filament, presetPrinterMap, presetProfiles, in
             <button
               className="btn primary sm"
               disabled={!dirty || saving}
-              onClick={save}
+              onClick={() => void save()}
             >
               {saving ? 'Saving…' : 'Save'}
             </button>

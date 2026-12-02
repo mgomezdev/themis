@@ -67,7 +67,7 @@ export function CapabilitiesPage() {
                 </ul>
               ) : (
                 <select className="select" aria-label={`${c.label} ${c.mode === 'choose_one' ? 'default ' : ''}provider`} value={c.selected ?? ''}
-                        disabled={c.providers.length === 0} onChange={e => choose(c, e.target.value)}>
+                        disabled={c.providers.length === 0} onChange={e => void choose(c, e.target.value)}>
                   <option value="">None</option>
                   {offered.map(p => (
                     <option key={p.plugin_id} value={p.plugin_id}>

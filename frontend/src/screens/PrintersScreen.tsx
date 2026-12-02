@@ -323,7 +323,7 @@ export function EditForm({
         {error && <div style={{ color: 'var(--err)', fontSize: 13 }}>{error}</div>}
         <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
           <button className="btn ghost sm" onClick={onCancel}>Cancel</button>
-          <button className="btn primary sm" onClick={handleSave} disabled={saving}>
+          <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -598,7 +598,7 @@ export function PrinterAddForm({
             <div className="row gap-2" style={{ marginTop: 24, justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => setStep(1)}>{Icons.chevL} Back</button>
               <button className="btn"
-                onClick={handleTestConnection}
+                onClick={() => void handleTestConnection()}
                 disabled={connStatus === 'testing'}>
                 {connStatus === 'testing' ? 'Testing…' : 'Test connection'}
               </button>
@@ -661,7 +661,7 @@ export function PrinterAddForm({
 
             <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => setStep(3)}>{Icons.chevL} Back</button>
-              <button className="btn primary" onClick={handleFinish} disabled={finishing}>
+              <button className="btn primary" onClick={() => void handleFinish()} disabled={finishing}>
                 {finishing ? 'Adding…' : <>{Icons.check} Finish</>}
               </button>
             </div>
@@ -759,7 +759,7 @@ export function PrintersScreen() {
       {error && (
         <div className="card" style={{ padding: 16, color: 'var(--err)' }}>
           {error}
-          <button className="btn ghost sm" style={{ marginLeft: 12 }} onClick={load}>Retry</button>
+          <button className="btn ghost sm" style={{ marginLeft: 12 }} onClick={() => void load()}>Retry</button>
         </div>
       )}
 
@@ -817,7 +817,7 @@ export function PrintersScreen() {
                         </button>
                         <button
                           className="btn icon ghost sm"
-                          onClick={() => handleDelete(p.id)}>
+                          onClick={() => void handleDelete(p.id)}>
                           {Icons.trash}
                         </button>
                       </div>

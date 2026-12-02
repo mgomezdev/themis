@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectBuilderScreen } from './ProjectBuilderScreen';
+import { jsonResponse as realJson } from '../test/fetchStub';
 
 const FILES = [
   { id: 1, original_filename: 'Bracket.stl', relative_path: 'Bracket.stl', folder: '', size_bytes: 1, plate_count: 1, uploaded_at: '', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
@@ -14,7 +15,7 @@ const PRINTERS = [
 ];
 
 function jsonResponse(data: unknown) {
-  return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
+  return Promise.resolve(realJson(data));
 }
 
 const mockFetch = vi.fn((input: unknown, _init?: RequestInit) => {

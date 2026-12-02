@@ -106,7 +106,7 @@ export function FilamentPicker({ printerId, onClose, onSaved }: {
         </span>
         <div className="row gap-2">
           <button className="btn ghost sm" onClick={onClose}>Cancel</button>
-          <button className="btn primary sm" disabled={saving} onClick={save}>
+          <button className="btn primary sm" disabled={saving} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save filaments'}
           </button>
         </div>

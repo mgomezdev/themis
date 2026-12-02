@@ -98,7 +98,7 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
           <input className="input" type="email" placeholder="Email" aria-label="New customer email"
                  style={{ flex: 1, minWidth: 160 }}
                  value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} />
-          <button type="button" className="btn primary sm" onClick={create}
+          <button type="button" className="btn primary sm" onClick={() => void create()}
                   disabled={busy || !draft.name.trim() || !draft.email.trim()}>
             {busy ? 'Creating…' : 'Create'}
           </button>

@@ -135,7 +135,7 @@ export function OutcomeModal({ job, onClose, onSaved }: Props) {
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button className="btn sm" onClick={onClose} disabled={saving}>Cancel</button>
-          <button className="btn primary sm" onClick={handleSave} disabled={saving || items.length === 0}>
+          <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving || items.length === 0}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

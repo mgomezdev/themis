@@ -189,7 +189,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     <div className="col" style={{
       alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-0)',
     }}>
-      <form onSubmit={submitLogin} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
+      <form onSubmit={e => void submitLogin(e)} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
         <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 600 }}>Sign in</h2>
         <input className="input" type="text" autoComplete="username" value={email}
                onChange={(e) => setEmail(e.target.value)} placeholder="Email or username"
@@ -214,13 +214,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </p>
       </form>
       {recovering && (
-        <form onSubmit={submitRecovery} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
+        <form onSubmit={e => void submitRecovery(e)} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600 }}>Reset admin password</h2>
           <p className="muted small" style={{ marginTop: 0, marginBottom: 12, lineHeight: 1.5 }}>
             Works offline: the code goes to the server log, not over the network. Or, on the server:{' '}
             <code style={{ fontSize: 'inherit' }}>docker compose exec themis python -m app.admin reset-password</code>
           </p>
-          <button type="button" className="btn sm" style={{ width: '100%', marginBottom: 8 }} onClick={sendRecoveryCode}>
+          <button type="button" className="btn sm" style={{ width: '100%', marginBottom: 8 }} onClick={() => void sendRecoveryCode()}>
             Write a one-time code to the server log
           </button>
           {recoveryMessage && <p className="muted small" style={{ margin: '0 0 8px', lineHeight: 1.5 }}>{recoveryMessage}</p>}

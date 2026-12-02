@@ -288,9 +288,9 @@ export function QueueScreen() {
         <JobDetailPanel
           job={selectedJob}
           onClose={() => setSelectedJobId(null)}
-          onCancel={handleCancel}
-          onUnblock={handleUnblock}
-          onReorder={handleReorder}
+          onCancel={id => void handleCancel(id)}
+          onUnblock={id => void handleUnblock(id)}
+          onReorder={(jobId, action) => void handleReorder(jobId, action)}
           onProjectChanged={() => { refetch(); refetchProjects(); }}
         />
       )}
