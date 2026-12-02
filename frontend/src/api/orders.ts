@@ -1,10 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { StatusKey } from '../data/types';
 import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type OrderType = 'customer' | 'internal';
-export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
+export type PaymentStatus = Schemas['OrderOut']['payment_status'];
 
 // An order's parts are free-form JSON in the OpenAPI schema.
 export interface ApiOrderPart {
@@ -25,8 +24,6 @@ export type OrderJobSummary = Schemas['OrderJobOut'];
 export type ApiOrder = Refine<Omit<Schemas['OrderOut'], 'jobs'>, {
   order_type: OrderType;
   parts: ApiOrderPart[];
-  payment_status: PaymentStatus;
-  status: StatusKey;
 }>;
 
 export type ApiOrderDetail = ApiOrder & { jobs: OrderJobSummary[] };

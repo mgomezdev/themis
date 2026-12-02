@@ -64,10 +64,13 @@ class ActivePlugin:
     features: frozenset[str]
 
 
+# serving | waiting (unmet requires) | error (could not build) | disabled | none_selected | no_provider | dormant (definer gone)
+CapabilityState = Literal["serving", "waiting", "error", "disabled", "none_selected", "no_provider", "dormant"]
+
+
 @dataclass(frozen=True)
 class CapabilityStatus:
-    # serving | waiting (unmet requires) | error (could not build) | disabled | none_selected | no_provider | dormant (definer gone)
-    state: Literal["serving", "waiting", "error", "disabled", "none_selected", "no_provider", "dormant"]
+    state: CapabilityState
     plugin_id: str | None = None
     waiting_on: tuple[str, ...] = ()
     error: str | None = None

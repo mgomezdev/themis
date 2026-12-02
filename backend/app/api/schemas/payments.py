@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from .common import ApiModel, Number
+from .literals import PaymentMethod
 
 
 class PaymentOut(ApiModel):
@@ -13,7 +14,7 @@ class PaymentOut(ApiModel):
     project_id: int
     amount: Number
     received_on: str
-    method: str
+    method: PaymentMethod
     note: str | None
     created_at: str
     project_name: str | None = None

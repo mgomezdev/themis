@@ -5,6 +5,7 @@ from pydantic import JsonValue
 
 from ...services.providers.contract import ArtifactKind
 from .common import ApiModel, JsonObject, Number
+from .literals import AssumedResult
 
 
 class PrinterOut(ApiModel):
@@ -199,7 +200,7 @@ class HeldPart(ApiModel):
 class AssumedPlate(ApiModel):
     """A plate cleared without a report; `requeued_job_ids`/`held`/`requeue_errors` appear only when the repack produced them."""
     job_id: int
-    result: str
+    result: AssumedResult
     requeued_job_ids: list[int] | None = None
     held: list[HeldPart] | None = None
     requeue_errors: list[str] | None = None

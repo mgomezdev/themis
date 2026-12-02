@@ -9,6 +9,7 @@ from pydantic import JsonValue
 
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
+from .literals import ItemKind, PackRule, PaymentStatus, ProjectStage, ReviewLevel, ReviewTab
 
 
 class ProjectItemOut(ApiModel):
@@ -26,9 +27,9 @@ class ProjectItemOut(ApiModel):
     sort_order: int
     group_id: int | None
     quantity_held: int
-    kind: str
+    kind: ItemKind
     source_ref: str | None
-    pack_rule: str
+    pack_rule: PackRule
     min_bed_mm: JsonObject | None
     source_app: str | None
     send_id: str | None
@@ -80,10 +81,10 @@ class ProjectOut(ApiModel):
     external_ref: str | None
     amount_paid: Number | None
     price: Number | None
-    payment_status: str
+    payment_status: PaymentStatus
     price_visible: bool
     quote_accepted_at: str | None
-    stage: str
+    stage: ProjectStage
     customer_id: int | None
     customer_name: str | None
     created_at: str
@@ -192,8 +193,8 @@ class GenerateOut(ApiModel):
 
 
 class ReviewCheckOut(ApiModel):
-    level: str
-    tab: str
+    level: ReviewLevel
+    tab: ReviewTab
     message: str
     group_id: int | None
     item_id: int | None

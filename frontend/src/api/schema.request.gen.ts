@@ -4384,10 +4384,13 @@ export interface components {
         };
         /** AlarmSettingsOut */
         AlarmSettingsOut: {
-            /** Min Severity */
-            min_severity: string;
+            /**
+             * Min Severity
+             * @enum {string}
+             */
+            min_severity: "info" | "warning" | "error" | "fatal";
             /** Severities */
-            severities: string[];
+            severities: ("info" | "warning" | "error" | "fatal")[];
         };
         /** AlarmSummaryOut */
         AlarmSummaryOut: {
@@ -4554,8 +4557,11 @@ export interface components {
         AssumedPlate: {
             /** Job Id */
             job_id: number;
-            /** Result */
-            result: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "assumed_good" | "assumed_failed";
             /** Requeued Job Ids */
             requeued_job_ids?: number[] | null;
             /** Held */
@@ -4645,8 +4651,11 @@ export interface components {
         CapabilityDormantDefaultOut: {
             /** Plugin Id */
             plugin_id: string;
-            /** Reason */
-            reason: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "plugin_removed" | "plugin_disabled" | "provider_unavailable";
         };
         /** CapabilityOut */
         CapabilityOut: {
@@ -4671,8 +4680,11 @@ export interface components {
             selected: string | null;
             /** Explicit */
             explicit: boolean;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "serving" | "waiting" | "error" | "disabled" | "none_selected" | "no_provider" | "dormant";
             /** Waiting On */
             waiting_on: string[];
             /** Error */
@@ -4692,8 +4704,11 @@ export interface components {
             version: number;
             /** Enabled */
             enabled: boolean;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "serving" | "waiting" | "error" | "disabled" | "none_selected" | "no_provider" | "dormant" | "not_selected";
             /** Waiting On */
             waiting_on: string[];
         };
@@ -4767,8 +4782,11 @@ export interface components {
             laminus_configured: boolean;
             laminus: components["schemas"]["LaminusHealthOut"] | null;
             catalog_counts: components["schemas"]["CatalogCountsOut"] | null;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "online" | "building" | "offline" | "unconfigured";
         };
         /** CatalogSyncedOut */
         CatalogSyncedOut: {
@@ -4979,8 +4997,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-            /** Stage */
-            stage: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "draft" | "planning" | "queued";
             /** On Hold */
             on_hold: boolean;
             /** Due Date */
@@ -4993,14 +5014,20 @@ export interface components {
             jobs_total: number;
             /** Jobs Complete */
             jobs_complete: number;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "active" | "completed";
             /** Price */
             price: number | null;
             /** Amount Paid */
             amount_paid: number | null;
-            /** Payment Status */
-            payment_status: string;
+            /**
+             * Payment Status
+             * @enum {string}
+             */
+            payment_status: "unpaid" | "partial" | "paid";
             /** Filament Cost Total */
             filament_cost_total: number | null;
             costs: components["schemas"]["ProjectCostsOut"];
@@ -5177,8 +5204,11 @@ export interface components {
         EligibleModelOut: {
             /** Model Uuid */
             model_uuid: string;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "target" | "equivalent" | "backfill";
             /** Display Name */
             display_name: string;
             /** Manufacturer Name */
@@ -5905,8 +5935,11 @@ export interface components {
             publisher: string | null;
             /** Description */
             description: string;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "upload" | "github";
             /** Source Url */
             source_url: string | null;
             /** Ref */
@@ -6782,8 +6815,11 @@ export interface components {
             uploaded_at: string;
             /** Missing */
             missing: boolean;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stl" | "3mf" | "gcode" | "gcode_3mf";
             /** Sliced Version Count */
             sliced_version_count: number;
             sliced_version: components["schemas"]["SlicedVersionSummaryOut"] | null;
@@ -6922,8 +6958,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-            /** Scope */
-            scope: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "general" | "model";
             /** Machine Vendor */
             machine_vendor: string | null;
             /** Machine Model */
@@ -7234,12 +7273,18 @@ export interface components {
             }[];
             /** Amount Paid */
             amount_paid: number | null;
-            /** Payment Status */
-            payment_status: string;
+            /**
+             * Payment Status
+             * @enum {string}
+             */
+            payment_status: "unpaid" | "partial" | "paid";
             /** Filament Cost Total */
             filament_cost_total: number | null;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "hold" | "queued" | "complete" | "in_progress";
             /** Progress */
             progress: number;
             /** Job Count */
@@ -7404,8 +7449,11 @@ export interface components {
             amount: number;
             /** Received On */
             received_on: string;
-            /** Method */
-            method: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "cash" | "card" | "bank_transfer" | "check" | "other";
             /** Note */
             note: string | null;
             /** Created At */
@@ -7443,8 +7491,11 @@ export interface components {
             field: string;
             /** Stale Value */
             stale_value: string;
-            /** Options Kind */
-            options_kind: string;
+            /**
+             * Options Kind
+             * @enum {string}
+             */
+            options_kind: "process" | "filament";
             /** Required */
             required: boolean;
             /** Affected Config Ids */
@@ -7458,8 +7509,11 @@ export interface components {
             field: string;
             /** Stale Value */
             stale_value: string;
-            /** Options Kind */
-            options_kind: string;
+            /**
+             * Options Kind
+             * @enum {string}
+             */
+            options_kind: "machine" | "filament";
             /** Required */
             required: boolean;
             /** Affected Printer Ids */
@@ -7494,8 +7548,11 @@ export interface components {
             job_id: number | null;
             /** Printer Id */
             printer_id: number | null;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "queue" | "manual_complete";
             /** Created At */
             created_at: string;
             /** Attempts */
@@ -7504,8 +7561,11 @@ export interface components {
             last_attempt_at: string | null;
             /** Last Error */
             last_error: string | null;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "conflict" | "applied" | "superseded" | "discarded";
             /** Pre Weight G */
             pre_weight_g: number | null;
             /** Conflict Current G */
@@ -7676,8 +7736,11 @@ export interface components {
          * @description What the installer knows about a non-bundled plugin.
          */
         PluginInstallInfoOut: {
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_restart" | "active" | "error" | "pending_removal";
             /** Version */
             version: string;
             /** Previous Version */
@@ -7716,8 +7779,11 @@ export interface components {
             name: string;
             /** Version */
             version: string;
-            /** Change */
-            change: string;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "install" | "update" | "uninstall";
         };
         /** PluginProvideOut */
         PluginProvideOut: {
@@ -7731,8 +7797,11 @@ export interface components {
             selected: boolean;
             /** Mode */
             mode: string;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "serving" | "waiting" | "error" | "disabled" | "none_selected" | "no_provider" | "dormant" | "not_selected";
             /** Waiting On */
             waiting_on: string[];
         };
@@ -7845,8 +7914,11 @@ export interface components {
             id: string;
             /** Label */
             label: string;
-            /** Renderer */
-            renderer: string;
+            /**
+             * Renderer
+             * @enum {string}
+             */
+            renderer: "default" | "schema" | "component";
             /** Component */
             component: string | null;
             /** Requires */
@@ -7871,7 +7943,7 @@ export interface components {
             plugins: components["schemas"]["PluginSummaryOut"][];
             /** Selections */
             selections: {
-                [key: string]: string;
+                [key: string]: string | null;
             };
             /** Pending */
             pending: components["schemas"]["PluginPendingOut"][];
@@ -7921,8 +7993,11 @@ export interface components {
             name: string;
             /** Notes */
             notes: string | null;
-            /** Stage */
-            stage: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "draft" | "planning" | "queued";
             /** Due Date */
             due_date: string | null;
             /** Created At */
@@ -8134,7 +8209,7 @@ export interface components {
             /** Dormant */
             dormant: boolean;
             /** Dormant Reason */
-            dormant_reason: string | null;
+            dormant_reason: ("plugin_removed" | "plugin_disabled" | "model_removed") | null;
             /** Printer Count */
             printer_count: number;
             /** Default Slicer Plugin Id */
@@ -8165,7 +8240,7 @@ export interface components {
             /** Dormant */
             dormant: boolean;
             /** Dormant Reason */
-            dormant_reason: string | null;
+            dormant_reason: ("plugin_removed" | "plugin_disabled" | "model_removed") | null;
             /** Printer Count */
             printer_count: number;
             /** Default Slicer Plugin Id */
@@ -8515,12 +8590,18 @@ export interface components {
             group_id: number | null;
             /** Quantity Held */
             quantity_held: number;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stl" | "3mf_object" | "3mf_plate" | "gcode";
             /** Source Ref */
             source_ref: string | null;
-            /** Pack Rule */
-            pack_rule: string;
+            /**
+             * Pack Rule
+             * @enum {string}
+             */
+            pack_rule: "split" | "together" | "solo" | "locked";
             /** Min Bed Mm */
             min_bed_mm: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -8655,14 +8736,20 @@ export interface components {
             amount_paid: number | null;
             /** Price */
             price: number | null;
-            /** Payment Status */
-            payment_status: string;
+            /**
+             * Payment Status
+             * @enum {string}
+             */
+            payment_status: "unpaid" | "partial" | "paid";
             /** Price Visible */
             price_visible: boolean;
             /** Quote Accepted At */
             quote_accepted_at: string | null;
-            /** Stage */
-            stage: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "draft" | "planning" | "queued";
             /** Customer Id */
             customer_id: number | null;
             /** Customer Name */
@@ -9146,10 +9233,16 @@ export interface components {
         };
         /** ReviewCheckOut */
         ReviewCheckOut: {
-            /** Level */
-            level: string;
-            /** Tab */
-            tab: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "error" | "note" | "ok";
+            /**
+             * Tab
+             * @enum {string}
+             */
+            tab: "details" | "items" | "groups";
             /** Message */
             message: string;
             /** Group Id */
@@ -9266,7 +9359,7 @@ export interface components {
             /** Stale */
             stale: boolean | null;
             /** Stale Reasons */
-            stale_reasons: string[];
+            stale_reasons: ("presets_changed" | "slicer_version_changed")[];
             /** Model Uuids */
             model_uuids: string[];
             /** Printable Now */
@@ -9630,8 +9723,11 @@ export interface components {
         };
         /** TemplateTriggerOut */
         TemplateTriggerOut: {
-            /** Trigger Type */
-            trigger_type: string;
+            /**
+             * Trigger Type
+             * @enum {string}
+             */
+            trigger_type: "calendar" | "job_time" | "job_count";
             /** Amount */
             amount: number;
             /** Unit */
@@ -9690,8 +9786,11 @@ export interface components {
         TriggerOut: {
             /** Id */
             id: number;
-            /** Trigger Type */
-            trigger_type: string;
+            /**
+             * Trigger Type
+             * @enum {string}
+             */
+            trigger_type: "calendar" | "job_time" | "job_count";
             /** Amount */
             amount: number;
             /** Unit */

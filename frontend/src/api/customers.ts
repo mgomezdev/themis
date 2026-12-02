@@ -11,14 +11,9 @@ export type Customer = Schemas['CustomerOut'];   // `has_password` false: the ac
 export type CustomerListItem = Schemas['CustomerListItemOut'];
 
 /** Same buckets as the Projects screen filter: no jobs yet / in progress / all jobs done. */
-export type CustomerProjectStatus = 'pending' | 'active' | 'completed';
+export type CustomerProjectStatus = Schemas['CustomerProjectOut']['status'];
 
-// `stage`, `status` and `payment_status` are strings the client narrows.
-export type CustomerProject = Refine<Schemas['CustomerProjectOut'], {
-  stage: ProjectStage;
-  status: CustomerProjectStatus;
-  payment_status: 'unpaid' | 'partial' | 'paid';
-}>;
+export type CustomerProject = Schemas['CustomerProjectOut'];
 
 export type FinancialWindow = '30d' | '60d' | '90d' | 'all';
 
@@ -30,7 +25,6 @@ export type FinancialSummary = Schemas['FinancialWindowOut'];
 
 // `windows` is keyed by the four `FinancialWindow`s; `unpriced_unpaid` counts unpaid projects with no price set (balance unknown).
 export type CustomerDetail = Refine<Schemas['CustomerDetailOut'], {
-  projects: CustomerProject[];
   financials: { windows: Record<FinancialWindow, FinancialSummary>; unpriced_unpaid: number };
 }>;
 
@@ -67,7 +61,7 @@ export function portalStatus(c: Pick<Customer, 'enabled' | 'has_password'>): { l
 
 // ---- Staff: project stage ----
 
-export type ProjectStage = 'draft' | 'planning' | 'queued';
+export type ProjectStage = Schemas['ProjectOut']['stage'];
 export const NEXT_STAGE: Record<ProjectStage, ProjectStage | null> = { draft: 'planning', planning: 'queued', queued: null };
 
 export const promoteProject = (projectId: number, stage: ProjectStage) =>
@@ -82,7 +76,7 @@ export type PortalPayment = Schemas['PortalPaymentOut'];   // `received_on` is Y
 /** Present only once staff have made the price visible; null = show nothing money-related. */
 export type PortalQuote = Schemas['PortalQuoteOut'];
 
-export type PortalProject = Refine<Schemas['PortalProjectOut'], { stage: ProjectStage }>;
+export type PortalProject = Schemas['PortalProjectOut'];
 
 export const listMyProjects = () => request<PortalProject[]>(api.GET('/api/v1/customer/projects'));
 export const createDraft = (body: { name: string; notes?: string }) =>

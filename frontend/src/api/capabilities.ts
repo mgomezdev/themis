@@ -4,19 +4,13 @@ import { api } from './client';
 import { typedPluginRequest, usePlugins, type CapabilityRef } from './plugins';
 
 export type CapabilityMode = 'exclusive' | 'routed' | 'choose_one' | 'fan_out';
-export type CapabilityStatus = 'serving' | 'waiting' | 'error' | 'disabled' | 'none_selected' | 'no_provider' | 'dormant';
-
-// `mode`, `status` and the dormant reason are plain strings in the OpenAPI schema; the backend only emits these values.
-export type CapabilityProvider = Refine<Schemas['CapabilityProviderOut'], { status: CapabilityStatus | 'not_selected' }>;
+export type CapabilityStatus = Schemas['CapabilityOut']['status'];
+export type CapabilityProvider = Schemas['CapabilityProviderOut'];
 
 /** `mode`: exclusive: one provider; routed / fan_out: every enabled provider serves it; choose_one: `selected` is the DEFAULT (BIZ-250).
  *  `dormant_default`: a choose-one default that cannot serve right now. Never replaced silently: operations that would use it are blocked. */
-export type CapabilityInfo = Refine<Schemas['CapabilityOut'], {
-  status: CapabilityStatus;
-  providers: CapabilityProvider[];
-  mode: CapabilityMode;
-  dormant_default: { plugin_id: string; reason: 'plugin_removed' | 'plugin_disabled' | 'provider_unavailable' } | null;
-}>;
+// `mode` is declared by the capability's defining plugin and not validated server-side, so the schema keeps it `string`.
+export type CapabilityInfo = Refine<Schemas['CapabilityOut'], { mode: CapabilityMode }>;
 export type { CapabilityRef };
 
 export const fetchCapabilities = async (): Promise<CapabilityInfo[]> =>

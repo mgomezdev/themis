@@ -24,10 +24,7 @@ export const getFolderTree = () => request<FolderNode>(api.GET('/api/v1/files/tr
 /** Real on-disk folder hierarchy incl. empty folders (for the move picker). */
 export const getFolderDirs = () => request<FolderNode>(api.GET('/api/v1/files/dirs'));
 
-// `source` is a plain string in the OpenAPI schema; the backend only emits these values.
-export type FileEligibility = Refine<Schemas['FileEligibilityOut'], {
-  models: Refine<Schemas['EligibleModelOut'], { source: 'manual' | 'target' | 'equivalent' | 'backfill' }>[];
-}>;
+export type FileEligibility = Schemas['FileEligibilityOut'];
 
 export const getFileEligibility = (id: number) => request<FileEligibility>(api.GET('/api/v1/files/{file_id}/eligibility', { params: { path: { file_id: id } } }));
 
@@ -80,11 +77,10 @@ export const rescanLibrary = () =>
 // `stale`: presets or OrcaSlicer changed since (null = couldn't tell, sidecar unreachable). `printable_now`: an enabled printer of
 // that make/model can print it now. `model_uuids`: printer models whose slicer profile this was sliced for (BIZ-294).
 export type SlicedVersion = Refine<Schemas['SlicedVersionOut'], {
-  kind: 'gcode' | 'gcode_3mf';
+  kind: 'gcode' | 'gcode_3mf';   // not provably closed server-side (a slice request's output kind comes from a printer plugin)
   filament_presets: string[];
   bed_type: string | null;
   overrides: Record<string, string>;
-  stale_reasons: ('presets_changed' | 'slicer_version_changed')[];
 }>;
 
 export const getSlicedVersions = (fileId: number, plate?: number) =>

@@ -12649,11 +12649,23 @@
         "properties": {
           "min_severity": {
             "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "fatal"
+            ],
             "title": "Min Severity"
           },
           "severities": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "info",
+                "warning",
+                "error",
+                "fatal"
+              ]
             },
             "type": "array",
             "title": "Severities"
@@ -13160,6 +13172,10 @@
           },
           "result": {
             "type": "string",
+            "enum": [
+              "assumed_good",
+              "assumed_failed"
+            ],
             "title": "Result"
           },
           "requeued_job_ids": {
@@ -13419,6 +13435,11 @@
           },
           "reason": {
             "type": "string",
+            "enum": [
+              "plugin_removed",
+              "plugin_disabled",
+              "provider_unavailable"
+            ],
             "title": "Reason"
           }
         },
@@ -13503,6 +13524,15 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "serving",
+              "waiting",
+              "error",
+              "disabled",
+              "none_selected",
+              "no_provider",
+              "dormant"
+            ],
             "title": "Status"
           },
           "waiting_on": {
@@ -13579,6 +13609,16 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "serving",
+              "waiting",
+              "error",
+              "disabled",
+              "none_selected",
+              "no_provider",
+              "dormant",
+              "not_selected"
+            ],
             "title": "Status"
           },
           "waiting_on": {
@@ -13807,6 +13847,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "online",
+              "building",
+              "offline",
+              "unconfigured"
+            ],
             "title": "Status"
           }
         },
@@ -14503,6 +14549,11 @@
           },
           "stage": {
             "type": "string",
+            "enum": [
+              "draft",
+              "planning",
+              "queued"
+            ],
             "title": "Stage"
           },
           "on_hold": {
@@ -14538,6 +14589,11 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "pending",
+              "active",
+              "completed"
+            ],
             "title": "Status"
           },
           "price": {
@@ -14570,6 +14626,11 @@
           },
           "payment_status": {
             "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ],
             "title": "Payment Status"
           },
           "filament_cost_total": {
@@ -15195,6 +15256,12 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "manual",
+              "target",
+              "equivalent",
+              "backfill"
+            ],
             "title": "Source"
           },
           "display_name": {
@@ -17609,6 +17676,10 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "upload",
+              "github"
+            ],
             "title": "Source"
           },
           "source_url": {
@@ -21190,6 +21261,12 @@
           },
           "kind": {
             "type": "string",
+            "enum": [
+              "stl",
+              "3mf",
+              "gcode",
+              "gcode_3mf"
+            ],
             "title": "Kind"
           },
           "sliced_version_count": {
@@ -21618,6 +21695,10 @@
           },
           "scope": {
             "type": "string",
+            "enum": [
+              "general",
+              "model"
+            ],
             "title": "Scope"
           },
           "machine_vendor": {
@@ -22713,6 +22794,11 @@
           },
           "payment_status": {
             "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ],
             "title": "Payment Status"
           },
           "filament_cost_total": {
@@ -22731,6 +22817,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "hold",
+              "queued",
+              "complete",
+              "in_progress"
+            ],
             "title": "Status"
           },
           "progress": {
@@ -23280,6 +23372,13 @@
           },
           "method": {
             "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "bank_transfer",
+              "check",
+              "other"
+            ],
             "title": "Method"
           },
           "note": {
@@ -23440,6 +23539,10 @@
           },
           "options_kind": {
             "type": "string",
+            "enum": [
+              "process",
+              "filament"
+            ],
             "title": "Options Kind"
           },
           "required": {
@@ -23484,6 +23587,10 @@
           },
           "options_kind": {
             "type": "string",
+            "enum": [
+              "machine",
+              "filament"
+            ],
             "title": "Options Kind"
           },
           "required": {
@@ -23626,6 +23733,10 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "queue",
+              "manual_complete"
+            ],
             "title": "Source"
           },
           "created_at": {
@@ -23660,6 +23771,13 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "pending",
+              "conflict",
+              "applied",
+              "superseded",
+              "discarded"
+            ],
             "title": "Status"
           },
           "pre_weight_g": {
@@ -24235,6 +24353,12 @@
         "properties": {
           "status": {
             "type": "string",
+            "enum": [
+              "pending_restart",
+              "active",
+              "error",
+              "pending_removal"
+            ],
             "title": "Status"
           },
           "version": {
@@ -24382,6 +24506,11 @@
           },
           "change": {
             "type": "string",
+            "enum": [
+              "install",
+              "update",
+              "uninstall"
+            ],
             "title": "Change"
           }
         },
@@ -24421,6 +24550,16 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "serving",
+              "waiting",
+              "error",
+              "disabled",
+              "none_selected",
+              "no_provider",
+              "dormant",
+              "not_selected"
+            ],
             "title": "Status"
           },
           "waiting_on": {
@@ -24786,6 +24925,11 @@
           },
           "renderer": {
             "type": "string",
+            "enum": [
+              "default",
+              "schema",
+              "component"
+            ],
             "title": "Renderer"
           },
           "component": {
@@ -24875,7 +25019,14 @@
           },
           "selections": {
             "additionalProperties": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "type": "object",
             "title": "Selections"
@@ -25031,6 +25182,11 @@
           },
           "stage": {
             "type": "string",
+            "enum": [
+              "draft",
+              "planning",
+              "queued"
+            ],
             "title": "Stage"
           },
           "due_date": {
@@ -25741,7 +25897,12 @@
           "dormant_reason": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "plugin_removed",
+                  "plugin_disabled",
+                  "model_removed"
+                ]
               },
               {
                 "type": "null"
@@ -25844,7 +26005,12 @@
           "dormant_reason": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "plugin_removed",
+                  "plugin_disabled",
+                  "model_removed"
+                ]
               },
               {
                 "type": "null"
@@ -27250,6 +27416,12 @@
           },
           "kind": {
             "type": "string",
+            "enum": [
+              "stl",
+              "3mf_object",
+              "3mf_plate",
+              "gcode"
+            ],
             "title": "Kind"
           },
           "source_ref": {
@@ -27265,6 +27437,12 @@
           },
           "pack_rule": {
             "type": "string",
+            "enum": [
+              "split",
+              "together",
+              "solo",
+              "locked"
+            ],
             "title": "Pack Rule"
           },
           "min_bed_mm": {
@@ -27819,6 +27997,11 @@
           },
           "payment_status": {
             "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ],
             "title": "Payment Status"
           },
           "price_visible": {
@@ -27838,6 +28021,11 @@
           },
           "stage": {
             "type": "string",
+            "enum": [
+              "draft",
+              "planning",
+              "queued"
+            ],
             "title": "Stage"
           },
           "customer_id": {
@@ -29604,10 +29792,20 @@
         "properties": {
           "level": {
             "type": "string",
+            "enum": [
+              "error",
+              "note",
+              "ok"
+            ],
             "title": "Level"
           },
           "tab": {
             "type": "string",
+            "enum": [
+              "details",
+              "items",
+              "groups"
+            ],
             "title": "Tab"
           },
           "message": {
@@ -30003,7 +30201,11 @@
           },
           "stale_reasons": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "presets_changed",
+                "slicer_version_changed"
+              ]
             },
             "type": "array",
             "title": "Stale Reasons"
@@ -31237,6 +31439,11 @@
         "properties": {
           "trigger_type": {
             "type": "string",
+            "enum": [
+              "calendar",
+              "job_time",
+              "job_count"
+            ],
             "title": "Trigger Type"
           },
           "amount": {
@@ -31413,6 +31620,11 @@
           },
           "trigger_type": {
             "type": "string",
+            "enum": [
+              "calendar",
+              "job_time",
+              "job_count"
+            ],
             "title": "Trigger Type"
           },
           "amount": {

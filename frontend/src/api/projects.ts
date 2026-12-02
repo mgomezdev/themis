@@ -1,17 +1,14 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
-import type { ProjectStage } from './customers';
 import { useCallback, useEffect, useState } from 'react';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 
 const request = makeRequest(statusAndText);
 
-// `min_bed_mm` is free-form JSON in the OpenAPI schema; `kind` (BIZ-356) and `pack_rule` are strings the client narrows. The filament ask is
+// `min_bed_mm` is free-form JSON in the OpenAPI schema. The filament ask is
 // manufacturer / type / subtype / color: null = undefined (matches anything); subtype "any" is a real value.
 export type ProjectItem = Refine<Schemas['ProjectItemOut'], {
   min_bed_mm: { x: number; y: number; z?: number } | null;
-  kind: 'stl' | '3mf_object' | '3mf_plate' | 'gcode';
-  pack_rule: 'split' | 'together' | 'solo' | 'locked';
 }>;
 
 export type ProjectLink = Schemas['ProjectLinkOut'];
@@ -21,14 +18,10 @@ export type ProjectCosts = Schemas['ProjectCostsOut'];
 
 export type ProjectPart = Schemas['ProjectPartOut'];   // `unit_cost`: cost of one unit; the parts expense is quantity × unit_cost
 
-export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
+export type PaymentStatus = Schemas['ProjectOut']['payment_status'];
 
-// `order_type` is "internal" | "customer"; `payment_status` and `stage` are strings the client narrows.
-export type Project = Refine<Schemas['ProjectOut'], {
-  payment_status: PaymentStatus;
-  stage: ProjectStage;
-  items: ProjectItem[];
-}>;
+// `order_type` is "internal" | "customer" but nothing validates it, so it stays a string.
+export type Project = Refine<Schemas['ProjectOut'], { items: ProjectItem[] }>;
 
 export type GenerateOut = Schemas['GenerateOut'];
 
@@ -108,10 +101,7 @@ export const patchProject = (id: number, body: Partial<ProjectCreate>) =>
 export const deleteProject = (id: number) =>
   request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}', { params: { path: { project_id: id } } }));
 /** One Builder Review check (BIZ-363): `error` blocks queueing; `tab` is the Builder tab that fixes it. */
-export type ReviewCheck = Refine<Schemas['ReviewCheckOut'], {
-  level: 'error' | 'note' | 'ok';
-  tab: 'details' | 'items' | 'groups';
-}>;
+export type ReviewCheck = Schemas['ReviewCheckOut'];
 
 /** `open`: errors still open; "Queue project" waits for 0. */
 export type ProjectReview = Refine<Schemas['ReviewOut'], { checks: ReviewCheck[] }>;

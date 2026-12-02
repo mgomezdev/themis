@@ -12,20 +12,21 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, OpenModel
+from .literals import CapabilityState, DormantDefaultReason, InstallSource, InstallStatus, PendingChange, ProviderState, Renderer
 
 
 class PluginUiTabOut(ApiModel):
     id: str
     label: str
-    renderer: str
+    renderer: Renderer
     component: str | None
     requires: str | None
 
 
 class PluginUiOut(ApiModel):
-    mode: str
+    mode: str                           # a plugin declares it; the manifest does not validate it at runtime, so it stays a string
     nav_label: str
-    nav_placement: str
+    nav_placement: str                  # idem
     nav_icon: str | None
     tabs: list[PluginUiTabOut]
     redirects: list[dict[str, str]] | None = None          # `{from, tab}` (`from` is a Python keyword); absent for a plugin that is installed but not loaded
@@ -34,7 +35,7 @@ class PluginUiOut(ApiModel):
 
 class PluginInstallInfoOut(ApiModel):
     """What the installer knows about a non-bundled plugin."""
-    status: str
+    status: InstallStatus
     version: str
     previous_version: str | None
     publisher: str | None
@@ -53,8 +54,8 @@ class PluginProvideOut(ApiModel):
     version: int
     features: list[str]
     selected: bool
-    mode: str
-    status: str
+    mode: str                           # a plugin-defined capability declares it unvalidated
+    status: ProviderState
     waiting_on: list[str]
 
 
@@ -93,12 +94,12 @@ class PluginPendingOut(ApiModel):
     plugin_id: str
     name: str
     version: str
-    change: str
+    change: PendingChange
 
 
 class PluginsOut(ApiModel):
     plugins: list[PluginSummaryOut]
-    selections: dict[str, str]
+    selections: dict[str, str | None]
     pending: list[PluginPendingOut]
 
 
@@ -166,7 +167,7 @@ class InstallPreviewDetailOut(ApiModel):
     defines: list[str]
     publisher: str | None
     description: str
-    source: str
+    source: InstallSource
     source_url: str | None
     ref: str | None
     commit_sha: str | None
@@ -217,13 +218,13 @@ class CapabilityProviderOut(ApiModel):
     name: str
     version: int
     enabled: bool
-    status: str
+    status: ProviderState
     waiting_on: list[str]
 
 
 class CapabilityDormantDefaultOut(ApiModel):
     plugin_id: str
-    reason: str
+    reason: DormantDefaultReason
 
 
 class CapabilityRequiredByOut(ApiModel):
@@ -237,13 +238,13 @@ class CapabilityOut(ApiModel):
     label: str
     description: str
     definer: str | None
-    mode: str
+    mode: str                           # idem
     dormant_default: CapabilityDormantDefaultOut | None
     features: list[str]
     required_methods: list[str]
     selected: str | None
     explicit: bool
-    status: str
+    status: CapabilityState
     waiting_on: list[str]
     error: str | None
     providers: list[CapabilityProviderOut]

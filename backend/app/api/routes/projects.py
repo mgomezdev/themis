@@ -6,7 +6,7 @@ import re
 import secrets
 from datetime import datetime, timezone
 from collections.abc import Sequence
-from typing import Literal, Optional, TypeVar
+from typing import Optional, TypeVar
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ._filament_ask import AskFields, ask_out
 from ..schemas.common import DeletedOut
+from ..schemas.literals import ItemKind, PackRule
 from ..schemas.projects import ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
@@ -123,8 +124,6 @@ class ProjectShareOut(BaseModel):
     created_at: Optional[str] = None
 
 
-ItemKind = Literal["stl", "3mf_object", "3mf_plate", "gcode"]
-PackRule = Literal["split", "together", "solo", "locked"]
 # Which packing rules each kind can use (BIZ-356); the first is the default. gcode prints as sliced.
 _RULES: dict[str, tuple[str, ...]] = {"stl": ("split", "solo"), "3mf_object": ("split", "solo"),
                                      "3mf_plate": ("split", "together", "solo", "locked"), "gcode": ("locked",)}

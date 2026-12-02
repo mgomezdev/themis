@@ -3,7 +3,7 @@ import urllib.parse
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal, get_args
 
 
 @dataclass
@@ -54,7 +54,8 @@ class FileTooLargeError(Exception):
     """A download was aborted because it would exceed the caller's size cap."""
 
 
-SEVERITIES = ("info", "warning", "error", "fatal")           # ascending
+Severity = Literal["info", "warning", "error", "fatal"]
+SEVERITIES: tuple[Severity, ...] = get_args(Severity)           # ascending
 
 
 @dataclass(frozen=True)

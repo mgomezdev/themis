@@ -9,6 +9,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number
+from .literals import EligibilitySource, LibraryFileKind, StaleReason
 
 
 class TagOut(ApiModel):
@@ -58,7 +59,7 @@ class LibraryFileOut(ApiModel):
     plate_count: int
     uploaded_at: str
     missing: bool
-    kind: str
+    kind: LibraryFileKind
     sliced_version_count: int
     sliced_version: SlicedVersionSummaryOut | None
     eligibility: FileEligibilitySummaryOut | None
@@ -76,7 +77,7 @@ class FolderNodeOut(ApiModel):
 
 class EligibleModelOut(ApiModel):
     model_uuid: str
-    source: str
+    source: EligibilitySource
     display_name: str
     manufacturer_name: str
 
@@ -110,7 +111,7 @@ class SlicedVersionOut(ApiModel):
     id: int
     file_id: int
     name: str
-    kind: str
+    kind: str                           # written from a slice request whose output kind a printer plugin names; not provably closed
     plate_number: int
     machine_preset: str
     process_preset: str
@@ -125,7 +126,7 @@ class SlicedVersionOut(ApiModel):
     provider_plugin_id: str | None
     source_changed: bool
     stale: bool | None
-    stale_reasons: list[str]
+    stale_reasons: list[StaleReason]
     model_uuids: list[str]
     printable_now: bool
 
