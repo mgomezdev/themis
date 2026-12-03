@@ -156,3 +156,24 @@ def test_unusable_printable_area_means_no_bed(tmp_path, area):
     text = KLIPPER.replace("0x0,220x0,220x220,0x220", area)
     got = P.parse_plate_objects(_write(tmp_path, "a.gcode", text))
     assert got is not None and got.bed is None
+
+
+def test_collinear_polygon_falls_back_to_extent(tmp_path):
+    """A polygon with no area can't be drawn (the plate map refuses it): treat it like a missing one."""
+    text = ("EXCLUDE_OBJECT_DEFINE NAME=a POLYGON=[[0,0],[1,1],[2,2]]\nEXCLUDE_OBJECT_START NAME=a\n"
+            "G1 X5 Y5 E1\nG1 X15 Y25 E1\nEXCLUDE_OBJECT_END NAME=a\n")
+    got = P.parse_plate_objects(_write(tmp_path, "c.gcode", text))
+    assert got is not None and got.objects == (PlateObject("a", ((5, 5), (15, 5), (15, 25), (5, 25))),)
+
+
+def test_a_malformed_plate_json_is_none_not_an_error(tmp_path):
+    path = _archive(tmp_path, {"Metadata/plate_1.gcode": "G28\n", "Metadata/plate_1.json": "[1, 2]",
+                               "Metadata/project_settings.config": SETTINGS})
+    assert P.parse_plate_objects(path, 1) is None
+
+
+def test_a_label_too_long_to_mark_is_none(tmp_path):
+    text = f"EXCLUDE_OBJECT_DEFINE NAME={'a' * 513} POLYGON=[[0,0],[10,0],[10,10]]\n"
+    assert P.parse_plate_objects(_write(tmp_path, "l.gcode", text)) is None
+    text = f"EXCLUDE_OBJECT_DEFINE NAME={'a' * 512} POLYGON=[[0,0],[10,0],[10,10]]\n"
+    assert P.parse_plate_objects(_write(tmp_path, "l.gcode", text)) is not None

@@ -215,6 +215,23 @@ async def test_a_job_outside_project_processing_takes_marks_without_parts(
     assert not (tmp_path / "data" / "closeout" / "jobs" / str(job_id) / "closeout.svg").exists()
 
 
+async def test_a_job_outside_project_processing_closes_out_with_nothing_marked(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    """The body the dialog sends when every object succeeded: the clear goes through and the closeout is kept."""
+    a = await create_printer(name="A")
+    job_id = await _non_project_job(session_factory, upload_3mf, a)
+    r = await client.post(f"/api/v1/printers/{a}/plate-cleared",
+                          json={"job_id": job_id, "objects": [], "whole_plate_failed": False})
+    assert r.status_code == 200, r.text
+    async with session_factory() as s:
+        job = await s.get(Job, job_id)
+        assert (job.plate_closeout["objects"], job.plate_closeout["snapshot"]) == ({}, False)
+        assert (await s.get(Printer, a)).awaiting_plate_clear is False
+    assert (await client.get(f"/api/v1/printers/{a}/plate-results")).json()["job_id"] is None
+    r = await client.post(f"/api/v1/jobs/{job_id}/results", json={"objects": []})      # the History dialog, the same body
+    assert r.status_code == 200, r.text
+
+
 async def test_a_job_outside_project_processing_without_marks_is_still_refused(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     a = await create_printer(name="A")
@@ -254,3 +271,14 @@ async def test_replacing_a_report_takes_back_its_did_not_print_parts_too(
 async def test_the_snapshot_takes_the_key_as_a_query_param_for_an_img_tag():
     from app.auth import _path_allows_query_param
     assert _path_allows_query_param("/api/v1/jobs/7/closeout/snapshot")
+
+
+async def test_a_snapshot_that_cannot_be_drawn_never_blocks_the_results(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    _, item, job_id, a = await _setup(client, upload_3mf, create_printer, session_factory, tmp_path)
+    with patch("app.services.plate_map.render_snapshot_svg", side_effect=ValueError("footprint: zero area")):
+        r = await _clear(client, tmp_path, a, job_id, [_mark(0, "failed", item)])
+    assert r.status_code == 200, r.text
+    assert await _counts(session_factory, item) == (2, 1, 0)
+    async with session_factory() as s:
+        assert (await s.get(Job, job_id)).plate_closeout["snapshot"] is False

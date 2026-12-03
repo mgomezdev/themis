@@ -801,7 +801,7 @@ async def report_job_results(job_id: JobId, body: JobResultsBody, session: Async
     exactly as at plate clear. A plate that was assumed failed is final (its parts are already being printed again)."""
     from ...services import plate_closeout, print_results
     job = await _get_or_404(job_id, session)
-    marks = bool(body.objects or body.whole_plate_failed)
+    marks = "objects" in body.model_fields_set or body.whole_plate_failed     # `objects: []` is a closeout: nothing failed
     if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED) or (job.project_id is None and not marks):
         raise HTTPException(409, f"Job {job_id} is not a finished project job")
     if job.project_item_quantities is None and marks:    # outside project processing: the marks are all there is to keep

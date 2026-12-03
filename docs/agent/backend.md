@@ -208,7 +208,12 @@ object without a part on a project job, a part not on the plate, more of a part 
 `whole_plate_failed`, a part on a non-project job) and derives counts: failed = red picks, not printed = yellow picks, whole plate
 failed = every part. `record` → `print_results.record_and_restore(failures, not_printed=)` for project jobs, then the snapshot,
 then `jobs.plate_closeout`. Yellow parts are requeued (`requeue_pending`, pools count them back) but live in
-`job_item_failures.quantity_not_printed`: the retry limit, waivers and the failure log read `quantity_failed` only.
+`job_item_failures.quantity_not_printed`: the retry limit, waivers and the failure log read `quantity_failed` only. Pools add
+`quantity_not_printed` back whatever the row's resolution (a held/dropped failure of the same part included). Sending `objects`
+at all (even `[]`) is a closeout, so a non-project plate closes with nothing marked; anything unmarked is credited succeeded,
+skipped objects included (the dialog only pre-marks them red). The parser and the snapshot are best-effort: a parse error stores no
+geometry and a snapshot error stores `snapshot: false`, neither fails the slice or the closeout. The snapshot is written before
+the caller commits (a failed commit can leave a stale file; the flag on the job is what the UI reads).
 
 ### Plate map snapshot (`plate_map.py`, BIZ-405)
 

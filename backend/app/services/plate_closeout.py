@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -25,6 +26,8 @@ from .. import config
 from ..models import Job
 from . import plate_map
 from .artifact_store import ArtifactNotFound, LocalDiskArtifactStore
+
+logger = logging.getLogger(__name__)
 
 FAILED = "failed"
 NOT_PRINTED = "not_printed"
@@ -168,7 +171,11 @@ async def record(session: AsyncSession, job: Job, printer_id: int | None, marks:
     if job.project_item_quantities is not None:
         recorded = await print_results.record_and_restore(session, job, printer_id, out.failures, not_printed=out.not_printed)
     had = bool((job.plate_closeout or {}).get("snapshot"))
-    out.record["snapshot"] = await asyncio.to_thread(write_snapshot, job.id, job.plate_objects, out.record, had)
+    try:
+        out.record["snapshot"] = await asyncio.to_thread(write_snapshot, job.id, job.plate_objects, out.record, had)
+    except Exception:      # noqa: BLE001 - a picture that can't be drawn or saved must never block the results
+        logger.exception("Saving the closeout snapshot of job %s failed", job.id)
+        out.record["snapshot"] = False
     job.plate_closeout = out.record
     return recorded
 

@@ -87,7 +87,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
       objects: [{ label: LABELS[1], state: 'not_printed', project_item_id: 50 }] }));
   });
 
-  it('"Whole plate failed" marks everything red with no picks; an edit after it leaves whole-plate mode', async () => {
+  it('"Whole plate failed" marks everything red with no picks; an edit after it keeps the others red', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });
     const { unmount } = render(<PrintResultsModal printerId="1" pending={pending()} onClose={() => {}} onDone={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Whole plate failed' }));
@@ -102,9 +102,33 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(panel(LABELS[2]!).getByRole('button', { name: 'Did not print' }));
     expect(screen.getByRole('button', { name: 'Whole plate failed' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.change(panel(LABELS[2]!).getByRole('combobox'), { target: { value: '51' } });
+    // The other two are still failed: they need their parts before the plate can be closed out.
+    expect(screen.getByRole('button', { name: 'Clear plate' })).toBeDisabled();
+    for (const label of [LABELS[0]!, LABELS[1]!]) {
+      fireEvent.click(row(label));
+      expect(panel(label).getByRole('button', { name: 'Failed' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.change(panel(label).getByRole('combobox'), { target: { value: '50' } });
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api, 1)).toEqual({ job_id: 5, whole_plate_failed: false,
-      objects: [{ label: LABELS[2], state: 'not_printed', project_item_id: 51 }] }));
+    await waitFor(() => expect(posted(api, 1)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
+      { label: LABELS[0], state: 'failed', project_item_id: 50 },
+      { label: LABELS[1], state: 'failed', project_item_id: 50 },
+      { label: LABELS[2], state: 'not_printed', project_item_id: 51 },
+    ] }));
+  });
+
+  it('on a failed print, marking the usable object succeeded credits only that one (a one-part plate needs no picks)', async () => {
+    const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });
+    const one = [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 3 }];
+    render(<PrintResultsModal printerId="1" pending={pending({ print_failed: true, parts: one })}
+                              onClose={() => {}} onDone={() => {}} />);
+    fireEvent.click(row(LABELS[1]!));
+    fireEvent.click(panel(LABELS[1]!).getByRole('button', { name: 'Succeeded' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
+    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
+      { label: LABELS[0], state: 'failed', project_item_id: 50 },
+      { label: LABELS[2], state: 'failed', project_item_id: 50 },
+    ] }));
   });
 
   it('a failed print opens on "whole plate failed" with the notice', async () => {

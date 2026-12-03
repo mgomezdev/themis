@@ -255,8 +255,13 @@ class SlicingMixin(EngineContract):
             slice_presets = req.filament_presets
 
         # BIZ-404: the plate's object labels + footprints, for closeout's plate map (file I/O: off the event loop).
-        plate_objects = await asyncio.to_thread(
-            _qe.get_format_provider(req.provider_id if req is not None else None).parse_plate_objects, gcode_path, plate_number)
+        try:
+            plate_objects = await asyncio.to_thread(
+                _qe.get_format_provider(req.provider_id if req is not None else None).parse_plate_objects, gcode_path,
+                plate_number)
+        except Exception:      # noqa: BLE001 - the plate map is optional: a provider bug must never strand the slice
+            _qe.logger.exception("Reading the plate objects of job %s failed", job_id)
+            plate_objects = None
         # Store gcode record; park as "sliced" if the printer isn't ready to receive.
         async with self._factory() as session:
             job = await session.get(Job, job_id)

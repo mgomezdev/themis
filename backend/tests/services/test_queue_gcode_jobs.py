@@ -203,3 +203,31 @@ async def test_presliced_job_on_a_printer_that_cannot_take_it_blocks_instead_of_
         assert "pre-sliced" in (job.block_reason or "")
     mgr.get_client.return_value.start_print.assert_not_called()
     mgr.get_client.return_value.upload_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_plate_object_parser_crash_never_strands_the_job(session_factory, tmp_path, monkeypatch):
+    """BIZ-404 review: the plate map is optional, so a provider that raises reading it still lets the job print."""
+    from app.services.providers.laminus.format import LaminusFormatProvider
+
+    def boom(self, path, plate=None):
+        raise AttributeError("malformed plate json")
+    monkeypatch.setattr(LaminusFormatProvider, "parse_plate_objects", boom)
+    library = tmp_path / "library"
+    monkeypatch.setenv("THEMIS_LIBRARY_DIR", str(library))
+    mgr = _make_mock_printer_manager([1])
+    slicer = MagicMock()
+    slicer._data_dir = tmp_path / "data"
+    qe = QueueEngine(session_factory, mgr, slicer)
+    _install_fake_put(qe)
+    job_id, _ = await _seed(session_factory, library)
+    (library / "part.gcode").write_bytes(LABELLED)
+
+    await qe._process_queue()
+
+    async def _printing():
+        async with session_factory() as s:
+            return (await s.get(Job, job_id)).status == "printing"
+    await wait_until(_printing, what="gcode job to start printing")
+    async with session_factory() as s:
+        assert (await s.get(Job, job_id)).plate_objects is None

@@ -17,12 +17,17 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import re
 import zipfile
 from collections.abc import Iterable
 
 from ..contract import PlateBed, PlateObject, PlateObjects
+
+logger = logging.getLogger(__name__)
+_MAX_LABEL = 512                 # the closeout API's label limit: a longer label could never be marked
+_MIN_AREA = 1e-6                 # the plate map refuses a footprint with no area
 
 _MAX_MM = 100000.0           # the plate map's coordinate bound
 _TAIL_BYTES = 512 * 1024     # Orca's config block (where `printable_area` is) sits at the end of a .gcode
@@ -53,12 +58,13 @@ def _polygon(raw: object) -> tuple[tuple[float, float], ...] | None:
         if x is None or y is None:
             return None
         pts.append((x, y))
-    return tuple(pts)
+    area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1])) / 2
+    return tuple(pts) if abs(area) >= _MIN_AREA else None     # degenerate (collinear) points: no footprint
 
 
 def _rect(b: list[float]) -> tuple[tuple[float, float], ...] | None:
     x0, y0, x1, y1 = b
-    if not (x0 < x1 and y0 < y1):
+    if not (x0 < x1 and y0 < y1) or (x1 - x0) * (y1 - y0) < _MIN_AREA:
         return None
     return ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
 
@@ -222,9 +228,11 @@ def parse_plate_objects(path: str, plate: int | None = None) -> PlateObjects | N
             with open(path, encoding="utf-8", errors="replace") as fh:
                 objs = _scan_gcode(fh)
             bed = _gcode_bed(path) if objs else None
-    except (OSError, zipfile.BadZipFile, KeyError):
+    except Exception:            # noqa: BLE001 - untrusted file (pre-sliced uploads): no plate map, never a failed slice
+        logger.warning("Could not read the plate objects of %s", path, exc_info=True)
         return None
     labels = [o.label for o in objs]
-    if not objs or len(set(labels)) != len(labels) or not all(_XML_TEXT.fullmatch(lb) for lb in labels):
+    if not objs or len(set(labels)) != len(labels) or not all(
+            len(lb) <= _MAX_LABEL and _XML_TEXT.fullmatch(lb) for lb in labels):
         return None
     return PlateObjects(bed=bed, objects=tuple(objs))

@@ -23,7 +23,7 @@ BIZ-407 (Laminus emits unique per-object labels + footprints in every artifact),
    artifact: `EXCLUDE_OBJECT_DEFINE NAME= POLYGON=` (Klipper) or `M486 A` + extrusion extents (Marlin) in the G-code, the
    `.gcode.3mf` plate G-code (falling back to `Metadata/plate_N.json` `bbox_objects`), and `printable_area` for the bed.
    Chosen over reading Laminus's `GET /jobs/{id}` `objects` because the artifact path also covers slice-cache hits and
-   uploaded pre-sliced files, and needs no `SlicingProvider.slice` contract change. Fallback bed: the printer's bed size.
+   uploaded pre-sliced files, and needs no `SlicingProvider.slice` contract change. Fallback bed: none (review decision): with no `printable_area` the dialog gets `bed: null` and draws objects without a bed; a printer's configured bed size need not match the slicer's printable area.
 2. **Storage:** `gcode_files.plate_objects` at slice/stage time (parsed in a worker thread); copied to `jobs.plate_objects`
    in `mark_printing` (the artifact the printer actually printed). `jobs.skipped_objects` (list of labels, written by BIZ-396
    later; read here). `jobs.plate_closeout` = `{"objects": {label: {"state", "project_item_id", "skipped"}}, "whole_plate_failed",

@@ -238,7 +238,9 @@ async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, ke
         job = await session.get(Job, body.job_id)
         if job is None or job.assigned_printer_id != printer_id:
             raise HTTPException(422, f"Job {body.job_id} did not print on {printer.name}")
-        marks = body.objects or body.whole_plate_failed       # BIZ-404: a closeout on the plate map
+        # BIZ-404: a closeout on the plate map. Sending `objects` at all (even none: everything succeeded) is a closeout,
+        # so a plate outside project processing can be closed out with nothing marked.
+        marks = "objects" in body.model_fields_set or body.whole_plate_failed
         if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED) or (job.project_id is None and not marks):
             raise HTTPException(409, f"Job {body.job_id} is not a finished project job")
         if printer.test_print_job_id == job.id:

@@ -41,14 +41,19 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
   const problem = wholeFailed ? null : closeoutProblem(pending, marks);
   const anyFailed = wholeFailed || Object.values(marks).some(m => m.state === 'failed');
 
+  // A plate of one part needs no pick: every object is that part.
+  const onlyPart = pending.project_job && pending.parts.length === 1 ? pending.parts[0]!.project_item_id : null;
   const whole = (failed: boolean) => { setWholeFailed(failed); setMarks({}); setSelected(null); };
-  /** Set one object; an edit after "whole plate failed" leaves whole-plate mode (everything else back to succeeded). */
+  /** Set one object. An edit after "whole plate failed" leaves whole-plate mode with every other object still failed,
+   *  so marking the usable ones succeeded credits only those. */
   const setObject = (label: string, state: Mark | 'ok', part?: number | null) => {
-    const base = wholeFailed ? {} : marks;
+    const base: Record<string, Marked> = wholeFailed
+      ? Object.fromEntries(pending.objects.map(o => [o.label, { state: 'failed', part: onlyPart }]))
+      : marks;
     setWholeFailed(false);
     const next = { ...base };
     if (state === 'ok') delete next[label];
-    else next[label] = { state, part: part !== undefined ? part : (base[label]?.part ?? null) };
+    else next[label] = { state, part: part !== undefined ? part : (base[label]?.part ?? onlyPart) };
     setMarks(next);
   };
 
@@ -73,7 +78,7 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
     }
   }
 
-  const current = selected == null ? null : (wholeFailed ? { state: 'failed' as const, part: null } : marks[selected] ?? null);
+  const current = selected == null ? null : (wholeFailed ? { state: 'failed' as const, part: onlyPart } : marks[selected] ?? null);
   const obj = pending.objects.find(o => o.label === selected);
 
   return (
