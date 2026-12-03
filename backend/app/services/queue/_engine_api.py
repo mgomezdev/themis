@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from .. import slice_cache
 
     class EngineContract:
-        _factory: async_sessionmaker
+        _factory: async_sessionmaker[AsyncSession]
         _mgr: PrinterManager
         _slicer: SlicerService
         _broadcast_cb: Callable | None

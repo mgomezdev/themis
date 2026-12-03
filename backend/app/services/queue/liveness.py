@@ -26,6 +26,8 @@ from .. import filament_matching, filament_tuple
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus
+from typing import Any
+from ...database import rows_affected
 from ...ids import JobId, PrinterId
 
 
@@ -97,7 +99,7 @@ class LivenessMixin(EngineContract):
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING).values(
                 status=JobStatus.QUEUED, queue_position=(top if top is not None else 1.0) - 1.0, assigned_printer_id=None,
                 completed_at=None, block_reason=None, updated_at=now))
-            if claim.rowcount == 0:
+            if rows_affected(claim) == 0:
                 return False                                   # a late completion won: nothing to requeue
             await self._cleanup_gcode(session, job_id, printer_id)
             await job_details.set_details(session, job_id, "core", {"last_failure": {"reason": reason, "printer_id": printer_id, "at": now}})
@@ -117,7 +119,7 @@ class LivenessMixin(EngineContract):
         async with self._factory() as session:
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.SLICED).values(
                 status=JobStatus.QUEUED, assigned_printer_id=None, updated_at=_qe._now()))
-            if claim.rowcount == 0:
+            if rows_affected(claim) == 0:
                 return
             await self._cleanup_gcode(session, job_id, printer_id)
             await session.commit()
@@ -132,8 +134,8 @@ class LivenessMixin(EngineContract):
         announcing jobs the moment someone toggles a queue or restarts Themis would be noise."""
         return self._mgr.liveness(printer.id, cutoff_minutes) != "dead"
 
-    async def _no_match_reason(self, session: AsyncSession, job: Job, configs: list[JobPrinterConfig], printers: dict[int, Printer],
-                               counted: dict[int, Printer], conflicts: dict[int, set]) -> tuple[str | None, dict[str, list[int]]]:
+    async def _no_match_reason(self, session: AsyncSession, job: Job, configs: list[JobPrinterConfig], printers: dict[PrinterId, Printer],
+                               counted: dict[PrinterId, Printer], conflicts: dict[PrinterId, set[Any]]) -> tuple[str | None, dict[str, list[int]]]:
         """Why no printer in the fleet could take `job` (None when one could, or when a per-printer path already owns the block)."""
         configs = [c for c in configs if c.printer_id in printers]
         if not configs:
@@ -231,7 +233,7 @@ class LivenessMixin(EngineContract):
                             Job.id == job.id, Job.status == JobStatus.BLOCKED, Job.block_reason.like(f"{_qe.NO_MATCH_PREFIX}%")).values(
                             status=JobStatus.QUEUED, block_reason=None, unmatched_filaments=None, updated_at=_qe._now()))
                         await session.commit()
-                        if released.rowcount:
+                        if rows_affected(released):
                             await self._broadcast_job(job.id)
                 elif job.status == JobStatus.QUEUED:
                     await self._block_job(session, job, reason, notify=True, unmatched_filaments=unmatched)

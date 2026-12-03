@@ -31,9 +31,9 @@ class Printer(Base):
     model_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The core registry's stable UUID for this model (BIZ-262); survives plugin upgrade/removal. Set on create from the identity.
     model_uuid: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    connection_config: Mapped[dict] = mapped_column(JSON)
+    connection_config: Mapped[dict[str, Any]] = mapped_column(JSON)
     awaiting_plate_clear: Mapped[bool] = mapped_column(Boolean, default=False)
-    orca_printer_profiles: Mapped[list] = mapped_column(JSON, default=list)
+    orca_printer_profiles: Mapped[list[Any]] = mapped_column(JSON, default=list)
     # Advanced per-printer escape hatch (BIZ-294): a raw slicer machine profile that wins over the model mapping, for custom presets
     # and printers with no registered model. Normally NULL: the profile comes from `printer_model_slicer_profiles` + `nozzle_variant`.
     machine_profile_override: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -43,7 +43,7 @@ class Printer(Base):
     queue_on: Mapped[bool] = mapped_column(Boolean, default=True)
     # Why Themis switched this printer's queue off by itself (failed prints in a row); cleared when the queue is switched on.
     queue_paused_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    loaded_filaments: Mapped[list] = mapped_column(JSON, default=list)
+    loaded_filaments: Mapped[list[Any]] = mapped_column(JSON, default=list)
     build_plate_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     no_snapshots_while_idle: Mapped[bool] = mapped_column(Boolean, default=False)
     bed_x_mm: Mapped[float] = mapped_column(Float, default=256.0)
@@ -161,7 +161,7 @@ class UploadedFile(Base):
     # root differs between local dev and the container and a persisted absolute path
     # from one is not valid in the other.
     stored_path: Mapped[str] = mapped_column(String(1024), default="")
-    plates: Mapped[list] = mapped_column(JSON, default=list)
+    plates: Mapped[list[Any]] = mapped_column(JSON, default=list)
     uploaded_at: Mapped[str] = mapped_column(String(32))
     # Library index fields (filesystem is the source of truth; these cache it).
     relative_path: Mapped[str] = mapped_column(String(1024), default="")
@@ -194,9 +194,9 @@ class SlicedVersion(Base):
     plate_number: Mapped[int] = mapped_column(Integer, default=1)
     machine_preset: Mapped[str] = mapped_column(String(255))
     process_preset: Mapped[str] = mapped_column(String(512))
-    filament_presets: Mapped[list] = mapped_column(JSON, default=list)
+    filament_presets: Mapped[list[Any]] = mapped_column(JSON, default=list)
     nozzle_sizes_mm: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
-    extra_config: Mapped[dict] = mapped_column(JSON, default=dict)
+    extra_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     tool_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     artifact_kind: Mapped[str] = mapped_column(String(16))   # gcode | gcode_3mf
@@ -244,7 +244,7 @@ class Order(Base):
     due_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     on_hold: Mapped[bool] = mapped_column(Boolean, default=False)
-    parts: Mapped[list] = mapped_column(JSON, default=list)
+    parts: Mapped[list[Any]] = mapped_column(JSON, default=list)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
     # Payment tracking, for future profit/loss reporting.
@@ -664,7 +664,7 @@ class WebhookConfig(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     secret: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
-    events: Mapped[list] = mapped_column(JSON, default=list)
+    events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
 
 class NotificationConfig(Base):
@@ -676,11 +676,11 @@ class NotificationConfig(Base):
     ntfy_server_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     ntfy_topic: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     ntfy_priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    ntfy_events: Mapped[list] = mapped_column(JSON, default=list)
+    ntfy_events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
     discord_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     discord_webhook_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
-    discord_events: Mapped[list] = mapped_column(JSON, default=list)
+    discord_events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
     email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     email_host: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -688,8 +688,8 @@ class NotificationConfig(Base):
     email_username: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     email_password: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     email_from_addr: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    email_to_addrs: Mapped[list] = mapped_column(JSON, default=list)
-    email_events: Mapped[list] = mapped_column(JSON, default=list)
+    email_to_addrs: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    email_events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
 
 class ProjectLink(Base):
@@ -814,7 +814,7 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(255))
     key_prefix: Mapped[str] = mapped_column(String(16), index=True)
     key_hash: Mapped[str] = mapped_column(String(64))  # sha256 hex digest, 64 chars
-    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    scopes: Mapped[list[Any]] = mapped_column(JSON, default=list)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[str] = mapped_column(String(32))
     last_used_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
@@ -870,9 +870,9 @@ class PluginConfig(Base):
 
     plugin_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    settings: Mapped[dict] = mapped_column(JSON, default=dict)
-    secrets: Mapped[dict] = mapped_column(JSON, default=dict)
-    state: Mapped[dict] = mapped_column(JSON, default=dict)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    secrets: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     updated_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
 
 
@@ -926,7 +926,7 @@ class AuditLog(Base):
     actor: Mapped[str] = mapped_column(String(64))
     action: Mapped[str] = mapped_column(String(64))
     target: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class InventoryConfig(Base):
@@ -1001,7 +1001,7 @@ class InventoryCache(Base):
 
     provider: Mapped[str] = mapped_column(String(64), primary_key=True)
     kind: Mapped[str] = mapped_column(String(16), primary_key=True)          # spools | materials
-    payload: Mapped[list] = mapped_column(JSON)
+    payload: Mapped[list[Any]] = mapped_column(JSON)
     fetched_at: Mapped[str] = mapped_column(String(32))
 
 
@@ -1017,7 +1017,7 @@ class EventOutbox(Base):
     schema_version: Mapped[int] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(String(64))
     occurred_at: Mapped[str] = mapped_column(String(32))
-    envelope: Mapped[dict] = mapped_column(JSON)
+    envelope: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[str] = mapped_column(String(32))
 
 
@@ -1049,7 +1049,7 @@ class WebhookDestination(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     secret: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
-    events: Mapped[list] = mapped_column(JSON, default=list)
+    events: Mapped[list[Any]] = mapped_column(JSON, default=list)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
@@ -1103,7 +1103,7 @@ class LibraryCatalogEntry(Base):
     provider_plugin_id: Mapped[str] = mapped_column(String(64), index=True)
     source_file_id: Mapped[str] = mapped_column(String(1024))
     source_url: Mapped[str] = mapped_column(String(2048), unique=True)
-    descriptor: Mapped[dict] = mapped_column(JSON)
+    descriptor: Mapped[dict[str, Any]] = mapped_column(JSON)
     last_seen_sweep: Mapped[str] = mapped_column(String(36))
     missing: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     updated_at: Mapped[str] = mapped_column(String(40))
@@ -1123,7 +1123,7 @@ class LibrarySourceRevision(Base):
     file_id: Mapped[FileId] = mapped_column(ForeignKey('uploaded_files.id', ondelete='CASCADE'), primary_key=True)
     entry_id: Mapped[str] = mapped_column(ForeignKey('library_catalog_entries.id', ondelete='CASCADE'), index=True)
     revision: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
-    descriptor: Mapped[dict] = mapped_column(JSON)
+    descriptor: Mapped[dict[str, Any]] = mapped_column(JSON)
     downloaded_at: Mapped[str] = mapped_column(String(40))
 
 

@@ -1,7 +1,12 @@
 """Validated target overrides and queue preference shared by jobs and project imports."""
+from collections.abc import Mapping
 from math import isfinite
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+
+if TYPE_CHECKING:
+    from ..models import Printer
 
 
 class OverrideFields(BaseModel):
@@ -35,7 +40,7 @@ class PrinterPreference(BaseModel):
         return entries
 
 
-def rank(preference, printer):
+def rank(preference: Mapping[str, Any] | None, printer: "Printer") -> int:
     entries = (preference or {}).get("entries", [])
     return next((i for i,e in enumerate(entries) if e == printer.id or e == printer.model_uuid), len(entries))
 

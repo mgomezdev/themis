@@ -270,10 +270,10 @@ def decision_info(
     decision: str, *, reason: str | None = None, cache_key: str | None, inputs: CacheKeyInputs | None = None,
     version: Any = None, cached_file_hash: str | None = None, current: SlicerFingerprint | None = None,
     stale: bool | None = None, stale_reasons: list[str] | None = None, policy: str | None = None,
-    previous: dict | None = None, gate: str | None = None,
-) -> dict:
+    previous: dict[str, Any] | None = None, gate: str | None = None,
+) -> dict[str, Any]:
     """The `jobs.slice_cache_info` record for a dispatch decision (`hit` | `miss`). Keeps a prior `save` outcome."""
-    info: dict = {
+    info: dict[str, Any] = {
         "decision": decision,
         "reason": reason,
         "at": now_iso(),

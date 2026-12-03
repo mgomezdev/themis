@@ -25,6 +25,7 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus, PrinterState
+from ...database import rows_affected
 from ...ids import JobId, PrinterId
 
 
@@ -288,9 +289,10 @@ class PrintingMixin(EngineContract):
             if only_from is not None:
                 claim = await session.execute(update(Job).where(Job.id == job_id, Job.status.in_(only_from))
                                               .values(status=JobStatus.PRINTING, printed_on_printer_id=printer_id, updated_at=now))
-                if claim.rowcount == 0:
+                if rows_affected(claim) == 0:
                     return False
                 job = await session.get(Job, job_id)
+                assert job is not None  # the claim above just matched this row
             else:
                 job = await session.get(Job, job_id)
                 if job is None or job.status in (JobStatus.CANCELLED, JobStatus.COMPLETE):
@@ -328,12 +330,13 @@ class PrintingMixin(EngineContract):
             # job.complete webhook. Only the caller that flips the row wins.
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING)
                                           .values(status=JobStatus.COMPLETE, completed_at=now, updated_at=now))
-            if claim.rowcount == 0:
+            if rows_affected(claim) == 0:
                 return False
             # The wear counters, the spool deduction and the notices are effects of the durable `job.complete` event written below,
             # in THIS transaction (completion_events.py): they cannot be lost after the commit and cannot run twice. The printer's
             # loaded slots travel with it, because they may change once the print is over.
             job = await session.get(Job, job_id)
+            assert job is not None  # the claim above just matched this row
             printer = await self._hold_plate_gate(session, printer_id)
             await self._cleanup_gcode(session, job_id, printer_id)
             reported: dict[str, Any] = {"print_end_time": now, "result": "success"}
@@ -358,7 +361,7 @@ class PrintingMixin(EngineContract):
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING)
                                           .values(status=JobStatus.FAILED, completed_at=now, updated_at=now, block_reason=reason,
                                                   deduction_skipped=True))
-            if claim.rowcount == 0:
+            if rows_affected(claim) == 0:
                 return False
             await self._cleanup_gcode(session, job_id, printer_id)
             await job_details.set_details(session, job_id, origin or "core",

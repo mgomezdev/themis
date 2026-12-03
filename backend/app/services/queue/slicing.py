@@ -33,6 +33,7 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus
+from ...database import rows_affected
 from ...ids import JobId, PrinterId
 
 
@@ -402,7 +403,7 @@ class SlicingMixin(EngineContract):
             )
             await session.commit()
         slice_cache.log_event("gate_bypass_released", job_id=job_id, printer_id=printer_id, reason=reason)
-        if result.rowcount:
+        if rows_affected(result):
             await self._broadcast_job(job_id)
             await self._publish_job_event("job.blocked", job_id, printer_id, "core", {"reason": reason, "phase": "queue"},
                                           dedup=f"job.blocked:{job_id}:{_qe._now()}")

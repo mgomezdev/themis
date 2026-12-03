@@ -258,7 +258,7 @@ NO_MATCH_PREFIX = "no eligible printer"
 class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, EventsMixin):
     def __init__(
         self,
-        session_factory: async_sessionmaker,
+        session_factory: async_sessionmaker[AsyncSession],
         printer_manager: PrinterManager,
         slicer_service: SlicerService,
         broadcast_cb: Callable | None = None,

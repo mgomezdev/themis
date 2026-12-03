@@ -24,6 +24,7 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import EstimateStatus, JobStatus
+from ...database import rows_affected
 from ...ids import JobId, PrinterId
 
 
@@ -246,7 +247,7 @@ class EstimatesMixin(EngineContract):
                     "token": token,
                 }
             )
-            if result.rowcount == 0:
+            if rows_affected(result) == 0:
                 return  # cancelled or retriggered — discard
             await session.commit()
 
