@@ -254,6 +254,9 @@ class SlicingMixin(EngineContract):
 
             slice_presets = req.filament_presets
 
+        # BIZ-404: the plate's object labels + footprints, for closeout's plate map (file I/O: off the event loop).
+        plate_objects = await asyncio.to_thread(
+            _qe.get_format_provider(req.provider_id if req is not None else None).parse_plate_objects, gcode_path, plate_number)
         # Store gcode record; park as "sliced" if the printer isn't ready to receive.
         async with self._factory() as session:
             job = await session.get(Job, job_id)
@@ -271,6 +274,7 @@ class SlicingMixin(EngineContract):
                 job_id=job_id, printer_id=printer_id, path=gcode_path,
                 filament_grams=grams, estimated_seconds=secs,
                 slice_inputs=slice_inputs.as_dict() if slice_inputs else None,
+                plate_objects=plate_objects.to_json() if plate_objects is not None else None,
             )
             want_save = bool(job.save_slice) and not is_gcode and not cache_hit
             session.add(gcode_rec)

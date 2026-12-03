@@ -2,9 +2,9 @@
 Never touches the network; constructed with no arguments."""
 from __future__ import annotations
 
-from ..contract import CuratedSetting, OverrideInspection, PlateEstimate
+from ..contract import CuratedSetting, OverrideInspection, PlateEstimate, PlateObjects
 from ..format_provider import FormatProvider
-from . import gcode, overrides
+from . import gcode, objects, overrides
 
 
 class LaminusFormatProvider(FormatProvider):
@@ -21,3 +21,6 @@ class LaminusFormatProvider(FormatProvider):
 
     def embedded_overrides(self, source_project: str) -> dict:
         return overrides.embedded_process_overrides(source_project)
+
+    def parse_plate_objects(self, artifact_path: str, plate_number: int | None = None) -> PlateObjects | None:
+        return objects.parse_plate_objects(artifact_path, plate_number)

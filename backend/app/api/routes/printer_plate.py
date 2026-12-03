@@ -12,10 +12,11 @@ from fastapi.responses import Response
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
-from ..schemas.printers import PlateClearedOut, PlateResultsOut, TestPrintOut, WaiverOut
+from ..schemas.closeout import PlateResultsOut
+from ..schemas.printers import PlateClearedOut, TestPrintOut, WaiverOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer
-from ...services import print_start, print_results
+from ...services import plate_closeout, print_start, print_results
 
 from . import printers as _printers
 from .printers import (  # noqa: I001
@@ -120,39 +121,39 @@ async def cancel_test_print(printer_id: PrinterId, session: AsyncSession = Depen
 
 @router.get(
     "/{printer_id}/plate-results",
-    summary="The project job whose print results are still to report on this plate (BIZ-364)",
+    summary="The finished job whose plate is to be closed out on this printer (BIZ-364, BIZ-404)",
     response_model=PlateResultsOut,
     responses={404: {"description": "Printer not found"}},
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def plate_results(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
-    """The latest finished project job on this printer with no reported results yet, and its parts (name × quantity on the
-    plate), so the plate-clear dialog can ask what printed. `job_id` null = nothing to report: a plain clear."""
-    import json as _json
+    """The latest finished project job on this printer with no reported results yet: its parts (name × quantity on the
+    plate) and its plate (bed + labelled objects, for the plate map), so the plate-clear dialog can ask what didn't succeed.
+    With none, the printer's latest finished job when it is outside project processing, has a plate map and no closeout
+    yet (marks only, no parts). `job_id` null = nothing to report: a plain clear."""
     from sqlalchemy import select as _select
-    from ...models import Job, JobItemFailure, ProjectItem, UploadedFile
+    from ...models import Job, JobItemFailure
     await _get_or_404(printer_id, session)
     reported = _select(JobItemFailure.job_id).where(JobItemFailure.resolution.is_not(None))
     printer = await session.get(Printer, printer_id)
+    finished = (Job.assigned_printer_id == printer_id, Job.status.in_([JobStatus.COMPLETE, JobStatus.FAILED]))
     job = (await session.execute(
-        _select(Job).where(Job.assigned_printer_id == printer_id, Job.project_id.is_not(None),
-                           Job.project_item_quantities.is_not(None), Job.status.in_([JobStatus.COMPLETE, JobStatus.FAILED]),
+        _select(Job).where(*finished, Job.project_id.is_not(None), Job.project_item_quantities.is_not(None),
                            Job.id.not_in(reported), Job.outcome.is_(None))
         .order_by(Job.updated_at.desc(), Job.id.desc()).limit(1))).scalar_one_or_none()
     if job is None:
-        return {"job_id": None, "project_id": None, "parts": [], "test_print_waiver_id": None, "print_failed": False}
-    parts = []
-    for key, qty in _json.loads(job.project_item_quantities or "{}").items():
-        item = await session.get(ProjectItem, int(key))
-        if item is None or int(qty) <= 0:
-            continue
-        f = await session.get(UploadedFile, item.file_id)
-        parts.append({"project_item_id": item.id, "file_name": f.original_filename if f else f"[file {item.file_id}]",
-                      "quantity": int(qty)})
-    test_waiver = printer.test_print_waiver_id if printer is not None and printer.test_print_job_id == job.id else None
+        latest = (await session.execute(_select(Job).where(*finished).order_by(Job.updated_at.desc(), Job.id.desc())
+                                        .limit(1))).scalar_one_or_none()
+        if (latest is not None and latest.project_item_quantities is None and latest.plate_objects
+                and latest.plate_closeout is None and (printer is None or printer.test_print_job_id != latest.id)):
+            job = latest
+    if job is None:
+        return dict(plate_closeout.NOTHING)
+    out = await plate_closeout.describe(session, job)
+    out["test_print_waiver_id"] = (printer.test_print_waiver_id
+                                   if printer is not None and printer.test_print_job_id == job.id else None)
     # `print_failed`: the dialog opens on "whole plate failed" for a print that ended in failure, "nothing failed" otherwise.
-    return {"job_id": job.id, "project_id": job.project_id, "parts": parts, "test_print_waiver_id": test_waiver,
-            "print_failed": job.status == JobStatus.FAILED}
+    return out
 
 
 @router.post(
@@ -237,10 +238,15 @@ async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, ke
         job = await session.get(Job, body.job_id)
         if job is None or job.assigned_printer_id != printer_id:
             raise HTTPException(422, f"Job {body.job_id} did not print on {printer.name}")
-        if job.project_id is None or job.status not in (JobStatus.COMPLETE, JobStatus.FAILED):
+        marks = body.objects or body.whole_plate_failed       # BIZ-404: a closeout on the plate map
+        if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED) or (job.project_id is None and not marks):
             raise HTTPException(409, f"Job {body.job_id} is not a finished project job")
         if printer.test_print_job_id == job.id:
             job.outcome = "reviewed"           # a test print (BIZ-365) is an extra copy: it credits nothing to the project
+        elif marks:
+            recorded = await plate_closeout.record(
+                session, job, printer_id, [plate_closeout.Mark(m.label, m.state, m.project_item_id) for m in body.objects],
+                body.whole_plate_failed)
         else:
             recorded = await print_results.record_and_restore(
                 session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})

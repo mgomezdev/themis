@@ -368,6 +368,7 @@ def _to_dict(j: Job) -> dict:
         "allow_cached_slice": bool(j.allow_cached_slice),
         "sliced_version_id": j.sliced_version_id,
         "slice_cache_info": j.slice_cache_info,
+        "plate_closeout": j.plate_closeout,
     }
 
 

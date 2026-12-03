@@ -192,6 +192,30 @@ async def test_a_failed_pool_part_goes_back_into_the_pool(client, upload_3mf, cr
     assert stats == {"done": 1, "printing": 0, "left": 1}
 
 
+async def test_a_pool_part_that_did_not_print_goes_back_into_the_pool(client, upload_3mf, create_printer, session_factory, tmp_path):
+    """BIZ-404: a yellow ("did not print") part returns to the pool like a failed one, without counting as a failure."""
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    pid, gid, item = await _pool_project(client, upload_3mf, [a], tmp_path, packer, qty=2)
+    qe = _engine(session_factory, [a])
+    await _claim(session_factory, qe, a, tmp_path, packer)
+    (job,) = await _pool_jobs(session_factory, gid)
+    async with session_factory() as s:
+        j = await s.get(Job, job.id)
+        j.status, j.assigned_printer_id = "complete", a
+        j.plate_objects = {"bed": None, "objects": [{"label": "x", "footprint": None}, {"label": "y", "footprint": None}]}
+        (await s.get(Printer, a)).awaiting_plate_clear = True
+        await s.commit()
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=packer):
+        r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={
+            "job_id": job.id, "objects": [{"label": "y", "state": "not_printed", "project_item_id": item}]})
+    assert r.status_code == 200 and r.json()["requeued_job_ids"] == []
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats == {"done": 1, "printing": 0, "left": 1}
+    assert (await client.get(f"/api/v1/projects/{pid}/failures")).json() == []
+
+
 async def test_a_pool_no_eligible_printer_can_take_is_reported(client, upload_3mf, create_printer, session_factory, tmp_path):
     a = await create_printer(name="A", loaded_filaments=[{"slot": 0, "type": "PETG", "subtype": "standard", "color": "#000000"}])
     packer = PoolPacker()

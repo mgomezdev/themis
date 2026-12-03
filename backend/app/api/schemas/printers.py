@@ -184,14 +184,6 @@ class PlatePart(ApiModel):
     quantity: int
 
 
-class PlateResultsOut(ApiModel):
-    job_id: int | None
-    project_id: int | None
-    parts: list[PlatePart]
-    test_print_waiver_id: int | None
-    print_failed: bool
-
-
 class HeldPart(ApiModel):
     project_item_id: int
     quantity: int
