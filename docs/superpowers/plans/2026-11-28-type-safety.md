@@ -384,3 +384,34 @@ merging `develop` in and regenerating `openapi.json` / `schema*.gen.ts` where tw
   kind, scope, …) where the backend's value set is closed, then drop those `Refine` overrides. `GET /laminus/catalog` stays
   allowlisted (pre-serialized bytes). Response bodies byte-identical (parity recorder).
 - Gates: backend + frontend + contract + real-backend e2e.
+
+## Track Y: optional hardening (requested 2026-12-03)
+Same mechanics as Track X (one worktree per agent, landed one PR at a time). Frontend-wide phases (Y2, Y3, Y5) run one
+after another to avoid conflicts.
+
+### Y1: split `e2e/local-inventory.spec.ts`
+- The spec is one ~20 s test against a 30 s timeout under 4 workers. Split it into focused tests (shared setup in a fixture or
+  `beforeEach`), same coverage, no timeout change. Gates: mocked e2e (spec `--repeat-each=20 --workers=4`, full suite 2×).
+
+### Y2: remaining small typed-lint rules
+- Turn on as errors and fix: `no-unnecessary-type-assertion` (autofix, review), `require-await` (tests), `no-base-to-string`,
+  `restrict-template-expressions`, `unbound-method`, `no-redundant-type-constituents`, `prefer-promise-reject-errors` (only if
+  each fix keeps the rejection value callers observe; else leave and record). No behaviour change. Update "Deferred".
+
+### Y3: `no-unsafe-*` family
+- `no-unsafe-member-access`, `-assignment`, `-return`, `-argument`, `-call`: replace `any` flows with real types or `unknown`
+  plus narrowing. No behaviour change. Update "Deferred".
+
+### Y4: pyright `strict` for `backend/app/services/queue/`
+- Add a strict execution environment / per-directory config for `services/queue/` and fix its errors. Zero errors stays gated.
+
+### Y5: branded IDs on the frontend
+- Carry `app/ids.py` NewTypes into OpenAPI (a `format`/`x-` hint per ID type) and brand them in the generated TS types
+  (openapi-typescript transform), so a `JobId` can't be passed where a `PrinterId` is expected. No runtime change.
+
+### Y6: validate the remaining open-set strings at their write boundary
+- Alarm `severity`/`worst` (plugin-reported), plugin `ui.mode` / `nav_placement` / capability `mode`, `order_type`, trigger `unit`,
+  sliced-version `kind`, slicer-mapping `flow`: validate where the value enters (plugin registration/report, request body,
+  provider result). Unknown plugin/provider values are logged and mapped to a safe default rather than crashing. Then type the
+  response fields as `Literal` and drop the frontend `Refine` overrides. May change behaviour for bad inputs → PR without
+  auto-merge, with a decision note.
