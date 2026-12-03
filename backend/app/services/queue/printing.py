@@ -305,6 +305,13 @@ class PrintingMixin(EngineContract):
                 job.status = JobStatus.PRINTING
                 job.printed_on_printer_id = printer_id
                 job.updated_at = now
+            # BIZ-404: keep the printed artifact's plate geometry on the job (the GcodeFile goes once the print ends); a new
+            # attempt starts with no skipped objects and no closeout.
+            gcode = (await session.execute(select(GcodeFile).where(GcodeFile.job_id == job_id, GcodeFile.printer_id == printer_id)
+                                           .order_by(GcodeFile.id.desc()).limit(1))).scalar_one_or_none()
+            job.plate_objects = gcode.plate_objects if gcode is not None else None
+            job.skipped_objects = None
+            job.plate_closeout = None
             printer = await self._hold_plate_gate(session, printer_id)
             await job_details.set_details(session, job_id, origin or "core", {"print_start_time": now, **(details or {})})
             # Observers (inventory snapshots the spools in use) react to this durable event; the queue names none of them.

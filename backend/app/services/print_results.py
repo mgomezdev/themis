@@ -46,9 +46,11 @@ async def _retry_limit(session: AsyncSession) -> int:
 
 
 async def record_and_restore(session: AsyncSession, job: Job, printer_id: int | None, failures: dict[int, int],
-                             assumed: str | None = None) -> dict:
-    """Record `job`'s per-part results (failures = {project_item_id: quantity_failed}; everything else on the plate succeeded),
-    and decide per failed part: requeue or hold. Caller commits, then calls `requeue_reported` (so the results and the plate
+                             assumed: str | None = None, not_printed: dict[int, int] | None = None) -> dict:
+    """Record `job`'s per-part results (failures = {project_item_id: quantity_failed}; not_printed = {project_item_id:
+    quantity that never printed} (BIZ-404); everything else on the plate succeeded), and decide per failed part: requeue or
+    hold. A part that did not print is neither a success nor a failure: it is always requeued, never held, and never counts
+    toward the retry limit or a printer's waivers (those read `quantity_failed` only). Caller commits, then calls `requeue_reported` (so the results and the plate
     clear are never lost to a packing error). Returns {"held": [...], "requeue": {project_item_id: quantity}}.
 
     `assumed` (ASSUMED_GOOD / ASSUMED_FAILED) records a default instead of a person's report: the parts move the same way, but
@@ -62,7 +64,8 @@ async def record_and_restore(session: AsyncSession, job: Job, printer_id: int | 
             JobItemFailure.job_id == job.id, JobItemFailure.resolution.is_not(None)).limit(1))).first():
         raise HTTPException(409, "This job's print results were already reported")
     on_plate: dict[str, int] = json.loads(job.project_item_quantities)
-    unknown = set(failures) - {int(k) for k in on_plate}
+    not_printed = not_printed or {}
+    unknown = (set(failures) | set(not_printed)) - {int(k) for k in on_plate}
     if unknown:
         raise HTTPException(422, f"Project item(s) {sorted(unknown)} are not on this plate")
 
@@ -71,25 +74,29 @@ async def record_and_restore(session: AsyncSession, job: Job, printer_id: int | 
         pi = await session.get(ProjectItem, old.project_item_id)
         if pi is not None:
             pi.quantity_failed = max(0, pi.quantity_failed - old.quantity_failed)
-            pi.quantity_completed = max(0, pi.quantity_completed - (old.quantity_on_plate - old.quantity_failed))
+            pi.quantity_completed = max(0, pi.quantity_completed - (
+                old.quantity_on_plate - old.quantity_failed - (old.quantity_not_printed or 0)))
     await session.execute(delete(JobItemFailure).where(JobItemFailure.job_id == job.id))
 
     limit = await _retry_limit(session)
     now = _now()
     requeue: dict[int, int] = {}
     held: list[dict] = []
+    failed_items: list[int] = []
     for key, qty in on_plate.items():
         item_id, qty = int(key), int(qty)
         if qty <= 0:
             continue
         failed = max(0, min(failures.get(item_id, 0), qty))
+        missed = max(0, min(not_printed.get(item_id, 0), qty - failed))
         pi = await session.get(ProjectItem, item_id)
         if pi is None:
             continue
         pi.quantity_failed += failed
-        pi.quantity_completed += qty - failed
+        pi.quantity_completed += qty - failed - missed
         resolution = None
         if failed:
+            failed_items.append(item_id)
             # Distinct printers it failed on since a person last Reprinted or Dropped it (those reset the count). Assumed
             # failures (a plate cleared without results) are not evidence against a part: they neither count nor hold.
             printers = set((await session.execute(select(JobItemFailure.printer_id).join(Job, Job.id == JobItemFailure.job_id).where(
@@ -103,14 +110,17 @@ async def record_and_restore(session: AsyncSession, job: Job, printer_id: int | 
             else:
                 resolution = "requeued"
                 requeue[item_id] = failed
+        if missed:
+            requeue[item_id] = requeue.get(item_id, 0) + missed
+            resolution = resolution or "requeued"
         session.add(JobItemFailure(job_id=job.id, project_item_id=item_id, quantity_failed=failed, quantity_on_plate=qty,
-                                   printer_id=printer_id, created_at=now, resolution=resolution or "printed",
-                                   requeue_pending=failed if resolution == "requeued" else 0))
+                                   quantity_not_printed=missed, printer_id=printer_id, created_at=now,
+                                   resolution=resolution or "printed", requeue_pending=requeue.get(item_id, 0)))
     job.outcome = assumed or REVIEWED
     job.updated_at = now
     await session.flush()
     from . import part_waivers           # BIZ-365: a printer that keeps failing a part is waived for it
-    for item_id in ({} if assumed else {**requeue, **{h["project_item_id"]: h["quantity"] for h in held}}):
+    for item_id in ([] if assumed else failed_items):
         pi = await session.get(ProjectItem, item_id)
         if pi is not None and printer_id is not None:      # a job with no printer has no one to waive
             await part_waivers.after_failure(session, printer_id, pi)
@@ -312,6 +322,7 @@ async def failure_log(session: AsyncSession, project_id: int) -> list[dict]:
         "id": jif.id, "project_item_id": pi.id, "file_name": files.get(pi.file_id), "job_id": job.id,
         "printer_id": jif.printer_id, "printer_name": names.get(jif.printer_id), "quantity_failed": jif.quantity_failed,
         "created_at": jif.created_at, "resolution": jif.resolution,
+        "snapshot": bool((job.plate_closeout or {}).get("snapshot")),
     } for jif, pi, job in rows]
 
 

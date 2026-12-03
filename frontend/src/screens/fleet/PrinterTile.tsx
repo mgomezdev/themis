@@ -35,9 +35,9 @@ export function ReadyForWorkButton({ printerId, refetchFleet, block }: {
           e.stopPropagation();
           setBusy(true);
           try {
-            // A finished project job asks what printed first (BIZ-364); anything else is a plain clear.
+            // A finished job with parts or a plate map asks what printed first (BIZ-364/404); anything else is a plain clear.
             const pending = await getPlateResults(printerId).catch(() => null);
-            if (pending?.job_id != null && pending.parts.length > 0) { setAsking(pending); return; }
+            if (pending?.job_id != null && (pending.parts.length > 0 || pending.objects.length > 0)) { setAsking(pending); return; }
             await markPlateCleared(printerId);
             refetchFleet();
           } finally { setBusy(false); }

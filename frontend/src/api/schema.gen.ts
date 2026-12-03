@@ -805,9 +805,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The project job whose print results are still to report on this plate (BIZ-364)
-         * @description The latest finished project job on this printer with no reported results yet, and its parts (name × quantity on the
-         *     plate), so the plate-clear dialog can ask what printed. `job_id` null = nothing to report: a plain clear.
+         * The finished job whose plate is to be closed out on this printer (BIZ-364, BIZ-404)
+         * @description The latest finished project job on this printer with no reported results yet: its parts (name × quantity on the
+         *     plate) and its plate (bed + labelled objects, for the plate map), so the plate-clear dialog can ask what didn't succeed.
+         *     With none, the printer's latest finished job when it is outside project processing, has a plate map and no closeout
+         *     yet (marks only, no parts). `job_id` null = nothing to report: a plain clear.
          */
         get: operations["plate_results_api_v1_printers__printer_id__plate_results_get"];
         put?: never;
@@ -2242,6 +2244,43 @@ export interface paths {
          *     exactly as at plate clear. A plate that was assumed failed is final (its parts are already being printed again).
          */
         post: operations["report_job_results_api_v1_jobs__job_id__results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/plate-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the closeout dialog needs about a finished job: its parts and its plate map (BIZ-404)
+         * @description The same shape as the printer's `GET /printers/{id}/plate-results`, for a report given later (History).
+         */
+        get: operations["job_plate_results_api_v1_jobs__job_id__plate_results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/closeout/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plate snapshot saved when this job's closeout recorded a failure (BIZ-404) */
+        get: operations["job_closeout_snapshot_api_v1_jobs__job_id__closeout_snapshot_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4569,6 +4608,17 @@ export interface components {
             /** Requeue Errors */
             requeue_errors?: string[] | null;
         };
+        /**
+         * BedOut
+         * @description Printable bed in mm; `origin`: where the slicer's (0,0) sits, in mm from the bed's front-left corner.
+         */
+        BedOut: {
+            /** Width */
+            width: number;
+            /** Depth */
+            depth: number;
+            origin: components["schemas"]["OriginOut"];
+        };
         /** BedTempBody */
         BedTempBody: {
             /** Celsius */
@@ -4576,17 +4626,26 @@ export interface components {
         };
         /** Body_fleet_import_api_v1_settings_fleet_import_post */
         Body_fleet_import_api_v1_settings_fleet_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_file_api_v1_files_upload_post */
         Body_upload_file_api_v1_files_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Folder
@@ -4601,12 +4660,18 @@ export interface components {
         };
         /** Body_upload_to_draft_api_v1_customer_projects__project_id__files_post */
         Body_upload_to_draft_api_v1_customer_projects__project_id__files_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_to_printer_api_v1_printers__printer_id__upload_post */
         Body_upload_to_printer_api_v1_printers__printer_id__upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Start
@@ -5353,6 +5418,8 @@ export interface components {
             created_at: string | null;
             /** Resolution */
             resolution: string | null;
+            /** Snapshot */
+            snapshot: boolean;
         };
         /** FanBody */
         FanBody: {
@@ -5623,6 +5690,11 @@ export interface components {
         FolderPathOut: {
             /** Path */
             path: string;
+        };
+        /** FootprintOut */
+        FootprintOut: {
+            /** Polygon */
+            polygon: number[][];
         };
         /** GenerateFileOut */
         GenerateFileOut: {
@@ -6246,6 +6318,10 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Plate Closeout */
+            plate_closeout: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
             /** Block Reason */
             block_reason: string | null;
             /** Unmatched Filaments */
@@ -6374,6 +6450,10 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Plate Closeout */
+            plate_closeout: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
             /** File Name */
             file_name: string | null;
             /** Printer Name */
@@ -6464,6 +6544,10 @@ export interface components {
             sliced_version_id: number | null;
             /** Slice Cache Info */
             slice_cache_info: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Plate Closeout */
+            plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Materials */
@@ -6558,6 +6642,10 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Plate Closeout */
+            plate_closeout: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
         };
         /** JobOutcomeOut */
         JobOutcomeOut: {
@@ -6641,6 +6729,10 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Plate Closeout */
+            plate_closeout: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
             /** Failures */
             failures: components["schemas"]["OutcomeFailureOut"][];
         };
@@ -6700,7 +6792,8 @@ export interface components {
         };
         /**
          * JobResultsBody
-         * @description Per part, how many failed; parts not listed all succeeded.
+         * @description The plate-map closeout (BIZ-404): `objects` that didn't succeed, or `whole_plate_failed`; or per part how many
+         *     failed (`results`, kept for API callers). Anything not marked succeeded.
          */
         JobResultsBody: {
             /**
@@ -6708,6 +6801,16 @@ export interface components {
              * @default []
              */
             results: components["schemas"]["OutcomeFailureItem"][];
+            /**
+             * Objects
+             * @default []
+             */
+            objects: components["schemas"]["ObjectMark"][];
+            /**
+             * Whole Plate Failed
+             * @default false
+             */
+            whole_plate_failed: boolean;
         };
         /**
          * JobResultsOut
@@ -7194,6 +7297,21 @@ export interface components {
             /** Is Default Guess */
             is_default_guess: boolean;
         };
+        /**
+         * ObjectMark
+         * @description One object that did not succeed. Objects not listed succeeded.
+         */
+        ObjectMark: {
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "failed" | "not_printed";
+            /** Project Item Id */
+            project_item_id?: number | null;
+        };
         /** OkOut */
         OkOut: {
             /** Ok */
@@ -7346,6 +7464,13 @@ export interface components {
             amount_paid?: number | null;
             /** Payment Status */
             payment_status?: string | null;
+        };
+        /** OriginOut */
+        OriginOut: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** OutcomeBody */
         OutcomeBody: {
@@ -7594,6 +7719,19 @@ export interface components {
             /** Assumed */
             assumed?: components["schemas"]["AssumedPlate"][] | null;
         };
+        /** PlateObjectOut */
+        PlateObjectOut: {
+            /** Label */
+            label: string;
+            footprint: components["schemas"]["FootprintOut"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "failed" | "not_printed";
+            /** Skipped */
+            skipped: boolean;
+        };
         /** PlateOut */
         PlateOut: {
             /** Plate Number */
@@ -7616,7 +7754,9 @@ export interface components {
         };
         /**
          * PlateResults
-         * @description What printed on the plate being cleared (BIZ-364). Parts not listed all succeeded.
+         * @description What printed on the plate being cleared. Either the plate-map closeout (BIZ-404): `objects` that didn't succeed
+         *     (each with the part it was, on a project job) or `whole_plate_failed`; or per-part counts in `results` (BIZ-364, kept for
+         *     API callers). Anything not marked succeeded.
          */
         PlateResults: {
             /** Job Id */
@@ -7627,12 +7767,25 @@ export interface components {
              */
             results: components["schemas"]["PartResult"][];
             /**
+             * Objects
+             * @default []
+             */
+            objects: components["schemas"]["ObjectMark"][];
+            /**
+             * Whole Plate Failed
+             * @default false
+             */
+            whole_plate_failed: boolean;
+            /**
              * Clear Waiver
              * @default false
              */
             clear_waiver: boolean;
         };
-        /** PlateResultsOut */
+        /**
+         * PlateResultsOut
+         * @description The finished job whose plate is to be closed out. `job_id` null = nothing to report: a plain clear.
+         */
         PlateResultsOut: {
             /** Job Id */
             job_id: number | null;
@@ -7644,6 +7797,11 @@ export interface components {
             test_print_waiver_id: number | null;
             /** Print Failed */
             print_failed: boolean;
+            /** Project Job */
+            project_job: boolean;
+            bed: components["schemas"]["BedOut"] | null;
+            /** Objects */
+            objects: components["schemas"]["PlateObjectOut"][];
         };
         /** PlateThumbnailOut */
         PlateThumbnailOut: {
@@ -14883,6 +15041,89 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    job_plate_results_api_v1_jobs__job_id__plate_results_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlateResultsOut"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job has not finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_closeout_snapshot_api_v1_jobs__job_id__closeout_snapshot_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An SVG of the plate, coloured by closeout state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": unknown;
+                };
+            };
+            /** @description Job not found, or no snapshot was saved for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

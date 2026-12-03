@@ -319,6 +319,14 @@ class Job(Base):
     sliced_version_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Latest cache decision + save outcome, for debugging (shape: services/slice_cache.py).
     slice_cache_info: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    # --- Plate closeout (BIZ-404) ---
+    # The printed plate's object labels + footprints, copied from its GcodeFile at print start (geometry only: nothing
+    # links an object to a part). Labels skipped during the print (BIZ-396). The closeout the operator recorded:
+    # {"objects": {label: {"state": "failed"|"not_printed", "project_item_id", "skipped"}}, "whole_plate_failed",
+    #  "snapshot": bool, "at"} (services/print_results.py).
+    plate_objects: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    skipped_objects: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    plate_closeout: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class JobPrinterConfig(Base):
@@ -403,6 +411,8 @@ class GcodeFile(Base):
     # The slicing-cache key inputs this artifact was sliced from (slice_cache.CacheKeyInputs.as_dict; null for a
     # pre-sliced file or an uncacheable source) — so a job flagged "save" after slicing can still be saved (BIZ-192).
     slice_inputs: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    # BIZ-404: the plate's object labels + footprints (+ bed), PlateObjects.to_json(); null when the artifact has none.
+    plate_objects: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class QueueConfig(Base):
@@ -764,6 +774,9 @@ class JobItemFailure(Base):
     # GH #227: failed quantity recorded as "requeued" but not yet repacked (0 once its replacement jobs are queued or it is
     # held). Committed with the results; each repacked pack decrements it in the transaction that queues the pack's jobs.
     requeue_pending: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # BIZ-404: parts marked "did not print" at closeout. Requeued like failures but never counted as one (retry limit,
+    # waivers and the failure log all filter on quantity_failed).
+    quantity_not_printed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class MaintenanceItem(Base):
