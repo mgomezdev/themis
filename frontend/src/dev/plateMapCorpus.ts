@@ -22,7 +22,7 @@ export interface CorpusCase {
 export interface InvalidCase { name: string; plate: unknown; message: string }
 
 export const corpus = JSON.parse(corpusRaw) as { cases: CorpusCase[]; invalid: InvalidCase[] };
-export const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+export const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export const caseNamed = (name: string): CorpusCase => {
   const c = corpus.cases.find(x => x.name === name);
   if (!c) throw new Error(`no corpus case ${name}`);

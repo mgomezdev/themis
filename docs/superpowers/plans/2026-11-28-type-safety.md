@@ -346,8 +346,8 @@ because they share one branch.
   `no-floating-promises`, `await-thenable`, `no-misused-promises` (X2 later turned `checksVoidReturn.attributes` on; no carve-outs remain).
   - Y2 (2026-12-03) enabled `no-unnecessary-type-assertion`, `require-await`, `no-base-to-string`, `restrict-template-expressions`,
     `unbound-method`, `no-redundant-type-constituents` and `prefer-promise-reject-errors`; none remain deferred from that set.
-  - `no-unsafe-member-access` 26 / 54, `no-unsafe-assignment` 22 / 36, `no-unsafe-return` 32 / 14,
-    `no-unsafe-argument` 12 / 5, `no-unsafe-call` 0 / 4 (Y3).
+  - Y3 (2026-12-03) enabled `no-unsafe-member-access`, `no-unsafe-assignment`, `no-unsafe-return`, `no-unsafe-argument` and
+    `no-unsafe-call` (src/**, tests included); nothing remains deferred from `recommendedTypeChecked`.
 
 ## Track X: follow-ups (requested 2026-12-01)
 Each agent runs in its own git worktree (`isolation: "worktree"`): it sets up its own `backend/.venv` and runs `npm ci` in

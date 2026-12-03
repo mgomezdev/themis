@@ -3,7 +3,7 @@ import { fieldVisible, settingsKind, validateTabSchema, visibleFields } from './
 import type { JsonSchema, JsonSchemaProperty, SchemaField } from './plugins';
 import corpusRaw from '../../../contracts/ui-schema-cases.json?raw';
 
-const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 type Case = { name: string; valid: boolean; doc: unknown; message?: string };
 type KindCase = { prop: JsonSchemaProperty; defs?: JsonSchema['$defs']; kind: string | null };

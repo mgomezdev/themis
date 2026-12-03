@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import {
   uploadFile, getFilePlates, getPrinterProfiles, createJob,
   getQueue, cancelJob, reorderQueue, getEmbeddedSettings, updateJobConfigs,
@@ -119,7 +120,7 @@ describe('createJob with overrides', () => {
       printer_configs: [{ printer_id: 1, print_profile: 'p' }],
       overrides: { fill_pattern: 'grid' },
     });
-    const body = JSON.parse((mockFetch.mock.calls[0]![1] as RequestInit).body as string);
+    const body = jsonBodyOf<{ overrides: unknown }>(mockFetch.mock.calls[0]![1] as RequestInit);
     expect(body.overrides).toEqual({ fill_pattern: 'grid' });
   });
 });
@@ -131,7 +132,7 @@ describe('updateJobConfigs with overrides', () => {
              overrides: { layer_height: '0.15' }, block_reason: null,
              created_at: '', updated_at: '' });
     await updateJobConfigs(1, [{ printer_id: 2, print_profile: 'p' }], { layer_height: '0.15' });
-    const body = JSON.parse((mockFetch.mock.calls[0]![1] as RequestInit).body as string);
+    const body = jsonBodyOf<{ overrides: unknown }>(mockFetch.mock.calls[0]![1] as RequestInit);
     expect(body.overrides).toEqual({ layer_height: '0.15' });
   });
 });

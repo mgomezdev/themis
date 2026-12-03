@@ -249,7 +249,7 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
 
   // Reset only when the saved details change — not on a reload after Enable/Set password,
   // which would otherwise wipe unsaved edits.
-  useEffect(() => { setForm(JSON.parse(savedKey)); }, [savedKey]);
+  useEffect(() => { setForm(JSON.parse(savedKey) as CustomerFields); }, [savedKey]);
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setSaving(true);

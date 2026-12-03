@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { detailOfBody } from '../lib/jsonBody';
 import type { Refine, Schemas } from './schemaTypes';
 
 type CatalogMetadata = { creator?: { name: string } | null; license_code?: string | null; size_bytes?: number | null };
@@ -8,10 +9,10 @@ export type CatalogEntry = Refine<Schemas['CatalogEntryOut'], { metadata: Catalo
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(path, init);
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body && typeof body.detail === 'string' ? body.detail : 'Library source request failed');
+    const body: unknown = await response.json().catch(() => ({}));
+    throw new Error(detailOfBody(body) ?? 'Library source request failed');
   }
-  return response.json();
+  return response.json() as Promise<T>;
 }
 export const fetchSources = () => request<Schemas['SourcesOut']>('/api/v1/library/sources');
 export const fetchCatalog = (offset = 0) => request<Refine<Schemas['CatalogListOut'], { items: CatalogEntry[] }>>(`/api/v1/library/entries?limit=100&offset=${offset}`);

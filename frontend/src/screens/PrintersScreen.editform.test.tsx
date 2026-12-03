@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { apiPrinter } from '../test/apiFixtures';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { EditForm } from './PrintersScreen';
 import type { PrinterType } from '../api/printers';
@@ -32,7 +33,8 @@ const ROWS = [row(1, 0.4, 'standard', 'Bambu Lab P1S 0.4 nozzle', true), row(2, 
 
 const patchBody = () => {
   const patch = vi.mocked(fetch).mock.calls.find(c => /\/printers\/7$/.test(c[0] as string) && (c[1] as RequestInit)?.method === 'PATCH');
-  return patch ? JSON.parse((patch[1] as RequestInit).body as string) : null;
+  if (!patch) throw new Error('no PATCH recorded');
+  return jsonBodyOf(patch[1] as RequestInit);
 };
 
 beforeEach(() => {
@@ -62,8 +64,8 @@ describe('EditForm per-tray mapping', () => {
     await waitFor(() => {
       const patch = fetchMock.mock.calls.find(c => /\/printers\/7$/.test(c[0] as string) && (c[1] as RequestInit)?.method === 'PATCH');
       expect(patch).toBeTruthy();
-      const body = JSON.parse((patch![1] as RequestInit).body as string);
-      expect(body.loaded_filaments[0].filament_profile).toBe('Generic PLA @BBL');
+      const body = jsonBodyOf<{ loaded_filaments: { filament_profile: string }[] }>(patch![1]);
+      expect(body.loaded_filaments[0]!.filament_profile).toBe('Generic PLA @BBL');
     });
   });
 });

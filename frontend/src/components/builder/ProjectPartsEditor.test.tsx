@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ProjectPartsEditor } from './ProjectPartsEditor';
+import type { BuilderAction } from '../../lib/projectBuilderState';
 
 const PARTS = [
   { localId: 'a', name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25' },
@@ -20,7 +21,7 @@ describe('ProjectPartsEditor', () => {
   });
 
   it('dispatches add, edits and remove for the right row', async () => {
-    const dispatch = vi.fn();
+    const dispatch = vi.fn<(action: BuilderAction) => void>();
     render(<ProjectPartsEditor parts={PARTS} dispatch={dispatch} />);
     await userEvent.click(screen.getByRole('button', { name: '+ Add part' }));
     fireEvent.change(screen.getByDisplayValue('magnet'), { target: { value: 'screw' } });
@@ -39,7 +40,7 @@ describe('ProjectPartsEditor', () => {
   });
 
   it.each([['0', 1], ['-2', 1], ['', 1], ['7', 7]])('clamps a quantity of %j to %d', (value, expected) => {
-    const dispatch = vi.fn();
+    const dispatch = vi.fn<(action: BuilderAction) => void>();
     render(<ProjectPartsEditor parts={PARTS} dispatch={dispatch} />);
     fireEvent.change(qty()[0]!, { target: { value } });
     expect(dispatch).toHaveBeenLastCalledWith({ type: 'updatePart', localId: 'a', patch: { quantity: expected } });

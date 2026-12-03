@@ -146,7 +146,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(api.calls).toHaveLength(1));
-    expect((api.calls[0]!.body as any).resolutions.jobs).toEqual(
+    expect((api.calls[0]!.body as { resolutions: { jobs: unknown } }).resolutions.jobs).toEqual(
       [{ field: 'print_profile', stale_value: 'Old Process', new_value: '0.28mm Draft' }]);
   });
 
@@ -172,7 +172,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(api.calls).toHaveLength(1));
-    expect((api.calls[0]!.body as any).resolutions.inventory_filaments[0].new_name).toBe('Polymaker PLA Pro');
+    expect((api.calls[0]!.body as { resolutions: { inventory_filaments: { new_name: string }[] } }).resolutions.inventory_filaments[0]!.new_name).toBe('Polymaker PLA Pro');
   });
 
   it('changing the material clears the brand and search choice', async () => {
