@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtBytes } from '../data/helpers';
 import { Icons } from '../components/icons';
 import { AddToProjectDialog } from '../components/AddToProjectDialog';
@@ -34,6 +34,7 @@ export function PrinterFilesScreen() {
   const [filter, setFilter] = useState('');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [toProject, setToProject] = useState<{ section: Section; file: PrinterFileEntry } | null>(null);
+  const createdProject = useRef<number | null>(null);      // a "new project" already created by a failed attempt: retry adds to it
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -148,7 +149,7 @@ export function PrinterFilesScreen() {
                               )}
                               {s.can_download && isLibraryType(f.name) && (
                                 <button className="btn sm" disabled={s.busy} aria-label={`Add ${f.name} to a project`}
-                                        onClick={() => setToProject({ section: s, file: f })}>
+                                        onClick={() => { createdProject.current = null; setToProject({ section: s, file: f }); }}>
                                   {Icons.plus} To project
                                 </button>
                               )}
@@ -179,7 +180,9 @@ export function PrinterFilesScreen() {
           onConfirm={async (target, quantity) => {
             const { section, file } = toProject;
             const rec = await copyStoredFileToLibrary(section.printer_id, file.id);
-            await addFileToProject(rec.id, target, quantity);
+            const into = createdProject.current != null && target.kind === 'new'
+              ? { kind: 'existing' as const, projectId: createdProject.current } : target;
+            await addFileToProject(rec.id, into, quantity, id => { createdProject.current = id; });
             setToProject(null);
             setNotice({ kind: 'ok', text: `Added ${file.name} to ${target.kind === 'new' ? `new project ${target.name.trim()}` : 'the project'} — ${section.printer_name}` });
           }}

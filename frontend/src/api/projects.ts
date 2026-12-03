@@ -185,10 +185,16 @@ export const deleteProjectPart = (projectId: number, partId: number) =>
 /** Where a file from a printer goes (BIZ-392): an existing project, or a new one created with that name. */
 export type ProjectTarget = { kind: 'existing'; projectId: number } | { kind: 'new'; name: string };
 
-/** Add a library file to a project as `quantity` items: creates the project first when the target is a new one.
- *  Returns the project id. */
-export async function addFileToProject(fileId: number, target: ProjectTarget, quantity: number): Promise<number> {
-  const projectId = target.kind === 'existing' ? target.projectId : (await createProject({ name: target.name.trim() })).id;
+/** Add a library file to a project as `quantity` items: creates the project first when the target is a new one
+ *  (`onCreated` hears its id before the item is added, so a retry after a failed add can reuse it). Returns the project id. */
+export async function addFileToProject(fileId: number, target: ProjectTarget, quantity: number,
+                                       onCreated?: (projectId: number) => void): Promise<number> {
+  let projectId: number;
+  if (target.kind === 'existing') projectId = target.projectId;
+  else {
+    projectId = (await createProject({ name: target.name.trim() })).id;
+    onCreated?.(projectId);
+  }
   await addProjectItem(projectId, { file_id: fileId, quantity });
   return projectId;
 }

@@ -31,7 +31,7 @@ export function AddToProjectDialog({ fileName, onClose, onConfirm }: {
   }
 
   return (
-    <div onClick={onClose} style={{
+    <div onClick={() => { if (!busy) onClose(); }} style={{
       position: 'fixed', inset: 0, background: 'var(--scrim)', backdropFilter: 'blur(4px)',
       zIndex: 100, display: 'grid', placeItems: 'center', padding: 24,
     }}>

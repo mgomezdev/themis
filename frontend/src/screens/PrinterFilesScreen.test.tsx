@@ -183,6 +183,31 @@ describe('PrinterFilesScreen', () => {
     expect((await screen.findByRole('status')).textContent).toBe('Added part.gcode to new project Reprints — Atlas');
   });
 
+  it('a retry after a failed add reuses the project the first attempt created', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    const { calls } = stubFetch({
+      'GET /api/v1/printers/files/all': { printers: [ATLAS] },
+      'GET /api/v1/projects': [],
+      'POST /api/v1/printers/1/files/to-library': { id: 9, original_filename: 'part.gcode' },
+      'POST /api/v1/projects': { id: 42, name: 'Reprints' },
+      'POST /api/v1/projects/42/items': () => (fail ? new Reply(422, { detail: 'nope' }) : { id: 1 }),
+    });
+    render(<PrinterFilesScreen />);
+    await screen.findByTestId('printer-files-1');
+    await user.click(section(1).getByRole('button', { name: 'Add part.gcode to a project' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add to project' }));
+    await user.type(dialog.getByLabelText('New project name'), 'Reprints');
+    await user.click(dialog.getByRole('button', { name: 'Add' }));
+    expect((await dialog.findByRole('alert')).textContent).toMatch(/nope/);
+
+    fail = false;
+    await user.click(dialog.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.filter(c => c.method === 'POST' && c.url.endsWith('/api/v1/projects'))).toHaveLength(1);
+    expect(calls.filter(c => c.url.endsWith('/projects/42/items'))).toHaveLength(2);
+  });
+
   it('adds to an existing project, and keeps the dialog open with the reason on failure', async () => {
     const user = userEvent.setup();
     let fail = true;

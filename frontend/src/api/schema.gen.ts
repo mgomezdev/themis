@@ -1142,7 +1142,7 @@ export interface paths {
          * Copy a file from the printer into the file library
          * @description Download a stored file from the printer and add it to the library (folder `/From Printers`, deduplicated by content like
          *     any upload). Models (.3mf / .stl) and the printer's past sliced output (.gcode / .gcode.3mf, BIZ-392) are accepted; a sliced
-         *     file is made eligible for this printer's model, since it was sliced for (and printed on) it. Other types (.bgcode, …) → 422.
+         *     file is made eligible for this printer's model and its equivalents (added to a known eligibility). Other types → 422.
          */
         post: operations["copy_stored_file_to_library_api_v1_printers__printer_id__files_to_library_post"];
         delete?: never;

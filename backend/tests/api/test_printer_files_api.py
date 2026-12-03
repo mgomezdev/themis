@@ -285,6 +285,38 @@ async def test_to_library_adds_past_sliced_output_eligible_for_this_printers_mod
     assert [f["id"] for f in listed] == [rec["id"]]
 
 
+async def test_to_library_adds_this_model_to_a_known_eligibility_instead_of_replacing_it(client, pid, library, session_factory):
+    """The same sliced file copied again (from another printer, or after eligibility was set by hand) keeps what it had."""
+    from sqlalchemy import select
+    from app.models import Printer, PrinterModelRecord
+    async with session_factory() as s:
+        model_uuid = (await s.get(Printer, pid)).model_uuid
+        other = (await s.execute(select(PrinterModelRecord.id).where(PrinterModelRecord.id != model_uuid).limit(1))).scalar_one()
+    mock = _client(**FULL)
+    mock.download_file.return_value = b"G28\n"
+    printer_manager._clients[pid] = mock
+    rec = (await _to_library(client, pid, "b.gcode")).json()
+    assert (await client.put(f"/api/v1/files/{rec['id']}/eligibility", json={"model_uuids": [other]})).status_code == 200
+
+    again = (await _to_library(client, pid, "b.gcode")).json()
+
+    assert again["id"] == rec["id"]
+    assert again["eligibility"]["known"] is True
+    assert set(again["eligibility"]["model_uuids"]) >= {other, model_uuid}
+
+
+async def test_to_library_leaves_eligibility_unknown_for_a_printer_without_a_registry_model(client, pid, library, session_factory):
+    from app.models import Printer
+    async with session_factory() as s:
+        (await s.get(Printer, pid)).model_uuid = None
+        await s.commit()
+    mock = _client(**FULL)
+    mock.download_file.return_value = b"G28\n"
+    printer_manager._clients[pid] = mock
+    rec = (await _to_library(client, pid, "b.gcode")).json()
+    assert rec["eligibility"] == {"known": False, "model_uuids": []}
+
+
 async def test_to_library_passes_the_cap_to_the_download_and_maps_an_abort_to_413(client, pid, library):
     from app.services.abstract_printer_client import FileTooLargeError
     mock = _client(**FULL)
