@@ -8,6 +8,8 @@ import { FilamentAskEditor } from './FilamentAskEditor';
 import { FilamentProfileSelect } from './FilamentProfileSelect';
 import { UNKNOWN_DOT_COLOR } from '../data/helpers';
 import { typeBadge } from '../api/fleet';
+import type { FileId, PrinterId } from '../api/ids';
+import { asPrinterId } from '../api/ids';
 
 export interface PerPrinterCfg {
   printProfile: string | null;
@@ -48,7 +50,7 @@ const entryAsk = (e: FilamentMapEntry): FilamentAsk => ({
 
 const UNCHOSEN = '__unchosen__';
 
-function usePrinterProfiles(printerId: number | null, fileId?: number | null): { printProfiles: string[]; filamentProfiles: string[] } {
+function usePrinterProfiles(printerId: PrinterId | null, fileId?: FileId | null): { printProfiles: string[]; filamentProfiles: string[] } {
   const [data, setData] = useState<{ printProfiles: string[]; filamentProfiles: string[] }>({
     printProfiles: [], filamentProfiles: [],
   });
@@ -87,10 +89,10 @@ export function PerPrinterConfig({ printerId, printers, config, onChange, modelF
   modelFilaments?: ModelFilament[];
   /** Pre-sliced .gcode job: there is no slicing, so no print profile to choose. */
   gcode?: boolean;
-  fileId?: number | null;
+  fileId?: FileId | null;
   unmatchedFilaments?: number[];
 }) {
-  const pid = Number(printerId);
+  const pid = asPrinterId(Number(printerId));
   const printer = printers.find(p => p.id === pid);
   const { printProfiles, filamentProfiles } = usePrinterProfiles(gcode ? null : pid, fileId);
   const inventory = useInventory();

@@ -40,8 +40,7 @@ from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
 from ...enums import JobStatus
-from ...ids import PrinterId
-from ...ids import JobId
+from ...ids import FileId, JobId, PrinterId
 
 async def _fetch_sidecar_catalog() -> Catalog | None:
     """Return the Themis-side catalog cache (never calls the slicing provider directly)."""
@@ -699,7 +698,7 @@ async def test_connection(body: TestConnectionRequest) -> dict:
 )
 async def get_profiles(
     printer_id: PrinterId,
-    file_id: int | None = None,
+    file_id: FileId | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Profiles for the selected converter and printer. A model file selects the applicable format rule."""

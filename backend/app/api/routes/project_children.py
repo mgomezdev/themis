@@ -13,6 +13,7 @@ from ._filament_ask import ask_columns, normalize as _normalize_ask
 from ...auth import require_scope
 from ...database import get_session
 from ...models import ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
+from ...ids import ProjectId
 from ..schemas.common import DeletedOut
 from ..schemas.projects import ProjectItemOut, ProjectLinkOut, ProjectPartOut
 
@@ -54,7 +55,7 @@ from .projects import (  # noqa: I001
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def list_items(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     await _get_project_or_404(project_id, session)
@@ -73,7 +74,7 @@ async def list_items(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def add_item(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectItemCreate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -115,7 +116,7 @@ async def add_item(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def reorder_items(
-    project_id: int,
+    project_id: ProjectId,
     body: list[ReorderEntry],
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
@@ -149,7 +150,7 @@ async def reorder_items(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def update_item(
-    project_id: int,
+    project_id: ProjectId,
     item_id: int,
     body: ProjectItemUpdate,
     session: AsyncSession = Depends(get_session),
@@ -203,7 +204,7 @@ async def update_item(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def delete_item(
-    project_id: int,
+    project_id: ProjectId,
     item_id: int,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -230,7 +231,7 @@ async def delete_item(
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def list_links(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     await _get_project_or_404(project_id, session)
@@ -248,7 +249,7 @@ async def list_links(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def add_link(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectLinkCreate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -276,7 +277,7 @@ async def add_link(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def update_link(
-    project_id: int,
+    project_id: ProjectId,
     link_id: int,
     body: ProjectLinkUpdate,
     session: AsyncSession = Depends(get_session),
@@ -306,7 +307,7 @@ async def update_link(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def delete_link(
-    project_id: int,
+    project_id: ProjectId,
     link_id: int,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -333,7 +334,7 @@ async def delete_link(
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def list_parts(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     await _get_project_or_404(project_id, session)
@@ -351,7 +352,7 @@ async def list_parts(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def add_part(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectPartCreate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -381,7 +382,7 @@ async def add_part(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def update_part(
-    project_id: int,
+    project_id: ProjectId,
     part_id: int,
     body: ProjectPartUpdate,
     session: AsyncSession = Depends(get_session),
@@ -415,7 +416,7 @@ async def update_part(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def delete_part(
-    project_id: int,
+    project_id: ProjectId,
     part_id: int,
     session: AsyncSession = Depends(get_session),
 ) -> dict:

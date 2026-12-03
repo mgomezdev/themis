@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from .common import ApiModel, Number
 from .literals import PaymentMethod
+from ...ids import ProjectId
 
 
 class PaymentOut(ApiModel):
     id: int
-    project_id: int
+    project_id: ProjectId
     amount: Number
     received_on: str
     method: PaymentMethod
@@ -22,7 +23,7 @@ class PaymentOut(ApiModel):
 
 class LaborOut(ApiModel):
     id: int
-    project_id: int
+    project_id: ProjectId
     minutes: int
     logged_on: str
     note: str | None

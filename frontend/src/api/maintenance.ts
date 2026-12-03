@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchPrinters, fetchMachineCatalog, type ApiPrinter, type MachinePreset } from './printers';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import type { PrinterId } from './ids';
 
 export type TriggerType = Schemas['TriggerOut']['trigger_type'];
 export type CalendarUnit = NonNullable<Schemas['TriggerOut']['unit']>;
@@ -83,7 +84,7 @@ export const getMaintenanceTemplates = () => request<MaintenanceTemplate[]>(api.
 
 export const getMaintenanceStatus = () => request<MaintenanceStatusRow[]>(api.GET('/api/v1/maintenance/status'));
 
-export const completeMaintenanceItem = (printerId: number, itemId: number) =>
+export const completeMaintenanceItem = (printerId: PrinterId, itemId: number) =>
   request<Schemas['MaintenanceDoneOut']>(api.POST('/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete', { params: { path: { printer_id: printerId, item_id: itemId } } }));
 
 export function useMaintenanceItems(): { items: MaintenanceItem[]; refetch: () => void } {

@@ -6,6 +6,7 @@ import { FleetScreen } from './FleetScreen';
 import type { PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
 import { jsonResponse } from '../test/fetchStub';
+import { asPrinterId } from '../api/ids';
 
 class MockWS { onmessage = null; close = vi.fn(); }
 
@@ -18,7 +19,7 @@ const TYPES: PrinterType[] = [
 ];
 
 const FLEET_PRINTER = fleetPrinter({
-  id: 2, name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
+  id: asPrinterId(2), name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
   enabled: true, queue_on: true, connected: true, awaiting_plate_clear: false, no_snapshots_while_idle: false,
   loaded_filaments: [], state: 'IDLE', progress: 0, remaining_time: 0, layer_num: null, total_layers: null,
   temperatures: { nozzle: 25, bed: 25 }, capabilities: {}, current_print: null, fan_model: 0, fan_aux: 0, fan_box: 0,

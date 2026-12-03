@@ -5,12 +5,13 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { EditForm } from './PrintersScreen';
 import type { PrinterType } from '../api/printers';
 import { printerType } from '../test/printerTypes';
+import { asPrinterId } from '../api/ids';
 
 const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'bambu', manufacturer_id: 'bambu', manufacturer_name: 'Bambu Lab', model_id: 'p1s', display_name: 'P1S' }),
 ];
 const PRINTER = apiPrinter({
-  id: 7, name: 'Iris', printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: 'model-p1s', connection_config: {},
+  id: asPrinterId(7), name: 'Iris', printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: 'model-p1s', connection_config: {},
   awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null,
   nozzle_variant: null, machine_profile: 'Bambu Lab P1S 0.4 nozzle', machine_profile_reason: null, model_label: 'Bambu Lab P1S',
   enabled: true, queue_on: true, configured: true, config_error: null, connected: true,

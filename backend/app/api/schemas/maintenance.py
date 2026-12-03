@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .common import ApiModel, Number
 from .literals import CalendarUnit, MaintenanceScope, TriggerType
+from ...ids import PrinterId
 
 
 class TriggerOut(ApiModel):
@@ -36,7 +37,7 @@ class MaintenanceTemplateOut(ApiModel):
 
 
 class DueStatusOut(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     printer_name: str
     item_id: int
     item_name: str
@@ -45,6 +46,6 @@ class DueStatusOut(ApiModel):
 
 
 class MaintenanceDoneOut(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     item_id: int
     last_done_at: str

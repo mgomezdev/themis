@@ -449,6 +449,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "customer",
               "title": "Customer Id"
             }
           }
@@ -490,6 +491,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "customer",
               "title": "Customer Id"
             }
           }
@@ -541,6 +543,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "customer",
               "title": "Customer Id"
             }
           }
@@ -583,6 +586,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "customer",
               "title": "Customer Id"
             }
           }
@@ -696,6 +700,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -736,6 +741,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -789,6 +795,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -834,6 +841,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -1179,6 +1187,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "order",
               "title": "Order Id"
             }
           }
@@ -1222,6 +1231,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "order",
               "title": "Order Id"
             }
           }
@@ -1268,6 +1278,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "order",
               "title": "Order Id"
             }
           }
@@ -1589,6 +1600,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           },
@@ -1599,7 +1611,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "file"
                 },
                 {
                   "type": "null"
@@ -1650,6 +1663,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1694,6 +1708,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1747,6 +1762,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1789,6 +1805,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1835,6 +1852,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1881,6 +1899,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1928,6 +1947,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -1966,6 +1986,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           },
@@ -2014,6 +2035,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           },
@@ -2072,6 +2094,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2111,6 +2134,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2157,6 +2181,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2223,6 +2248,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2271,6 +2297,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2319,6 +2346,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2368,6 +2396,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2416,6 +2445,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2474,6 +2504,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2533,6 +2564,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2584,6 +2616,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2643,6 +2676,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2708,6 +2742,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2772,6 +2807,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2836,6 +2872,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2901,6 +2938,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -2962,6 +3000,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           },
@@ -3025,6 +3064,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           },
@@ -3089,6 +3129,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -3154,6 +3195,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -3215,6 +3257,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -3262,6 +3305,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -3308,6 +3352,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -3351,6 +3396,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           }
@@ -4119,6 +4165,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4163,6 +4210,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4307,6 +4355,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4364,6 +4413,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           },
@@ -4433,6 +4483,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4489,6 +4540,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           },
@@ -4563,6 +4615,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           },
@@ -4645,6 +4698,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4691,6 +4745,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4741,6 +4796,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4787,6 +4843,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -4837,6 +4894,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           },
@@ -4893,6 +4951,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -5152,6 +5211,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "file",
               "title": "File Id"
             }
           }
@@ -5401,6 +5461,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5447,6 +5508,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           },
@@ -5515,6 +5577,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5561,6 +5624,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5600,6 +5664,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5649,6 +5714,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5688,6 +5754,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5737,6 +5804,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5793,6 +5861,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5845,6 +5914,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5895,6 +5965,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -5954,6 +6025,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -6013,6 +6085,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -6065,6 +6138,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -6121,6 +6195,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -6176,6 +6251,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "job",
               "title": "Job Id"
             }
           }
@@ -6273,7 +6349,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "printer"
                 },
                 {
                   "type": "null"
@@ -6477,7 +6554,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "printer"
                 },
                 {
                   "type": "null"
@@ -6525,6 +6603,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -6573,6 +6652,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -6621,6 +6701,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -7092,6 +7173,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "printer",
               "title": "Printer Id"
             }
           },
@@ -7146,6 +7228,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7190,6 +7273,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7243,6 +7327,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -7302,6 +7387,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -7349,6 +7435,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7538,6 +7625,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7581,6 +7669,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7634,6 +7723,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7680,6 +7770,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7738,6 +7829,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7782,6 +7874,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7825,6 +7918,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7871,6 +7965,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7920,6 +8015,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -7967,6 +8063,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8016,6 +8113,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8072,6 +8170,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8134,6 +8233,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8188,6 +8288,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8235,6 +8336,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8290,6 +8392,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8352,6 +8455,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8406,6 +8510,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8453,6 +8558,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8508,6 +8614,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8570,6 +8677,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8625,6 +8733,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8704,6 +8813,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8747,6 +8857,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8793,6 +8904,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -8857,6 +8969,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8905,6 +9018,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           }
@@ -8953,6 +9067,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -9016,6 +9131,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project",
               "title": "Project Id"
             }
           },
@@ -12509,7 +12625,8 @@
           },
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "printer_name": {
             "anyOf": [
@@ -12619,7 +12736,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "count": {
             "type": "integer",
@@ -12821,7 +12939,8 @@
           },
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -13163,7 +13282,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -13186,7 +13306,8 @@
         "properties": {
           "job_id": {
             "type": "integer",
-            "title": "Job Id"
+            "title": "Job Id",
+            "x-id-kind": "job"
           },
           "result": {
             "type": "string",
@@ -13200,7 +13321,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "job"
                 },
                 "type": "array"
               },
@@ -13388,7 +13510,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "viewers": {
             "type": "integer",
@@ -13930,7 +14053,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           }
         },
         "type": "object",
@@ -14214,7 +14338,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "customer"
           },
           "name": {
             "type": "string",
@@ -14300,7 +14425,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "customer"
           },
           "name": {
             "type": "string",
@@ -14408,7 +14534,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "customer"
           },
           "name": {
             "type": "string",
@@ -14565,7 +14692,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "project"
           },
           "name": {
             "type": "string",
@@ -14975,7 +15103,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -15010,7 +15139,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -15222,7 +15352,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "printer_name": {
             "type": "string",
@@ -15310,7 +15441,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -15731,12 +15863,14 @@
           },
           "job_id": {
             "type": "integer",
-            "title": "Job Id"
+            "title": "Job Id",
+            "x-id-kind": "job"
           },
           "printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -15993,7 +16127,8 @@
         "properties": {
           "file_id": {
             "type": "integer",
-            "title": "File Id"
+            "title": "File Id",
+            "x-id-kind": "file"
           },
           "entry_id": {
             "type": "string",
@@ -16073,7 +16208,8 @@
         "properties": {
           "file_id": {
             "type": "integer",
-            "title": "File Id"
+            "title": "File Id",
+            "x-id-kind": "file"
           },
           "tag_id": {
             "type": "integer",
@@ -16248,7 +16384,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -16731,7 +16868,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "file"
           },
           "original_filename": {
             "type": "string",
@@ -16854,7 +16992,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "group_id": {
             "type": "integer",
@@ -16862,7 +17001,8 @@
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -16901,7 +17041,8 @@
         "properties": {
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "jobs": {
             "items": {
@@ -16919,7 +17060,8 @@
           },
           "eligible_printer_ids": {
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "x-id-kind": "printer"
             },
             "type": "array",
             "title": "Eligible Printer Ids"
@@ -17093,7 +17235,8 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "name": {
             "type": "string",
@@ -17585,7 +17728,8 @@
         "properties": {
           "requeued_job_ids": {
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "x-id-kind": "job"
             },
             "type": "array",
             "title": "Requeued Job Ids"
@@ -18329,7 +18473,8 @@
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -18339,7 +18484,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -18350,7 +18496,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -18430,7 +18577,8 @@
         "properties": {
           "job_id": {
             "type": "integer",
-            "title": "Job Id"
+            "title": "Job Id",
+            "x-id-kind": "job"
           },
           "fields": {
             "additionalProperties": {
@@ -18451,11 +18599,13 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -18464,7 +18614,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -18475,7 +18626,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -18486,7 +18638,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -19012,7 +19165,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "file"
           },
           "original_filename": {
             "type": "string",
@@ -19030,11 +19184,13 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -19043,7 +19199,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -19054,7 +19211,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -19065,7 +19223,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -19479,11 +19638,13 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -19492,7 +19653,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -19503,7 +19665,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -19514,7 +19677,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -19916,11 +20080,13 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -19929,7 +20095,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -19940,7 +20107,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -19951,7 +20119,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -20329,11 +20498,13 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -20342,7 +20513,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -20353,7 +20525,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -20364,7 +20537,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -20799,7 +20973,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "printer_name": {
             "type": "string",
@@ -20967,7 +21142,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -21002,7 +21178,8 @@
           },
           "requeued_job_ids": {
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "x-id-kind": "job"
             },
             "type": "array",
             "title": "Requeued Job Ids"
@@ -21197,7 +21374,8 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "minutes": {
             "type": "integer",
@@ -21259,7 +21437,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "file"
           },
           "original_filename": {
             "type": "string",
@@ -21639,7 +21818,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "item_id": {
             "type": "integer",
@@ -22144,7 +22324,8 @@
         "properties": {
           "file_id": {
             "type": "integer",
-            "title": "File Id"
+            "title": "File Id",
+            "x-id-kind": "file"
           },
           "fresh": {
             "type": "boolean",
@@ -22732,7 +22913,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -22743,7 +22925,8 @@
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "queue_position": {
             "anyOf": [
@@ -22774,7 +22957,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "order"
           },
           "order_type": {
             "type": "string",
@@ -23232,11 +23416,13 @@
         "properties": {
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "print_profile": {
             "type": "string",
@@ -23407,7 +23593,8 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "amount": {
             "anyOf": [
@@ -23653,7 +23840,8 @@
           },
           "affected_printer_ids": {
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "x-id-kind": "printer"
             },
             "type": "array",
             "title": "Affected Printer Ids"
@@ -23766,7 +23954,8 @@
           "job_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "job"
               },
               {
                 "type": "null"
@@ -23777,7 +23966,8 @@
           "printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -23920,7 +24110,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "job"
                 },
                 "type": "array"
               },
@@ -24060,7 +24251,8 @@
           "job_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "job"
               },
               {
                 "type": "null"
@@ -24091,7 +24283,8 @@
           "job_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "job"
               },
               {
                 "type": "null"
@@ -24102,7 +24295,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -25142,7 +25336,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -25231,7 +25426,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "project"
           },
           "name": {
             "type": "string",
@@ -25395,7 +25591,8 @@
         "properties": {
           "job_id": {
             "type": "integer",
-            "title": "Job Id"
+            "title": "Job Id",
+            "x-id-kind": "job"
           },
           "queue_position": {
             "type": "number",
@@ -25501,7 +25698,8 @@
           },
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "print_profile": {
             "type": "string",
@@ -25770,7 +25968,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "directory": {
             "type": "string",
@@ -25866,7 +26065,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "printer_name": {
             "type": "string",
@@ -26124,7 +26324,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "printer"
           },
           "name": {
             "type": "string",
@@ -26491,7 +26692,8 @@
           "test_print_job_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "job"
               },
               {
                 "type": "null"
@@ -27244,7 +27446,8 @@
           "customer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "customer"
               },
               {
                 "type": "null"
@@ -27317,7 +27520,8 @@
           },
           "file_id": {
             "type": "integer",
-            "title": "File Id"
+            "title": "File Id",
+            "x-id-kind": "file"
           },
           "quantity": {
             "type": "integer",
@@ -27401,11 +27605,13 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "file_id": {
             "type": "integer",
-            "title": "File Id"
+            "title": "File Id",
+            "x-id-kind": "file"
           },
           "file_name": {
             "type": "string",
@@ -27694,7 +27900,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "plate_number": {
             "type": "integer",
@@ -27720,7 +27927,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -27813,11 +28021,13 @@
         "properties": {
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "customer_id": {
             "type": "integer",
-            "title": "Customer Id"
+            "title": "Customer Id",
+            "x-id-kind": "customer"
           }
         },
         "type": "object",
@@ -27864,7 +28074,8 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "url": {
             "type": "string",
@@ -27944,7 +28155,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "project"
           },
           "name": {
             "type": "string",
@@ -27991,7 +28203,8 @@
           "result_file_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "file"
               },
               {
                 "type": "null"
@@ -28107,7 +28320,8 @@
           "customer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "customer"
               },
               {
                 "type": "null"
@@ -28355,7 +28569,8 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "name": {
             "type": "string",
@@ -28587,7 +28802,8 @@
           "customer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "customer"
               },
               {
                 "type": "null"
@@ -29134,11 +29350,13 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "job"
           },
           "uploaded_file_id": {
             "type": "integer",
-            "title": "Uploaded File Id"
+            "title": "Uploaded File Id",
+            "x-id-kind": "file"
           },
           "plate_number": {
             "type": "integer",
@@ -29147,7 +29365,8 @@
           "order_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "order"
               },
               {
                 "type": "null"
@@ -29158,7 +29377,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -29169,7 +29389,8 @@
           "assigned_printer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "printer"
               },
               {
                 "type": "null"
@@ -29392,7 +29613,8 @@
           },
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "project_name": {
             "anyOf": [
@@ -29992,7 +30214,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "customer"
           },
           "name": {
             "type": "string",
@@ -30121,7 +30344,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           },
           "print_profile": {
             "type": "string",
@@ -30167,7 +30391,8 @@
           },
           "file_id": {
             "type": "integer",
-            "title": "File Id"
+            "title": "File Id",
+            "x-id-kind": "file"
           },
           "name": {
             "type": "string",
@@ -30341,7 +30566,8 @@
           "source_file_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "file"
               },
               {
                 "type": "null"
@@ -30468,7 +30694,8 @@
           "job_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "job"
               },
               {
                 "type": "null"
@@ -30479,7 +30706,8 @@
           "file_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "file"
               },
               {
                 "type": "null"
@@ -30504,7 +30732,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -30527,7 +30756,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "job"
                 },
                 "type": "array"
               },
@@ -30582,7 +30812,8 @@
           "project_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project"
               },
               {
                 "type": "null"
@@ -31135,7 +31366,8 @@
           "job_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "job"
               },
               {
                 "type": "null"
@@ -31619,7 +31851,8 @@
         "properties": {
           "job_id": {
             "type": "integer",
-            "title": "Job Id"
+            "title": "Job Id",
+            "x-id-kind": "job"
           }
         },
         "type": "object",
@@ -31785,7 +32018,8 @@
         "properties": {
           "project_id": {
             "type": "integer",
-            "title": "Project Id"
+            "title": "Project Id",
+            "x-id-kind": "project"
           },
           "project_name": {
             "type": "string",
@@ -31802,7 +32036,8 @@
           "suggested_customer_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "customer"
               },
               {
                 "type": "null"
@@ -31911,7 +32146,8 @@
         "properties": {
           "printer_id": {
             "type": "integer",
-            "title": "Printer Id"
+            "title": "Printer Id",
+            "x-id-kind": "printer"
           }
         },
         "type": "object",

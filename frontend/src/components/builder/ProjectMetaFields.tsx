@@ -3,11 +3,12 @@ import { Icons } from '../icons';
 import { CustomerPicker } from '../CustomerPicker';
 import type { OrderType } from '../../lib/projectDraft';
 import type { HeaderFields } from '../../lib/projectBuilderState';
+import type { ProjectId } from '../../api/ids';
 
 export function ProjectMetaFields({ fields, projectId, onChange }: {
   fields: HeaderFields;
   /** Shown next to the name, and picks the payments hint; null for a new project. */
-  projectId: number | null;
+  projectId: ProjectId | null;
   onChange: (patch: Partial<HeaderFields>) => void;
 }) {
   const { name, customer, customerId, orderType, onHold, dueDate, notes, price } = fields;

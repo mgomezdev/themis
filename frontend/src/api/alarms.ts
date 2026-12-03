@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText, parseFrame } from './client';
 import type { Schemas } from './schemaTypes';
+import type { PrinterId } from './ids';
 
 export type Severity = Schemas['AlarmSettingsOut']['min_severity'];
 export const SEVERITIES: Severity[] = ['info', 'warning', 'error', 'fatal'];
@@ -15,7 +16,7 @@ export type AlarmStatus = 'active' | 'unacknowledged' | 'all';
 
 const request = makeRequest(statusAndText);
 
-export async function listAlarms(status: AlarmStatus = 'active', printerId?: number): Promise<PrinterAlarm[]> {
+export async function listAlarms(status: AlarmStatus = 'active', printerId?: PrinterId): Promise<PrinterAlarm[]> {
   const body = await request<PrinterAlarm[]>(api.GET('/api/v1/alarms', {
     params: { query: { status, ...(printerId != null ? { printer_id: printerId } : {}) } },
   }));
@@ -26,7 +27,7 @@ export function acknowledgeAlarm(id: number): Promise<PrinterAlarm> {
   return request(api.POST('/api/v1/alarms/{alarm_id}/acknowledge', { params: { path: { alarm_id: id } } }));
 }
 
-export function acknowledgeAll(printerId?: number): Promise<Schemas['AcknowledgedAllOut']> {
+export function acknowledgeAll(printerId?: PrinterId): Promise<Schemas['AcknowledgedAllOut']> {
   return request(api.POST('/api/v1/alarms/acknowledge-all', { params: { query: printerId != null ? { printer_id: printerId } : {} } }));
 }
 

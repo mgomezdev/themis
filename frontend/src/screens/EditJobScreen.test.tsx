@@ -17,6 +17,7 @@ import * as inventoryApi from '../api/inventory';
 import { noInventory } from '../test/inventoryFixtures';
 import { apiJobDetails, apiJobPrinterConfig } from '../test/apiFixtures';
 import { jsonResponse } from '../test/fetchStub';
+import { asFileId, asJobId, asPrinterId } from '../api/ids';
 
 function mockSpoolmanDisconnected() {
   vi.mocked(inventoryApi.useInventory).mockReturnValue(noInventory());
@@ -61,8 +62,8 @@ const MULTI_PRINTER = {
 };
 
 const JOB_WITH_TOOL2 = apiJobDetails({
-  id: 5,
-  uploaded_file_id: 10,
+  id: asJobId(5),
+  uploaded_file_id: asFileId(10),
   plate_number: 1,
   order_id: null,
   assigned_printer_id: null,
@@ -72,7 +73,7 @@ const JOB_WITH_TOOL2 = apiJobDetails({
   block_reason: 'slice failed',
   created_at: '2026-06-08T00:00:00Z',
   updated_at: '2026-06-08T00:00:00Z',
-  file: { id: 10, original_filename: 'part.3mf' },
+  file: { id: asFileId(10), original_filename: 'part.3mf' },
   plate: { estimated_time: 600, filament_g: 15, thumbnail_path: null },
   assigned_printer: null,
   filament_grams_live: null,
@@ -92,7 +93,7 @@ const JOB_WITH_TOOL2 = apiJobDetails({
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   printer_configs: [
     apiJobPrinterConfig({
-      printer_id: 3,
+      printer_id: asPrinterId(3),
       printer_name: 'U1',
       printer_type: 'snapmaker_extended',
       print_profile: '0.20mm Standard @U1',
@@ -317,7 +318,7 @@ describe('EditJobScreen — pre-sliced .gcode.3mf archive (BIZ-190)', () => {
     localStorage.clear();
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
       ...JOB_WITH_TOOL2,
-      file: { id: 10, original_filename: 'part.gcode.3mf' },
+      file: { id: asFileId(10), original_filename: 'part.gcode.3mf' },
       printer_configs: [{ ...JOB_WITH_TOOL2.printer_configs[0]!, print_profile: '', slice_failed: false }],
     });
     renderEditJob();

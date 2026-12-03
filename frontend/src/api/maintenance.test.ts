@@ -5,6 +5,7 @@ import {
   getMaintenanceTemplates, getMaintenanceStatus, completeMaintenanceItem,
   resolveVendorModelForProfile, resolveFleetVendorModels,
 } from './maintenance';
+import { asPrinterId } from './ids';
 
 beforeEach(() => vi.restoreAllMocks());
 
@@ -62,7 +63,7 @@ describe('maintenance api', () => {
     const f = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify({ printer_id: 1, item_id: 2, last_done_at: '2026-01-01T00:00:00' }), { status: 200 })));
     vi.stubGlobal('fetch', f);
-    const result = await completeMaintenanceItem(1, 2);
+    const result = await completeMaintenanceItem(asPrinterId(1), 2);
     expect(result.last_done_at).toBe('2026-01-01T00:00:00');
     expect(f).toHaveBeenCalledWith('/api/v1/maintenance/printers/1/items/2/complete', expect.objectContaining({ method: 'POST' }));
   });

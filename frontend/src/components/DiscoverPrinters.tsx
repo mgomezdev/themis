@@ -8,6 +8,7 @@ import { detailOfBody, parseJson } from '../lib/jsonBody';
 import {
   POLL, defaultNickname, missingQuickAdd, quickAddFields, runPool, statusLabel, statusTone, stripBlank, type RowStatus,
 } from './quickAdd';
+import type { PrinterId } from '../api/ids';
 
 const STORAGE_KEY = 'themis.discovery.ranges';
 const BATCH_LIMIT = 4;                       // concurrent creates; the server tests them in parallel too
@@ -46,7 +47,7 @@ interface Row {
   detail?: string;
   error?: string;                      // a create/save that failed for another reason
   notice?: string;                     // what an IP-conflict save did to the other printer
-  printerId?: number;                  // the saved printer (added here, or already in the fleet / using the IP)
+  printerId?: PrinterId;                  // the saved printer (added here, or already in the fleet / using the IP)
   editing?: boolean;                   // a saved printer's fields reopened
 }
 
@@ -125,7 +126,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
     stripBlank({ ...p.connection_config, ...row.values, ip_address: p.ip });
 
   /** Follow the background connection test of a saved printer until it decides (or POLL runs out). */
-  async function follow(key: string, printerId: number) {
+  async function follow(key: string, printerId: PrinterId) {
     for (let i = 0; i < POLL.tries; i++) {
       let p: ApiPrinter;
       try { p = await fetchPrinter(printerId); } catch { break; }
@@ -185,7 +186,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
   /** Save the row's fields onto a saved printer (merged over what is stored, blanks keep the stored value) and follow the re-test
    *  the change triggers; with nothing changed, test it as it is (e.g. it was asleep). `own` = the printer is this row's (added
    *  here or already in the fleet); an IP-conflict save moves *another* printer, so the row only notes it. */
-  async function save(p: DiscoveredPrinter, printerId: number, changes: Record<string, unknown>, own = true) {
+  async function save(p: DiscoveredPrinter, printerId: PrinterId, changes: Record<string, unknown>, own = true) {
     const key = keyOf(p);
     patch(key, { status: own ? 'adding' : null, error: undefined, notice: undefined });
     try {

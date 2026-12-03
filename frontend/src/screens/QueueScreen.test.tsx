@@ -32,12 +32,14 @@ import * as queueApi from '../api/queue';
 import * as fleetApi from '../api/fleet';
 import * as projectsApi from '../api/projects';
 import { apiJobOut, lowStockWarning } from '../test/apiFixtures';
+import { asFileId, asJobId, asPrinterId, asProjectId } from '../api/ids';
+import type { PrinterId } from '../api/ids';
 
 const nullEstimate = {
   actual_filament_grams: null, actual_seconds: null, actual_filament_breakdown: null,
   deduction_skipped: null, estimate_status: null, estimate_seconds: null,
   estimate_filament_grams: null, estimate_filament_breakdown: null, estimate_preset_label: null,
-  materials: [] as string[], eligible_printers: [] as Array<{ id: number; name: string }>, model_targets: [] as ApiJob['model_targets'],
+  materials: [] as string[], eligible_printers: [] as Array<{ id: PrinterId; name: string }>, model_targets: [] as ApiJob['model_targets'],
   low_stock_warning: null, filament_cost: null, not_before: null, project_id: null,
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   pool_group_id: null,
@@ -45,14 +47,14 @@ const nullEstimate = {
 
 const mockJobs: ApiJob[] = [
   {
-    id: 1, uploaded_file_id: 10, plate_number: 1,
-    order_id: null, assigned_printer_id: 2,
+    id: asJobId(1), uploaded_file_id: asFileId(10), plate_number: 1,
+    order_id: null, assigned_printer_id: asPrinterId(2),
     queue_position: 1.0, status: 'printing', overrides: null, block_reason: null,
     created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z',
     ...nullEstimate,
   },
   {
-    id: 2, uploaded_file_id: 10, plate_number: 2,
+    id: asJobId(2), uploaded_file_id: asFileId(10), plate_number: 2,
     order_id: null, assigned_printer_id: null,
     queue_position: 2.0, status: 'queued', overrides: null, block_reason: null,
     created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z',
@@ -72,7 +74,7 @@ describe('QueueScreen', () => {
 
   it('shows the linked project name on a job card', () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4 }, mockJobs[0]!], refetch: vi.fn() });
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4) }, mockJobs[0]!], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getAllByText('Bracket run')).toHaveLength(1);   // only the linked job's card
   });
@@ -95,7 +97,7 @@ describe('QueueScreen', () => {
     const refetch = vi.fn();
     const refetchProjects = vi.fn();
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: refetchProjects } as never);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4 }], refetch });
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4) }], refetch });
     vi.mocked(queueApi.setJobProject).mockResolvedValue(apiJobOut({ ...mockJobs[1]!, project_id: null }));
     render(<QueueScreen />, { wrapper });
     await user.click(screen.getByText('Plate 2'));
@@ -107,9 +109,9 @@ describe('QueueScreen', () => {
 
   it('lists the print pools and labels a claimed plate with its pool (BIZ-362)', async () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
-    vi.mocked(queueApi.getQueuePools).mockResolvedValue([{ group_id: 9, name: 'Brackets', project_id: 4, project_name: 'Bracket run',
+    vi.mocked(queueApi.getQueuePools).mockResolvedValue([{ group_id: 9, name: 'Brackets', project_id: asProjectId(4), project_name: 'Bracket run',
       queue_position: 3, done: 2, printing: 3, left: 5, warning: 'Brackets: no eligible printer can take the remaining parts' }]);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: 4, pool_group_id: 9 }], refetch: vi.fn() });
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4), pool_group_id: 9 }], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     const row = await screen.findByTestId('queue-pool-9');
     expect(row.textContent).toContain('2 done · 3 printing · 5 left');
@@ -158,7 +160,7 @@ describe('QueueScreen', () => {
   it('marks jobs that save their gcode or print a cached, stale version (BIZ-194)', () => {
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [
       { ...mockJobs[1]!, save_slice: true },
-      { ...mockJobs[1]!, id: 3, plate_number: 3, sliced_version_id: 4,
+      { ...mockJobs[1]!, id: asJobId(3), plate_number: 3, sliced_version_id: 4,
         slice_cache_info: { decision: 'hit', stale: true, stale_reasons: ['slicer_version_changed'] } },
     ], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
@@ -191,8 +193,8 @@ describe('QueueScreen', () => {
 
   it('renders detailed error messages and category on failed job cards', () => {
     const failedJob: ApiJob = {
-      id: 3,
-      uploaded_file_id: 10,
+      id: asJobId(3),
+      uploaded_file_id: asFileId(10),
       plate_number: 1,
       order_id: null,
       assigned_printer_id: null,
@@ -216,8 +218,8 @@ describe('QueueScreen', () => {
 
   it('renders blocked reason on blocked job cards', () => {
     const blockedJob: ApiJob = {
-      id: 4,
-      uploaded_file_id: 10,
+      id: asJobId(4),
+      uploaded_file_id: asFileId(10),
       plate_number: 2,
       order_id: null,
       assigned_printer_id: null,
@@ -241,11 +243,11 @@ describe('QueueScreen', () => {
 
   it('renders correct remaining print time for active jobs', () => {
     const activeJob: ApiJob = {
-      id: 9,
-      uploaded_file_id: 1,
+      id: asJobId(9),
+      uploaded_file_id: asFileId(1),
       plate_number: 1,
       order_id: null,
-      assigned_printer_id: 1,
+      assigned_printer_id: asPrinterId(1),
       queue_position: 1.0,
       status: 'printing',
       overrides: null,
@@ -301,8 +303,8 @@ describe('QueueScreen', () => {
 
   it('shows filename on job card when available', () => {
     const queuedJob: ApiJob = {
-      id: 5,
-      uploaded_file_id: 20,
+      id: asJobId(5),
+      uploaded_file_id: asFileId(20),
       plate_number: 1,
       order_id: null,
       assigned_printer_id: null,
@@ -328,8 +330,8 @@ describe('QueueScreen', () => {
   it('blocked job appears in queued filter', async () => {
     const user = userEvent.setup();
     const blockedJob: ApiJob = {
-      id: 6,
-      uploaded_file_id: 10,
+      id: asJobId(6),
+      uploaded_file_id: asFileId(10),
       plate_number: 3,
       order_id: null,
       assigned_printer_id: null,
@@ -354,8 +356,8 @@ describe('QueueScreen', () => {
 
   it('failed chip appears when failed jobs exist', () => {
     const failedJob: ApiJob = {
-      id: 7,
-      uploaded_file_id: 10,
+      id: asJobId(7),
+      uploaded_file_id: asFileId(10),
       plate_number: 1,
       order_id: null,
       assigned_printer_id: null,
@@ -377,8 +379,8 @@ describe('QueueScreen', () => {
   it('reorder buttons appear for queued jobs in detail panel', async () => {
     const user = userEvent.setup();
     const queuedJob: ApiJob = {
-      id: 8,
-      uploaded_file_id: 10,
+      id: asJobId(8),
+      uploaded_file_id: asFileId(10),
       plate_number: 2,
       order_id: null,
       assigned_printer_id: null,
@@ -407,7 +409,7 @@ describe('QueueScreen', () => {
 
   it('shows a countdown for a job scheduled for later, and nothing once it is due', () => {
     const base: ApiJob = {
-      id: 11, uploaded_file_id: 10, plate_number: 1, order_id: null, assigned_printer_id: null, queue_position: 1.0,
+      id: asJobId(11), uploaded_file_id: asFileId(10), plate_number: 1, order_id: null, assigned_printer_id: null, queue_position: 1.0,
       status: 'queued', overrides: null, block_reason: null,
       created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z', ...nullEstimate,
     };
@@ -425,8 +427,8 @@ describe('QueueScreen', () => {
 
   it('shows low-stock warning strip on job card when present', () => {
     const warnedJob: ApiJob = {
-      id: 10,
-      uploaded_file_id: 10,
+      id: asJobId(10),
+      uploaded_file_id: asFileId(10),
       plate_number: 1,
       order_id: null,
       assigned_printer_id: null,
@@ -455,8 +457,8 @@ describe('QueueScreen', () => {
 
   it('does not show low-stock warning strip when low_stock_warning is null', () => {
     const okJob: ApiJob = {
-      id: 11,
-      uploaded_file_id: 10,
+      id: asJobId(11),
+      uploaded_file_id: asFileId(10),
       plate_number: 1,
       order_id: null,
       assigned_printer_id: null,
@@ -478,8 +480,8 @@ describe('QueueScreen', () => {
   it('shows low-stock warning in job detail panel', async () => {
     const user = userEvent.setup();
     const warnedJob: ApiJob = {
-      id: 12,
-      uploaded_file_id: 10,
+      id: asJobId(12),
+      uploaded_file_id: asFileId(10),
       plate_number: 1,
       order_id: null,
       assigned_printer_id: null,

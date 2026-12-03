@@ -20,7 +20,7 @@ class MockWS {
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 const PRINTER_1 = fleetPrinter({
-  id: 1,
+  id: asPrinterId(1),
   name: 'Forge',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',
@@ -44,7 +44,7 @@ const PRINTER_1 = fleetPrinter({
 });
 
 const PRINTER_CONTROLS = fleetPrinter({
-  id: 1,
+  id: asPrinterId(1),
   name: 'Forge',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',
@@ -182,7 +182,7 @@ describe('FleetScreen', () => {
   });
 
   it('a printer whose setup is incomplete carries the setup badge and card; a live printer_configured event clears both (BIZ-369)', async () => {
-    mockFetch([{ ...PRINTER_1, configured: false, config_error: 'Missing Access Code' }, { ...PRINTER_1, id: 2, name: 'Held', queue_on: false }]);
+    mockFetch([{ ...PRINTER_1, configured: false, config_error: 'Missing Access Code' }, { ...PRINTER_1, id: asPrinterId(2), name: 'Held', queue_on: false }]);
     render(<FleetScreen />);
     await waitFor(() => expect(screen.getByText('Forge')).toBeInTheDocument());
     expect(screen.getAllByTestId('setup-badge')).toHaveLength(1);
@@ -209,7 +209,7 @@ describe('FleetScreen', () => {
   });
 
   it('shows no alarm badge for a printer without alarms, and keeps the badge across a telemetry-only update', async () => {
-    mockFetch([{ ...PRINTER_1, alarm_count: 1, alarm_severity: 'fatal' }, { ...PRINTER_1, id: 2, name: 'Calm', alarm_count: 0, alarm_severity: null }]);
+    mockFetch([{ ...PRINTER_1, alarm_count: 1, alarm_severity: 'fatal' }, { ...PRINTER_1, id: asPrinterId(2), name: 'Calm', alarm_count: 0, alarm_severity: null }]);
     render(<FleetScreen />);
     await screen.findByText('Calm');
     expect(screen.getAllByTestId('alarm-badge')).toHaveLength(1);
@@ -365,9 +365,10 @@ describe('FleetScreen', () => {
 import userEvent from '@testing-library/user-event';
 import { jsonResponse } from '../test/fetchStub';
 import { jsonBodyOf } from '../test/requestBody';
+import { asPrinterId } from '../api/ids';
 
 const SPOOL_INTEGRATION = fleetPrinter({
-  id: 2,
+  id: asPrinterId(2),
   name: 'Atlas',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',

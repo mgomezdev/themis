@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { WaivedPartsCard } from './WaivedPartsCard';
 import { PrintResultsModal } from './PrintResultsModal';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { asJobId, asPrinterId, asProjectId } from '../api/ids';
 
 const WAIVERS = [
   { id: 4, part_key: 'h:stl:', file_name: 'Bracket.stl', failures: 2, last_failure_at: '2026-11-03T10:00:00+00:00', projects: ['Kit A', 'Kit B'] },
@@ -17,7 +18,7 @@ describe('WaivedPartsCard (BIZ-365)', () => {
       'DELETE /api/v1/printers/7/waivers/5': new Reply(204),
       'DELETE /api/v1/printers/7/waivers': new Reply(204),
     });
-    render(<WaivedPartsCard printerId={7} flagAt={0} stopAt={0} onThresholds={() => {}} />);
+    render(<WaivedPartsCard printerId={asPrinterId(7)} flagAt={0} stopAt={0} onThresholds={() => {}} />);
     expect(await screen.findByText(/Bracket\.stl/)).toBeTruthy();
     expect(screen.getByText(/failed 2× here/).textContent).toContain('Kit A, Kit B');
 
@@ -32,14 +33,14 @@ describe('WaivedPartsCard (BIZ-365)', () => {
 
   it('says 0 uses the fleet setting', async () => {
     stubFetch({ 'GET /api/v1/printers/7/waivers': [] });
-    render(<WaivedPartsCard printerId={7} flagAt={0} stopAt={0} onThresholds={() => {}} />);
+    render(<WaivedPartsCard printerId={asPrinterId(7)} flagAt={0} stopAt={0} onThresholds={() => {}} />);
     expect(await screen.findByText(/0 = use the fleet setting from Settings/)).toBeTruthy();
   });
 
   it('edits the flag / stop thresholds (whole numbers, floored at 0)', async () => {
     stubFetch({ 'GET /api/v1/printers/7/waivers': [] });
     const onThresholds = vi.fn();
-    render(<WaivedPartsCard printerId={7} flagAt={0} stopAt={2} onThresholds={onThresholds} />);
+    render(<WaivedPartsCard printerId={asPrinterId(7)} flagAt={0} stopAt={2} onThresholds={onThresholds} />);
     expect(await screen.findByText(/takes every part/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Flag at waived parts'), { target: { value: '3.6' } });
     expect(onThresholds).toHaveBeenLastCalledWith({ waiver_flag_at: 3, waiver_stop_at: 2 });
@@ -49,7 +50,7 @@ describe('WaivedPartsCard (BIZ-365)', () => {
 });
 
 describe('PrintResultsModal on a test print (BIZ-365)', () => {
-  const pending = { job_id: 9, project_id: 7, test_print_waiver_id: 4, print_failed: false, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
+  const pending = { job_id: asJobId(9), project_id: asProjectId(7), test_print_waiver_id: 4, print_failed: false, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
 
   it('clears the waiver when nothing failed, and not when the test failed', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });

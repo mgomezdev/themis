@@ -4,6 +4,7 @@ import type { Printer } from '../data/types';
 import { api, makeRequest, openLiveSocket, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
+import type { PrinterId } from './ids';
 
 // `loaded_filaments` and `temperatures` are free-form in the OpenAPI schema, so they are narrowed here.
 export type FleetPrinter = Refine<Schemas['FleetPrinterOut'], {
@@ -136,7 +137,7 @@ export function useFleetRaw(): [FleetPrinter[], () => void] {
         }
         if (msg.type === 'printer_configured') {
           // a connection test finished or the first live connection confirmed the setup (BIZ-369)
-          const d = msg.data as unknown as { printer_id: number; configured: boolean; config_error: string | null };
+          const d = msg.data as unknown as { printer_id: PrinterId; configured: boolean; config_error: string | null };
           setRaw(prev => prev.map(p => (p.id === d.printer_id ? { ...p, configured: d.configured, config_error: d.config_error } : p)));
           return;
         }

@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { JobDetailScreen } from './JobDetailScreen';
 import * as queueApi from '../api/queue';
 import { apiJobDetails, apiJobOut, apiJobPrinterConfig, lowStockWarning } from '../test/apiFixtures';
+import { asFileId, asJobId, asPrinterId, asProjectId } from '../api/ids';
 
 vi.mock('../api/queue', async (importOriginal) => {
   const actual = await importOriginal<typeof queueApi>();
@@ -19,8 +20,8 @@ vi.mock('../api/queue', async (importOriginal) => {
 });
 
 const BASE_JOB = apiJobDetails({
-  id: 5,
-  uploaded_file_id: 10,
+  id: asJobId(5),
+  uploaded_file_id: asFileId(10),
   plate_number: 1,
   order_id: null,
   assigned_printer_id: null,
@@ -30,7 +31,7 @@ const BASE_JOB = apiJobDetails({
   block_reason: null,
   created_at: '2026-06-08T00:00:00Z',
   updated_at: '2026-06-08T00:00:00Z',
-  file: { id: 10, original_filename: 'part.3mf' },
+  file: { id: asFileId(10), original_filename: 'part.3mf' },
   plate: { estimated_time: 600, filament_g: 15, thumbnail_path: null },
   assigned_printer: null,
   filament_grams_live: null,
@@ -50,7 +51,7 @@ const BASE_JOB = apiJobDetails({
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   printer_configs: [
     apiJobPrinterConfig({
-      printer_id: 3,
+      printer_id: asPrinterId(3),
       printer_name: 'U1',
       printer_type: 'snapmaker_extended',
       print_profile: '0.20mm Standard @U1',
@@ -167,8 +168,8 @@ describe('JobDetailScreen — manual completion', () => {
       ...BASE_JOB,
       status: 'queued',
       printer_configs: [
-        { ...BASE_JOB.printer_configs[0]!, printer_id: 3, printer_name: 'U1' },
-        { ...BASE_JOB.printer_configs[0]!, printer_id: 4, printer_name: 'U2' },
+        { ...BASE_JOB.printer_configs[0]!, printer_id: asPrinterId(3), printer_name: 'U1' },
+        { ...BASE_JOB.printer_configs[0]!, printer_id: asPrinterId(4), printer_name: 'U2' },
       ],
     };
     vi.mocked(queueApi.getJobDetails).mockResolvedValue(job);
@@ -329,7 +330,7 @@ describe('JobDetailScreen — slicing cache (BIZ-194)', () => {
 
   it('hides the save option for a pre-sliced file', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
-      ...BASE_JOB, status: 'queued', file: { id: 10, original_filename: 'part.gcode.3mf' },
+      ...BASE_JOB, status: 'queued', file: { id: asFileId(10), original_filename: 'part.gcode.3mf' },
     });
     renderJobDetail();
     await screen.findByText(/part\.gcode\.3mf/);
@@ -346,7 +347,7 @@ describe('JobDetailScreen — project link', () => {
       'GET /api/v1/projects/3': { id: 3, name: 'Bracket run', stage: 'queued' },
       'PATCH /api/v1/jobs/5/project': { ...BASE_JOB, project_id: null },
     });
-    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, project_id: 3 });
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, project_id: asProjectId(3) });
 
     renderJobDetail();
 

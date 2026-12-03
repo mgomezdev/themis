@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clearAllWaivers, clearWaiver, listWaivers, testPrintWaiver, type PartWaiver } from '../api/printers';
+import type { PrinterId } from '../api/ids';
 
 /**
  * The parts a printer keeps failing and no longer gets (BIZ-365), with its flag / stop thresholds. Clear restores the printer
@@ -7,7 +8,7 @@ import { clearAllWaivers, clearWaiver, listWaivers, testPrintWaiver, type PartWa
  * waiver. Completing maintenance does not clear waivers.
  */
 export function WaivedPartsCard({ printerId, flagAt, stopAt, onThresholds }: {
-  printerId: number;
+  printerId: PrinterId;
   flagAt: number;
   stopAt: number;
   onThresholds: (v: { waiver_flag_at: number; waiver_stop_at: number }) => void;

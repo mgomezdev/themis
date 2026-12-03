@@ -2,11 +2,13 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { setJobProject, type ApiJobOut } from '../api/queue';
 import { createProject, getProjects, type Project } from '../api/projects';
+import type { JobId, ProjectId } from '../api/ids';
+import { asProjectId } from '../api/ids';
 
 /** Show which project a job belongs to, and link it to an existing / new project or unlink it. */
 export function JobProjectControl({ jobId, projectId, projectName, onChanged }: {
-  jobId: number;
-  projectId: number | null | undefined;
+  jobId: JobId;
+  projectId: ProjectId | null | undefined;
   projectName?: string | null;
   onChanged: (job: ApiJobOut) => void;
 }) {
@@ -17,7 +19,7 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const created = useRef<{ name: string; id: number } | null>(null);   // survives a failed link so a retry doesn't duplicate
+  const created = useRef<{ name: string; id: ProjectId } | null>(null);   // survives a failed link so a retry doesn't duplicate
 
   async function run(action: () => Promise<ApiJobOut>) {
     setBusy(true);
@@ -71,7 +73,7 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
             {(projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <button className="btn primary sm" disabled={busy || !choice}
-                  onClick={() => void run(() => setJobProject(jobId, Number(choice)))}>
+                  onClick={() => void run(() => setJobProject(jobId, asProjectId(Number(choice))))}>
             Link
           </button>
           <input aria-label="New project name" placeholder="…or a new project name" value={newName}

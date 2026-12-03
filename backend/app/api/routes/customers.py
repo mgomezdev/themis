@@ -69,7 +69,7 @@ async def _email_taken(session: AsyncSession, email: str, exclude_id: int | None
     return (await session.execute(stmt)).first() is not None
 
 
-async def _revoke_sessions(session: AsyncSession, customer_id: int) -> None:
+async def _revoke_sessions(session: AsyncSession, customer_id: CustomerId) -> None:
     await session.execute(
         update(ApiKey)
         .where(ApiKey.customer_id == customer_id, ApiKey.revoked_at.is_(None))
@@ -288,7 +288,7 @@ async def link_projects(body: LinkProjectsBody, session: AsyncSession = Depends(
 @router.get("/{customer_id}", summary="Get customer with projects and financial summary",
             response_model=CustomerDetailOut,
             dependencies=[Depends(require_scope("customers:read"))])
-async def get_customer(customer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_customer(customer_id: CustomerId, session: AsyncSession = Depends(get_session)) -> dict:
     c = await session.get(Customer, customer_id)
     if c is None:
         raise HTTPException(404, "Customer not found")
@@ -306,7 +306,7 @@ async def get_customer(customer_id: int, session: AsyncSession = Depends(get_ses
             response_model=list[PaymentOut], response_model_exclude_unset=True,
             responses={404: {"description": "Customer not found"}},
             dependencies=[Depends(require_scope("customers:read")), Depends(require_scope("projects:read"))])
-async def customer_payments(customer_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def customer_payments(customer_id: CustomerId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     if await session.get(Customer, customer_id) is None:
         raise HTTPException(404, "Customer not found")
     projects, _ = await _customer_projects(session, [customer_id])
@@ -337,7 +337,7 @@ async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(
 
 @router.patch("/{customer_id}", summary="Update customer", response_model=CustomerOut,
               dependencies=[Depends(require_scope("customers:write"))])
-async def update_customer(customer_id: int, body: CustomerPatch,
+async def update_customer(customer_id: CustomerId, body: CustomerPatch,
                           session: AsyncSession = Depends(get_session)) -> dict:
     """Disabling a customer or changing their password signs them out everywhere."""
     c = await session.get(Customer, customer_id)
@@ -371,7 +371,7 @@ async def update_customer(customer_id: int, body: CustomerPatch,
 
 @router.delete("/{customer_id}", summary="Delete customer", response_model=CustomerDeletedOut,
                dependencies=[Depends(require_scope("customers:write"))])
-async def delete_customer(customer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_customer(customer_id: CustomerId, session: AsyncSession = Depends(get_session)) -> dict:
     """Removes the account and signs it out. Its projects are kept, unlinked, with the
     customer's name left as their typed customer label so history still reads correctly."""
     c = await session.get(Customer, customer_id)

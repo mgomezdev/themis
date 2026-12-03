@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PrintResultsModal } from './PrintResultsModal';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { asJobId, asProjectId } from '../api/ids';
 
 const PARTS = [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 4 }, { project_item_id: 51, file_name: 'Lid.stl', quantity: 2 }];
-const pending = (print_failed: boolean) => ({ job_id: 5, project_id: 7, test_print_waiver_id: null, print_failed, parts: PARTS });
+const pending = (print_failed: boolean) => ({ job_id: asJobId(5), project_id: asProjectId(7), test_print_waiver_id: null, print_failed, parts: PARTS });
 const NOTICE = 'This print ended in a failure — adjust if some parts are usable.';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -58,7 +59,7 @@ describe('reportJobResults (via History wiring)', () => {
   it('posts to /jobs/{id}/results and surfaces a 409 detail', async () => {
     const { reportJobResults } = await import('../api/queue');
     const api = stubFetch({ 'POST /api/v1/jobs/9/results': new Reply(409, { detail: 'Its parts are already being reprinted' }) });
-    await expect(reportJobResults(9, [{ project_item_id: 1, quantity_failed: 2 }])).rejects.toThrow('Its parts are already being reprinted');
+    await expect(reportJobResults(asJobId(9), [{ project_item_id: 1, quantity_failed: 2 }])).rejects.toThrow('Its parts are already being reprinted');
     expect(api.to('POST', '/api/v1/jobs/9/results')[0]!.body).toEqual({ results: [{ project_item_id: 1, quantity_failed: 2 }] });
   });
 });
