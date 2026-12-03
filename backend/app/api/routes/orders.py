@@ -13,6 +13,7 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Order, Project
 from ...enums import JobStatus
+from ..schemas.literals import OrderType
 from ..schemas.orders import OrderOut
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
@@ -47,7 +48,7 @@ class OrderPartIn(AskFields):
 
 
 class OrderCreate(BaseModel):
-    order_type: str
+    order_type: OrderType
     customer: str
     title: str
     due_date: str | None = None
@@ -63,7 +64,7 @@ class OrderCreate(BaseModel):
 
 
 class OrderPatch(BaseModel):
-    order_type: str | None = None
+    order_type: OrderType | None = None
     customer: str | None = None
     title: str | None = None
     due_date: str | None = None

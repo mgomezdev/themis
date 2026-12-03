@@ -4349,8 +4349,11 @@ export interface components {
             printer_name: string | null;
             /** Code */
             code: string;
-            /** Severity */
-            severity: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "error" | "fatal";
             /** Message */
             message: string;
             /** Source */
@@ -4374,8 +4377,11 @@ export interface components {
             printer_id: number;
             /** Count */
             count: number;
-            /** Worst */
-            worst: string;
+            /**
+             * Worst
+             * @enum {string}
+             */
+            worst: "info" | "warning" | "error" | "fatal";
         };
         /** AlarmSettings */
         AlarmSettings: {
@@ -4397,7 +4403,7 @@ export interface components {
             /** Count */
             count: number;
             /** Worst */
-            worst: string | null;
+            worst: ("info" | "warning" | "error" | "fatal") | null;
             /** Printers */
             printers: components["schemas"]["AlarmPrinterSummaryOut"][];
         };
@@ -4669,8 +4675,11 @@ export interface components {
             description: string;
             /** Definer */
             definer: string | null;
-            /** Mode */
-            mode: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "exclusive" | "routed" | "choose_one" | "fan_out";
             dormant_default: components["schemas"]["CapabilityDormantDefaultOut"] | null;
             /** Features */
             features: string[];
@@ -5581,7 +5590,7 @@ export interface components {
             /** Alarm Count */
             alarm_count: number;
             /** Alarm Severity */
-            alarm_severity: string | null;
+            alarm_severity: ("info" | "warning" | "error" | "fatal") | null;
             /** Waived Parts */
             waived_parts: number;
             /** Waiver Flag */
@@ -6913,8 +6922,11 @@ export interface components {
             name: string;
             /** Nozzle Diameter Mm */
             nozzle_diameter_mm: number | null;
-            /** Flow */
-            flow: string;
+            /**
+             * Flow
+             * @enum {string}
+             */
+            flow: "standard" | "high_flow";
             /** Ref */
             ref: string;
             /** Confidence */
@@ -7007,8 +7019,9 @@ export interface components {
             /**
              * Flow
              * @default standard
+             * @enum {string}
              */
-            flow?: string;
+            flow?: "standard" | "high_flow";
             /** Machine Profile */
             machine_profile: string;
             /**
@@ -7187,8 +7200,11 @@ export interface components {
             name: string;
             /** Nozzle Diameter Mm */
             nozzle_diameter_mm: number | null;
-            /** Flow */
-            flow: string;
+            /**
+             * Flow
+             * @enum {string}
+             */
+            flow: "standard" | "high_flow";
             /** Ref */
             ref: string;
             /** Is Default Guess */
@@ -7216,8 +7232,11 @@ export interface components {
         };
         /** OrderCreate */
         OrderCreate: {
-            /** Order Type */
-            order_type: string;
+            /**
+             * Order Type
+             * @enum {string}
+             */
+            order_type: "customer" | "internal";
             /** Customer */
             customer: string;
             /** Title */
@@ -7255,8 +7274,11 @@ export interface components {
         OrderOut: {
             /** Id */
             id: number;
-            /** Order Type */
-            order_type: string;
+            /**
+             * Order Type
+             * @enum {string}
+             */
+            order_type: "customer" | "internal";
             /** Customer */
             customer: string;
             /** Title */
@@ -7329,7 +7351,7 @@ export interface components {
         /** OrderPatch */
         OrderPatch: {
             /** Order Type */
-            order_type?: string | null;
+            order_type?: ("customer" | "internal") | null;
             /** Customer */
             customer?: string | null;
             /** Title */
@@ -7795,8 +7817,11 @@ export interface components {
             features: string[];
             /** Selected */
             selected: boolean;
-            /** Mode */
-            mode: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "exclusive" | "routed" | "choose_one" | "fan_out";
             /**
              * Status
              * @enum {string}
@@ -7891,12 +7916,18 @@ export interface components {
         };
         /** PluginUiOut */
         PluginUiOut: {
-            /** Mode */
-            mode: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "section" | "page";
             /** Nav Label */
             nav_label: string;
-            /** Nav Placement */
-            nav_placement: string;
+            /**
+             * Nav Placement
+             * @enum {string}
+             */
+            nav_placement: "settings" | "main";
             /** Nav Icon */
             nav_icon: string | null;
             /** Tabs */
@@ -8492,8 +8523,9 @@ export interface components {
             /**
              * Order Type
              * @default internal
+             * @enum {string}
              */
-            order_type?: string;
+            order_type?: "customer" | "internal";
             /**
              * On Hold
              * @default false
@@ -8714,8 +8746,11 @@ export interface components {
             name: string;
             /** Customer */
             customer: string;
-            /** Order Type */
-            order_type: string;
+            /**
+             * Order Type
+             * @enum {string}
+             */
+            order_type: "customer" | "internal";
             /** On Hold */
             on_hold: boolean;
             /** Due Date */
@@ -8845,7 +8880,7 @@ export interface components {
             /** Customer */
             customer?: string | null;
             /** Order Type */
-            order_type?: string | null;
+            order_type?: ("customer" | "internal") | null;
             /** On Hold */
             on_hold?: boolean | null;
             /** Due Date */
@@ -9327,8 +9362,11 @@ export interface components {
             file_id: number;
             /** Name */
             name: string;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "gcode" | "gcode_3mf";
             /** Plate Number */
             plate_number: number;
             /** Machine Preset */
@@ -9396,8 +9434,11 @@ export interface components {
             provider_plugin_id: string;
             /** Nozzle Diameter Mm */
             nozzle_diameter_mm: number;
-            /** Flow */
-            flow: string;
+            /**
+             * Flow
+             * @enum {string}
+             */
+            flow: "standard" | "high_flow";
             /** Machine Profile */
             machine_profile: string;
             /** Is Default */
@@ -9731,7 +9772,7 @@ export interface components {
             /** Amount */
             amount: number;
             /** Unit */
-            unit: string | null;
+            unit: ("hours" | "days" | "weeks" | "months") | null;
         };
         /**
          * TestConnectionOut
@@ -9780,7 +9821,7 @@ export interface components {
             /** Amount */
             amount: number;
             /** Unit */
-            unit?: string | null;
+            unit?: ("hours" | "days" | "weeks" | "months") | null;
         };
         /** TriggerOut */
         TriggerOut: {
@@ -9794,7 +9835,7 @@ export interface components {
             /** Amount */
             amount: number;
             /** Unit */
-            unit: string | null;
+            unit: ("hours" | "days" | "weeks" | "months") | null;
         };
         /** TriggersReplace */
         TriggersReplace: {

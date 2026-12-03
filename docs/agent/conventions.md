@@ -163,6 +163,12 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   members, never literals; a member equals its stored string, so DB values and JSON are unchanged. ORM columns stay `String`
   (annotated `Mapped[JobStatus]`, never SQLAlchemy `Enum`: no CHECK, no migration) and read back as plain `str`. Raw SQL text still
   spells the literal. `tests/test_enums.py` pins every value; changing one needs a data migration.
+- **Closed response strings are `Literal`s** (`backend/app/api/schemas/literals.py`), and a value is only typed that way once it is validated
+  where it ENTERS: a request body is a `Literal` (422 on a stranger; check the frontend and documented clients first); a plugin- or
+  provider-supplied value (alarm `severity`, a manifest's `ui.mode` / `nav_placement` / capability `mode`, a slicing provider's nozzle
+  `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default plus a
+  one-time warning, never a crash and never a refused plugin load. A stored column that had no write validation gets a data migration
+  (v085) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
 - **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`; `SpoolId`/`MaterialId` name provider-owned
   strings and are not on ORM columns): `NewType`s over the stored value, so pyright rejects a `JobId` where a `PrinterId` is expected. Types only:
   runtime is the plain int, `openapi.json` is unchanged. ORM PK/FK columns are `Mapped[PrinterId]` etc. (registered in `Base.type_annotation_map`

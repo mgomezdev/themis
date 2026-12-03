@@ -5,6 +5,8 @@ from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal, get_args
 
+from ..closed_values import coerce_closed
+
 
 @dataclass
 class PrinterCapabilities:
@@ -67,6 +69,11 @@ class Alarm:
     message: str
     source: str | None = None           # "hms" | "klipper" | "sdcp" …
     help_url: str | None = None
+
+    def __post_init__(self) -> None:
+        # A plugin reports its own severity and nothing downstream validates it: an unknown one becomes "info" (the lowest) here,
+        # at the single place every vendor's alarm is built, so the stored row and every response carry a member of SEVERITIES.
+        object.__setattr__(self, "severity", coerce_closed(self.severity, SEVERITIES, "info", what="alarm severity"))
 
 
 @dataclass

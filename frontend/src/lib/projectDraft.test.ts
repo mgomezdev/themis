@@ -158,7 +158,7 @@ describe('projectToDraft', () => {
   it('turns absent optional fields into empty form values', () => {
     const d = projectToDraft({
       ...LOADED, due_date: null, notes: null, price: null, customer: null as unknown as string,
-      on_hold: undefined as unknown as boolean, order_type: undefined as unknown as string, links: undefined, parts: null,
+      on_hold: undefined as unknown as boolean, order_type: undefined as unknown as LoadedProject['order_type'], links: undefined, parts: null,
     });
     expect(d).toMatchObject({ dueDate: '', notes: '', price: '', customer: '', onHold: false, orderType: 'internal', links: [], parts: [] });
   });

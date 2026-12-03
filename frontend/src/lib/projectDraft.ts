@@ -106,7 +106,7 @@ export function projectToDraft(p: LoadedProject): ProjectDraft {
     customerId,
     // A project linked to an account is a customer project, whatever its old type said —
     // otherwise an unrelated save would unlink it.
-    orderType: customerId != null ? 'customer' : ((p.order_type as OrderType) ?? 'internal'),
+    orderType: customerId != null ? 'customer' : (p.order_type ?? 'internal'),
     onHold: p.on_hold ?? false,
     dueDate: p.due_date ?? '',
     notes: p.notes ?? '',

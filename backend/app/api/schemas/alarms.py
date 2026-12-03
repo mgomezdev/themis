@@ -10,7 +10,7 @@ class AlarmOut(ApiModel):
     printer_id: int
     printer_name: str | None
     code: str
-    severity: str
+    severity: Severity
     message: str
     source: str | None
     help_url: str | None
@@ -24,12 +24,12 @@ class AlarmOut(ApiModel):
 class AlarmPrinterSummaryOut(ApiModel):
     printer_id: int
     count: int
-    worst: str
+    worst: Severity
 
 
 class AlarmSummaryOut(ApiModel):
     count: int
-    worst: str | None
+    worst: Severity | None
     printers: list[AlarmPrinterSummaryOut]
 
 

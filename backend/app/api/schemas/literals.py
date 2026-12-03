@@ -8,12 +8,15 @@ from __future__ import annotations
 
 from typing import Literal
 
+from ...plugins.capabilities.definition import Mode as CapabilityMode
 from ...plugins.host import CapabilityState
-from ...plugins.manifest import Renderer
+from ...plugins.manifest import NavPlacement, Renderer, UiMode
 from ...services.abstract_printer_client import Severity
+from ...services.providers.slicing import Flow
 
 __all__ = [
-    "CapabilityState", "Renderer", "Severity",
+    "CapabilityState", "Renderer", "Severity", "CapabilityMode", "NavPlacement", "UiMode", "Flow",
+    "OrderType", "CalendarUnit", "SlicedKind",
     "ProviderState", "InstallStatus", "InstallSource", "PendingChange", "DormantDefaultReason", "ModelDormantReason",
     "ProjectStage", "PaymentStatus", "PaymentMethod", "ItemKind", "PackRule", "ReviewLevel", "ReviewTab",
     "OrderStatus", "CustomerProjectStatus", "CatalogState", "EligibilitySource", "LibraryFileKind",
@@ -32,6 +35,8 @@ ModelDormantReason = Literal["plugin_removed", "plugin_disabled", "model_removed
 
 # --- projects / orders / customers / payments
 ProjectStage = Literal["draft", "planning", "queued"]
+OrderType = Literal["customer", "internal"]
+"""`projects.order_type` / `orders.order_type`: validated on the request bodies, and normalised to `internal` for an out-of-set stored value (v085)."""
 PaymentStatus = Literal["unpaid", "partial", "paid"]
 PaymentMethod = Literal["cash", "card", "bank_transfer", "check", "other"]
 ItemKind = Literal["stl", "3mf_object", "3mf_plate", "gcode"]
@@ -48,10 +53,12 @@ LibraryFileKind = Literal["stl", "3mf", "gcode", "gcode_3mf"]
 StaleReason = Literal["presets_changed", "slicer_version_changed"]
 PrinterRemapKind = Literal["machine", "filament"]
 JobRemapKind = Literal["process", "filament"]
+SlicedKind = Literal["gcode", "gcode_3mf"]               # a sliced version's `artifact_kind` (a printable output, never a model)
 
 # --- inventory / maintenance / printers
 PendingWriteSource = Literal["queue", "manual_complete"]
 PendingWriteStatus = Literal["pending", "conflict", "applied", "superseded", "discarded"]
 TriggerType = Literal["calendar", "job_time", "job_count"]
+CalendarUnit = Literal["hours", "days", "weeks", "months"]       # `maintenance_triggers.unit`, for a calendar trigger
 MaintenanceScope = Literal["general", "model"]
 AssumedResult = Literal["assumed_good", "assumed_failed"]

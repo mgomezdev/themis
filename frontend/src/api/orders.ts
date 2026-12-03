@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
-export type OrderType = 'customer' | 'internal';
+export type OrderType = Schemas['OrderOut']['order_type'];
 export type PaymentStatus = Schemas['OrderOut']['payment_status'];
 
 // An order's parts are free-form JSON in the OpenAPI schema.

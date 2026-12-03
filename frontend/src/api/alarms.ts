@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText } from './client';
-import type { Refine, Schemas } from './schemaTypes';
+import type { Schemas } from './schemaTypes';
 
 export type Severity = Schemas['AlarmSettingsOut']['min_severity'];
 export const SEVERITIES: Severity[] = ['info', 'warning', 'error', 'fatal'];
 
-// An alarm's own `severity` / `worst` stay plain strings in the schema: a printer plugin reports them and nothing validates them
-// (`services/alarms.rank` maps an unknown one to the lowest), so only the settings route, which does, is typed with the union.
-export type PrinterAlarm = Refine<Schemas['AlarmOut'], { severity: Severity }>;
+// A printer plugin reports an alarm's severity; the backend maps an unknown one to `info` where the alarm is built, so `severity` /
+// `worst` are the same closed union as the settings route's.
+export type PrinterAlarm = Schemas['AlarmOut'];
 
-export type AlarmSummary = Refine<Schemas['AlarmSummaryOut'], {
-  worst: Severity | null;
-  printers: Array<Refine<Schemas['AlarmPrinterSummaryOut'], { worst: Severity }>>;
-}>;
+export type AlarmSummary = Schemas['AlarmSummaryOut'];
 
 export type AlarmStatus = 'active' | 'unacknowledged' | 'all';
 

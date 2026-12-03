@@ -4,11 +4,11 @@ import { api, makeRequest, type ErrorInfo } from './client';
 import type { NozzleVariant } from './printers';
 import type { Refine, Schemas } from './schemaTypes';
 
-export type ModelSlicerProfile = Refine<Schemas['SlicerMappingOut'], { flow: 'standard' | 'high_flow' }>;
+export type ModelSlicerProfile = Schemas['SlicerMappingOut'];
 
-export type ProfileCandidate = Refine<Schemas['MachineCandidateOut'], { flow: 'standard' | 'high_flow' }>;
+export type ProfileCandidate = Schemas['MachineCandidateOut'];
 
-export type ProfileVariantOption = Refine<Schemas['NozzleVariantOut'], { flow: 'standard' | 'high_flow' }>;
+export type ProfileVariantOption = Schemas['NozzleVariantOut'];
 
 /** `available` false: the provider can't suggest right now (manual entry still works); `error` says why. */
 export type ProfileSuggestions = Refine<Schemas['SlicerSuggestionsOut'], {

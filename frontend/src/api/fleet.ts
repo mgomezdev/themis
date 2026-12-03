@@ -5,7 +5,7 @@ import { api, makeRequest, openLiveSocket } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
 
-// `loaded_filaments`, `temperatures` and `alarm_severity` are free-form in the OpenAPI schema, so they are narrowed here.
+// `loaded_filaments` and `temperatures` are free-form in the OpenAPI schema, so they are narrowed here.
 export type FleetPrinter = Refine<Schemas['FleetPrinterOut'], {
   loaded_filaments: LoadedFilament[];
   temperatures?: {
@@ -13,7 +13,6 @@ export type FleetPrinter = Refine<Schemas['FleetPrinterOut'], {
     nozzle_target?: number; bed_target?: number; chamber_target?: number;
     extruders?: { index: number; temp: number; target: number }[];
   } | null;
-  alarm_severity: 'info' | 'warning' | 'error' | 'fatal' | null;
 }>;
 
 // A printer's badge and accent are derived from its type key, never looked up per vendor: shared UI names no plugin
