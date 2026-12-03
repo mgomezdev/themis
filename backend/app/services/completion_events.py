@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from copy import deepcopy
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,7 +52,7 @@ CANCEL_SETTLE_GRACE_S = 120.0
 HANDLER_TIMEOUT_S = 30.0
 
 
-async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: PrinterId, *, loaded_filaments: list[dict] | None,
+async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: PrinterId, *, loaded_filaments: list[dict[str, Any]] | None,
                               origin: str | None = "core") -> bool:
     """Add the durable `job.started` event to the caller's start transaction (no commit; call `hub.wake()` after it). One per
     physical start: the key carries the start time, so a job restarted after a failed attempt is a new event."""
@@ -78,7 +79,7 @@ async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: Print
 
 
 async def enqueue_attempt_ended(session: AsyncSession, job_id: JobId, printer_id: PrinterId | None, *, result: str,
-                                loaded_filaments: list[dict] | None = None, origin: str | None = "core") -> bool:
+                                loaded_filaments: list[dict[str, Any]] | None = None, origin: str | None = "core") -> bool:
     """Add the durable `job.attempt_ended` event to the caller's transaction (no commit): a STARTED print ended without completing
     (`failed`, `cancelled` while printing, `requeued` after its printer died). Inventory settles that attempt's usage from it. One per
     attempt (keyed on the start context's attempt id); a job that never started an attempt publishes nothing."""
@@ -98,7 +99,7 @@ async def enqueue_attempt_ended(session: AsyncSession, job_id: JobId, printer_id
 
 
 async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: PrinterId | None, *, source: str,
-                               loaded_filaments: list[dict] | None = None, origin: str | None = "core") -> bool:
+                               loaded_filaments: list[dict[str, Any]] | None = None, origin: str | None = "core") -> bool:
     """Add the durable `job.complete` event to the caller's completion transaction (no commit; call `hub.wake()` after it).
     One logical event per job: `dedup_key = job.complete:<id>`. `loaded_filaments` = the printer's slots now (they may change after the print)."""
     entities: dict[str, int | str] = {"job_id": job.id}

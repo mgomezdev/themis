@@ -6,7 +6,7 @@ method it describes: pyright checks the real override against it.
 from __future__ import annotations
 import asyncio
 import itertools
-from typing import TYPE_CHECKING, Any, Callable, Coroutine
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Coroutine
 from ...ids import JobId, PrinterId
 
 if TYPE_CHECKING:
@@ -19,24 +19,24 @@ if TYPE_CHECKING:
     from .. import slice_cache
 
     class EngineContract:
-        _factory: async_sessionmaker
+        _factory: async_sessionmaker[AsyncSession]
         _mgr: PrinterManager
         _slicer: SlicerService
-        _broadcast_cb: Callable | None
+        _broadcast_cb: Callable[..., Awaitable[Any]] | None
         _executor: ThreadPoolExecutor
-        _slice_queue: asyncio.PriorityQueue
-        _slice_seq: itertools.count
+        _slice_queue: asyncio.PriorityQueue[tuple[int, int, Coroutine[Any, Any, None]]]
+        _slice_seq: itertools.count[int]
         _slice_cancels: dict[int, tuple[int, CancelToken]]
-        _estimate_tasks: set[asyncio.Task]
+        _estimate_tasks: set[asyncio.Task[None]]
 
-        def _spawn(self, coro: Coroutine[Any, Any, Any], *, name: str | None = None) -> asyncio.Task: ...
+        def _spawn(self, coro: Coroutine[Any, Any, Any], *, name: str | None = None) -> asyncio.Task[Any]: ...
         def wake(self) -> None: ...
         async def _pool_plate_dropped(self, job_id: JobId, printer_id: PrinterId | None = None) -> None: ...
-        async def _block_job(self, session: AsyncSession, job: Job, reason: str, *, notify: bool = False, unmatched_filaments: dict | None = None) -> None: ...
+        async def _block_job(self, session: AsyncSession, job: Job, reason: str, *, notify: bool = False, unmatched_filaments: dict[str, Any] | None = None) -> None: ...
         def spawn_save_slice(
             self, job_id: JobId, printer_id: PrinterId, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
         ) -> None: ...
-        async def _publish_job_event(self, name: str, job_id: JobId, printer_id: PrinterId | None, origin: str | None, payload: dict, *, dedup: str) -> None: ...
+        async def _publish_job_event(self, name: str, job_id: JobId, printer_id: PrinterId | None, origin: str | None, payload: dict[str, Any], *, dedup: str) -> None: ...
         async def _fire_webhooks(self, job_id: JobId, event: str, event_id: str | None = None) -> None: ...
         async def _fire_notifications(
             self, job_id: JobId, event: str, printer_id: PrinterId | None = None, reason: str | None = None, event_id: str | None = None,
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
         async def _broadcast_job(self, job_id: JobId | None) -> None: ...
         async def _has_pending_sliced_job(self, session: AsyncSession, printer_id: PrinterId) -> bool: ...
         async def _do_upload_and_print(
-            self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int, filament_selection
+            self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int, filament_selection: dict[str, Any] | None
         ) -> None: ...
         async def _cleanup_gcode(self, session: AsyncSession, job_id: JobId, printer_id: PrinterId) -> None: ...
         async def _handle_slice_failure(self, job_id: JobId, printer_id: PrinterId, error: str) -> None: ...

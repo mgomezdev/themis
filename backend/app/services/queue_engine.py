@@ -10,7 +10,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from collections.abc import Set as AbstractSet
-from typing import Any, Callable, cast
+from collections.abc import Awaitable, Callable, Coroutine
+from typing import Any, cast
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.engine import CursorResult
@@ -36,6 +37,7 @@ from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_s
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
 from . import filament_matching, pools, scheduling, bed_requirement
+from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
 from . import webhook_service
@@ -68,7 +70,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _slot_for_config(config, loaded: list, conflicts: AbstractSet[int] = frozenset(), plan: list | None = None) -> dict | None:
+def _slot_for_config(config: Any, loaded: list[dict[str, Any]], conflicts: AbstractSet[int] = frozenset(), plan: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     """The loaded slot this config prints with (its first colour's): the stored claim-time `plan` when given, else the pinned
     tool slot or the first slot satisfying the ask (filament_matching). None when nothing qualifies."""
     if plan is None and isinstance(getattr(config, "slot_plan", None), list):
@@ -76,22 +78,22 @@ def _slot_for_config(config, loaded: list, conflicts: AbstractSet[int] = frozens
     return filament_matching.slot_for_config(config, loaded, conflicts, plan)
 
 
-def _effective_tool_index(config, loaded: list, plan: list, printer_type: str | None = None) -> int | None:
+def _effective_tool_index(config: JobPrinterConfig, loaded: list[dict[str, Any]], plan: list[SlotUse], printer_type: str | None = None) -> int | None:
     from .printer_client_factory import client_class
     cls = client_class(printer_type)
     return cls.slice_tool_for_position(config.tool_index, plan, loaded, bool(config.filament_map)) if cls else None
 
 
-def _filament_selection(plan: list, loaded: list) -> dict:
+def _filament_selection(plan: list[SlotUse], loaded: list[dict[str, Any]]) -> dict[str, Any]:
     return {"slot_plan": filament_matching.plan_to_json(plan), "loaded_filaments": loaded}
 
 
-def effective_process_profile(config, printer) -> str:
+def effective_process_profile(config: Any, printer: Printer | None) -> str:
     """The process preset a config slices with: its own, else ("Printer default" = "") the printer's default (BIZ-358)."""
     return ((config.print_profile if config else "") or (printer.default_process_profile if printer else "") or "")
 
 
-def missing_process_reason(source_file, config, printer) -> str | None:
+def missing_process_reason(source_file: UploadedFile | None, config: Any, printer: Printer) -> str | None:
     """Why `config` can't be sliced on `printer` for want of a process profile, or None. Pre-sliced files need none."""
     if is_presliced_file(source_file) or effective_process_profile(config, printer):
         return None
@@ -99,7 +101,7 @@ def missing_process_reason(source_file, config, printer) -> str | None:
             "process profile for this job")
 
 
-def _slice_params(job, config, printer, uploaded_file, machine_preset: str | None = None, plan: list | None = None) -> dict:
+def _slice_params(job: Job | None, config: JobPrinterConfig | None, printer: Printer | None, uploaded_file: UploadedFile | None, machine_preset: str | None = None, plan: list[SlotUse] | None = None) -> dict[str, Any]:
     """What a slice of `job` on `printer` is built from, read off the ORM rows so it outlives the session. Dispatch and
     the claim-time cache check (BIZ-201) both build their SliceRequest from this, so they agree on the cache key."""
     loaded = (printer.loaded_filaments if printer else None) or []
@@ -138,7 +140,7 @@ def _slice_params(job, config, printer, uploaded_file, machine_preset: str | Non
 
 
 def build_slice_request(job_id: JobId, printer_id: PrinterId, plate_number: int,
-                   p: dict, client, provider_id: str | None = None) -> tuple[SliceRequest, list | None]:
+                   p: dict[str, Any], client: Any, provider_id: str | None = None) -> tuple[SliceRequest, list[dict[str, Any]] | None]:
     """The production SliceRequest for `p` (see `_slice_params`) plus the RESOLVED filament map (slot indices —
     part of the cache key)."""
     # Meaningful, unique artifact name; the printer decides its output format.
@@ -258,10 +260,10 @@ NO_MATCH_PREFIX = "no eligible printer"
 class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, EventsMixin):
     def __init__(
         self,
-        session_factory: async_sessionmaker,
+        session_factory: async_sessionmaker[AsyncSession],
         printer_manager: PrinterManager,
         slicer_service: SlicerService,
-        broadcast_cb: Callable | None = None,
+        broadcast_cb: Callable[..., Awaitable[Any]] | None = None,
     ) -> None:
         self._factory = session_factory
         self._mgr = printer_manager
@@ -270,12 +272,12 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         self._event = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="slicer")
-        self._slice_queue: asyncio.PriorityQueue = asyncio.PriorityQueue()
-        self._slice_seq: itertools.count = itertools.count()
+        self._slice_queue: asyncio.PriorityQueue[tuple[int, int, Coroutine[Any, Any, None]]] = asyncio.PriorityQueue()
+        self._slice_seq: itertools.count[int] = itertools.count()
         # In-flight production slices: job id -> (printer id, token). Job cancel and printer stop set the token (BIZ-295).
         self._slice_cancels: dict[int, tuple[int, CancelToken]] = {}
         self._slice_worker_task: asyncio.Task | None = None
-        self._estimate_tasks: set[asyncio.Task] = set()
+        self._estimate_tasks: set[asyncio.Task[None]] = set()
         # BIZ-362 pools: group id -> printer it is packing for (one pack per pool at a time), group id -> monotonic time its
         # error backoff ends, (group id, printer id) -> the parts that printer was offered when nothing fitted its bed.
         self._pool_busy: dict[int, int] = {}
@@ -285,10 +287,10 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         self._pool_dropped: dict[tuple[int, int], tuple[frozenset, float]] = {}
         self._pool_tasks: set[asyncio.Task] = set()
         # Slice-and-print, upload-and-print and notification tasks in flight (see _spawn). stop() cancels and awaits them.
-        self._job_tasks: set[asyncio.Task] = set()
+        self._job_tasks: set[asyncio.Task[Any]] = set()
         completion_events.bind_engine(self)      # the `job_complete.notices` subscriber sends through the engine that was last built
 
-    def _spawn(self, coro, *, name: str | None = None) -> asyncio.Task:
+    def _spawn(self, coro: Coroutine[Any, Any, Any], *, name: str | None = None) -> asyncio.Task[Any]:
         """Start a fire-and-forget task and keep it referenced until it is done. The event loop holds tasks only weakly,
         so one nobody else references can be garbage-collected mid-run: a print that silently never starts."""
         task = asyncio.create_task(coro, name=name)
@@ -655,7 +657,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         task.add_done_callback(self._pool_tasks.discard)
         return True
 
-    def _pool_skip(self, gid: int, printer_id: PrinterId) -> frozenset:
+    def _pool_skip(self, gid: int, printer_id: PrinterId) -> frozenset[int]:
         """Item ids of pool `gid` that `printer_id` must not be packed again for now (a plate of them was just dropped there)."""
         items, until = self._pool_dropped.get((gid, printer_id), (frozenset(), 0.0))
         if until <= _monotonic():

@@ -76,7 +76,7 @@ class CacheKeyInputs:
     printer_overrides: dict = field(default_factory=dict)
     nozzle_sizes_mm: tuple[float, ...] = ()
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["filament_presets"] = list(self.filament_presets)
         d["nozzle_sizes_mm"] = list(self.nozzle_sizes_mm)
@@ -101,7 +101,7 @@ def nozzle_compatibility_reason(version, printer) -> str | None:
 
 
 def key_inputs(
-    req: SliceRequest, source_content_hash: str | None, tool_index: int | None, filament_map: list | None,
+    req: SliceRequest, source_content_hash: str | None, tool_index: int | None, filament_map: list[dict[str, Any]] | None,
     provider: str | None = None,
 ) -> CacheKeyInputs | None:
     """`tool_index`/`filament_map` are passed separately (the request carries them only when the printer needs a slice-side remap) but
@@ -132,7 +132,7 @@ def cache_key(inputs: CacheKeyInputs) -> str:
     return sha256_of(inputs.as_dict())
 
 
-def key_fields(inputs: CacheKeyInputs) -> dict:
+def key_fields(inputs: CacheKeyInputs) -> dict[str, Any]:
     """The key inputs as log/info fields (bulky ones hashed), so a miss can be explained by diffing two lines."""
     return {
         "source_content_hash": inputs.source_content_hash,
@@ -270,10 +270,10 @@ def decision_info(
     decision: str, *, reason: str | None = None, cache_key: str | None, inputs: CacheKeyInputs | None = None,
     version: Any = None, cached_file_hash: str | None = None, current: SlicerFingerprint | None = None,
     stale: bool | None = None, stale_reasons: list[str] | None = None, policy: str | None = None,
-    previous: dict | None = None, gate: str | None = None,
-) -> dict:
+    previous: dict[str, Any] | None = None, gate: str | None = None,
+) -> dict[str, Any]:
     """The `jobs.slice_cache_info` record for a dispatch decision (`hit` | `miss`). Keeps a prior `save` outcome."""
-    info: dict = {
+    info: dict[str, Any] = {
         "decision": decision,
         "reason": reason,
         "at": now_iso(),

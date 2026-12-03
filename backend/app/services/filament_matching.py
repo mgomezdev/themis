@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
+from typing import Any
 
 from . import filament_tuple as ft
 from .inventory import read as inventory_read, refs as inventory_refs
@@ -33,10 +34,10 @@ class SlotUse:
     lists only occupied trays renumbers them when a tray is emptied, so dispatch checks the identity, not just the index."""
     model_filament: int | None
     slot: int
-    identity: dict | None = field(default=None, compare=False)
+    identity: dict[str, Any] | None = field(default=None, compare=False)
 
-    def as_dict(self) -> dict:
-        out = {"model_filament": self.model_filament, "slot": self.slot}
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"model_filament": self.model_filament, "slot": self.slot}
         if self.identity is not None:
             out["identity"] = self.identity
         return out
@@ -50,12 +51,12 @@ class Verdict:
     unmatched_filaments: list[int] = field(default_factory=list)
 
 
-def config_ask(config) -> ft.FilamentTuple:
+def config_ask(config: Any) -> ft.FilamentTuple:
     return ft.FilamentTuple(getattr(config, "ask_manufacturer", None), getattr(config, "ask_type", None),
                             getattr(config, "ask_subtype", None), getattr(config, "ask_color", None))
 
 
-def entry_ask(entry: dict) -> ft.FilamentTuple:
+def entry_ask(entry: dict[str, Any]) -> ft.FilamentTuple:
     return ft.FilamentTuple(entry.get("filament_manufacturer"), entry.get("filament_type"), entry.get("filament_subtype"),
                             entry.get("filament_color"))
 
@@ -103,7 +104,7 @@ def _pinned(i: int, loaded: list, conflicts, prefix: str = "") -> str | None:
     return None
 
 
-def evaluate(config, loaded: list | None, conflicts: AbstractSet[int] = frozenset()) -> Verdict:
+def evaluate(config: Any, loaded: list[dict[str, Any]] | None, conflicts: AbstractSet[int] = frozenset()) -> Verdict:
     """Can the printer holding `loaded` print `config`'s filament? `conflicts` = slot indexes in conflict with their bound spool
     (see `conflicts_for`); such a slot satisfies no ask and a pinned conflicting slot makes the printer ineligible."""
     loaded = list(loaded or [])
@@ -160,7 +161,7 @@ def is_multicolour(config) -> bool:
     return len(getattr(config, "filament_map", None) or []) >= 2
 
 
-def evaluate_for_printer(config, printer, conflicts: AbstractSet[int] = frozenset()) -> Verdict:
+def evaluate_for_printer(config: Any, printer: Any, conflicts: AbstractSet[int] = frozenset()) -> Verdict:
     """`evaluate` against `printer`'s loaded slots, plus the printer's own policy: a "single colour only" printer never takes
     multicolour work (BIZ-358). `printer` None = no slots on record."""
     topology = getattr(printer, 'topology', None) if printer is not None else None
@@ -178,7 +179,7 @@ def evaluate_for_printer(config, printer, conflicts: AbstractSet[int] = frozense
     return evaluate(config, (printer.loaded_filaments if printer is not None else None) or [], conflicts)
 
 
-def slot_for_config(config, loaded: list | None, conflicts: AbstractSet[int] = frozenset(), plan: list | None = None) -> dict | None:
+def slot_for_config(config: Any, loaded: list[dict[str, Any]] | None, conflicts: AbstractSet[int] = frozenset(), plan: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     """The slot the config prints with (its first colour's), or None. With a stored `plan` (claim time) that wins."""
     loaded = list(loaded or [])
     if plan is None:
@@ -209,14 +210,14 @@ def slot_identity(slot: dict | None) -> dict:
     return {k: (slot or {}).get(k) for k in _IDENTITY_KEYS}
 
 
-def pin_identities(plan: list[SlotUse], loaded: list | None) -> list[SlotUse]:
+def pin_identities(plan: list[SlotUse], loaded: list[dict[str, Any]] | None) -> list[SlotUse]:
     """`plan` with each slot's current identity recorded (claim time), so dispatch can tell the slot still holds that filament."""
     loaded = list(loaded or [])
     return [SlotUse(u.model_filament, u.slot, slot_identity(loaded[u.slot]) if 0 <= u.slot < len(loaded) else None)
             for u in plan]
 
 
-def plan_for(config, loaded: list | None) -> list[SlotUse]:
+def plan_for(config: Any, loaded: list[dict[str, Any]] | None) -> list[SlotUse]:
     """The slots `config` prints from: the plan stored when a printer claimed the job, else a fresh match (nothing stored yet, or an
     estimate / debug / manual-completion path that never claims). Empty when the printer cannot satisfy the ask."""
     if config is None:
@@ -227,11 +228,11 @@ def plan_for(config, loaded: list | None) -> list[SlotUse]:
     return evaluate(config, loaded).plan
 
 
-def plan_to_json(plan: list[SlotUse]) -> list[dict]:
+def plan_to_json(plan: list[SlotUse]) -> list[dict[str, Any]]:
     return [u.as_dict() for u in plan]
 
 
-def resolved_filament_map(config, plan: list[SlotUse]) -> list[dict] | None:
+def resolved_filament_map(config: Any, plan: list[SlotUse]) -> list[dict[str, Any]] | None:
     """The slicer's `[{model_filament, tool_index}]` for a multi-colour config (None for a single-filament one). Only the routing is
     kept: the asks that produced it must not change the slice-cache key."""
     if not getattr(config, "filament_map", None):
@@ -239,7 +240,7 @@ def resolved_filament_map(config, plan: list[SlotUse]) -> list[dict] | None:
     return [{"model_filament": u.model_filament, "tool_index": u.slot} for u in plan]
 
 
-def still_loaded(plan: list[SlotUse], loaded: list | None) -> str | None:
+def still_loaded(plan: list[SlotUse], loaded: list[dict[str, Any]] | None) -> str | None:
     """Why a plan made at claim time no longer holds (a planned slot's filament was removed), else None."""
     loaded = list(loaded or [])
     for u in plan:
@@ -257,7 +258,7 @@ def spool_tuple(spool) -> ft.FilamentTuple:
     return ft.FilamentTuple(m.vendor, m.material, m.subtype, m.color_hex)
 
 
-def conflicting_slots(loaded: list | None, spools_by_ref: dict) -> set[int]:
+def conflicting_slots(loaded: list[dict[str, Any]] | None, spools_by_ref: dict) -> set[int]:
     """Indexes of slots whose bound spool's material differs from the slot's own tuple in any part known on both sides.
     Only a slot the hardware reports (`reported`, set by the hardware-report merge) can conflict; a hand-entered one never does, because
     the operator set tuple and binding together."""
@@ -272,7 +273,7 @@ def conflicting_slots(loaded: list | None, spools_by_ref: dict) -> set[int]:
     return out
 
 
-async def conflicts_for(loaded: list | None) -> set[int]:
+async def conflicts_for(loaded: list[dict[str, Any]] | None) -> set[int]:
     """`conflicting_slots` against the active inventory provider's current spools (empty without bound slots, a provider, or data:
     an unreachable inventory must never stop matching)."""
     # only a hardware-reported slot can conflict, so no provider call unless one of those is bound

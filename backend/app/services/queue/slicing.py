@@ -3,6 +3,8 @@
 Methods of `QueueEngine` (app/services/queue_engine.py), which inherits this mixin: `self` is the engine. Names that
 module defines, and the collaborators tests replace there, are read as `_qe.<name>` at call time. See README.md here.
 """
+# intra-package: the mixins read queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
 import asyncio
 import os
@@ -29,18 +31,20 @@ from ..providers.contract import CancelToken
 from ..slicer_service import SliceCancelled, SliceError, SliceRequest
 from .. import slice_cache, slicer_profiles
 from .. import filament_matching
+from ..filament_matching import SlotUse
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus
+from ...database import rows_affected
 from ...ids import JobId, PrinterId
 
 
 class SlicingMixin(EngineContract):
     async def _cached_version_for_claim(
-        self, session: AsyncSession, job: Job, config: JobPrinterConfig, printer: Printer, source_file: UploadedFile,
+        self, session: AsyncSession, job: Job, config: JobPrinterConfig, printer: Printer, source_file: UploadedFile | None,
         provider_id: str | None = None,
-        plan: list | None = None,
+        plan: list[SlotUse] | None = None,
     ) -> int | None:
         """The usable cached version matching `printer`'s slice of `job` — the key dispatch would look up — or None.
         Only asked while Laminus is down, so staleness can't be checked (unknown counts as usable, as at dispatch).
@@ -164,7 +168,7 @@ class SlicingMixin(EngineContract):
             await self._handle_slice_failure(job_id, printer_id, plan_gone)
             return
         req: SliceRequest | None = None          # set below unless the file is pre-sliced
-        slice_presets: list = []
+        slice_presets: list[str] = []
         slice_inputs: slice_cache.CacheKeyInputs | None = None   # what this slice was made from (slicing cache)
         cache_hit = False   # printing a cached version instead of a fresh slice
         if is_gcode:
@@ -207,11 +211,11 @@ class SlicingMixin(EngineContract):
                 await self._release_cache_only_claim(job_id, printer_id, down)
                 return
             else:
-                fut: asyncio.Future = loop.create_future()
+                fut: asyncio.Future[str] = loop.create_future()
                 token = CancelToken()
                 self._slice_cancels[job_id] = (printer_id, token)
 
-                async def _do_prod_slice():
+                async def _do_prod_slice() -> None:
                     try:
                         # Skip the slice if the job was cancelled while waiting in the queue.
                         async with self._factory() as s:
@@ -302,7 +306,7 @@ class SlicingMixin(EngineContract):
         await self._do_upload_and_print(job_id, printer_id, gcode_path, plate_number, filament_selection)
 
     def _slice_request(self, job_id: JobId, printer_id: PrinterId, plate_number: int,
-                       p: dict, provider_id: str | None = None) -> tuple[SliceRequest, list | None]:
+                       p: dict[str, Any], provider_id: str | None = None) -> tuple[SliceRequest, list[dict[str, Any]] | None]:
         return _qe.build_slice_request(job_id, printer_id, plate_number, p, self._mgr.get_client(printer_id), provider_id)
 
     async def _use_cached_slice(
@@ -320,7 +324,7 @@ class SlicingMixin(EngineContract):
                 await session.commit()
             return None
         key = slice_cache.cache_key(inputs) if inputs else None
-        base = {"job_id": job_id, "printer_id": printer_id, "source_file_id": source_file_id, "cache_key": key,
+        base: dict[str, Any] = {"job_id": job_id, "printer_id": printer_id, "source_file_id": source_file_id, "cache_key": key,
                 **(slice_cache.key_fields(inputs) if inputs else {})}
         slice_cache.log_event("lookup", **base)
         try:
@@ -332,7 +336,8 @@ class SlicingMixin(EngineContract):
             slice_cache.log_event("miss", **base, reason="lookup_error", error=f"{type(exc).__name__}: {exc}")
             return None
 
-    async def _try_cached_slice(self, job_id, inputs, key, source_file_id, base, only_version_id=None) -> str | None:
+    async def _try_cached_slice(self, job_id: JobId, inputs: slice_cache.CacheKeyInputs | None, key: str | None, source_file_id: int | None,
+                                base: dict[str, Any], only_version_id: int | None = None) -> str | None:
         gate = "laminus_down" if only_version_id is not None else None
         if gate:
             base = {**base, "gate": gate}
@@ -344,6 +349,7 @@ class SlicingMixin(EngineContract):
         async with self._factory() as session:
             cfg = await session.get(QueueConfig, 1)
             use_latest = True if cfg is None else bool(cfg.slice_cache_use_latest_settings)
+        assert key is not None  # `inputs` is not None here, and `key` is its cache key (see _use_cached_slice)
         found, had_rows = await self._usable_version(source_file_id, key, only_version_id)
         if found is None:
             reason = "file_missing" if had_rows else "no_version"
@@ -358,7 +364,7 @@ class SlicingMixin(EngineContract):
             list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider)
         stale, reasons = slice_cache.staleness(version.preset_content_hash, version.slicer_version, current)
         policy = slice_cache.policy_name(use_latest)
-        detail = {"sliced_version_id": version.id, "cached_file_id": cached_file.id,
+        detail: dict[str, Any] = {"sliced_version_id": version.id, "cached_file_id": cached_file.id,
                   "cached_file_hash": cached_file.content_hash,
                   "preset_content_hash_stored": version.preset_content_hash,
                   "preset_content_hash_current": current.preset_content_hash,
@@ -402,12 +408,12 @@ class SlicingMixin(EngineContract):
             )
             await session.commit()
         slice_cache.log_event("gate_bypass_released", job_id=job_id, printer_id=printer_id, reason=reason)
-        if result.rowcount:
+        if rows_affected(result):
             await self._broadcast_job(job_id)
             await self._publish_job_event("job.blocked", job_id, printer_id, "core", {"reason": reason, "phase": "queue"},
                                           dedup=f"job.blocked:{job_id}:{_qe._now()}")
 
-    async def _record_cache_decision(self, job_id: JobId, info: dict) -> None:
+    async def _record_cache_decision(self, job_id: JobId, info: dict[str, Any]) -> None:
         async with self._factory() as session:
             job = await session.get(Job, job_id)
             if job is not None:

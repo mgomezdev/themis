@@ -3,6 +3,8 @@
 Methods of `QueueEngine` (app/services/queue_engine.py), which inherits this mixin: `self` is the engine. Names that
 module defines, and the collaborators tests replace there, are read as `_qe.<name>` at call time. See README.md here.
 """
+# intra-package: the mixins read queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
 import asyncio
 import os
@@ -25,7 +27,9 @@ from .. import filament_matching
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
 from ...enums import JobStatus, PrinterState
+from ...database import rows_affected
 from ...ids import JobId, PrinterId
+from ..abstract_printer_client import AbstractPrinterClient, StartPrintOptions
 
 
 class PrintingMixin(EngineContract):
@@ -159,7 +163,7 @@ class PrintingMixin(EngineContract):
         return True
 
     async def _do_upload_and_print(
-        self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int, filament_selection
+        self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int, filament_selection: dict[str, Any] | None
     ) -> None:
         """Serialize refresh and dispatch; reject a preparation against an obsolete topology."""
         from ..printer_topology import lock_for, check_assignment
@@ -180,7 +184,8 @@ class PrintingMixin(EngineContract):
                 if still_assigned:
                     await self._handle_slice_failure(job_id, printer_id, str(exc))
 
-    async def _upload_and_start_current(self, job_id, printer_id, gcode_path, plate_number, filament_selection):
+    async def _upload_and_start_current(self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int,
+                                        filament_selection: dict[str, Any] | None) -> None:
         loop = asyncio.get_running_loop()
         client = self._mgr.get_client(printer_id)
         gcode_filename = os.path.basename(gcode_path)
@@ -239,7 +244,8 @@ class PrintingMixin(EngineContract):
         await self._broadcast_job(job_id)
         self.wake()
 
-    async def _send_start(self, client, printer_id, job_id, filename, options) -> str | None:
+    async def _send_start(self, client: AbstractPrinterClient, printer_id: PrinterId, job_id: JobId, filename: str,
+                          options: StartPrintOptions | None) -> str | None:
         # A failed return or exception can mean a lost response. Keep the durable plate gate.
         start_error_msg = None
         try:
@@ -288,9 +294,10 @@ class PrintingMixin(EngineContract):
             if only_from is not None:
                 claim = await session.execute(update(Job).where(Job.id == job_id, Job.status.in_(only_from))
                                               .values(status=JobStatus.PRINTING, printed_on_printer_id=printer_id, updated_at=now))
-                if claim.rowcount == 0:
+                if rows_affected(claim) == 0:
                     return False
                 job = await session.get(Job, job_id)
+                assert job is not None  # the claim above just matched this row
             else:
                 job = await session.get(Job, job_id)
                 if job is None or job.status in (JobStatus.CANCELLED, JobStatus.COMPLETE):
@@ -328,12 +335,13 @@ class PrintingMixin(EngineContract):
             # job.complete webhook. Only the caller that flips the row wins.
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING)
                                           .values(status=JobStatus.COMPLETE, completed_at=now, updated_at=now))
-            if claim.rowcount == 0:
+            if rows_affected(claim) == 0:
                 return False
             # The wear counters, the spool deduction and the notices are effects of the durable `job.complete` event written below,
             # in THIS transaction (completion_events.py): they cannot be lost after the commit and cannot run twice. The printer's
             # loaded slots travel with it, because they may change once the print is over.
             job = await session.get(Job, job_id)
+            assert job is not None  # the claim above just matched this row
             printer = await self._hold_plate_gate(session, printer_id)
             await self._cleanup_gcode(session, job_id, printer_id)
             reported: dict[str, Any] = {"print_end_time": now, "result": "success"}
@@ -358,7 +366,7 @@ class PrintingMixin(EngineContract):
             claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.PRINTING)
                                           .values(status=JobStatus.FAILED, completed_at=now, updated_at=now, block_reason=reason,
                                                   deduction_skipped=True))
-            if claim.rowcount == 0:
+            if rows_affected(claim) == 0:
                 return False
             await self._cleanup_gcode(session, job_id, printer_id)
             await job_details.set_details(session, job_id, origin or "core",
@@ -387,7 +395,7 @@ class PrintingMixin(EngineContract):
         try:
             async with print_start.lock_for(printer_id), self._factory() as session:
                 cfg = await session.get(QueueConfig, 1)
-                limit = int(cfg.pause_after_failed_prints) if cfg is not None and cfg.pause_after_failed_prints is not None else 3
+                limit = int(cfg.pause_after_failed_prints) if cfg is not None and cfg.pause_after_failed_prints is not None else 3  # pyright: ignore[reportUnnecessaryComparison] -- defensive: a legacy row may hold NULL despite the non-null column type
                 printer = await session.get(Printer, printer_id)
                 if limit <= 0 or printer is None or not printer.queue_on:
                     return False
