@@ -4632,17 +4632,26 @@ export interface components {
         };
         /** Body_fleet_import_api_v1_settings_fleet_import_post */
         Body_fleet_import_api_v1_settings_fleet_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_file_api_v1_files_upload_post */
         Body_upload_file_api_v1_files_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Folder
@@ -4657,12 +4666,18 @@ export interface components {
         };
         /** Body_upload_to_draft_api_v1_customer_projects__project_id__files_post */
         Body_upload_to_draft_api_v1_customer_projects__project_id__files_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_to_printer_api_v1_printers__printer_id__upload_post */
         Body_upload_to_printer_api_v1_printers__printer_id__upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Start
