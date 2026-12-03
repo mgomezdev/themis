@@ -90,7 +90,7 @@ async def test_red_and_yellow_marks_give_the_part_results_and_requeue_both(
     log = (await client.get(f"/api/v1/projects/{pid}/failures")).json()
     assert [(e["job_id"], e["quantity_failed"], e["snapshot"]) for e in log] == [(job_id, 1, True)]
     assert (await client.get(f"/api/v1/jobs/{job_id}")).json()["plate_closeout"]["snapshot"] is True
-    snap = await client.get(f"/api/v1/jobs/{job_id}/closeout-snapshot")
+    snap = await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")
     assert snap.status_code == 200 and snap.headers["content-type"].startswith("image/svg+xml")
     assert "default-src 'none'" in snap.headers["content-security-policy"]
     assert snap.text.startswith("<svg") and "#e03131" in snap.text and "#f2c200" in snap.text and LABELS[1] in snap.text
@@ -109,7 +109,7 @@ async def test_yellow_never_counts_toward_the_retry_limit_or_waivers(
     async with session_factory() as s:
         assert (await s.execute(select(func.count()).select_from(PartWaiver))).scalar() == 0
         assert (await s.get(Job, job_id)).plate_closeout["snapshot"] is False
-    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout-snapshot")).status_code == 404   # yellow alone: no image
+    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")).status_code == 404   # yellow alone: no image
 
 
 async def test_red_does_count_toward_the_retry_limit_and_waivers(
@@ -211,7 +211,7 @@ async def test_a_job_outside_project_processing_takes_marks_without_parts(
     # A correction from History with no red removes the snapshot the first closeout saved.
     r = await client.post(f"/api/v1/jobs/{job_id}/results", json={"objects": [_mark(2, "not_printed")]})
     assert r.status_code == 200, r.text
-    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout-snapshot")).status_code == 404
+    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")).status_code == 404
     assert not (tmp_path / "data" / "closeout" / "jobs" / str(job_id) / "closeout.svg").exists()
 
 
@@ -227,7 +227,7 @@ async def test_an_unfinished_job_has_no_plate_results(client, upload_3mf, create
     a = await create_printer(name="A")
     job_id = await _non_project_job(session_factory, upload_3mf, a, status="printing")
     assert (await client.get(f"/api/v1/jobs/{job_id}/plate-results")).status_code == 409
-    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout-snapshot")).status_code == 404
+    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")).status_code == 404
     assert (await client.get("/api/v1/jobs/999999/plate-results")).status_code == 404
 
 
@@ -249,3 +249,8 @@ async def test_replacing_a_report_takes_back_its_did_not_print_parts_too(
         await print_results.record_and_restore(s, job, a, {})
         await s.commit()
     assert await _counts(session_factory, item) == (8, 0, 0)
+
+
+async def test_the_snapshot_takes_the_key_as_a_query_param_for_an_img_tag():
+    from app.auth import _path_allows_query_param
+    assert _path_allows_query_param("/api/v1/jobs/7/closeout/snapshot")

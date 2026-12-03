@@ -849,7 +849,7 @@ async def job_plate_results(job_id: JobId, session: AsyncSession = Depends(get_s
 
 
 @router.get(
-    "/{job_id}/closeout-snapshot",
+    "/{job_id}/closeout/snapshot",
     summary="The plate snapshot saved when this job's closeout recorded a failure (BIZ-404)",
     response_class=Response,
     responses={200: {"content": {"image/svg+xml": {}}, "description": "An SVG of the plate, coloured by closeout state"},

@@ -47,7 +47,7 @@ class JobOut(ApiModel):
     sliced_version_id: int | None
     slice_cache_info: JsonObject | None
     # BIZ-404: the recorded plate closeout ({"objects": {label: {state, project_item_id, skipped}}, "whole_plate_failed",
-    # "snapshot", "at"}); `snapshot` true = GET /jobs/{id}/closeout-snapshot serves its plate image.
+    # "snapshot", "at"}); `snapshot` true = GET /jobs/{id}/closeout/snapshot serves its plate image.
     plate_closeout: JsonObject | None
 
 

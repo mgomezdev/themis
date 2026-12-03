@@ -49,7 +49,8 @@ describe('WaivedPartsCard (BIZ-365)', () => {
 });
 
 describe('PrintResultsModal on a test print (BIZ-365)', () => {
-  const pending = { job_id: 9, project_id: 7, test_print_waiver_id: 4, print_failed: false, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
+  const pending = { job_id: 9, project_id: 7, test_print_waiver_id: 4, print_failed: false, project_job: true, bed: null, objects: [],
+                   parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
 
   it('clears the waiver when nothing failed, and not when the test failed', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });
@@ -57,12 +58,12 @@ describe('PrintResultsModal on a test print (BIZ-365)', () => {
     expect(screen.getByLabelText(/clear the waiver/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/printers/1/plate-cleared')[0]?.body).toEqual(
-      { job_id: 9, clear_waiver: true, results: [] }));
+      { job_id: 9, clear_waiver: true, objects: [], whole_plate_failed: false }));
     unmount();
     render(<PrintResultsModal printerId="1" pending={pending} onClose={() => {}} onDone={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Whole plate failed' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/printers/1/plate-cleared')[1]?.body).toEqual(
-      { job_id: 9, clear_waiver: false, results: [{ project_item_id: 50, quantity_failed: 1 }] }));
+      { job_id: 9, clear_waiver: false, objects: [], whole_plate_failed: true }));
   });
 });

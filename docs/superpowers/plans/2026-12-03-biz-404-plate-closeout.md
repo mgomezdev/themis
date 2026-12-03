@@ -38,7 +38,7 @@ BIZ-407 (Laminus emits unique per-object labels + footprints in every artifact),
    whole plate failed); part not on the plate; more of a part marked than the plate held.
    `GET /printers/{id}/plate-results` gains `objects`, `bed`, `project_job`; it also offers the printer's latest finished
    **non-project** job when it has geometry and no closeout (marks only, no parts, no counts).
-   New: `GET /jobs/{id}/plate-results` (same shape, for History's late report) and `GET /jobs/{id}/closeout-snapshot`
+   New: `GET /jobs/{id}/plate-results` (same shape, for History's late report) and `GET /jobs/{id}/closeout/snapshot`
    (`image/svg+xml`, `jobs:read`, CSP `default-src 'none'`).
 5. **Snapshot:** when at least one object is red (incl. whole plate failed), `plate_map.render_snapshot_svg` renders the
    stored geometry with the three states; written to `LocalDiskArtifactStore(<data>/closeout)` key `jobs/<id>/closeout.svg`
