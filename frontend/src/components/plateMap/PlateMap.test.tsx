@@ -12,7 +12,7 @@ const polygonFor = (c: HTMLElement, label: string) => objectPolygons(c).find(p =
 const rowFor = (label: string) => screen.getAllByRole('button').find(b => b.getAttribute('data-label') === label)!;
 
 /** Render with the SVG laid out 1:1 with its viewBox at the page origin, so a view point is a client point (minus vb x/y). */
-function renderPlate(plate: Plate, onObjectClick = vi.fn()) {
+function renderPlate(plate: Plate, onObjectClick = vi.fn<(label: string) => void>()) {
   const utils = render(<PlateMap plate={plate} onObjectClick={onObjectClick} />);
   const svg = utils.container.querySelector('svg.plate-map-svg');
   const layout = computePlateLayout(plate);
@@ -109,7 +109,7 @@ describe('PlateMap interaction', () => {
   it('every object is reachable through the list, tiny and overlapped ones included', () => {
     for (const name of ['overlap', 'tiny-object']) {
       const plate = caseNamed(name).plate;
-      const onObjectClick = vi.fn();
+      const onObjectClick = vi.fn<(label: string) => void>();
       const { unmount } = render(<PlateMap plate={plate} onObjectClick={onObjectClick} />);
       for (const o of plate.objects) fireEvent.click(rowFor(o.label));
       expect(onObjectClick.mock.calls.map(c => c[0])).toEqual(plate.objects.map(o => o.label));

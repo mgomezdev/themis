@@ -24,6 +24,7 @@ import { PlateConfigPanel } from './newJob/PlateConfigPanel';
 import { SummaryCard } from './newJob/SummaryCard';
 import { CachedVersionPrompt } from './newJob/CachedVersionPrompt';
 import { versionAsk } from './newJob/versions';
+import { detailOfBody, parseJson } from '../lib/jsonBody';
 
 // ============================================================
 // Types
@@ -359,7 +360,7 @@ export function NewJobScreen() {
       if (created.length === 0 && text.startsWith('409') && /machine eligibility/.test(text)) {
         // A legacy pre-sliced file: nothing records which machines it is for. Ask, never guess (BIZ-263).
         let detail = text.replace(/^409\s*/, '');
-        try { detail = JSON.parse(detail).detail ?? detail; } catch { /* plain text body */ }
+        try { detail = detailOfBody(parseJson(detail)) ?? detail; } catch { /* plain text body */ }
         setEligibilityPrompt(String(detail));
         return;
       }

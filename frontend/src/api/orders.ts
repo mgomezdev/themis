@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type OrderType = 'customer' | 'internal';
@@ -92,7 +92,7 @@ export function useOrders(): { orders: ApiOrder[]; refetch: () => void } {
     const reload = () => { getOrders().then(d => { if (alive) setOrders(d); }).catch(() => {}); };
     const close = openLiveSocket((e) => {
       try {
-        const msg = JSON.parse(e.data) as { type: string };
+        const msg = parseFrame(e) as { type: string };
         // Order progress is derived server-side, so refetch rather than patch locally.
         if (msg.type === 'job_update' || msg.type === 'queue_update') reload();
       } catch { /* ignore malformed frames */ }

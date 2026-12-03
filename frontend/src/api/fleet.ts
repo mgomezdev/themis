@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
-import { api, makeRequest, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
 
@@ -130,7 +130,7 @@ export function useFleetRaw(): [FleetPrinter[], () => void] {
     // After a reconnect, refetch: printer states pushed while the socket was down are gone.
     return openLiveSocket((e) => {
       try {
-        const msg = JSON.parse(e.data) as { type: string; data: FleetPrinter };
+        const msg = parseFrame(e) as { type: string; data: FleetPrinter };
         if (msg.type === 'printer_topology') {
           refetch();
           return;

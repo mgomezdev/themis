@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -16,7 +17,7 @@ function Harness({ initial }: { initial: CustomerChoice }) {
   return <CustomerPicker value={v} onChange={nv => { changes.push(nv); setV(nv); }} />;
 }
 
-let fetchMock: Mock<(...args: any[]) => Promise<Response>>;
+let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 beforeEach(() => {
   changes = [];
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -53,7 +54,7 @@ describe('CustomerPicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(changes[changes.length - 1]).toEqual({ customerId: 9, customerText: 'Zed' }));
     const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
-    expect(JSON.parse(post[1].body)).toEqual({ name: 'Zed', email: 'zed@x.test' });
+    expect(jsonBodyOf(post[1])).toEqual({ name: 'Zed', email: 'zed@x.test' });
   });
 
   it('falls back to a plain name box when customers can’t be listed', async () => {

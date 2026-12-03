@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type Severity = Schemas['AlarmSettingsOut']['min_severity'];
@@ -56,7 +56,7 @@ export function useAlarmFeed<T>(load: () => Promise<T>, initial: T): [T, () => v
 
   useEffect(() => openLiveSocket((e) => {
     try {
-      if ((JSON.parse(e.data) as { type?: string }).type === 'alarms_changed') refetch();
+      if ((parseFrame(e) as { type?: string }).type === 'alarms_changed') refetch();
     } catch { /* ignore malformed frames */ }
   }, refetch), [refetch]);
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PrinterFilesScreen } from './PrinterFilesScreen';
@@ -24,7 +24,7 @@ const CIRRUS = {
   files: [file({ id: 'c.gcode', name: 'c.gcode' }), file({ id: 'c.3mf', name: 'c.3mf' })],
 };
 
-let confirm: ReturnType<typeof vi.spyOn>;
+let confirm: MockInstance<(message?: string) => boolean>;
 beforeEach(() => { confirm = vi.spyOn(window, 'confirm').mockReturnValue(true); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 

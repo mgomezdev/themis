@@ -98,7 +98,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     const text = await resp.text().catch(() => '');
     throw pluginError({ status: resp.status, statusText: resp.statusText, text, json: undefined });
   }
-  return resp.json();
+  return resp.json() as Promise<T>;
 }
 
 export const fetchPlugins = (): Promise<PluginList> => typedPluginRequest(api.GET('/api/v1/plugins'));
@@ -284,7 +284,7 @@ export const fetchTabSchema = (pluginId: string, tabId: string): Promise<TabSche
 
 /** A path relative to the plugin's own API (under the plugin's id), as the schema names it. */
 export function pluginPath(pluginId: string, path: string, vars?: Record<string, unknown>): string {
-  const filled = path.replace(/\{(\w+)\}/g, (_m, k) => {
+  const filled = path.replace(/\{(\w+)\}/g, (_m: string, k: string) => {
     const v = scalarText(vars?.[k]) ?? '';
     if (v === '' || v === '.' || v === '..') throw new Error(`Cannot build the request: the row has no usable value for {${k}}`);
     return encodeURIComponent(v);

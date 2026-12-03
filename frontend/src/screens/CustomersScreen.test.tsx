@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -15,7 +16,7 @@ const UNLINKED = [
   { project_id: 6, project_name: 'Mystery', customer_text: 'Stranger', created_at: '', suggested_customer_id: null },
 ];
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 beforeEach(() => {
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/v1/customers/link-projects') return Promise.resolve(new Response('{"linked":1}', { status: 200 }));
@@ -46,6 +47,6 @@ describe('CustomersScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Link 1 project' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === '/api/v1/customers/link-projects')).toBe(true));
     const [, init] = fetchMock.mock.calls.find(([u]) => u === '/api/v1/customers/link-projects')!;
-    expect(JSON.parse(init.body)).toEqual({ links: [{ project_id: 5, customer_id: 1 }] });
+    expect(jsonBodyOf(init)).toEqual({ links: [{ project_id: 5, customer_id: 1 }] });
   });
 });

@@ -95,7 +95,7 @@ export function useFiles(filter: FileFilter): { files: LibraryFile[]; refetch: (
   const key = JSON.stringify(filter);
   useEffect(() => {
     let alive = true;
-    getFiles(JSON.parse(key)).then(d => { if (alive) setFiles(d); }).catch(console.error);
+    getFiles(JSON.parse(key) as FileFilter).then(d => { if (alive) setFiles(d); }).catch(console.error);
     return () => { alive = false; };
   }, [key, tick]);
   return { files, refetch };

@@ -222,8 +222,8 @@ describe('AuthGate', () => {
     await waitFor(() => expect(screen.getByText('protected content')).toBeTruthy());
     expect(getApiKey()).toBe('thm_test_valid_key');
     // Validated with the header the backend actually reads.
-    const call = (fetch as any).mock.calls.find(([u]: [string]) => u === '/api/v1/api-keys');
-    expect(new Headers(call[1].headers).get('X-Api-Key')).toBe('thm_test_valid_key');
+    const call = vi.mocked(fetch).mock.calls.find(([u]) => u === '/api/v1/api-keys');
+    expect(new Headers(call![1]!.headers).get('X-Api-Key')).toBe('thm_test_valid_key');
   });
 
   it('accepts a valid key (403) via manual entry', async () => {
