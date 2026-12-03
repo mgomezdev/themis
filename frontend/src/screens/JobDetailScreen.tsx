@@ -5,7 +5,7 @@ import { StatusPill, Progress, Kv } from '../components/ui';
 import { Icons } from '../components/icons';
 import { SaveSliceControl, SliceCacheDebug, SliceCacheMarkers } from '../components/SliceCache';
 import { isPresliced } from '../lib/fileKind';
-import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
+import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, closeoutSnapshotUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
 import type { StatusKey } from '../data/types';
 import { JobProjectControl } from '../components/JobProjectControl';
 import { getProject } from '../api/projects';
@@ -527,6 +527,16 @@ export function JobDetailScreen() {
               Manually entered cost of the filament used, for profit/loss reporting.
             </div>
           </div>
+
+          {job.plate_closeout?.snapshot === true && (
+            <div className="card" style={{ padding: 20 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Plate at closeout</div>
+              <a href={closeoutSnapshotUrl(job.id)} target="_blank" rel="noreferrer">
+                <img src={closeoutSnapshotUrl(job.id)} alt="Plate snapshot: each object coloured by its closeout result"
+                     style={{ maxWidth: '100%', display: 'block' }} />
+              </a>
+            </div>
+          )}
 
           <SliceCacheDebug info={job.slice_cache_info} />
         </div>

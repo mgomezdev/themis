@@ -2,6 +2,7 @@ import type { FilamentAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import type { Closeout, PlateResults } from './printers';
 
 export type ApiPlate = Schemas['PlateOut'];
 
@@ -299,12 +300,18 @@ const resultsRequest = makeRequest(e => {
 });
 
 /** Report (or correct) what came off a finished project plate after it was cleared; failed parts are requeued. A 409 carries the reason in `detail`. */
-export async function reportJobResults(
-  jobId: number,
-  results: { project_item_id: number; quantity_failed: number }[],
-): Promise<JobResultsOut> {
-  return resultsRequest(api.POST('/api/v1/jobs/{job_id}/results', { params: { path: { job_id: jobId } }, body: { results } }));
+/** Report (or correct) a finished plate later, from History: a plate-map closeout (BIZ-404). */
+export async function reportJobResults(jobId: number, closeout: Closeout): Promise<JobResultsOut> {
+  return resultsRequest(api.POST('/api/v1/jobs/{job_id}/results', { params: { path: { job_id: jobId } }, body: closeout }));
 }
+
+/** What the closeout dialog needs about a finished job (its parts and plate map), for a report given from History. */
+export function getJobPlateResults(jobId: number): Promise<PlateResults> {
+  return request(api.GET('/api/v1/jobs/{job_id}/plate-results', { params: { path: { job_id: jobId } } }));
+}
+
+/** The plate image saved when the job's closeout recorded a failure (an <img> source: the key rides as ?key=). */
+export const closeoutSnapshotUrl = (jobId: number) => withKeyParam(`/api/v1/jobs/${jobId}/closeout/snapshot`);
 
 export async function reorderQueue(
   positions: { job_id: number; queue_position: number }[],

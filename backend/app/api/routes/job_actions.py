@@ -11,7 +11,7 @@ import json
 import os
 import shutil
 from datetime import datetime, timezone
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +50,7 @@ from .jobs import (  # noqa: I001
     router,
 )
 from ...enums import EstimateStatus, JobStatus
+from ..schemas.closeout import ObjectMark, PlateResultsOut
 from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut, VerifySliceOut
 from ...ids import JobId, PrinterId
 
@@ -774,8 +775,11 @@ class OutcomeBody(BaseModel):
 
 
 class JobResultsBody(BaseModel):
-    """Per part, how many failed; parts not listed all succeeded."""
+    """The plate-map closeout (BIZ-404): `objects` that didn't succeed, or `whole_plate_failed`; or per part how many
+    failed (`results`, kept for API callers). Anything not marked succeeded."""
     results: list[OutcomeFailureItem] = []
+    objects: list[ObjectMark] = Field(default=[], max_length=10000)
+    whole_plate_failed: bool = False
 
 
 @router.post(
@@ -795,10 +799,15 @@ async def report_job_results(job_id: JobId, body: JobResultsBody, session: Async
     """The same report as the plate-clear dialog, given later (History): for a plate still awaiting results, or to correct one
     that was assumed good when its plate was cleared without results. Failed parts are requeued in their print group or held,
     exactly as at plate clear. A plate that was assumed failed is final (its parts are already being printed again)."""
-    from ...services import print_results
+    from ...services import plate_closeout, print_results
     job = await _get_or_404(job_id, session)
-    if job.project_id is None or job.status not in (JobStatus.COMPLETE, JobStatus.FAILED):
+    marks = "objects" in body.model_fields_set or body.whole_plate_failed     # `objects: []` is a closeout: nothing failed
+    if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED) or (job.project_id is None and not marks):
         raise HTTPException(409, f"Job {job_id} is not a finished project job")
+    if job.project_item_quantities is None and marks:    # outside project processing: the marks are all there is to keep
+        await plate_closeout.record(session, job, None, _marks(body), body.whole_plate_failed)
+        await session.commit()
+        return {"ok": True, "requeued_job_ids": [], "held": []}
     if await print_results.has_pending(session, job_id):   # GH #227: reported, but the repack was interrupted: finish it
         requeued = await print_results.requeue_reported(session, job)
         _jobs.queue_engine.wake()
@@ -806,12 +815,57 @@ async def report_job_results(job_id: JobId, body: JobResultsBody, session: Async
     if job.outcome == print_results.REVIEWED:       # reported already — or a test print, which is not a project result
         raise HTTPException(409, "This job's print results were already reported")
     printer_id = job.assigned_printer_id or job.printed_on_printer_id
-    recorded = await print_results.record_and_restore(
-        session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})
+    if marks:
+        recorded = await plate_closeout.record(session, job, printer_id, _marks(body), body.whole_plate_failed)
+        assert recorded is not None        # a project job: record_and_restore ran
+    else:
+        recorded = await print_results.record_and_restore(
+            session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})
     await session.commit()                 # the results are in before any repacking
     requeued = await print_results.requeue_reported(session, job, recorded["requeue"])
     _jobs.queue_engine.wake()
     return {"ok": True, **requeued, "held": recorded["held"] + requeued["held"]}
+
+
+def _marks(body: JobResultsBody) -> list:
+    from ...services.plate_closeout import Mark
+    return [Mark(m.label, m.state, m.project_item_id) for m in body.objects]
+
+
+@router.get(
+    "/{job_id}/plate-results",
+    summary="What the closeout dialog needs about a finished job: its parts and its plate map (BIZ-404)",
+    response_model=PlateResultsOut,
+    responses={404: {"description": "Job not found"}, 409: {"description": "Job has not finished"}},
+    dependencies=[Depends(require_scope("jobs:read"))],
+)
+async def job_plate_results(job_id: JobId, session: AsyncSession = Depends(get_session)) -> dict:
+    """The same shape as the printer's `GET /printers/{id}/plate-results`, for a report given later (History)."""
+    from ...services import plate_closeout
+    job = await _get_or_404(job_id, session)
+    if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED):
+        raise HTTPException(409, f"Job {job_id} has not finished")
+    return await plate_closeout.describe(session, job)
+
+
+@router.get(
+    "/{job_id}/closeout/snapshot",
+    summary="The plate snapshot saved when this job's closeout recorded a failure (BIZ-404)",
+    response_class=Response,
+    responses={200: {"content": {"image/svg+xml": {}}, "description": "An SVG of the plate, coloured by closeout state"},
+               404: {"description": "Job not found, or no snapshot was saved for it"}},
+    dependencies=[Depends(require_scope("jobs:read"))],
+)
+async def job_closeout_snapshot(job_id: JobId, session: AsyncSession = Depends(get_session)) -> Response:
+    from ...services import plate_closeout
+    await _get_or_404(job_id, session)
+    svg = await asyncio.to_thread(plate_closeout.read_snapshot, job_id)
+    if svg is None:
+        raise HTTPException(404, "No closeout snapshot for this job")
+    # Served as an image to <img>; opened directly it must not run anything (no script / external fetch in the SVG anyway).
+    return Response(content=svg, media_type="image/svg+xml",
+                    headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 def _now() -> str:

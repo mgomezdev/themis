@@ -174,7 +174,10 @@ Library index fields (filesystem is source of truth; these cache it):
 ### jobs
 `id, uploaded_file_id FK, plate_number, order_id FK?, assigned_printer_id FK?, queue_position: float?`
 (float → reorder without renumber), `status, project_id FK?, block_reason: text?, overrides: JSON?,
-project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?`.
+project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?, plate_objects: JSON?, skipped_objects: JSON?,
+plate_closeout: JSON?` (v085, BIZ-404: the printed plate's geometry copied from its `gcode_files` row at print start; labels
+skipped during the print (BIZ-396); the closeout record `{"objects": {label: {state: failed|not_printed, project_item_id,
+skipped}}, "whole_plate_failed", "snapshot", "at"}`).
 - `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.
 - `project_item_quantities`: JSON dict mapping `project_item_id → quantity_on_this_plate`. Written by project generation from the constructor's `PlateManifest` (BIZ-359: real per-plate counts; items sharing one STL are filled in item order); only a pack with no manifest, or one that disagrees with the request, falls back to the round-robin guess (logged).
@@ -282,7 +285,9 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
 `app.services.slice_cache` (`grep slice_cache` in `docker compose logs themis`).
 
 ### gcode_files
-`id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?`.
+`id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).
+- `plate_objects` (BIZ-404): the artifact's labelled objects + footprints + bed (`{"bed": {width, depth, origin{x,y}}|null,
+  "objects": [{label, footprint: {polygon}|null}]}`), from `FormatProvider.parse_plate_objects`; null when it has none.
 - `filament_grams` / `estimated_seconds`: parsed from the gcode header after slice completes (OrcaSlicer
   emits `; filament used [g] = X` and `; estimated printing time = Xh Xm Xs`).
   Exposed on `GET /api/v1/jobs/{id}/details` as `filament_grams` / `estimated_seconds`.
@@ -470,8 +475,10 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
   `PUT .../parts/{id}`).
 
 ### job_item_failures
-`id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate`.
+`id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate, quantity_not_printed` (v085).
 - Written when a job fails to record how many of each project item were on that plate.
+- `quantity_not_printed` (BIZ-404): parts marked "did not print" at closeout. Requeued like failures, never counted as one
+  (retry limit, waivers and the failure log filter on `quantity_failed`); succeeded = on plate − failed − not printed.
 
 ### maintenance_items
 `id, name, scope` (`"general"` | `"model"`), `machine_vendor: str?, machine_model: str?` (set only when

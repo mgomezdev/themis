@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from sqlalchemy import select
 
-from app.models import Job, JobPrinterConfig, Printer
+from app.models import Job, JobItemFailure, JobPrinterConfig, Printer
 from app.services.providers import contract as c
 from app.services.queue_engine import QueueEngine, _monotonic as qe_monotonic
 from tests.fake_providers import FakeProjectConstructor, FakeSlicingProvider
@@ -190,6 +190,63 @@ async def test_a_failed_pool_part_goes_back_into_the_pool(client, upload_3mf, cr
     assert r.status_code == 200 and r.json()["requeued_job_ids"] == []            # back in the pool, not a new job
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
     assert stats == {"done": 1, "printing": 0, "left": 1}
+
+
+async def test_a_pool_part_that_did_not_print_goes_back_into_the_pool(client, upload_3mf, create_printer, session_factory, tmp_path):
+    """BIZ-404: a yellow ("did not print") part returns to the pool like a failed one, without counting as a failure."""
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    pid, gid, item = await _pool_project(client, upload_3mf, [a], tmp_path, packer, qty=2)
+    qe = _engine(session_factory, [a])
+    await _claim(session_factory, qe, a, tmp_path, packer)
+    (job,) = await _pool_jobs(session_factory, gid)
+    async with session_factory() as s:
+        j = await s.get(Job, job.id)
+        j.status, j.assigned_printer_id = "complete", a
+        j.plate_objects = {"bed": None, "objects": [{"label": "x", "footprint": None}, {"label": "y", "footprint": None}]}
+        (await s.get(Printer, a)).awaiting_plate_clear = True
+        await s.commit()
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=packer):
+        r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={
+            "job_id": job.id, "objects": [{"label": "y", "state": "not_printed", "project_item_id": item}]})
+    assert r.status_code == 200 and r.json()["requeued_job_ids"] == []
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats == {"done": 1, "printing": 0, "left": 1}
+    assert (await client.get(f"/api/v1/projects/{pid}/failures")).json() == []
+
+
+async def test_did_not_print_parts_return_to_the_pool_while_a_failure_of_the_same_part_is_held(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    """BIZ-404 review: one row holds the red part and carries the yellow one; the yellow part is never held, so it is back in
+    the pool at once, and stays back when the hold is dropped."""
+    await client.put("/api/v1/settings/queue", json={"part_retry_limit": 1})
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    pid, gid, item = await _pool_project(client, upload_3mf, [a], tmp_path, packer, qty=2)
+    qe = _engine(session_factory, [a])
+    await _claim(session_factory, qe, a, tmp_path, packer)
+    (job,) = await _pool_jobs(session_factory, gid)
+    async with session_factory() as s:
+        j = await s.get(Job, job.id)
+        j.status, j.assigned_printer_id = "complete", a
+        j.plate_objects = {"bed": None, "objects": [{"label": "x", "footprint": None}, {"label": "y", "footprint": None}]}
+        (await s.get(Printer, a)).awaiting_plate_clear = True
+        await s.commit()
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=packer):
+        r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={"job_id": job.id, "objects": [
+            {"label": "x", "state": "failed", "project_item_id": item},
+            {"label": "y", "state": "not_printed", "project_item_id": item}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["held"] == [{"project_item_id": item, "quantity": 1}]
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats == {"done": 0, "printing": 0, "left": 1}          # the yellow part; the red one waits on its hold
+    async with session_factory() as s:
+        (await s.execute(select(JobItemFailure).where(JobItemFailure.job_id == job.id))).scalar_one().resolution = "dropped"
+        await s.commit()
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats["left"] == 1
 
 
 async def test_a_pool_no_eligible_printer_can_take_is_reported(client, upload_3mf, create_printer, session_factory, tmp_path):

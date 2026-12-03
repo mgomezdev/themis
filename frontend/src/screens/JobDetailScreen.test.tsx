@@ -356,3 +356,21 @@ describe('JobDetailScreen — project link', () => {
     expect(api.to('PATCH', '/api/v1/jobs/5/project')[0]!.body).toEqual({ project_id: null });
   });
 });
+
+describe('JobDetailScreen — plate closeout snapshot (BIZ-404)', () => {
+  it('shows the saved plate image when the closeout recorded a failure', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'complete',
+      plate_closeout: { objects: {}, whole_plate_failed: true, snapshot: true, at: 't' } });
+    renderJobDetail();
+    const img = await screen.findByRole('img', { name: /Plate snapshot/ });
+    expect(img.getAttribute('src')).toBe('/api/v1/jobs/5/closeout/snapshot');
+  });
+
+  it('shows no image when the closeout saved none', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'complete',
+      plate_closeout: { objects: {}, whole_plate_failed: false, snapshot: false, at: 't' } });
+    renderJobDetail();
+    await screen.findByText(/part\.3mf/);
+    expect(screen.queryByRole('img', { name: /Plate snapshot/ })).toBeNull();
+  });
+});
