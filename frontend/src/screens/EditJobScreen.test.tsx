@@ -206,6 +206,15 @@ describe('EditJobScreen — tool_index round-trip', () => {
   });
 });
 
+describe('EditJobScreen — test slice button', () => {
+  it('shows the refresh icon next to its label, not a stringified element', async () => {
+    renderEditJob();
+    const btn = await screen.findByRole('button', { name: /Run test slice/ });
+    expect(btn.textContent).not.toContain('[object Object]');
+    expect(btn.querySelector('svg')).not.toBeNull();
+  });
+});
+
 describe('EditJobScreen — isComplete relaxed (defer)', () => {
   it('Save button is enabled when only printProfile is set (no filament)', async () => {
     // Job has a print_profile but tool = null and no filament ask

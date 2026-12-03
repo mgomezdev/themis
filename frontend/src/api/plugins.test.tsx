@@ -81,4 +81,9 @@ describe('pluginPath', () => {
     expect(pluginPath('demo', 'materials/{id}/archive', { id: 'a/b' })).toBe('/api/v1/plugins/demo/materials/a%2Fb/archive');
     expect(pluginPath('demo', '/materials')).toBe('/api/v1/plugins/demo/materials');
   });
+  it('refuses a row value that is an object or array instead of building /[object Object]', () => {
+    expect(() => pluginPath('demo', 'materials/{id}', { id: { a: 1 } })).toThrow(/no usable value for \{id\}/);
+    expect(() => pluginPath('demo', 'materials/{id}', { id: [1, 2] })).toThrow(/no usable value/);
+    expect(pluginPath('demo', 'materials/{id}', { id: 7 })).toBe('/api/v1/plugins/demo/materials/7');
+  });
 });

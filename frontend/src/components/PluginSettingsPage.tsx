@@ -8,7 +8,7 @@ import { FieldRow, PageHeader, Toggle } from './settingsUi';
 import { INVENTORY_CAPABILITY } from '../api/inventory';
 import { InventoryProviderPanel } from './InventoryProviderPanel';
 import { PrinterPluginDiscovery } from './PrinterPluginDiscovery';
-import { asText } from '../lib/text';
+import { scalarText } from '../lib/scalarText';
 
 /** The default plugin page every plugin can reference: header (name, version, docs, enable, health), a connection form
  *  generated from the plugin's settings model (secrets are write-only), a Test connection button and, for an active
@@ -212,8 +212,8 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
                        }} />
               : <input className="input" aria-label={label} type={type === 'number' ? 'number' : 'text'}
                        min={type === 'number' ? prop.minimum : undefined} max={type === 'number' ? prop.maximum : undefined}
-                       value={draft[key] == null ? '' : asText(draft[key])}
-                       placeholder={prop.default != null ? asText(prop.default) : ''}
+                       value={scalarText(draft[key]) ?? ''}
+                       placeholder={scalarText(prop.default) ?? ''}
                        onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))} />}
           </FieldRow>
         );

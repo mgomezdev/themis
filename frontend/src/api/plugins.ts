@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { api, apiFetch, errorInfo, makeRequest, uploadForm, type ErrorInfo } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
-import { asText } from '../lib/text';
+import { scalarText } from '../lib/scalarText';
 
 export type PluginRenderer = Schemas['PluginUiTabOut']['renderer'];
 /** `component` tabs: the registry key of the compiled-in component, and the capability feature the plugin must declare. */
@@ -285,7 +285,7 @@ export const fetchTabSchema = (pluginId: string, tabId: string): Promise<TabSche
 /** A path relative to the plugin's own API (under the plugin's id), as the schema names it. */
 export function pluginPath(pluginId: string, path: string, vars?: Record<string, unknown>): string {
   const filled = path.replace(/\{(\w+)\}/g, (_m, k) => {
-    const v = asText(vars?.[k] ?? '');
+    const v = scalarText(vars?.[k]) ?? '';
     if (v === '' || v === '.' || v === '..') throw new Error(`Cannot build the request: the row has no usable value for {${k}}`);
     return encodeURIComponent(v);
   });

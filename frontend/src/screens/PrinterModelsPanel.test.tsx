@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { PrinterModelsPanel } from './PrinterModelsPanel';
 import type { PrinterModelEntry } from '../api/printers';
 import { jsonResponse } from '../test/fetchStub';
-import { asText } from '../lib/text';
 
 const entry = (over: Partial<PrinterModelEntry>): PrinterModelEntry => ({
   id: 'u1', plugin_id: 'acme', manufacturer_id: 'acme', manufacturer_name: 'Acme', model_id: 'x1', display_name: 'X1',
@@ -19,7 +18,7 @@ function stub(models: PrinterModelEntry[]) {
     calls.push({ url, init });
     if (init?.method === 'PATCH') {
       const id = url.split('/').pop()!;
-      const body = JSON.parse(asText(init.body));
+      const body = JSON.parse(init.body as string);
       return Promise.resolve(jsonResponse({ ...models.find(m => m.id === id)!, enabled: body.enabled }));
     }
     return Promise.resolve(jsonResponse(models));
@@ -47,7 +46,7 @@ describe('PrinterModelsPanel', () => {
     await waitFor(() => expect(screen.getByLabelText('Acme X1')).not.toBeChecked());
     const patch = calls.find(c => c.init?.method === 'PATCH')!;
     expect(patch.url).toBe('/api/v1/printer-models/u1');
-    expect(JSON.parse(asText(patch.init!.body))).toEqual({ enabled: false });
+    expect(JSON.parse(patch.init!.body as string)).toEqual({ enabled: false });
   });
 
   it('shows the error and leaves the switch unchanged when the update fails', async () => {

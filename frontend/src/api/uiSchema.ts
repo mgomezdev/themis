@@ -3,7 +3,7 @@
  *  a document written for a newer contract version fails closed for that one tab or field instead of rendering something this build
  *  does not understand. The cases in `contracts/ui-schema-cases.json` run against both validators, so they cannot drift. */
 import type { JsonSchema, JsonSchemaProperty, SchemaBlock, SchemaField, TabSchema } from './plugins';
-import { asText } from '../lib/text';
+import { scalarText } from '../lib/scalarText';
 
 export const SCHEMA_VERSION = 1;
 export const FIELD_TYPES = ['text', 'number', 'textarea', 'checkbox', 'select'] as const;
@@ -136,7 +136,8 @@ export function validateTabSchema(raw: unknown): SchemaResult {
 export function fieldVisible(f: SchemaField, values: Record<string, unknown>): boolean {
   if (!f.visible_if) return true;
   const have = values[f.visible_if.key];
-  return have === f.visible_if.equals || asText(have ?? '') === asText(f.visible_if.equals);
+  const text = have == null ? '' : scalarText(have);
+  return have === f.visible_if.equals || (text !== undefined && text === String(f.visible_if.equals));
 }
 
 export function visibleFields(fields: SchemaField[], values: Record<string, unknown>): SchemaField[] {

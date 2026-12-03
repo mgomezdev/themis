@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { setJobSaveSlice, type ApiJob, type SliceCacheInfo } from '../api/queue';
-import { asText } from '../lib/text';
 
 // Slicing cache (BIZ-194): the per-job pieces of UI — status markers, the "save sliced gcode" control, and the
 // debug block that shows the latest cache decision.
@@ -101,7 +100,7 @@ export function SaveSliceControl({ job, presliced, onChange }: {
   );
 }
 
-const ROWS: [keyof SliceCacheInfo, string][] = [
+const ROWS: [Exclude<keyof SliceCacheInfo, 'save' | 'stale_reasons'>, string][] = [
   ['decision', 'Decision'], ['reason', 'Reason'], ['at', 'At'], ['policy', 'Policy'],
   ['sliced_version_id', 'Version'], ['cached_file_id', 'Cached file'], ['cached_file_hash', 'Cached file hash'],
   ['source_content_hash', 'Model hash'],
@@ -129,7 +128,7 @@ export function SliceCacheDebug({ info }: { info: SliceCacheInfo | null }) {
           </div>
         )}
         {ROWS.filter(([k]) => info[k] != null && info[k] !== '').map(([k, label]) => (
-          <div key={k} className="row gap-2"><span className="muted">{label}</span><span>{asText(info[k])}</span></div>
+          <div key={k} className="row gap-2"><span className="muted">{label}</span><span>{String(info[k])}</span></div>
         ))}
         {info.gate === 'laminus_down' && (
           <div className="row gap-2"><span className="muted">Claimed</span><span>while Laminus was down</span></div>

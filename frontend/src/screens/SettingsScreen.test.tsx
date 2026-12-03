@@ -4,7 +4,6 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsScreen } from './SettingsScreen';
-import { asText } from '../lib/text';
 
 const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>;
 
@@ -505,7 +504,7 @@ describe('SettingsScreen', () => {
       if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
-          putBody = JSON.parse(asText(init.body ?? '{}'));
+          putBody = JSON.parse((init.body ?? '{}') as string);
           return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: true, events: putBody!.events }), { status: 200 }));
         }
         return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));
@@ -533,7 +532,7 @@ describe('SettingsScreen', () => {
       if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
-          putBody = JSON.parse(asText(init.body ?? '{}'));
+          putBody = JSON.parse((init.body ?? '{}') as string);
           return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: false, events: putBody!.events }), { status: 200 }));
         }
         return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));

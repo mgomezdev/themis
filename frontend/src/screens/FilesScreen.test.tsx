@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { FilesScreen } from './FilesScreen';
-import { asText } from '../lib/text';
 
 const FILES = [
   { id: 1, original_filename: 'arm.3mf', relative_path: 'Customers/Vela/arm.3mf',
@@ -171,7 +170,7 @@ describe('FilesScreen', () => {
         && c[0].includes('/api/v1/files/folders')
         && (c[1])?.method === 'POST');
       expect(posts.length).toBe(1);
-      expect(asText((posts[0]![1] as RequestInit).body)).toContain('/Customers/Sub');
+      expect((posts[0]![1] as RequestInit).body as string).toContain('/Customers/Sub');
     });
   });
 
