@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import type { ReactNode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -287,7 +288,7 @@ describe('SettingsScreen', () => {
       if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && init?.method === 'POST') {
         createCalled = true;
-        createArgs = JSON.parse(init.body as string);
+        createArgs = jsonBodyOf<{ name: string; scopes: string[] }>(init);
         return Promise.resolve(new Response(JSON.stringify({
           id: 1,
           name: 'Test Key',
@@ -318,7 +319,7 @@ describe('SettingsScreen', () => {
     await user.click(modalCreateButton!);
 
     await waitFor(() => expect(createCalled).toBe(true));
-    expect(createArgs).toEqual({ name: 'Test Key', scopes: expect.any(Array) });
+    expect(createArgs).toEqual({ name: 'Test Key', scopes: expect.any(Array) as string[] });
     await waitFor(() => expect(screen.getByText(/Key created/)).toBeInTheDocument());
   });
 
@@ -504,7 +505,7 @@ describe('SettingsScreen', () => {
       if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
-          putBody = JSON.parse((init.body ?? '{}') as string);
+          putBody = jsonBodyOf(init);
           return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: true, events: putBody!.events }), { status: 200 }));
         }
         return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));
@@ -532,7 +533,7 @@ describe('SettingsScreen', () => {
       if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
-          putBody = JSON.parse((init.body ?? '{}') as string);
+          putBody = jsonBodyOf(init);
           return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: false, events: putBody!.events }), { status: 200 }));
         }
         return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));

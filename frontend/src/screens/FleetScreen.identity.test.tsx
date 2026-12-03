@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { fleetPrinter } from '../test/apiFixtures';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FleetScreen } from './FleetScreen';
@@ -57,7 +58,7 @@ describe('FleetScreen — edit panel connection by plugin', () => {
     fireEvent.click(await screen.findByRole('button', { name: /test connection/i }));
     await waitFor(() => expect(calls.some(([u]) => u === '/api/v1/printers/test-connection')).toBe(true));
     const [, init] = calls.find(([u]) => u === '/api/v1/printers/test-connection')!;
-    const body = JSON.parse(init!.body as string);
+    const body = jsonBodyOf(init);
     expect(body.printer_type).toBe('moonraker');
     expect(body.printer_type).not.toBe('legacy_voron');
   });

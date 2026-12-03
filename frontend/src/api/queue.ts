@@ -1,6 +1,6 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type ApiPlate = Schemas['PlateOut'];
@@ -330,7 +330,7 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
     // After a reconnect, refetch: frames sent while the socket was down are gone.
     return openLiveSocket((e) => {
       try {
-        const msg = JSON.parse(e.data) as { type: string; data: unknown };
+        const msg = parseFrame(e) as { type: string; data: unknown };
         if (msg.type === 'queue_update' && Array.isArray(msg.data)) {
           // Merge status/position updates so enriched fields (materials, eligible_printers) survive
           const updates = msg.data as Array<{ id: number; status: ApiJob['status']; queue_position: number | null }>;

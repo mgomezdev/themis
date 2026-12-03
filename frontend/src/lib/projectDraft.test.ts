@@ -138,14 +138,14 @@ describe('projectToDraft', () => {
       dueDate: '2026-12-01', notes: 'rush', price: '40', items: [], links: [], parts: [],
     });
     expect(d.items).toEqual([{
-      localId: expect.any(String), serverId: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
+      localId: expect.any(String) as string, serverId: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
       kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
       filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000',
     }]);
-    expect(d.links).toEqual([{ localId: expect.any(String), serverId: 70, url: 'https://example.test', label: '' }]);
+    expect(d.links).toEqual([{ localId: expect.any(String) as string, serverId: 70, url: 'https://example.test', label: '' }]);
     expect(d.parts).toEqual([
-      { localId: expect.any(String), serverId: 80, name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25' },
-      { localId: expect.any(String), serverId: 81, name: 'screw', quantity: 1, allocated: false, unitCost: '' },
+      { localId: expect.any(String) as string, serverId: 80, name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25' },
+      { localId: expect.any(String) as string, serverId: 81, name: 'screw', quantity: 1, allocated: false, unitCost: '' },
     ]);
   });
 

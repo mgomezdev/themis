@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PrinterModelsPanel } from './PrinterModelsPanel';
@@ -18,7 +19,7 @@ function stub(models: PrinterModelEntry[]) {
     calls.push({ url, init });
     if (init?.method === 'PATCH') {
       const id = url.split('/').pop()!;
-      const body = JSON.parse(init.body as string);
+      const body = jsonBodyOf<{ enabled: boolean }>(init);
       return Promise.resolve(jsonResponse({ ...models.find(m => m.id === id)!, enabled: body.enabled }));
     }
     return Promise.resolve(jsonResponse(models));
