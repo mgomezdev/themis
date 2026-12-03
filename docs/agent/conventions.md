@@ -168,7 +168,7 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   provider-supplied value (alarm `severity`, a manifest's `ui.mode` / `nav_placement` / capability `mode`, a slicing provider's nozzle
   `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default (alarm severity fails safe to the HIGHEST, never `info`) plus a
   one-time warning, never a crash and never a refused plugin load. A stored column that had no write validation gets a data migration
-  (v085) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
+  (v086) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
 - **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`; `SpoolId`/`MaterialId` name provider-owned
   strings and are not on ORM columns): `NewType`s over the stored value, so pyright rejects a `JobId` where a `PrinterId` is expected. Types only:
   runtime is the plain int, `openapi.json` is unchanged. ORM PK/FK columns are `Mapped[PrinterId]` etc. (registered in `Base.type_annotation_map`

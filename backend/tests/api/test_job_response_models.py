@@ -15,7 +15,7 @@ _JOB = {
     "deduction_skipped": None, "deduction_note": None, "estimate_status": None, "estimate_seconds": None,
     "estimate_filament_grams": None, "estimate_filament_breakdown": None, "estimate_preset_label": None, "filament_cost": None,
     "not_before": None, "save_slice": False, "save_slice_name": None, "allow_cached_slice": False, "sliced_version_id": None,
-    "slice_cache_info": None,
+    "slice_cache_info": None, "plate_closeout": None,
 }
 
 

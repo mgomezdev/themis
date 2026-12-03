@@ -21,6 +21,13 @@ function job(overrides: Record<string, unknown>) {
 const renderScreen = () => render(<MemoryRouter><HistoryScreen /></MemoryRouter>);
 const rowOf = (fileName: string) => within(screen.getByText(fileName).closest('tr') as HTMLElement);
 
+const plateResults = (jobId: number, failed: boolean) => ({
+  job_id: jobId, project_id: 5, test_print_waiver_id: null, print_failed: failed, project_job: true,
+  parts: [{ project_item_id: 11, file_name: 'gear.stl', quantity: 2 }],
+  bed: { width: 200, depth: 200, origin: { x: 0, y: 0 } },
+  objects: [{ label: 'gear_id_0_copy_0', state: 'ok', skipped: false, footprint: { polygon: [[10, 10], [30, 10], [30, 30]] } }],
+});
+
 describe('HistoryScreen', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -93,14 +100,14 @@ describe('HistoryScreen', () => {
     }
   });
 
-  it('Report results opens the results dialog; saving POSTs the counts, refreshes history and marks the job Reviewed', async () => {
+  it('Report results opens the closeout dialog; saving POSTs the marks, refreshes history and marks the job Reviewed', async () => {
     let reviewed = false;
     const api = stubFetch({
       [`GET ${HISTORY_URL}`]: () => [
         job({ id: 1, file_name: 'a.3mf', project_id: 5, project_item_quantities: { '11': 2 }, outcome: reviewed ? 'reviewed' : null }),
         job({ id: 2, file_name: 'b.3mf', project_id: 5, project_item_quantities: { '11': 1 } }),
       ],
-      'GET /api/v1/projects/5': { id: 5, items: [{ id: 11, file_name: 'gear.stl' }, { id: 12, file_name: 'other.stl' }] },
+      'GET /api/v1/jobs/1/plate-results': plateResults(1, false),
       'POST /api/v1/jobs/1/results': () => { reviewed = true; return { ok: true, requeued_job_ids: [9], held: [] }; },
     });
     renderScreen();
@@ -111,13 +118,13 @@ describe('HistoryScreen', () => {
     await screen.findByRole('dialog', { name: 'Print results' });
     // while the dialog is open no other job can be reported
     expect((rowOf('b.3mf').getByRole<HTMLButtonElement>('button', { name: 'Report results' })).disabled).toBe(true);
-    expect(screen.queryByText('other.stl')).toBeNull();   // only parts on this plate
-    await userEvent.clear(screen.getByLabelText('Failed gear.stl'));
-    await userEvent.type(screen.getByLabelText('Failed gear.stl'), '1');
+    await userEvent.click(screen.getAllByRole('button').find(b => b.getAttribute('data-label') === 'gear_id_0_copy_0')!);
+    await userEvent.click(screen.getByRole('button', { name: 'Did not print' }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Part for gear_id_0_copy_0' }), '11');
     await userEvent.click(screen.getByRole('button', { name: 'Save results' }));
 
     await waitFor(() => expect(api.to('POST', '/api/v1/jobs/1/results')[0]!.body).toEqual({
-      results: [{ project_item_id: 11, quantity_failed: 1 }],
+      whole_plate_failed: false, objects: [{ label: 'gear_id_0_copy_0', state: 'not_printed', project_item_id: 11 }],
     }));
     await waitFor(() => expect(rowOf('a.3mf').getByText(/Reviewed/)).toBeTruthy());
     expect(api.to('GET', HISTORY_URL).length).toBeGreaterThanOrEqual(2); // refetched after save
@@ -125,18 +132,19 @@ describe('HistoryScreen', () => {
   });
 
   it('a failed job opens with the whole plate failed; a 409 shows the server message', async () => {
-    stubFetch({
+    const api = stubFetch({
       [`GET ${HISTORY_URL}`]: [job({ id: 3, file_name: 'f.3mf', status: 'failed', project_id: 5, project_item_quantities: { '11': 3 } })],
-      'GET /api/v1/projects/5': { id: 5, items: [{ id: 11, file_name: 'gear.stl' }] },
+      'GET /api/v1/jobs/3/plate-results': plateResults(3, true),
       'POST /api/v1/jobs/3/results': new Reply(409, { detail: 'These parts are already being reprinted' }),
     });
     renderScreen();
     await screen.findByText('f.3mf');
     await userEvent.click(rowOf('f.3mf').getByRole('button', { name: 'Report results' }));
 
-    await screen.findByText('This print ended in a failure — adjust if some parts are usable.');
-    expect((screen.getByLabelText<HTMLInputElement>('Failed gear.stl')).value).toBe('3');
+    await screen.findByText(/This print ended in a failure/);
+    expect(screen.getByRole('button', { name: 'Whole plate failed' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Save results' }));
+    expect(api.to('POST', '/api/v1/jobs/3/results')[0]!.body).toEqual({ objects: [], whole_plate_failed: true });
     await screen.findByText('These parts are already being reprinted');
     expect(screen.getByRole('dialog', { name: 'Print results' })).toBeTruthy();
   });

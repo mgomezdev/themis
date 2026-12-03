@@ -40,6 +40,7 @@ const PALETTE_FILES: Record<string, string> = {
   'components/StlPreview.tsx': 'canvas renderer: shades each triangle from its normal',
   'screens/settings/TagsPage.tsx': 'the swatch picker offered for a material tag',
   'screens/files/palette.ts': 'per-plate fallback colours for a file with no filament data',
+  'components/closeout.ts': 'plate closeout state colours (hex: the plate map and its saved snapshot)',
 };
 // A hex colour anywhere inside a quoted string (`'#fff'`, `'1px solid #333'`, a gradient) or `rgba(…)` / `hsl(…)` / `oklch(…)`.
 // Not matched: `&#8203;` entities, `#123` in JSX text (not in a string), `'#' + id`, and named colours (`'white'`): those

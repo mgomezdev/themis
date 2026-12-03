@@ -1,7 +1,7 @@
 """Type-safety Y6: the open-set strings that used to be bare `string` in responses are validated where they ENTER, so the response
 fields can be closed `Literal`s. Per field: an unknown value at the entry point is mapped (plugin / provider supplied: logged, never
 a crash) or refused (request body: 422), and the list route reads back the widest legal set. Stored out-of-set rows are covered by
-`tests/test_v085_migration.py`."""
+`tests/test_v086_migration.py`."""
 import logging
 from datetime import datetime, timezone
 

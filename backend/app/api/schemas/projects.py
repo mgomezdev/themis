@@ -215,6 +215,7 @@ class FailureOut(ApiModel):
     quantity_failed: int
     created_at: str | None
     resolution: str | None
+    snapshot: bool              # BIZ-404: the job's closeout saved a plate snapshot (GET /jobs/{job_id}/closeout/snapshot)
 
 
 class HeldResolvedOut(ApiModel):

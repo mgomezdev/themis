@@ -5,6 +5,7 @@ DELETE /api/v1/capabilities/{cap}/{rest:path}                            # proxy
 GET /api/v1/capabilities/{cap}/{rest:path}                               # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
 GET /api/v1/files/{file_id}/download                                     # binary/stream: StreamingResponse (the stored file)
 GET /api/v1/files/{file_id}/thumbnails/{filename}                        # binary/stream: StreamingResponse (image/png)
+GET /api/v1/jobs/{job_id}/closeout/snapshot                             # binary image: image/svg+xml Response, no JSON body
 GET /api/v1/laminus/catalog                                              # binary/stream: pre-serialized catalog bytes (Response, application/json)
 GET /api/v1/plugins/local_inventory/weight-log                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 GET /api/v1/printers/{printer_id}/camera                                 # binary/stream: StreamingResponse (MJPEG)
