@@ -182,6 +182,17 @@ export const updateProjectPart = (projectId: number, partId: number, body: Parti
 export const deleteProjectPart = (projectId: number, partId: number) =>
   request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/parts/{part_id}', { params: { path: { project_id: projectId, part_id: partId } } }));
 
+/** Where a file from a printer goes (BIZ-392): an existing project, or a new one created with that name. */
+export type ProjectTarget = { kind: 'existing'; projectId: number } | { kind: 'new'; name: string };
+
+/** Add a library file to a project as `quantity` items: creates the project first when the target is a new one.
+ *  Returns the project id. */
+export async function addFileToProject(fileId: number, target: ProjectTarget, quantity: number): Promise<number> {
+  const projectId = target.kind === 'existing' ? target.projectId : (await createProject({ name: target.name.trim() })).id;
+  await addProjectItem(projectId, { file_id: fileId, quantity });
+  return projectId;
+}
+
 export function useProjects() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tick, setTick] = useState(0);

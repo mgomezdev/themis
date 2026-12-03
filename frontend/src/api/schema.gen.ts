@@ -1140,8 +1140,9 @@ export interface paths {
         put?: never;
         /**
          * Copy a file from the printer into the file library
-         * @description Download a stored .3mf / .stl from the printer and add it to the library (folder `/From Printers`,
-         *     deduplicated by content like any upload). Sliced output (.gcode, .gcode.3mf) is refused: this adds models.
+         * @description Download a stored file from the printer and add it to the library (folder `/From Printers`, deduplicated by content like
+         *     any upload). Models (.3mf / .stl) and the printer's past sliced output (.gcode / .gcode.3mf, BIZ-392) are accepted; a sliced
+         *     file is made eligible for this printer's model, since it was sliced for (and printed on) it. Other types (.bgcode, …) → 422.
          */
         post: operations["copy_stored_file_to_library_api_v1_printers__printer_id__files_to_library_post"];
         delete?: never;
@@ -4576,17 +4577,26 @@ export interface components {
         };
         /** Body_fleet_import_api_v1_settings_fleet_import_post */
         Body_fleet_import_api_v1_settings_fleet_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_file_api_v1_files_upload_post */
         Body_upload_file_api_v1_files_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Folder
@@ -4601,12 +4611,18 @@ export interface components {
         };
         /** Body_upload_to_draft_api_v1_customer_projects__project_id__files_post */
         Body_upload_to_draft_api_v1_customer_projects__project_id__files_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_to_printer_api_v1_printers__printer_id__upload_post */
         Body_upload_to_printer_api_v1_printers__printer_id__upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Start
