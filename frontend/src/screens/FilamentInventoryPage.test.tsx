@@ -25,7 +25,7 @@ describe('FilamentInventoryPage', () => {
     stubFetch(base([mkPlugin({ id: 'spoolman', active: false, enabled: false }), mkPlugin({ id: 'local_inv', active: false, enabled: false })], null));
     render_();
 
-    const picker = await screen.findByLabelText('Inventory provider') as HTMLSelectElement;
+    const picker = await screen.findByLabelText<HTMLSelectElement>('Inventory provider');
     expect(picker.value).toBe('');
     expect(Array.from(picker.options).map(o => o.textContent)).toEqual(['None', 'spoolman', 'local_inv']);
     expect(screen.getByText(/No provider is selected/)).toBeTruthy();

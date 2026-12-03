@@ -68,7 +68,7 @@ describe('ItemRow', () => {
 
   it('shows the file\'s plates in the source picker, and dispatches a source change', async () => {
     const dispatch = setup();
-    const source = screen.getByLabelText('Plate or object') as HTMLSelectElement;
+    const source = screen.getByLabelText<HTMLSelectElement>('Plate or object');
     expect(Array.from(source.options).map(o => o.value)).toEqual(['p:1', 'p:2', 'p:3']);   // plate_count from the file
     await screen.findByRole('option', { name: 'Object: Lid' });
     await userEvent.selectOptions(source, 'p:3');
@@ -80,7 +80,7 @@ describe('ItemRow', () => {
   it('locks the source of a saved item, and infers the file kind from the item when the file is unknown', () => {
     setup({ item: { ...ITEM, serverId: 50 }, file: undefined });
     expect(screen.getByLabelText('Plate or object')).toBeDisabled();
-    expect(Array.from((screen.getByLabelText('Plate or object') as HTMLSelectElement).options).map(o => o.value)).toEqual(['p:1']);
+    expect(Array.from((screen.getByLabelText<HTMLSelectElement>('Plate or object')).options).map(o => o.value)).toEqual(['p:1']);
   });
 
   it.each([

@@ -7,8 +7,8 @@ import { mkPlugin, mkStatus } from '../test/inventoryFixtures';
 
 beforeEach(() => {
   resetPluginStore();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-    new Response(JSON.stringify(url === '/api/v1/plugins' ? { plugins: [], selections: {} } : {}), { status: 200 })
+  vi.stubGlobal('fetch', vi.fn((url: string) =>
+    Promise.resolve(new Response(JSON.stringify(url === '/api/v1/plugins' ? { plugins: [], selections: {} } : {}), { status: 200 }))
   ));
 });
 
@@ -252,9 +252,9 @@ describe('Sidebar build info', () => {
   const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 
   function stubHealth(body: unknown) {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      new Response(JSON.stringify(url === '/api/v1/health' ? body : { enabled: false, url: null, has_api_key: false }),
-        { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn((url: string) =>
+      Promise.resolve(new Response(JSON.stringify(url === '/api/v1/health' ? body : { enabled: false, url: null, has_api_key: false }),
+        { status: 200 }))));
   }
 
   it('shows the server version and short commit sha, full sha on hover', async () => {
@@ -277,9 +277,9 @@ describe('Sidebar build info', () => {
 // ─── Plugin navigation ────────────────────────────────────────────────────────
 
 function withPlugins(plugins: ReturnType<typeof mkPlugin>[], extra: Record<string, unknown> = {}) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins, selections: {} }), { status: 200 });
-    return new Response(JSON.stringify(extra[url] ?? {}), { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins, selections: {} }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify(extra[url] ?? {}), { status: 200 }));
   }));
 }
 

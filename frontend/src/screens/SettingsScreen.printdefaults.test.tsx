@@ -27,8 +27,8 @@ const puts = (api: ReturnType<typeof stubFetch>) => api.to('PUT', '/api/v1/setti
 const interval = () => screen.getAllByRole('spinbutton')[0] as HTMLInputElement;
 const snapshot = () => screen.getAllByRole('spinbutton')[1] as HTMLInputElement;
 const deadAfter = () => screen.getAllByRole('spinbutton')[2] as HTMLInputElement;
-const nameBox = () => screen.getByPlaceholderText('e.g. Workshop Lead') as HTMLInputElement;
-const estimates = () => screen.getByRole('switch') as HTMLButtonElement;
+const nameBox = () => screen.getByPlaceholderText<HTMLInputElement>('e.g. Workshop Lead');
+const estimates = () => screen.getByRole<HTMLButtonElement>('switch');
 const alertText = () => screen.queryByRole('alert')?.textContent ?? null;
 
 afterEach(() => vi.unstubAllGlobals());
@@ -272,7 +272,7 @@ describe('Print defaults - profile maintenance', () => {
 });
 
 describe('Print defaults - slicing cache policy (BIZ-194)', () => {
-  const box = () => screen.getByRole('checkbox', { name: 'Always use latest slicer settings' }) as HTMLInputElement;
+  const box = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Always use latest slicer settings' });
 
   it('is checked by default (an older server that omits the field counts as on)', async () => {
     open();
@@ -341,7 +341,7 @@ describe('Print defaults - printer offline limit', () => {
 
 
 describe('Print defaults - how new print groups pack', () => {
-  const pack = () => screen.getByLabelText('Pack new print groups') as HTMLSelectElement;
+  const pack = () => screen.getByLabelText<HTMLSelectElement>('Pack new print groups');
 
   it('shows the stored choice, and pool for a server that does not say', async () => {
     open({ 'GET /api/v1/settings/queue': { ...CONFIG, default_group_strategy: 'fixed' } });
@@ -371,8 +371,8 @@ describe('Print defaults - how new print groups pack', () => {
 });
 
 describe('Print defaults - fleet waiver thresholds', () => {
-  const flag = () => screen.getByLabelText('Flag a printer after it is waived for') as HTMLInputElement;
-  const stop = () => screen.getByLabelText('Take a printer out of the queue after it is waived for') as HTMLInputElement;
+  const flag = () => screen.getByLabelText<HTMLInputElement>('Flag a printer after it is waived for');
+  const stop = () => screen.getByLabelText<HTMLInputElement>('Take a printer out of the queue after it is waived for');
   const fields = [['waiver_flag_at', flag], ['waiver_stop_at', stop]] as const;
 
   it('shows the stored thresholds, defaulting to 0 when the server omits them', async () => {
@@ -427,9 +427,9 @@ describe('Print defaults - fleet waiver thresholds', () => {
 });
 
 describe('Print defaults - plate cleared without results', () => {
-  const clearComplete = () => screen.getByLabelText('A finished print cleared without results') as HTMLSelectElement;
-  const clearFailed = () => screen.getByLabelText('A failed print cleared without results') as HTMLSelectElement;
-  const pauseAfter = () => screen.getByLabelText('Pause a printer after failed prints in a row') as HTMLInputElement;
+  const clearComplete = () => screen.getByLabelText<HTMLSelectElement>('A finished print cleared without results');
+  const clearFailed = () => screen.getByLabelText<HTMLSelectElement>('A failed print cleared without results');
+  const pauseAfter = () => screen.getByLabelText<HTMLInputElement>('Pause a printer after failed prints in a row');
   const STORED = { ...CONFIG, plate_clear_complete: 'ask', plate_clear_failed: 'ask', pause_after_failed_prints: 7 };
 
   it('shows the stored values, defaulting to assume good / assume failed / 3', async () => {

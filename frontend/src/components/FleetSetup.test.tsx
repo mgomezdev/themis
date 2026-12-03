@@ -84,8 +84,8 @@ describe('Fleet: out-of-queue states (BIZ-369)', () => {
     render(<SetupIncompleteCard printer={printer({ configured: false })} refetchFleet={refetch} />);
 
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
-    expect((await screen.findByLabelText('IP Address for Bay 4') as HTMLInputElement).value).toBe('10.0.0.4');
-    expect((screen.getByLabelText('Serial Number for Bay 4') as HTMLInputElement).value).toBe('S4');
+    expect((await screen.findByLabelText<HTMLInputElement>('IP Address for Bay 4')).value).toBe('10.0.0.4');
+    expect((screen.getByLabelText<HTMLInputElement>('Serial Number for Bay 4')).value).toBe('S4');
     expect(screen.queryByLabelText('Use AMS for Bay 4')).toBeNull();                         // not a quick-add field
     await user.type(screen.getByLabelText('Access Code for Bay 4'), 'ABCD1234');
     await user.click(screen.getByRole('button', { name: 'Save & connect' }));

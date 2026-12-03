@@ -13,7 +13,7 @@ export function jsonResponse(body: unknown, status = 200): Response {
   return new Response([204, 205, 304].includes(status) ? null : JSON.stringify(body), { status });
 }
 
-type Route = unknown | ((call: Call) => unknown);
+type Route = unknown; // a static body, a Reply, or a function of the recorded call returning either
 
 /**
  * Stub global fetch with routes keyed `"METHOD /exact/url"` (query string included as the app sent it).

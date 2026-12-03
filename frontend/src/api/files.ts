@@ -58,7 +58,7 @@ export async function deleteFile(id: number, versions?: 'delete' | 'keep'): Prom
     params: { path: { file_id: id }, query: versions ? { versions } : {} },
   });
   if (response.status === 409) {
-    const body = (errorInfo(response).json ?? null) as { detail?: { versions?: CachedVersionRef[] } } | null;
+    const body = (errorInfo(response).json as { detail?: { versions?: CachedVersionRef[] } } | null | undefined) ?? null;
     if (body?.detail && typeof body.detail === 'object' && Array.isArray(body.detail.versions)) {
       return { needsChoice: true, versions: body.detail.versions };
     }

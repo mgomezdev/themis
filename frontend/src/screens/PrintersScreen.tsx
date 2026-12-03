@@ -30,6 +30,7 @@ import { useSlotConflicts } from '../components/useSlotConflicts';
 import { DiscoverPrinters } from '../components/DiscoverPrinters';
 import { stripBlank } from '../components/quickAdd';
 import { NEW_SLOT_COLOR } from '../data/helpers';
+import { asText } from '../lib/text';
 
 // ---------------------------------------------------------------------------
 // Constants + small components
@@ -735,7 +736,7 @@ export function PrintersScreen() {
     if ('ip_address' in cfg) return String(cfg.ip_address);
     if ('host' in cfg) return String(cfg.host);
     const first = Object.values(cfg)[0];
-    return first != null ? String(first) : '—';
+    return first != null ? asText(first) : '—';
   };
 
   return (

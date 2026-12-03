@@ -299,7 +299,7 @@ describe('QueueScreen', () => {
     expect(screen.getByText('1h 1m')).toBeTruthy();
   });
 
-  it('shows filename on job card when available', async () => {
+  it('shows filename on job card when available', () => {
     const queuedJob: ApiJob = {
       id: 5,
       uploaded_file_id: 20,
@@ -323,7 +323,7 @@ describe('QueueScreen', () => {
     render(<QueueScreen />, { wrapper });
 
     expect(screen.getByText('my_model.3mf')).toBeTruthy();
-  });
+   return Promise.resolve(); });
 
   it('blocked job appears in queued filter', async () => {
     const user = userEvent.setup();

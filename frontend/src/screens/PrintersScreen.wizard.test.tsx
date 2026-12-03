@@ -109,7 +109,7 @@ describe('PrinterAddForm slicer profile step', () => {
     await userEvent.selectOptions(await screen.findByLabelText('Make'), 'Bambu Lab');
     await userEvent.selectOptions(screen.getByLabelText('Model'), 'P1S');
     await userEvent.selectOptions(screen.getByLabelText('Nozzle'), '0.6');
-    expect((screen.getByLabelText('Nozzle (mm)') as HTMLInputElement).value).toBe('0.6');      // diameter follows the picked profile
+    expect((screen.getByLabelText<HTMLInputElement>('Nozzle (mm)')).value).toBe('0.6');      // diameter follows the picked profile
     await userEvent.click(screen.getByRole('button', { name: 'Set profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));

@@ -47,7 +47,7 @@ describe('FilamentLibraryScreen', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Materials' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add material' }));
     const form = within(screen.getByTestId('material-form'));
-    const save = form.getByRole('button', { name: 'Add material' }) as HTMLButtonElement;
+    const save = form.getByRole<HTMLButtonElement>('button', { name: 'Add material' });
     expect(save.disabled).toBe(true);                                                  // a name is required
 
     await userEvent.type(form.getByLabelText('Material name'), 'PETG Blue');
@@ -87,9 +87,9 @@ describe('FilamentLibraryScreen', () => {
     render(<FilamentLibraryScreen />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add spool' }));
     const form = within(screen.getByTestId('spool-form'));
-    const options = Array.from((form.getByLabelText('Spool material') as HTMLSelectElement).options).map(o => o.textContent);
+    const options = Array.from((form.getByLabelText<HTMLSelectElement>('Spool material')).options).map(o => o.textContent);
     expect(options).toEqual(['Material *', 'Acme PLA Red']);                            // the archived material is not offered
-    const save = form.getByRole('button', { name: 'Add spool' }) as HTMLButtonElement;
+    const save = form.getByRole<HTMLButtonElement>('button', { name: 'Add spool' });
     expect(save.disabled).toBe(true);
 
     await userEvent.selectOptions(form.getByLabelText('Spool material'), '1');
@@ -111,7 +111,7 @@ describe('FilamentLibraryScreen', () => {
     const row = within(await screen.findByTestId('spool-1'));
 
     await userEvent.click(row.getByRole('button', { name: 'Set weight' }));
-    const w = screen.getByLabelText('New weight for spool 1') as HTMLInputElement;
+    const w = screen.getByLabelText<HTMLInputElement>('New weight for spool 1');
     expect(w.value).toBe('412');
     await userEvent.clear(w);
     await userEvent.type(w, '380');

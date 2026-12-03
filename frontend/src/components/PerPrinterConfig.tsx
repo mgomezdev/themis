@@ -160,7 +160,7 @@ export function PerPrinterConfig({ printerId, printers, config, onChange, modelF
           <div>
             <label className="label">Filament mapping</label>
             <div className="col gap-2" style={{ marginTop: 4 }}>
-              {modelFilaments!.map(f => {
+              {modelFilaments.map(f => {
                 const entry = mapEntries().find(e => e.model_filament === f.index) ?? pinned(f.index, Math.min(f.index - 1, slots.length - 1));
                 const byAsk = entry.tool_index === null;
                 const noMatch = byAsk

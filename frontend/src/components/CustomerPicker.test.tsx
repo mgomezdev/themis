@@ -19,11 +19,11 @@ function Harness({ initial }: { initial: CustomerChoice }) {
 let fetchMock: Mock<(...args: any[]) => Promise<Response>>;
 beforeEach(() => {
   changes = [];
-  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/v1/customers' && init?.method === 'POST')
-      return new Response(JSON.stringify({ ...cust(9, 'Zed'), ...JSON.parse(init.body as string) }), { status: 201 });
-    if (url === '/api/v1/customers') return new Response(JSON.stringify([cust(1, 'Acme', 'Acme Inc'), cust(2, 'Bob')]), { status: 200 });
-    return new Response('{}', { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({ ...cust(9, 'Zed'), ...JSON.parse(init.body as string) }), { status: 201 }));
+    if (url === '/api/v1/customers') return Promise.resolve(new Response(JSON.stringify([cust(1, 'Acme', 'Acme Inc'), cust(2, 'Bob')]), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 404 }));
   });
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -40,7 +40,7 @@ describe('CustomerPicker', () => {
   it('shows a typed name without an account as "Other"', async () => {
     render(<Harness initial={{ customerId: null, customerText: 'Walk-in' }} />);
     await screen.findByRole('option', { name: 'Bob' });
-    expect((screen.getByRole('combobox', { name: 'Customer' }) as HTMLSelectElement).value).toBe('__other');
+    expect((screen.getByRole<HTMLSelectElement>('combobox', { name: 'Customer' })).value).toBe('__other');
     expect(screen.getByRole('textbox', { name: 'Customer name' })).toHaveProperty('value', 'Walk-in');
   });
 
@@ -57,7 +57,7 @@ describe('CustomerPicker', () => {
   });
 
   it('falls back to a plain name box when customers can’t be listed', async () => {
-    fetchMock.mockImplementation(async () => new Response('{"detail":"forbidden"}', { status: 403 }));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{"detail":"forbidden"}', { status: 403 })));
     render(<Harness initial={{ customerId: null, customerText: 'Someone' }} />);
     expect(await screen.findByRole('textbox', { name: 'Customer name' })).toHaveProperty('value', 'Someone');
     expect(screen.queryByRole('combobox', { name: 'Customer' })).toBeNull();

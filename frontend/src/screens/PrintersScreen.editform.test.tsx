@@ -37,17 +37,17 @@ const patchBody = () => {
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.includes('/orca-machine-catalog')) return new Response('[]', { status: 200 });
-    if (url === '/api/v1/printer-models/model-p1s/slicer-profiles') return new Response(JSON.stringify(ROWS), { status: 200 });
-    if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-    if (url.match(/\/printers\/7\/profiles$/)) return new Response(JSON.stringify({ print_profiles: ['0.20mm Standard @BBL', '0.12mm Fine @BBL'], filament_profiles: ['Generic PLA @BBL', 'PolyTerra PLA @BBL'] }), { status: 200 });
-    if (url === '/api/v1/jobs/override-settings') return new Response(JSON.stringify([
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes('/orca-machine-catalog')) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (url === '/api/v1/printer-models/model-p1s/slicer-profiles') return Promise.resolve(new Response(JSON.stringify(ROWS), { status: 200 }));
+    if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+    if (url.match(/\/printers\/7\/profiles$/)) return Promise.resolve(new Response(JSON.stringify({ print_profiles: ['0.20mm Standard @BBL', '0.12mm Fine @BBL'], filament_profiles: ['Generic PLA @BBL', 'PolyTerra PLA @BBL'] }), { status: 200 }));
+    if (url === '/api/v1/jobs/override-settings') return Promise.resolve(new Response(JSON.stringify([
       { key: 'enable_support', label: 'Enable supports', kind: 'bool', options: ['0', '1'] },
       { key: 'brim_type', label: 'Brim type', kind: 'enum', options: ['auto_brim', 'outer_only', 'no_brim'] },
-    ]), { status: 200 });
-    if (url.match(/\/printers\/7$/) && init?.method === 'PATCH') return new Response(JSON.stringify(PRINTER), { status: 200 });
-    return new Response('[]', { status: 200 });
+    ]), { status: 200 }));
+    if (url.match(/\/printers\/7$/) && init?.method === 'PATCH') return Promise.resolve(new Response(JSON.stringify(PRINTER), { status: 200 }));
+    return Promise.resolve(new Response('[]', { status: 200 }));
   }));
 });
 
@@ -94,7 +94,7 @@ describe('EditForm slot conflicts (filament matching)', () => {
 describe('EditForm nozzle variant (BIZ-294)', () => {
   it('replaces the per-printer make/model picker with the nozzles its model has a profile for, and saves the chosen one', async () => {
     render(<EditForm printer={PRINTER} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const select = await screen.findByLabelText('Nozzle fitted') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Nozzle fitted');
     await waitFor(() => expect([...select.options].map(o => o.textContent)).toEqual(['Model default (0.4mm)', '0.4mm · Bambu Lab P1S 0.4 nozzle', '0.6mm · Bambu Lab P1S 0.6 nozzle']));
     expect(screen.queryByLabelText('Make')).toBeNull();
 
@@ -158,7 +158,7 @@ describe('EditForm nozzle variant (BIZ-294)', () => {
 describe('EditForm slicing defaults (BIZ-358)', () => {
   it('saves a default process profile from the printer’s compatible presets and the single-colour flag', async () => {
     render(<EditForm printer={PRINTER} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const select = await screen.findByLabelText('Default process profile') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Default process profile');
     await waitFor(() => expect([...select.options].map(o => o.textContent)).toEqual(['— none —', '0.20mm Standard @BBL', '0.12mm Fine @BBL']));
     fireEvent.change(select, { target: { value: '0.12mm Fine @BBL' } });
     fireEvent.click(screen.getByLabelText(/Single colour only/));
@@ -171,9 +171,9 @@ describe('EditForm slicing defaults (BIZ-358)', () => {
   it('shows the stored values and clears the default to null', async () => {
     render(<EditForm printer={{ ...PRINTER, default_process_profile: '0.20mm Standard @BBL', single_colour_only: true }}
                      types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const select = await screen.findByLabelText('Default process profile') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Default process profile');
     await waitFor(() => expect(select.value).toBe('0.20mm Standard @BBL'));
-    expect((screen.getByLabelText(/Single colour only/) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText<HTMLInputElement>(/Single colour only/)).checked).toBe(true);
     fireEvent.change(select, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => expect(patchBody()).toBeTruthy());
@@ -184,7 +184,7 @@ describe('EditForm slicing defaults (BIZ-358)', () => {
 describe('EditForm build height (BIZ-363)', () => {
   it('saves a build height, and blank (or not a positive number) clears it to the profile height', async () => {
     render(<EditForm printer={{ ...PRINTER, bed_z_mm: 250 }} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const z = screen.getByLabelText('Build height (mm)') as HTMLInputElement;
+    const z = screen.getByLabelText<HTMLInputElement>('Build height (mm)');
     expect(z.value).toBe('250');
     fireEvent.change(z, { target: { value: '320' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));

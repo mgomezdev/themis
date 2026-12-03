@@ -19,7 +19,7 @@ export type ProfileSuggestions = Refine<Schemas['SlicerSuggestionsOut'], {
 const request = makeRequest((e: ErrorInfo) => {
   let detail = e.statusText;                       // a body that isn't JSON keeps the status text
   if (e.json !== undefined) {
-    const body = e.json as { detail?: unknown } | null;
+    const body = e.json as { detail?: unknown } | null | undefined;
     detail = typeof body?.detail === 'string' ? body.detail : JSON.stringify(body?.detail ?? body);
   }
   return new Error(detail || `${e.status}`);

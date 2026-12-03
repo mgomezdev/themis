@@ -30,7 +30,7 @@ export function QueueScreen() {
     let alive = true;
     function poll() {
       apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
         .then((d: { laminus: unknown }) => { if (alive) setLaminusDown(d.laminus === null); })
         .catch(() => { if (alive) setLaminusDown(true); });
     }

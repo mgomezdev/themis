@@ -1,6 +1,7 @@
 import createClient from 'openapi-fetch';
 import { getApiKey } from '../auth/apiKeyStore';
 import type { paths } from './schema.request.gen';
+import { asText } from '../lib/text';
 
 let unauthorizedHandler: (() => void) | null = null;
 let forbiddenHandler: ((message: string) => void) | null = null;
@@ -110,7 +111,7 @@ export function urlSearchQuery(query: Record<string, unknown>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (Array.isArray(value)) for (const v of value) params.append(key, String(v));
-    else if (value !== undefined && value !== null) params.set(key, String(value));
+    else if (value !== undefined && value !== null) params.set(key, asText(value));
   }
   return params.toString();
 }
@@ -140,7 +141,7 @@ export const detailOrStatus = (e: ErrorInfo): Error => new Error(detailOf(e) ?? 
 export const validationDetailOrStatus = (e: ErrorInfo): Error => {
   const detail = (e.json as { detail?: unknown } | null | undefined)?.detail;
   const first = Array.isArray(detail) ? (detail[0] as { msg?: unknown } | undefined)?.msg : undefined;
-  return new Error(typeof detail === 'string' ? detail : first ? String(first) : `${e.status}`);
+  return new Error(typeof detail === 'string' ? detail : first ? asText(first) : `${e.status}`);
 };
 
 export function withKeyParam(url: string): string {

@@ -149,7 +149,7 @@ describe('Builder item sections and bulk edit (BIZ-363)', () => {
   it('a section checkbox selects its rows, and shows mixed when only some are', async () => {
     open();
     await ready();
-    const box = screen.getByLabelText('Select all in Loose STL files') as HTMLInputElement;
+    const box = screen.getByLabelText<HTMLInputElement>('Select all in Loose STL files');
     await userEvent.click(screen.getByLabelText('Select Bracket.stl'));
     expect(box.indeterminate).toBe(true);
     await userEvent.click(box);
@@ -163,7 +163,7 @@ describe('Builder item sections and bulk edit (BIZ-363)', () => {
     open();
     await ready();
     await userEvent.click(screen.getByLabelText('Select Bracket.stl'));
-    const options = Array.from((screen.getByLabelText('Set packing rule') as HTMLSelectElement).options).map(o => o.textContent);
+    const options = Array.from((screen.getByLabelText<HTMLSelectElement>('Set packing rule')).options).map(o => o.textContent);
     expect(options).toEqual(['Packing…', 'Split', 'Solo']);                                  // an STL can't be Together/Locked
   });
 
@@ -190,7 +190,7 @@ describe('Builder item sections and bulk edit (BIZ-363)', () => {
     const editor = screen.getByTestId('bulk-filament');
     await userEvent.selectOptions(within(editor).getByLabelText('Filament type'), 'PETG');
     await userEvent.click(within(editor).getByRole('button', { name: 'Apply' }));
-    const types = (screen.getAllByLabelText('Filament type') as HTMLSelectElement[]).map(s => s.value);
+    const types = (screen.getAllByLabelText<HTMLSelectElement>('Filament type')).map(s => s.value);
     expect(types).toEqual(['PETG', 'PETG', '']);                                             // Kit.3mf untouched
   });
 });

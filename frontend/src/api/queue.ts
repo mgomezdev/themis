@@ -294,7 +294,7 @@ export async function markJobOutcome(
 export type JobResultsOut = Schemas['JobResultsOut'];
 
 const resultsRequest = makeRequest(e => {
-  const body = (e.json ?? null) as { detail?: unknown } | null;
+  const body = (e.json as { detail?: unknown } | null | undefined) ?? null;
   return new Error(typeof body?.detail === 'string' ? body.detail : `${e.status} ${e.statusText}`);
 });
 

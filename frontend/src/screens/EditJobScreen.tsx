@@ -334,7 +334,7 @@ export function EditJobScreen() {
                   disabled={verifyRunning || verifyPrinterId === null}
                   onClick={() => void runVerify()}
                 >
-                  {verifyRunning ? 'Slicing…' : `${Icons.refresh} Run test slice`}
+                  {verifyRunning ? 'Slicing…' : <>{Icons.refresh} Run test slice</>}
                 </button>
                 {verifyResult && (
                   <div className={`tint tone-${verifyResult.ok ? 'ok' : 'err'}`} style={{ padding: '10px 12px', borderRadius: 8 }}>

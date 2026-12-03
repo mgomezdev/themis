@@ -22,8 +22,8 @@ function renderModal(overrides: Partial<typeof JOB> = {}) {
 }
 
 const row = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement);
-const failedInput = (name: string) => row(name).getByRole('spinbutton') as HTMLInputElement;
-const save = () => screen.getByRole('button', { name: /^save$/i }) as HTMLButtonElement;
+const failedInput = (name: string) => row(name).getByRole<HTMLInputElement>('spinbutton');
+const save = () => screen.getByRole<HTMLButtonElement>('button', { name: /^save$/i });
 
 afterEach(() => vi.unstubAllGlobals());
 

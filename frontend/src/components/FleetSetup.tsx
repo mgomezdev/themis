@@ -4,6 +4,7 @@ import {
   fetchPrinter, fetchPrinterTypes, testSavedPrinter, updatePrinter, type ApiPrinter, type ConnectionField,
 } from '../api/printers';
 import { quickAddFields, stripBlank } from './quickAdd';
+import { asText } from '../lib/text';
 
 /** Why a printer is out of the queue, system cause first (BIZ-369): "Setup incomplete" is the blocking problem (no connection has
  *  confirmed its setup yet); "Queue off" is the operator's own choice. Both can hold at once. */
@@ -47,7 +48,7 @@ export function SetupIncompleteCard({ printer: p, refetchFleet }: { printer: Pri
       const t = types.find(x => x.plugin_id === printer.plugin_id && x.manufacturer_id === printer.manufacturer_id
                                 && x.model_id === printer.model_id);
       const fields = [...(t?.connection_fields.filter(f => f.name === 'ip_address') ?? []), ...(t ? quickAddFields(t) : [])];
-      setValues(Object.fromEntries(fields.map(f => [f.name, f.field_type === 'password' ? '' : String(printer.connection_config[f.name] ?? '')])));
+      setValues(Object.fromEntries(fields.map(f => [f.name, f.field_type === 'password' ? '' : asText(printer.connection_config[f.name] ?? '')])));
       setForm({ printer, fields });
     });
   }

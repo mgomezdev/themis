@@ -20,7 +20,7 @@ describe('LowStockSettings', () => {
     stubFetch({ [`GET ${URL}`]: settings({ default_g: 150, overrides: { '1': 40, '99': 5 } }) });
     render(<LowStockSettings materials={MATERIALS} />);
 
-    expect(((await screen.findByLabelText('Default threshold (g)')) as HTMLInputElement).value).toBe('150');
+    expect((await screen.findByLabelText<HTMLInputElement>('Default threshold (g)')).value).toBe('150');
     expect(within(screen.getByTestId('override-1')).getByText('Elegoo PLA White')).toBeTruthy();
     expect(within(screen.getByTestId('override-1')).getByText('40 g')).toBeTruthy();
     expect(within(screen.getByTestId('override-99')).getByText('Material #99')).toBeTruthy();   // not in the list any more
@@ -75,7 +75,7 @@ describe('LowStockSettings', () => {
     stubFetch({ [`GET ${URL}`]: settings({ default_g: null, overrides: {} }) });
     render(<LowStockSettings materials={MATERIALS} />);
     await screen.findByLabelText('Default threshold (g)');
-    const add = screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement;
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Add' });
 
     expect(add.disabled).toBe(true);
     await userEvent.selectOptions(screen.getByLabelText('Material'), 'PETG Black');

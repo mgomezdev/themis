@@ -77,10 +77,10 @@ export function SettingsScreen() {
     {
       label: 'Integrations',
       items: [
-        { id: 'inventory' as PageId, label: 'Filament inventory', icon: SettingsIcons.inventory, sub: 'Provider, deduction & low-stock alerts' },
-        { id: 'plugins' as PageId,   label: 'Plugins',            icon: Icons.layers,           sub: 'Installed plugins & their settings' },
-        { id: 'capabilities' as PageId, label: 'Capabilities',    icon: Icons.layers,           sub: 'Which plugin serves each capability' },
-        { id: 'webhook' as PageId, label: 'Webhooks',          icon: SettingsIcons.webhook,  sub: 'Job state notifications' },
+        { id: 'inventory', label: 'Filament inventory', icon: SettingsIcons.inventory, sub: 'Provider, deduction & low-stock alerts' },
+        { id: 'plugins',   label: 'Plugins',            icon: Icons.layers,           sub: 'Installed plugins & their settings' },
+        { id: 'capabilities', label: 'Capabilities',    icon: Icons.layers,           sub: 'Which plugin serves each capability' },
+        { id: 'webhook', label: 'Webhooks',          icon: SettingsIcons.webhook,  sub: 'Job state notifications' },
       ],
     },
     {

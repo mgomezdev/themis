@@ -6,7 +6,7 @@
 // does an allowlisted file that no longer does (delete it from the list — the allowlist only ever shrinks).
 import { describe, expect, it } from 'vitest';
 
-const sources = import.meta.glob(['./**/*.{ts,tsx}', '!./api/schema.gen.ts', '!./api/schema.request.gen.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./api/schema.gen.ts', '!./api/schema.request.gen.ts'], { query: '?raw', import: 'default', eager: true });
 
 const SPOOLMAN = /spoolman/i;
 const LOCAL_INVENTORY = /local[_-]?inv(entory)?/i;

@@ -18,7 +18,7 @@ describe('ProcessPresetPicker', () => {
   });
 
   it('offers only presets common to every selected printer', async () => {
-    vi.mocked(queueApi.getPrinterProfiles).mockImplementation(async (id: number) => ({
+    vi.mocked(queueApi.getPrinterProfiles).mockImplementation((id: number) => Promise.resolve({
       print_profiles: id === 1 ? ['0.20mm Standard', '0.16mm Fine'] : ['0.20mm Standard', '0.28mm Draft'],
       filament_profiles: [],
     }));

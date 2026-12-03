@@ -15,10 +15,10 @@ describe('ItemSourcePicker (BIZ-356)', () => {
     const onChange = vi.fn();
     render(<ItemSourcePicker fileId={4} fileKind="3mf" plateCount={2} kind="3mf_plate" sourceRef="1" packRule="together"
                              onChange={onChange} />);
-    const source = screen.getByLabelText('Plate or object') as HTMLSelectElement;
+    const source = screen.getByLabelText<HTMLSelectElement>('Plate or object');
     await waitFor(() => expect([...source.options].map(o => o.textContent)).toEqual(
       ['Plate 1 (all its objects)', 'Plate 2 (all its objects)', 'Object: Gear']));
-    expect([...(screen.getByLabelText('Packing rule') as HTMLSelectElement).options].map(o => o.value))
+    expect([...(screen.getByLabelText<HTMLSelectElement>('Packing rule')).options].map(o => o.value))
       .toEqual(['split', 'together', 'solo', 'locked']);
     fireEvent.change(source, { target: { value: 'o:8' } });
     expect(onChange).toHaveBeenCalledWith({ kind: '3mf_object', source_ref: '8', pack_rule: 'split' });   // together → split
@@ -27,13 +27,13 @@ describe('ItemSourcePicker (BIZ-356)', () => {
   it('an STL only splits or goes solo; gcode prints as sliced; a saved item keeps its source', () => {
     const { rerender } = render(<ItemSourcePicker fileId={1} fileKind="stl" plateCount={1} kind="stl" sourceRef={null}
                                                   packRule="split" onChange={() => {}} />);
-    expect([...(screen.getByLabelText('Packing rule') as HTMLSelectElement).options].map(o => o.value)).toEqual(['split', 'solo']);
+    expect([...(screen.getByLabelText<HTMLSelectElement>('Packing rule')).options].map(o => o.value)).toEqual(['split', 'solo']);
     expect(screen.queryByLabelText('Plate or object')).toBeNull();
     rerender(<ItemSourcePicker fileId={2} fileKind="gcode" plateCount={1} kind="gcode" sourceRef="1" packRule="locked"
                                onChange={() => {}} />);
     expect(screen.getByText('As sliced')).toBeTruthy();
     rerender(<ItemSourcePicker fileId={3} fileKind="3mf" plateCount={2} kind="3mf_plate" sourceRef="2" packRule="split"
                                fixedSource onChange={() => {}} />);
-    expect((screen.getByLabelText('Plate or object') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText<HTMLSelectElement>('Plate or object')).disabled).toBe(true);
   });
 });

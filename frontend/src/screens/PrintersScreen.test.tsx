@@ -225,7 +225,7 @@ describe('PrintersScreen EditForm + SlotSpoolPicker integration', () => {
     patchCalls = [];
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
-        patchCalls.push([url, init as RequestInit]);
+        patchCalls.push([url, init]);
         return Promise.resolve(jsonResponse(INTEGRATION_PRINTER));
       }
       if (url === '/api/v1/plugins') {

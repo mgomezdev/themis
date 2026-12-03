@@ -89,12 +89,12 @@ describe('PluginSettingsPage', () => {
     expect(screen.getByText(/A demo provider · v2\.1/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Documentation' }).getAttribute('href')).toBe('https://example.test/docs');
     expect(screen.getByTestId('plugin-health').textContent).toBe('Active');
-    expect((screen.getByLabelText('Url') as HTMLInputElement).value).toBe('http://demo.test');
+    expect((screen.getByLabelText<HTMLInputElement>('Url')).value).toBe('http://demo.test');
     expect(screen.getByText('Url *')).toBeTruthy();                                        // required
-    expect((screen.getByLabelText('Sync interval') as HTMLInputElement).type).toBe('number');
-    expect((screen.getByLabelText('Sync interval') as HTMLInputElement).min).toBe('1');
-    expect((screen.getByLabelText('Sync interval') as HTMLInputElement).max).toBe('60');
-    expect((screen.getByLabelText('Alert after (min)') as HTMLInputElement).value).toBe('');   // nullable integer, unset
+    expect((screen.getByLabelText<HTMLInputElement>('Sync interval')).type).toBe('number');
+    expect((screen.getByLabelText<HTMLInputElement>('Sync interval')).min).toBe('1');
+    expect((screen.getByLabelText<HTMLInputElement>('Sync interval')).max).toBe('60');
+    expect((screen.getByLabelText<HTMLInputElement>('Alert after (min)')).value).toBe('');   // nullable integer, unset
     expect(screen.getByRole('switch', { name: 'Verbose', checked: false })).toBeTruthy(); // the boolean (and the enable switch is checked)
   });
 
@@ -115,7 +115,7 @@ describe('PluginSettingsPage', () => {
 
     await userEvent.click(within(group).getByRole('switch', { name: 'spool.low' }));
     await userEvent.click(within(group).getByRole('switch', { name: 'job.complete' }));
-    const addrs = screen.getByLabelText('To addresses') as HTMLInputElement;
+    const addrs = screen.getByLabelText<HTMLInputElement>('To addresses');
     expect(addrs.value).toBe('a@x.test');
     await userEvent.clear(addrs);
     await userEvent.type(addrs, 'b@x.test, c@x.test');
@@ -146,7 +146,7 @@ describe('PluginSettingsPage', () => {
   it('never shows a stored secret; saving untouched sends no secrets, replacing sends the new value, clearing sends ""', async () => {
     const api = stubFetch(routes(detail(), { 'PUT /api/v1/plugins/demo_inv': (c: { body: unknown }) => ({ ...detail(), ...c.body as object }) }));
     render(<PluginSettingsPage pluginId="demo_inv" />);
-    const key = await screen.findByLabelText('Api Key') as HTMLInputElement;
+    const key = await screen.findByLabelText<HTMLInputElement>('Api Key');
     expect(key.value).toBe('');
     expect(key.placeholder).toBe('Set ✓ — type to replace');
 
@@ -381,7 +381,7 @@ describe('PluginSettingsPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
       await waitFor(() => expect(pill()?.textContent).toBe('Healthy'));
 
-      await act(async () => { slow.resolve!({ ok: false, state: 'unavailable' }); });
+      await act(() => { slow.resolve!({ ok: false, state: 'unavailable' });  return Promise.resolve(); });
 
       expect(pill()?.textContent).toBe('Healthy');
     });
@@ -397,7 +397,7 @@ describe('PluginSettingsPage', () => {
       await userEvent.click(await screen.findByRole('switch', { name: 'Enable Demo inventory', checked: true }));
       await waitFor(() => expect(screen.getByTestId('plugin-health').textContent).toBe('Disabled'));
 
-      await act(async () => { slow.resolve!({ ok: true, state: 'healthy' }); });
+      await act(() => { slow.resolve!({ ok: true, state: 'healthy' });  return Promise.resolve(); });
 
       expect(pill()).toBeNull();
     });

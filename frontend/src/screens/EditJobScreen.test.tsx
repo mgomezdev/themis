@@ -113,7 +113,7 @@ const JOB_WITH_TOOL2 = apiJobDetails({
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 class FakeWS { onmessage: ((e: MessageEvent) => void) | null = null; close() {} }
-vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+vi.stubGlobal('WebSocket', FakeWS);
 
 // ── Render helper ─────────────────────────────────────────────────────────────
 

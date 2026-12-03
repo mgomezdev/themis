@@ -94,7 +94,7 @@ describe('loaded', () => {
   });
 
   it('is not a draft stage for any other stage, and promoting clears it', () => {
-    expect(run(initialBuilderState(), { type: 'loaded', project: { ...PROJECT, stage: 'planning' } as Project }).isDraftStage).toBe(false);
+    expect(run(initialBuilderState(), { type: 'loaded', project: { ...PROJECT, stage: 'planning' } }).isDraftStage).toBe(false);
     expect(run(initialBuilderState(), { type: 'loaded', project: PROJECT }, { type: 'promoted' }).isDraftStage).toBe(false);
   });
 });

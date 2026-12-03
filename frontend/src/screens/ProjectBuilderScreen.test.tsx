@@ -34,7 +34,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 /** One filament-type <select> per part (the editor's own `item-ask-*-type` control). */
 function typeSelects() {
-  return screen.getAllByLabelText('Filament type') as HTMLSelectElement[];
+  return screen.getAllByLabelText<HTMLSelectElement>('Filament type');
 }
 const toTab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
 
@@ -117,9 +117,9 @@ describe('ProjectBuilderScreen', () => {
     expect(screen.getByText(/Save the draft to set up its print groups/)).toBeTruthy();
     await toTab(/^Review/);
     expect(screen.getByText(/Save the draft to check and queue it/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Queue project' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Queue project' })).disabled).toBe(true);
     await toTab(/^Items/);
-    expect((screen.getByTestId('badge-new') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId<HTMLButtonElement>('badge-new')).disabled).toBe(true);
   });
 });
 
@@ -148,7 +148,7 @@ describe('ProjectBuilderScreen draft stage', () => {
     await screen.findByTitle('Remove');
     await toTab(/^Review/);
     await vi.waitFor(() => expect(mockFetch.mock.calls.some(c => String(c[0]) === '/api/v1/projects/5/review')).toBe(true));
-    const btn = screen.getByRole('button', { name: 'Queue project' }) as HTMLButtonElement;
+    const btn = screen.getByRole<HTMLButtonElement>('button', { name: 'Queue project' });
     expect(btn.disabled).toBe(true);
     expect(btn.title).toBe('Promote to planning before creating jobs');
   });

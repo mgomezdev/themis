@@ -52,21 +52,21 @@ function renderScreen() {
 let fetchMock: Mock<(...args: any[]) => Promise<Response>>;
 beforeEach(() => {
   vi.restoreAllMocks();
-  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'DELETE') return new Response('{"deleted":7,"projects_unlinked":2}', { status: 200 });
-    if (init?.method === 'PATCH') return new Response(JSON.stringify({ ...CUSTOMER, ...JSON.parse(init.body as string) }), { status: 200 });
-    if (url.endsWith('/api/v1/customers/7')) return new Response(JSON.stringify(CUSTOMER), { status: 200 });
-    if (url.endsWith('/api/v1/customers/7/payments')) return new Response(JSON.stringify(PAYMENTS), { status: 200 });
-    return new Response('{}', { status: 404 });
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') return Promise.resolve(new Response('{"deleted":7,"projects_unlinked":2}', { status: 200 }));
+    if (init?.method === 'PATCH') return Promise.resolve(new Response(JSON.stringify({ ...CUSTOMER, ...JSON.parse(init.body as string) }), { status: 200 }));
+    if (url.endsWith('/api/v1/customers/7')) return Promise.resolve(new Response(JSON.stringify(CUSTOMER), { status: 200 }));
+    if (url.endsWith('/api/v1/customers/7/payments')) return Promise.resolve(new Response(JSON.stringify(PAYMENTS), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 404 }));
   });
   vi.stubGlobal('fetch', fetchMock);
 });
 
 describe('CustomerDetailScreen', () => {
   it('treats a malformed payments response as no payments instead of crashing the page', async () => {
-    fetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(CUSTOMER), { status: 200 })
-        : new Response('{}', { status: 200 }));
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(CUSTOMER), { status: 200 })
+        : new Response('{}', { status: 200 })));
     renderScreen();
 
     expect(await within(await screen.findByTestId('payment-history')).findByText('No payments recorded yet.')).toBeTruthy();
@@ -80,9 +80,9 @@ describe('CustomerDetailScreen', () => {
         k, { ...w, expense_breakdown: k === 'all' ? { filament: 15.5, machine: 40, labour: 22.5, parts: 5 } : { filament: 3, machine: 0, labour: 0, parts: 0 } },
       ])) },
     };
-    fetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(withBreakdown), { status: 200 })
-        : new Response('[]', { status: 200 }));
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(withBreakdown), { status: 200 })
+        : new Response('[]', { status: 200 })));
     renderScreen();
 
     const table = within(await screen.findByTestId('financial-table'));
@@ -147,7 +147,7 @@ describe('CustomerDetailScreen', () => {
   });
 
   it('deletes after confirmation and returns to the list', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(
       <MemoryRouter initialEntries={['/customers/7']}>
         <Routes>
@@ -157,7 +157,7 @@ describe('CustomerDetailScreen', () => {
       </MemoryRouter>,
     );
     await userEvent.click(await screen.findByRole('button', { name: /delete/i }));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('2 projects are kept but unlinked'));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('2 projects are kept but unlinked'));
     expect(await screen.findByText('customer list')).toBeTruthy();
     expect(fetchMock.mock.calls.some(([u, i]) => u === '/api/v1/customers/7' && i?.method === 'DELETE')).toBe(true);
   });
@@ -165,7 +165,7 @@ describe('CustomerDetailScreen', () => {
   it('saves edited details with PATCH', async () => {
     renderScreen();
     const phone = await screen.findByDisplayValue('555-1234');
-    const save = screen.getByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: /save changes/i });
     expect(save.disabled).toBe(true);
     // Focus the mounted field before editing, allowing its initial saved-details
     // effect to settle just as it does before a real user types.

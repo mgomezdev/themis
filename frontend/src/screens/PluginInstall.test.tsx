@@ -51,7 +51,7 @@ describe('plugin installation UI', () => {
     expect(pv.textContent).toContain('file acme.zip');
     expect(pv.textContent).toContain('ab'.repeat(32));
     expect(screen.getByRole('alert').textContent).toMatch(/full access to Themis/);
-    const go = screen.getByRole('button', { name: 'Install' }) as HTMLButtonElement;
+    const go = screen.getByRole<HTMLButtonElement>('button', { name: 'Install' });
     expect(go.disabled).toBe(true);                                             // the warning must be accepted first
     expect(api.to('POST', '/api/v1/plugins/install/tok1/commit')).toEqual([]);
     await userEvent.click(screen.getByRole('checkbox'));
@@ -283,7 +283,7 @@ describe('plugin installation UI', () => {
     await screen.findByTestId('install-preview');
     await userEvent.click(screen.getByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Install' }));
-    const cancel = await screen.findByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+    const cancel = await screen.findByRole<HTMLButtonElement>('button', { name: 'Cancel' });
     expect(cancel.disabled).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(api.to('DELETE', '/api/v1/plugins/install/tok1')).toEqual([]);     // not discarded under the in-flight commit

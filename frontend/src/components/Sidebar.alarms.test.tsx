@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ enabled: false, url: null, has_api_key: false }), { status: 200 })));
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ enabled: false, url: null, has_api_key: false }), { status: 200 }))));
 });
 
 const renderBar = (alarmCount?: number, alarmWorst?: 'info' | 'warning' | 'error' | 'fatal' | null) => render(

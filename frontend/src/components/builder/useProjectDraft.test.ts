@@ -41,8 +41,8 @@ describe('useProjectDraft', () => {
     const reply = (body: unknown) => (jsonResponse(body));
     const { result, rerender } = renderHook(({ id }) => useProjectDraft(id, null), { initialProps: { id: 7 } });
     rerender({ id: 8 });
-    await act(async () => { pending['/api/v1/projects/8']!(reply({ ...PROJECT, id: 8, name: 'Eight' })); });
-    await act(async () => { pending['/api/v1/projects/7']!(reply(PROJECT)); });
+    await act(() => { pending['/api/v1/projects/8']!(reply({ ...PROJECT, id: 8, name: 'Eight' }));  return Promise.resolve(); });
+    await act(() => { pending['/api/v1/projects/7']!(reply(PROJECT));  return Promise.resolve(); });
     expect(result.current.state.draft.name).toBe('Eight');
   });
 

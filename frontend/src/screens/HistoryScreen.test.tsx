@@ -110,7 +110,7 @@ describe('HistoryScreen', () => {
 
     await screen.findByRole('dialog', { name: 'Print results' });
     // while the dialog is open no other job can be reported
-    expect((rowOf('b.3mf').getByRole('button', { name: 'Report results' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((rowOf('b.3mf').getByRole<HTMLButtonElement>('button', { name: 'Report results' })).disabled).toBe(true);
     expect(screen.queryByText('other.stl')).toBeNull();   // only parts on this plate
     await userEvent.clear(screen.getByLabelText('Failed gear.stl'));
     await userEvent.type(screen.getByLabelText('Failed gear.stl'), '1');
@@ -135,7 +135,7 @@ describe('HistoryScreen', () => {
     await userEvent.click(rowOf('f.3mf').getByRole('button', { name: 'Report results' }));
 
     await screen.findByText('This print ended in a failure — adjust if some parts are usable.');
-    expect((screen.getByLabelText('Failed gear.stl') as HTMLInputElement).value).toBe('3');
+    expect((screen.getByLabelText<HTMLInputElement>('Failed gear.stl')).value).toBe('3');
     await userEvent.click(screen.getByRole('button', { name: 'Save results' }));
     await screen.findByText('These parts are already being reprinted');
     expect(screen.getByRole('dialog', { name: 'Print results' })).toBeTruthy();

@@ -2,7 +2,7 @@
 // what the objects are. BIZ-404 (closeout) and BIZ-396 (skip objects) convert their own data into a Plate.
 import { describe, expect, it } from 'vitest';
 
-const sources = import.meta.glob('./*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob<string>('./*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
 const prod = Object.entries(sources).filter(([p]) => !/\.test\.tsx?$/.test(p));
 const imports = (text: string) => [...text.matchAll(/^\s*import[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
 // Words that would mean a Themis domain concept leaked in. A comment saying "no job" is a leak too: keep it neutral.

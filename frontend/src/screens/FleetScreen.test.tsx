@@ -336,7 +336,7 @@ describe('FleetScreen', () => {
 
     // "Model-specific" becomes checked and the vendor/model resolve automatically,
     // proving the pre-fill actually ran (not just that the form renders blank).
-    await waitFor(() => expect((screen.getByLabelText(/model-specific/i) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByLabelText<HTMLInputElement>(/model-specific/i)).checked).toBe(true));
     await waitFor(() => expect(screen.getByRole('option', { name: 'Elegoo', selected: true } as never)).toBeInTheDocument());
   });
 
@@ -352,7 +352,7 @@ describe('FleetScreen', () => {
 
     await waitFor(() => expect(
       (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
-        (c: unknown[]) => typeof c[0] === 'string' && (c[0] as string) === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/complete`
+        (c: unknown[]) => typeof c[0] === 'string' && (c[0]) === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/complete`
           && (c[1] as RequestInit)?.method === 'POST'
       )
     ).toBe(true));
@@ -515,7 +515,7 @@ describe('FleetScreen — edit printer machine rate', () => {
   it('keeps Save disabled when the printer failed to load, so a blank form cannot wipe the machine rate', async () => {
     const calls = await openEdit(() => Promise.reject(new Error('boom')));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const save = await screen.findByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(calls.some(([u]) => /printers\/2$/.test(u))).toBe(true));
     expect(save.disabled).toBe(true);
     fireEvent.click(save);
@@ -524,7 +524,7 @@ describe('FleetScreen — edit printer machine rate', () => {
 
   it('enables Save once loaded and sends the stored machine rate back unchanged', async () => {
     const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, machine_rate_per_hour: 4.5 })));
-    const save = await screen.findByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
@@ -555,9 +555,9 @@ describe('FleetScreen — edit printer quiet hours', () => {
 
   it('loads the stored window and saves an edited one', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, quiet_start: '22:00', quiet_end: '06:00' });
-    const start = await screen.findByLabelText('Quiet hours start') as HTMLInputElement;
+    const start = await screen.findByLabelText<HTMLInputElement>('Quiet hours start');
     await waitFor(() => expect(start.value).toBe('22:00'));
-    expect((screen.getByLabelText('Quiet hours end') as HTMLInputElement).value).toBe('06:00');
+    expect((screen.getByLabelText<HTMLInputElement>('Quiet hours end')).value).toBe('06:00');
 
     fireEvent.change(start, { target: { value: '23:30' } });
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
@@ -569,7 +569,7 @@ describe('FleetScreen — edit printer quiet hours', () => {
 
   it('Clear removes the window, and a half-filled one is saved as none', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, quiet_start: '22:00', quiet_end: '06:00' });
-    await waitFor(() => expect((screen.getByLabelText('Quiet hours start') as HTMLInputElement).value).toBe('22:00'));
+    await waitFor(() => expect((screen.getByLabelText<HTMLInputElement>('Quiet hours start')).value).toBe('22:00'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     fireEvent.change(screen.getByLabelText('Quiet hours start'), { target: { value: '21:00' } });   // only one side
@@ -620,18 +620,18 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
   });
 
   it('flags a printer that collected waived parts, and says when it stopped taking work (BIZ-365)', async () => {
-    let p: FleetPrinter = { ...PRINTER_1, waived_parts: 2, waiver_flag: true, waiver_stopped: false } as FleetPrinter;
+    let p: FleetPrinter = { ...PRINTER_1, waived_parts: 2, waiver_flag: true, waiver_stopped: false };
     stubFleetApi(() => p);
     const { unmount } = render(<FleetScreen />);
     expect((await screen.findAllByTestId('waiver-badge'))[0]!.textContent).toBe('Check: 2 waived');
     unmount();
-    p = { ...p, waiver_stopped: true } as FleetPrinter;
+    p = { ...p, waiver_stopped: true };
     render(<FleetScreen />);
     expect((await screen.findAllByTestId('waiver-badge'))[0]!.textContent).toBe('Stopped: 2 waived');
   });
 
   it('shows no waiver badge below the thresholds', async () => {
-    stubFleetApi(() => ({ ...PRINTER_1, waived_parts: 2, waiver_flag: false, waiver_stopped: false }) as FleetPrinter);
+    stubFleetApi(() => ({ ...PRINTER_1, waived_parts: 2, waiver_flag: false, waiver_stopped: false }));
     render(<FleetScreen />);
     await screen.findAllByText('Forge');
     expect(screen.queryByTestId('waiver-badge')).toBeNull();
@@ -708,7 +708,7 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     fireEvent.click(await screen.findByRole('button', { name: /reconnect/i }));
 
     await waitFor(() => expect(calls).toContainEqual({ url: '/api/v1/printers/1/reconnect', method: 'POST' }));
-    await waitFor(() => expect((screen.getByRole('button', { name: /reconnect/i }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole<HTMLButtonElement>('button', { name: /reconnect/i })).disabled).toBe(false));
     expect(fleetGets(calls)).toBe(before);
   });
 
@@ -791,7 +791,7 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
     JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
   const save = async () => {
-    const btn = await screen.findByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+    const btn = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(btn.disabled).toBe(false));
     fireEvent.click(btn);
   };
@@ -808,7 +808,7 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
   it('offers only enabled gcode.produce plugins and saves the chosen one', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, preferred_slicer_plugin_id: null },
       [plugin('laminus', 'Laminus'), plugin('other', 'Other Slicer'), plugin('off', 'Off Slicer', false), plugin('bambu', 'Bambu', true, 'printer.client')]);
-    const select = await screen.findByLabelText(/slice jobs for this printer with/i) as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>(/slice jobs for this printer with/i);
     expect([...select.options].map(o => o.value)).toEqual(['', 'laminus', 'other']);
     fireEvent.change(select, { target: { value: 'other' } });
     await save();
@@ -818,7 +818,7 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
 
   it('shows a stored preference whose plugin is gone, and choosing the default clears it with null', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, preferred_slicer_plugin_id: 'gone' }, [plugin('laminus', 'Laminus')]);
-    const select = await screen.findByLabelText(/slice jobs for this printer with/i) as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>(/slice jobs for this printer with/i);
     await waitFor(() => expect(select.value).toBe('gone'));
     expect(screen.getByRole('option', { name: /gone \(disabled or removed\)/ })).toBeTruthy();
     fireEvent.change(select, { target: { value: '' } });
@@ -865,7 +865,7 @@ describe('FleetScreen — edit printer nozzle variant', () => {
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
     JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
   const save = async () => {
-    const btn = await screen.findByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+    const btn = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(btn.disabled).toBe(false));
     fireEvent.click(btn);
   };
@@ -882,7 +882,7 @@ describe('FleetScreen — edit printer nozzle variant', () => {
 
   it('lists only the variants the printer\'s model has a profile for, the default first, and saves the chosen nozzle', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, ...SLICING });
-    const select = await screen.findByLabelText('Nozzle fitted') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Nozzle fitted');
     await waitFor(() => expect([...select.options].map(o => o.textContent)).toEqual(
       ['Model default (0.4mm)', '0.4mm · ECC 0.4', '0.4mm high-flow · ECC 0.4 HF', '0.6mm · ECC 0.6']));
     expect(screen.getByText('ECC 0.4')).toBeInTheDocument();                 // what it slices with now
@@ -896,7 +896,7 @@ describe('FleetScreen — edit printer nozzle variant', () => {
 
   it('shows a stored variant, and going back to the model default saves null', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, ...SLICING, nozzle_variant: { diameter_mm: 0.4, flow: 'high_flow' }, machine_profile: 'ECC 0.4 HF' });
-    const select = await screen.findByLabelText('Nozzle fitted') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Nozzle fitted');
     await waitFor(() => expect(select.value).toBe('0.4|high_flow'));
 
     fireEvent.change(select, { target: { value: '' } });
@@ -908,7 +908,7 @@ describe('FleetScreen — edit printer nozzle variant', () => {
 
   it('sends the stored variant back unchanged when it is not touched', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, ...SLICING, nozzle_variant: { diameter_mm: 0.6, flow: 'standard' } });
-    await waitFor(() => expect((screen.getByLabelText('Nozzle fitted') as HTMLSelectElement).value).toBe('0.6|standard'));
+    await waitFor(() => expect((screen.getByLabelText<HTMLSelectElement>('Nozzle fitted')).value).toBe('0.6|standard'));
     await save();
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
     expect(patchBody(calls).nozzle_variant).toEqual({ diameter_mm: 0.6, flow: 'standard' });
