@@ -1,17 +1,26 @@
 """A preference only ranks printers already eligible for the job; it never adds targets."""
+from __future__ import annotations
+# intra-package: reads queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import Job, JobPrinterConfig, Printer, UploadedFile
+from ...models import Job, JobPrinterConfig, Printer, ProjectGroup, UploadedFile
 from .. import filament_matching, gcode_eligibility, scheduling, slicer_intent
 from ..library_scanner import is_presliced_file
 from ...enums import JobStatus
 
+if TYPE_CHECKING:
+    from ..queue_engine import QueueEngine
 
-def allowed(preference, printer):
+
+def allowed(preference: Mapping[str, Any] | None, printer: Printer) -> bool:
     return not preference or not preference.get("strict") or slicer_intent.rank(preference,printer) < len(preference["entries"])
 
 
-async def defer(engine, session, job, printer):
+async def defer(engine: QueueEngine, session: AsyncSession, job: Job, printer: Printer) -> bool:
     preference = job.printer_preference
     if not preference:
         return False
@@ -26,6 +35,7 @@ async def defer(engine, session, job, printer):
     rows = (await session.execute(select(JobPrinterConfig,Printer).join(Printer,Printer.id == JobPrinterConfig.printer_id)
         .where(JobPrinterConfig.job_id == job.id))).all()
     source = await session.get(UploadedFile,job.uploaded_file_id)
+    assert source is not None  # a queued job always has its source file (the line below would raise on None anyway)
     for config,candidate in rows:
         if candidate.id == printer.id or slicer_intent.rank(preference,candidate) >= current:
             continue
@@ -63,7 +73,7 @@ async def defer(engine, session, job, printer):
     return False
 
 
-async def defer_pool(engine,session,group,printer):
+async def defer_pool(engine: QueueEngine, session: AsyncSession, group: ProjectGroup, printer: Printer) -> bool:
     import app.services.queue_engine as qe
     from .. import pools
     preference = group.printer_preference

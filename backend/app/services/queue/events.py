@@ -3,7 +3,10 @@
 Methods of `QueueEngine` (app/services/queue_engine.py), which inherits this mixin: `self` is the engine. Names that
 module defines, and the collaborators tests replace there, are read as `_qe.<name>` at call time. See README.md here.
 """
+# intra-package: the mixins read queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
+from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...models import (
@@ -24,7 +27,7 @@ from ...ids import JobId, PrinterId
 
 
 class EventsMixin(EngineContract):
-    async def _publish_job_event(self, name: str, job_id: JobId, printer_id: PrinterId | None, origin: str | None, payload: dict, *, dedup: str) -> None:
+    async def _publish_job_event(self, name: str, job_id: JobId, printer_id: PrinterId | None, origin: str | None, payload: dict[str, Any], *, dedup: str) -> None:
         """Best-effort notice for a job transition (`job.failed` / `job.blocked`): core publishes, the origin says who reported it. A
         publication error is a bug in core, logged and never raised into the state change that already committed."""
         try:
@@ -51,14 +54,15 @@ class EventsMixin(EngineContract):
             _qe.logger.exception("Failed to dispatch webhooks for job %s", job_id)
 
     @staticmethod
-    async def _job_webhook_fields(session: AsyncSession, job_id: JobId) -> dict:
+    async def _job_webhook_fields(session: AsyncSession, job_id: JobId) -> dict[str, Any]:
         """What a companion app needs to correlate a job event with its own record: the project, its source app and external ref."""
         job = await session.get(Job, job_id)
         project = await session.get(Project, job.project_id) if job is not None and job.project_id is not None else None
         if project is None:
             return {}
-        return {k: v for k, v in (("project_id", project.id), ("source_app", project.source_app),
-                                  ("external_ref", project.external_ref)) if v is not None}
+        fields: dict[str, Any] = {k: v for k, v in (("project_id", project.id), ("source_app", project.source_app),
+                                                    ("external_ref", project.external_ref)) if v is not None}
+        return fields
 
     async def _fire_notifications(
         self, job_id: JobId, event: str, printer_id: PrinterId | None = None, reason: str | None = None, event_id: str | None = None,

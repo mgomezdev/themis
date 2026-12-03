@@ -3,6 +3,8 @@
 Methods of `QueueEngine` (app/services/queue_engine.py), which inherits this mixin: `self` is the engine. Names that
 module defines, and the collaborators tests replace there, are read as `_qe.<name>` at call time. See README.md here.
 """
+# intra-package: the mixins read queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -178,7 +180,7 @@ class LivenessMixin(EngineContract):
             if fit.unmatched_filaments:
                 unmatched[str(printer.id)] = fit.unmatched_filaments
                 entries = {e.get("model_filament"): e for e in config.filament_map or []}
-                failures = []
+                failures: list[str] = []
                 for mf in fit.unmatched_filaments:
                     entry = entries.get(mf)
                     ask = filament_tuple.describe(filament_matching.entry_ask(entry) if entry is not None
@@ -200,7 +202,7 @@ class LivenessMixin(EngineContract):
         it. A job this sweep blocked is released back to `queued` as soon as a match exists (a printer added or back, filament
         loaded). Blocks with any other cause are left alone."""
         cutoff = await self._dead_after_minutes()
-        if not isinstance(self._mgr.liveness(PrinterId(0), cutoff), (str, type(None))):
+        if not isinstance(self._mgr.liveness(PrinterId(0), cutoff), (str, type(None))):  # pyright: ignore[reportUnnecessaryIsInstance] -- defensive: test doubles may return a non-str
             return                                           # a manager that cannot report liveness: no basis to decide
         now = _qe._now()
         async with self._factory() as session:

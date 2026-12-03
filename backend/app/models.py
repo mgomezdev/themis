@@ -11,7 +11,7 @@ class SlicerSend(Base):
     send_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     source_app: Mapped[str] = mapped_column(String(32))
     request_hash: Mapped[str] = mapped_column(String(64))
-    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(40))
 
 
@@ -20,8 +20,8 @@ class Printer(Base):
 
     id: Mapped[PrinterId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
-    topology: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    topology_config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    topology: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    topology_config: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     topology_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     topology_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     printer_type: Mapped[str] = mapped_column(String(50))
@@ -38,7 +38,7 @@ class Printer(Base):
     # and printers with no registered model. Normally NULL: the profile comes from `printer_model_slicer_profiles` + `nozzle_variant`.
     machine_profile_override: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # The physical nozzle, {"diameter_mm": 0.6, "flow": "standard"|"high_flow"}; NULL = the model's default variant (BIZ-294).
-    nozzle_variant: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    nozzle_variant: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     queue_on: Mapped[bool] = mapped_column(Boolean, default=True)
     # Why Themis switched this printer's queue off by itself (failed prints in a row); cleared when the queue is switched on.
@@ -61,7 +61,7 @@ class Printer(Base):
     preferred_slicer_plugin_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # This printer's slicer setting overrides ({curated key: value}, e.g. brim type); the job's overrides and the project file's own
     # preset changes win over them (services/slice_overrides). NULL = none.
-    slice_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    slice_overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # BIZ-358: the process preset a "Printer default" job config (print_profile == "") slices with; NULL = none set.
     default_process_profile: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     # BIZ-358: takes jobs in any loaded colour but never a multicolour one (filament_map of 2+ colours).
@@ -195,10 +195,10 @@ class SlicedVersion(Base):
     machine_preset: Mapped[str] = mapped_column(String(255))
     process_preset: Mapped[str] = mapped_column(String(512))
     filament_presets: Mapped[list[Any]] = mapped_column(JSON, default=list)
-    nozzle_sizes_mm: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    nozzle_sizes_mm: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     extra_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     tool_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     artifact_kind: Mapped[str] = mapped_column(String(16))   # gcode | gcode_3mf
     cache_key: Mapped[str] = mapped_column(String(64), index=True)
     provider_plugin_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
@@ -208,7 +208,7 @@ class SlicedVersion(Base):
     filament_color: Mapped[str] = mapped_column(String(20), default="any")
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     created_from_job_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # plain int: jobs get deleted
     created_at: Mapped[str] = mapped_column(String(32))
 
@@ -254,8 +254,8 @@ class Order(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
-    min_bed_mm: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    printer_preference: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    printer_preference: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     # Never reuse an id: events, webhooks and logs name a job by it (v054).
@@ -271,10 +271,10 @@ class Job(Base):
     project_id: Mapped[Optional[ProjectId]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     block_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Printer id -> all unmatched model filament numbers, captured by the fleet-wide block sweep.
-    unmatched_filaments: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    unmatched_filaments: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # The user confirmed sending a pre-sliced file whose machine eligibility is unknown (BIZ-263).
     eligibility_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
     completed_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
@@ -285,7 +285,7 @@ class Job(Base):
     # --- Actual values (set at production slice time, before GcodeFile deleted) ---
     actual_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     actual_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    actual_filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    actual_filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     deduction_skipped: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     # Why filament usage was not recorded for this job (inventory tracking suspended / no starting weight); null otherwise.
     deduction_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -297,8 +297,8 @@ class Job(Base):
     estimate_status: Mapped[Optional[EstimateStatus]] = mapped_column(String(20), nullable=True)
     estimate_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     estimate_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    estimate_filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
-    estimate_preset_label: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    estimate_filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    estimate_preset_label: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # Manually-entered cost of the filament used for this job, for profit/loss reporting.
     filament_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # The printer this job actually ran on. Unlike assigned_printer_id it survives failure/cancel, so fleet
@@ -318,11 +318,11 @@ class Job(Base):
     # version leaves a pointer that resolves to nothing, never to a newer, unrelated version.
     sliced_version_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Latest cache decision + save outcome, for debugging (shape: services/slice_cache.py).
-    slice_cache_info: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    slice_cache_info: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class JobPrinterConfig(Base):
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     __tablename__ = "job_printer_configs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -344,10 +344,10 @@ class JobPrinterConfig(Base):
     ask_subtype: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ask_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     tool_index: Mapped[Optional[int]] = mapped_column(nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     # The slots chosen at claim time (`[{model_filament, slot}]`, filament_matching.SlotUse): slicing, the print and the spool
     # deduction all follow this plan instead of re-matching a slot list that may have changed since.
-    slot_plan: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    slot_plan: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     topology_revision: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     slice_failed: Mapped[bool] = mapped_column(Boolean, default=False)
     slice_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -365,7 +365,7 @@ class JobPrinterConfig(Base):
 
 
 class JobModelTarget(Base):
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     """A job eligible on *any* printer of the model `model_uuid` (BIZ-294; was keyed by the printers' machine profile). The queue
     engine materializes it into per-printer `JobPrinterConfig` rows (services/model_targets.py), so everything
     downstream keeps looking configs up by (job, printer). Slot-specific asks (tool_index) don't apply here."""
@@ -388,7 +388,7 @@ class JobModelTarget(Base):
     ask_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ask_subtype: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ask_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
 
 
 class GcodeFile(Base):
@@ -402,7 +402,7 @@ class GcodeFile(Base):
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # The slicing-cache key inputs this artifact was sliced from (slice_cache.CacheKeyInputs.as_dict; null for a
     # pre-sliced file or an uncacheable source) — so a job flagged "save" after slicing can still be saved (BIZ-192).
-    slice_inputs: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    slice_inputs: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class QueueConfig(Base):
@@ -470,9 +470,9 @@ class SpoolmanConfig(Base):
     # Low-inventory alerts (event `spool.low`): grams below which a spool alerts. A per-filament override
     # ({spoolman filament id (str): grams}) wins over the default; neither set = no alerts.
     low_stock_default_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    low_stock_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    low_stock_overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # Spool ids already alerted while below their threshold, so each drop alerts once (cleared on refill).
-    low_stock_alerted: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    low_stock_alerted: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
 
 
 class Customer(Base):
@@ -544,7 +544,7 @@ class Project(Base):
 
 class ProjectItem(Base):
     __tablename__ = "project_items"
-    min_bed_mm: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
@@ -617,7 +617,7 @@ class PartWaiver(Base):
 
 
 class ProjectGroup(Base):
-    printer_preference: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    printer_preference: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     """An ordered print group of a project (BIZ-360): which printers take its jobs (`targets`), the bed envelope it packs for, and
     the colour rule. Exactly one per project is the Default Group (renamable, never deleted; new items land in it)."""
     __tablename__ = "project_groups"
@@ -639,13 +639,13 @@ class ProjectGroup(Base):
     max_parts: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     queue_position: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # Process intent for future generated/claimed jobs, copied into each job at creation.
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class ProjectGroupTarget(Base):
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     filament_profile: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     """One eligibility entry of a group: `target_key` is the shared selection key (`<printer id>`, `model:<uuid>`, `any`) and
     `process_profile` the process preset its jobs slice with ("" = the printer's own default, BIZ-358)."""
     __tablename__ = "project_group_targets"
@@ -936,8 +936,8 @@ class InventoryConfig(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     deduct_on_complete: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     low_stock_default_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    low_stock_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)     # {"spoolman:3": 40.0}
-    low_stock_alerted: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)       # ["spoolman:7"]
+    low_stock_overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)     # {"spoolman:3": 40.0}
+    low_stock_alerted: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)       # ["spoolman:7"]
 
 
 class JobSpoolSnapshot(Base):
@@ -1071,7 +1071,7 @@ class IdempotencyKey(Base):
     request_hash: Mapped[str] = mapped_column(String(64))
     state: Mapped[str] = mapped_column(String(12), default="in_progress", server_default="in_progress")   # in_progress | done | partial
     status_code: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    response: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    response: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     # GH #246: the request that holds an in-progress claim (a takeover replaces it); only that request may finish it.
     claim_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)

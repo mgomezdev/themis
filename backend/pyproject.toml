@@ -86,6 +86,8 @@ ignore = ["E702", "E731", "E741"]
 [tool.pyright]
 include = ["app"]
 typeCheckingMode = "standard"
+# The queue package is held to strict mode (no Unknown types); the rest stays standard.
+strict = ["app/services/queue"]
 pythonVersion = "3.11"
 venvPath = "."
 venv = ".venv"

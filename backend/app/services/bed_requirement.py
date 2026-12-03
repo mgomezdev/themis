@@ -1,5 +1,14 @@
 """The same stored footprint excludes small printers at target expansion and claim time."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from ..models import Printer
 
 
 class MinBed(BaseModel):
@@ -9,7 +18,7 @@ class MinBed(BaseModel):
     z: float | None = Field(default=None, ge=0)
 
 
-async def reason(session, requirement, printer):
+async def reason(session: AsyncSession, requirement: Mapping[str, float | None] | None, printer: Printer) -> str | None:
     if not requirement:
         return None
     from .project_review import bed_height, fits

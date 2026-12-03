@@ -3,7 +3,7 @@ import asyncio
 import logging
 import time
 from dataclasses import asdict
-from typing import Callable
+from typing import Any, Callable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -298,7 +298,7 @@ class PrinterManager:
     def load_awaiting_plate_clear(self, printer_ids: set[PrinterId]) -> None:
         self._awaiting_plate_clear = printer_ids.copy()
 
-    def get_normalized_state(self, printer_id: PrinterId) -> dict:
+    def get_normalized_state(self, printer_id: PrinterId) -> dict[str, Any]:
         client = self._clients[printer_id]
         state = client.serialize_state(printer_id)
         # Override connected with the client-level property (authoritative source)

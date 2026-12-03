@@ -3,6 +3,8 @@
 Methods of `QueueEngine` (app/services/queue_engine.py), which inherits this mixin: `self` is the engine. Names that
 module defines, and the collaborators tests replace there, are read as `_qe.<name>` at call time. See README.md here.
 """
+# intra-package: the mixins read queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
 import asyncio
 import shutil
@@ -80,9 +82,9 @@ class EstimatesMixin(EngineContract):
         filament_profiles: list[str] = []
         print_profile: str | None = None
         printer_name: str | None = None
-        preset_label: dict | None = None
-        estimate_extra: dict = {}
-        estimate_printer_overrides: dict = {}
+        preset_label: dict[str, Any] | None = None
+        estimate_extra: dict[str, Any] = {}
+        estimate_printer_overrides: dict[str, Any] = {}
 
         async with self._factory() as session:
             job = await session.get(Job, job_id)
@@ -180,9 +182,9 @@ class EstimatesMixin(EngineContract):
             provider_id=provider_id,
         )
 
-        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        fut: asyncio.Future[str] = asyncio.get_running_loop().create_future()
 
-        async def _do_estimate_slice():
+        async def _do_estimate_slice() -> None:
             try:
                 async with self._factory() as s:
                     j = await s.get(Job, job_id)
@@ -276,9 +278,9 @@ class EstimatesMixin(EngineContract):
         _do_upload_and_print also depends on for upload_file/start_print, so
         finished jobs could sit in "uploading" for minutes behind a verify-slice."""
         loop = asyncio.get_running_loop()
-        fut: asyncio.Future = loop.create_future()
+        fut: asyncio.Future[str] = loop.create_future()
 
-        async def _do_verify_slice():
+        async def _do_verify_slice() -> None:
             try:
                 result = await asyncio.to_thread(self._slicer.slice, req, output_dir)
                 if not fut.done():

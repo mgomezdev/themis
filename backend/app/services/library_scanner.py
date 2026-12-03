@@ -47,7 +47,7 @@ def presliced_suffix(name: str | None) -> str:
     return SLICED_ARCHIVE_SUFFIX if file_kind(name) == "gcode_3mf" else ".gcode"
 
 
-def is_presliced_file(uploaded_file) -> bool:
+def is_presliced_file(uploaded_file: UploadedFile | None) -> bool:
     """A pre-sliced file (.gcode or a .gcode.3mf sliced archive): jobs on it skip slicing and are printed as-is
     (BIZ-188, BIZ-190)."""
     return bool(uploaded_file) and is_presliced_name(uploaded_file.original_filename)
@@ -89,7 +89,7 @@ def fresh_content_hash(store: ArtifactStore, key: str, row_hash: str, row_size: 
         return None
 
 
-async def refresh_content_hash(row, store: ArtifactStore) -> bool:
+async def refresh_content_hash(row: UploadedFile, store: ArtifactStore) -> bool:
     """Bring `row`'s content_hash/size/mtime up to date with the stored artifact (caller commits). True if it changed."""
     fresh = await asyncio.to_thread(
         fresh_content_hash, store, row.relative_path, row.content_hash, row.size_bytes, row.mtime)

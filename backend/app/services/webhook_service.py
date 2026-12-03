@@ -18,7 +18,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
-from typing import Literal, overload
+from typing import Any, Literal, overload
 from urllib.parse import urlsplit, urlunsplit
 from datetime import datetime, timezone
 
@@ -182,7 +182,7 @@ async def destinations_for(session: AsyncSession, event: str) -> list[WebhookDes
     return [d for d in rows if d.url and (not d.events or event in d.events)]
 
 
-async def dispatch(session: AsyncSession, event: str, job_id: int | None = None, extra: dict | None = None, *,
+async def dispatch(session: AsyncSession, event: str, job_id: int | None = None, extra: dict[str, Any] | None = None, *,
                    event_id: str | None = None) -> int:
     """Send `event` to every enabled destination subscribed to it (one shared `event_id`). Returns how many were scheduled."""
     destinations = await destinations_for(session, event)
