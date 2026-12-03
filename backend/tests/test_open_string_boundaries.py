@@ -46,8 +46,12 @@ def test_an_unknown_value_maps_to_the_default_and_is_logged_once_per_distinct_va
 
 def test_an_alarm_with_an_unknown_severity_becomes_info(caplog):
     caplog.set_level(logging.WARNING, logger="app")
-    assert Alarm(code="A", severity="catastrophic", message="m").severity == "info"
-    assert Alarm(code="A", severity=None, message="m").severity == "info"                  # type: ignore[arg-type]  # a plugin can send anything
+    assert Alarm(code="A", severity="catastrophic", message="m").severity == "fatal"        # unknown fails safe to the highest
+    assert Alarm(code="A", severity=None, message="m").severity == "fatal"                 # type: ignore[arg-type]  # a plugin can send anything
+    table = {"critical": "fatal", "FATAL": "fatal", "err": "error", "failure": "fatal", "emergency": "fatal", "alert": "fatal",
+             "Warning": "warning", "warn": "warning", "caution": "warning", "notice": "info", "debug": "info",
+             "informational": "info", "ok": "info", " Info ": "info", "gibberish": "fatal"}
+    assert {k: Alarm(code="A", severity=k, message="m").severity for k in table} == table
     assert [Alarm(code="A", severity=s, message="m").severity for s in SEVERITIES] == list(SEVERITIES)
     assert any("alarm severity" in w and "catastrophic" in w for w in _warnings(caplog))
 
@@ -55,11 +59,11 @@ def test_an_alarm_with_an_unknown_severity_becomes_info(caplog):
 async def test_reconcile_stores_info_for_a_plugin_reported_unknown_severity_and_escalation_still_works(session_factory, create_printer):
     pid = await create_printer()
     async with session_factory() as s:
-        announced = await alarm_service.reconcile(s, pid, [Alarm(code="X", severity="apocalyptic", message="m")])
-        assert [a.severity for a in announced] == ["info"]
+        announced = await alarm_service.reconcile(s, pid, [Alarm(code="X", severity="warn", message="m")])
+        assert [a.severity for a in announced] == ["warning"]
     async with session_factory() as s:
-        again = await alarm_service.reconcile(s, pid, [Alarm(code="X", severity="fatal", message="m")])
-        assert [a.severity for a in again] == ["fatal"]                                    # "info" -> "fatal" is an escalation
+        again = await alarm_service.reconcile(s, pid, [Alarm(code="X", severity="critical", message="m")])
+        assert [a.severity for a in again] == ["fatal"]                                    # "warning" -> "fatal" is an escalation
 
 
 async def test_alarm_routes_and_fleet_badge_serve_every_severity_and_the_unknown_one_as_info(client, session_factory, create_printer):
@@ -69,14 +73,14 @@ async def test_alarm_routes_and_fleet_badge_serve_every_severity_and_the_unknown
             await alarm_service.reconcile(s, pid, [Alarm(code=f"C_{sev}", severity=sev, message="m")])
 
     listed = {a["code"]: a["severity"] for a in (await client.get("/api/v1/alarms")).json()}
-    assert listed == {"C_info": "info", "C_warning": "warning", "C_error": "error", "C_fatal": "fatal", "C_bogus": "info"}
+    assert listed == {"C_info": "info", "C_warning": "warning", "C_error": "error", "C_fatal": "fatal", "C_bogus": "fatal"}
     summary = (await client.get("/api/v1/alarms/summary")).json()
     assert summary["worst"] == "fatal"
     assert {p["printer_id"]: p["worst"] for p in summary["printers"]} == {
         printers["info"]: "info", printers["warning"]: "warning", printers["error"]: "error", printers["fatal"]: "fatal",
-        printers["bogus"]: "info"}
+        printers["bogus"]: "fatal"}
     fleet = {p["id"]: p["alarm_severity"] for p in (await client.get("/api/v1/fleet")).json()}
-    assert fleet[printers["fatal"]] == "fatal" and fleet[printers["bogus"]] == "info"
+    assert fleet[printers["fatal"]] == "fatal" and fleet[printers["bogus"]] == "fatal"
 
 
 # ---- plugin ui.mode / ui.nav_placement / capability mode --------------------------------------------------------------------------

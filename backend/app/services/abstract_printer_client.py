@@ -60,6 +60,27 @@ Severity = Literal["info", "warning", "error", "fatal"]
 SEVERITIES: tuple[Severity, ...] = get_args(Severity)           # ascending
 
 
+_SEVERITY_SYNONYMS: dict[str, Severity] = {
+    "critical": "fatal", "err": "error", "failure": "fatal", "emergency": "fatal", "alert": "fatal",
+    "warn": "warning", "caution": "warning",
+    "notice": "info", "debug": "info", "informational": "info", "ok": "info",
+}
+
+
+def normalize_severity(value: object) -> Severity:
+    """A plugin-reported severity as a member of SEVERITIES. Case-insensitive; common synonyms map explicitly (`critical` -> `fatal`,
+    `warn` -> `warning`, `notice` -> `info`). Anything else FAILS SAFE to the highest severity, never `info`: a serious alarm in an
+    unknown vocabulary must not be demoted. The unknown case logs a one-time warning."""
+    key = value.strip().lower() if isinstance(value, str) else None
+    for known in SEVERITIES:
+        if key == known:
+            return known
+    if key is not None and key in _SEVERITY_SYNONYMS:
+        return _SEVERITY_SYNONYMS[key]
+    coerce_closed(value, (), SEVERITIES[-1], what="alarm severity")        # the one-time warning
+    return SEVERITIES[-1]
+
+
 @dataclass(frozen=True)
 class Alarm:
     """A problem a printer currently reports, in the shape every vendor is normalised to. `code` is the stable
@@ -71,9 +92,10 @@ class Alarm:
     help_url: str | None = None
 
     def __post_init__(self) -> None:
-        # A plugin reports its own severity and nothing downstream validates it: an unknown one becomes "info" (the lowest) here,
-        # at the single place every vendor's alarm is built, so the stored row and every response carry a member of SEVERITIES.
-        object.__setattr__(self, "severity", coerce_closed(self.severity, SEVERITIES, "info", what="alarm severity"))
+        # A plugin reports its own severity and nothing downstream validates it: normalise it (synonyms mapped, an unknown one fails
+        # safe to the highest) here, at the single place every vendor's alarm is built, so the stored row and every response carry a
+        # member of SEVERITIES.
+        object.__setattr__(self, "severity", normalize_severity(self.severity))
 
 
 @dataclass

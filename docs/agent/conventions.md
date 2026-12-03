@@ -166,7 +166,7 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
 - **Closed response strings are `Literal`s** (`backend/app/api/schemas/literals.py`), and a value is only typed that way once it is validated
   where it ENTERS: a request body is a `Literal` (422 on a stranger; check the frontend and documented clients first); a plugin- or
   provider-supplied value (alarm `severity`, a manifest's `ui.mode` / `nav_placement` / capability `mode`, a slicing provider's nozzle
-  `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default plus a
+  `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default (alarm severity fails safe to the HIGHEST, never `info`) plus a
   one-time warning, never a crash and never a refused plugin load. A stored column that had no write validation gets a data migration
   (v085) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
 - **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`; `SpoolId`/`MaterialId` name provider-owned

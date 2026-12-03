@@ -10,7 +10,7 @@ async def test_v085_normalises_unknown_values_keeps_members_and_is_idempotent(tm
     try:
         async with engine.begin() as conn:
             await conn.execute(text("CREATE TABLE printer_alarms (id INTEGER PRIMARY KEY, severity TEXT NOT NULL)"))
-            await conn.execute(text("INSERT INTO printer_alarms VALUES (1,'info'),(2,'warning'),(3,'error'),(4,'fatal'),(5,'CRITICAL'),(6,'')"))
+            await conn.execute(text("INSERT INTO printer_alarms VALUES (1,'info'),(2,'warning'),(3,'error'),(4,'fatal'),(5,'CRITICAL'),(6,''),(7,'Warning'),(8,'gibberish'),(9,'warn')"))
             await conn.execute(text("CREATE TABLE projects (id INTEGER PRIMARY KEY, order_type TEXT NOT NULL)"))
             await conn.execute(text("INSERT INTO projects VALUES (1,'customer'),(2,'internal'),(3,'standard')"))
             await conn.execute(text("CREATE TABLE orders (id INTEGER PRIMARY KEY, order_type TEXT NOT NULL)"))
@@ -24,7 +24,7 @@ async def test_v085_normalises_unknown_values_keeps_members_and_is_idempotent(tm
             for _ in range(2):                                           # the second run is a no-op
                 await migration.up(conn)
                 assert [r[0] for r in (await conn.execute(text("SELECT severity FROM printer_alarms ORDER BY id"))).all()] == [
-                    "info", "warning", "error", "fatal", "info", "info"]
+                    "info", "warning", "error", "fatal", "fatal", "fatal", "warning", "fatal", "warning"]
                 assert [r[0] for r in (await conn.execute(text("SELECT order_type FROM projects ORDER BY id"))).all()] == [
                     "customer", "internal", "internal"]
                 assert [r[0] for r in (await conn.execute(text("SELECT order_type FROM orders ORDER BY id"))).all()] == [
@@ -61,7 +61,7 @@ async def test_a_stored_out_of_set_row_is_served_normalised_after_the_migration_
         conn = await s.connection()
         await migration.up(conn)
         await s.commit()
-    assert [a["severity"] for a in (await client.get("/api/v1/alarms")).json()] == ["info"]
+    assert [a["severity"] for a in (await client.get("/api/v1/alarms")).json()] == ["fatal"]
 
 
 def test_v085_is_registered_with_the_runner():
