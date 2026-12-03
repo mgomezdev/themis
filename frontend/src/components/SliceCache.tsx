@@ -100,7 +100,7 @@ export function SaveSliceControl({ job, presliced, onChange }: {
   );
 }
 
-const ROWS: [keyof SliceCacheInfo, string][] = [
+const ROWS: [Exclude<keyof SliceCacheInfo, 'save' | 'stale_reasons'>, string][] = [
   ['decision', 'Decision'], ['reason', 'Reason'], ['at', 'At'], ['policy', 'Policy'],
   ['sliced_version_id', 'Version'], ['cached_file_id', 'Cached file'], ['cached_file_hash', 'Cached file hash'],
   ['source_content_hash', 'Model hash'],

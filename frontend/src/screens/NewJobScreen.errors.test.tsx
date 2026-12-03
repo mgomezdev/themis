@@ -251,7 +251,7 @@ describe('NewJobScreen - creating the job', () => {
 
     expect(await screen.findByText('Failed to create job: 422 {"detail":"Printer 1 has no such profile"}')).toBeTruthy();
     expect(screen.queryByText(/added to queue/)).toBeNull();
-    expect((screen.getByTestId('print-profile-select') as HTMLSelectElement).value).toBe(PROFILE);   // nothing was reset
+    expect((screen.getByTestId<HTMLSelectElement>('print-profile-select')).value).toBe(PROFILE);   // nothing was reset
     expect(addButton().hasAttribute('disabled')).toBe(false);
 
     await userEvent.click(addButton());

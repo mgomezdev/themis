@@ -62,7 +62,7 @@ function open(path: string, over: Record<string, unknown> = {}) {
 const writes = (api: ReturnType<typeof stubFetch>) =>
   api.calls.filter(c => c.method !== 'GET').map(c => `${c.method} ${c.url}`);
 const toTab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
-const saveBtn = () => screen.getByRole('button', { name: /^(Save draft|Saving…)$/ }) as HTMLButtonElement;
+const saveBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Save draft|Saving…)$/ });
 const dirty = () => !saveBtn().disabled;
 async function save() {
   await userEvent.click(saveBtn());
@@ -72,7 +72,7 @@ async function save() {
 const itemRows = () => screen.queryAllByText(/\.(stl|3mf|gcode)$/i, { selector: 'span[title]' }).map(e => e.textContent);
 /** Label of every file button in the model picker, in order. */
 const pickerFiles = () => screen.queryAllByTitle(/^Add /).map(e => e.getAttribute('title')!.slice(4));
-const rowOf = (fileName: string) => screen.getByLabelText(`Quantity of ${fileName}`).closest('.builder-item-grid')! as HTMLElement;
+const rowOf = (fileName: string) => screen.getByLabelText(`Quantity of ${fileName}`).closest<HTMLElement>('.builder-item-grid')!;
 
 /** An existing project, loaded, on its Details tab. */
 async function loadedDetails() {
@@ -323,8 +323,8 @@ describe('ProjectBuilderScreen - loading a linked customer project', () => {
   const openLinked = () => open('/projects/7/edit', {
     'GET /api/v1/projects/7': LINKED, 'PATCH /api/v1/projects/7': LINKED, 'GET /api/v1/customers': CUSTOMERS,
   });
-  const customerSelect = () => screen.getByRole('combobox', { name: 'Customer' }) as HTMLSelectElement;
-  const typeSelect = () => screen.getByDisplayValue(/^(Internal|Customer)$/) as HTMLSelectElement;
+  const customerSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Customer' });
+  const typeSelect = () => screen.getByDisplayValue<HTMLSelectElement>(/^(Internal|Customer)$/);
   async function loadedLinked() {
     await loadedDetails();
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'Acme Ltd' })).toHaveLength(2));

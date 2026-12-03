@@ -78,7 +78,7 @@ const where = () => screen.getByTestId('where').textContent;
 const writes = (api: ReturnType<typeof stubFetch>) =>
   api.calls.filter(c => c.method !== 'GET' && c.url.startsWith('/api/v1/projects')).map(c => `${c.method} ${c.url}`);
 const toTab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
-const queueBtn = () => screen.getByRole('button', { name: /Queue project|Queueing…/ }) as HTMLButtonElement;
+const queueBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: /Queue project|Queueing…/ });
 async function existing(api = open('/projects/7/edit')) {
   await screen.findByText('Bracket.stl', { selector: 'span[title="Bracket.stl"]' });
   return api;
@@ -95,7 +95,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
   it('saves a new project with every header field, part order, links and parts, and stays in the Builder', async () => {
     const api = open('/projects/new');
     await userEvent.type(screen.getByLabelText(/Project name/), 'Vela order');
-    await userEvent.selectOptions(screen.getAllByRole('combobox').find(el => within(el as HTMLElement).queryByRole('option', { name: 'Customer' }))!, 'customer');
+    await userEvent.selectOptions(screen.getAllByRole('combobox').find(el => within(el).queryByRole('option', { name: 'Customer' }))!, 'customer');
     await userEvent.type(screen.getByPlaceholderText('Customer name'), 'Vela Robotics');
     await userEvent.type(screen.getByPlaceholderText('Optional notes'), 'rush');
     await userEvent.click(screen.getByRole('checkbox', { name: 'On hold' }));
@@ -143,7 +143,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
   it('does not send a customer name for an internal project, even if one was typed then switched away', async () => {
     const api = open('/projects/new');
     await userEvent.type(screen.getByLabelText(/Project name/), 'Internal');
-    const type = screen.getAllByRole('combobox').find(el => within(el as HTMLElement).queryByRole('option', { name: 'Customer' }))!;
+    const type = screen.getAllByRole('combobox').find(el => within(el).queryByRole('option', { name: 'Customer' }))!;
     await userEvent.selectOptions(type, 'customer');
     await userEvent.type(screen.getByPlaceholderText('Customer name'), 'Vela Robotics');
     await userEvent.selectOptions(type, 'internal');

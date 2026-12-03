@@ -4,6 +4,7 @@ import {
 } from '../api/plugins';
 import { validateTabSchema, visibleFields } from '../api/uiSchema';
 import { FieldRow, PageHeader, Toggle } from './settingsUi';
+import { scalarText } from '../lib/scalarText';
 
 /** Renders a tab a plugin describes with a small JSON schema (`GET /api/v1/plugins/{id}/ui/{tab}`): `form` blocks load and
  *  save one JSON object; `table` blocks list rows, optionally with a create form and per-row actions. All requests go to the
@@ -23,16 +24,16 @@ function FieldInput({ f, value, onChange }: { f: SchemaField; value: unknown; on
   if (f.type === 'checkbox') return <Toggle checked={!!value} onChange={onChange} label={f.label} />;
   if (f.type === 'select') {
     return (
-      <select className="select" aria-label={f.label} value={String(value ?? '')} onChange={e => onChange(e.target.value)}>
+      <select className="select" aria-label={f.label} value={scalarText(value) ?? ''} onChange={e => onChange(e.target.value)}>
         <option value="">—</option>
         {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     );
   }
   if (f.type === 'textarea') {
-    return <textarea className="input" aria-label={f.label} rows={3} maxLength={f.max_length} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />;
+    return <textarea className="input" aria-label={f.label} rows={3} maxLength={f.max_length} value={scalarText(value) ?? ''} onChange={e => onChange(e.target.value)} />;
   }
-  return <input className="input" aria-label={f.label} type={f.type === 'number' ? 'number' : 'text'} value={value == null ? '' : String(value)}
+  return <input className="input" aria-label={f.label} type={f.type === 'number' ? 'number' : 'text'} value={scalarText(value) ?? ''}
                 min={f.type === 'number' ? f.min : undefined} max={f.type === 'number' ? f.max : undefined}
                 maxLength={f.type === 'text' ? f.max_length : undefined}
                 onChange={e => onChange(e.target.value)} />;
@@ -122,7 +123,7 @@ function TableBlock({ pluginId, block }: { pluginId: string; block: Extract<Sche
           <thead><tr>{block.columns.map(c => <th key={c.key} style={{ textAlign: 'left' }}>{c.label}</th>)}{block.row_actions && <th />}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={String(r.id ?? r.ref ?? i)}>
+              <tr key={scalarText(r.id) ?? scalarText(r.ref) ?? i}>
                 {block.columns.map(c => <td key={c.key}>{r[c.key] == null ? '' : String(r[c.key])}</td>)}
                 {block.row_actions && (
                   <td className="row gap-2">

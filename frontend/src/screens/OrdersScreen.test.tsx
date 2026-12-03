@@ -7,7 +7,7 @@ import { jsonResponse } from '../test/fetchStub';
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 class FakeWS { onmessage: ((e: MessageEvent) => void) | null = null; close() {} }
-vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+vi.stubGlobal('WebSocket', FakeWS);
 
 const ORDER = {
   id: 1, order_type: 'customer', customer: 'Vela Robotics', title: 'Brackets',

@@ -13,7 +13,6 @@ import {
   type ApiKeyCreated,
 } from '../../api/apiKeys';
 import { StatusPill, Empty } from '../../components/ui';
-import type { StatusKey } from '../../data/types';
 import { SettingsIcons } from './icons';
 
 const SCOPE_PILL_LIMIT = 4;
@@ -59,8 +58,8 @@ function ApiKeyRow({ item, allScopesLength, onRevoke, onDelete }: {
       </td>
       <td data-label="Status">
         {item.enabled
-          ? <StatusPill status={'idle' as StatusKey} label="Active" />
-          : <StatusPill status={'offline' as StatusKey} label="Revoked" />}
+          ? <StatusPill status={'idle'} label="Active" />
+          : <StatusPill status={'offline'} label="Revoked" />}
       </td>
       <td className="text-right api-key-actions" data-label="Actions">
         <div className="row gap-1" style={{ justifyContent: 'flex-end' }}>

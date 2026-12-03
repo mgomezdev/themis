@@ -15,7 +15,7 @@ describe('PrintResultsModal: failed prints', () => {
     render(<PrintResultsModal printerId="1" pending={pending(true)} onClose={() => {}} onDone={() => {}} />);
     expect(screen.getByText(NOTICE)).toBeTruthy();
     expect(screen.getByTestId('succeeded-Bracket.stl').textContent).toBe('0');
-    expect((screen.getByLabelText('Failed Lid.stl') as HTMLInputElement).value).toBe('2');
+    expect((screen.getByLabelText<HTMLInputElement>('Failed Lid.stl')).value).toBe('2');
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/printers/1/plate-cleared')[0]?.body).toEqual({
       job_id: 5, results: [{ project_item_id: 50, quantity_failed: 4 }, { project_item_id: 51, quantity_failed: 2 }] }));
@@ -25,7 +25,7 @@ describe('PrintResultsModal: failed prints', () => {
     render(<PrintResultsModal printerId="1" pending={pending(false)} onClose={() => {}} onDone={() => {}} />);
     expect(screen.queryByText(NOTICE)).toBeNull();
     expect(screen.getByTestId('succeeded-Bracket.stl').textContent).toBe('4');
-    expect((screen.getByLabelText('Failed Lid.stl') as HTMLInputElement).value).toBe('0');
+    expect((screen.getByLabelText<HTMLInputElement>('Failed Lid.stl')).value).toBe('0');
   });
 });
 

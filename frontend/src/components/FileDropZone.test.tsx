@@ -64,7 +64,7 @@ describe('FileDropZone', () => {
     fireEvent.drop(zone, filesDrag(file('b.stl')));
     expect(alertText()).toBe('Wait for the current upload to finish, then drop again');
 
-    await act(async () => release());
+    await act(() => Promise.resolve(release()));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
     expect(onUploaded).toHaveBeenCalledTimes(1);
   });
@@ -83,7 +83,7 @@ describe('FileDropZone', () => {
         return name === 'bad.3mf' ? new Reply(413, { detail: 'File too large' }) : { id: 9, original_filename: name, kind: '3mf' };
       },
     });
-    const onUploaded = vi.fn(async () => { throw new Error('422 {"detail": "only models can be packed"}'); });
+    const onUploaded = vi.fn(() => { throw new Error('422 {"detail": "only models can be packed"}');  return Promise.resolve(); });
     const { zone } = renderZone(onUploaded);
 
     fireEvent.drop(zone, filesDrag(file('bad.3mf'), file('plate.gcode')));

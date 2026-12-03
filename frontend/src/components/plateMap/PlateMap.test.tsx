@@ -14,7 +14,7 @@ const rowFor = (label: string) => screen.getAllByRole('button').find(b => b.getA
 /** Render with the SVG laid out 1:1 with its viewBox at the page origin, so a view point is a client point (minus vb x/y). */
 function renderPlate(plate: Plate, onObjectClick = vi.fn()) {
   const utils = render(<PlateMap plate={plate} onObjectClick={onObjectClick} />);
-  const svg = utils.container.querySelector('svg.plate-map-svg') as SVGSVGElement | null;
+  const svg = utils.container.querySelector('svg.plate-map-svg');
   const layout = computePlateLayout(plate);
   if (svg && layout.geometry) {
     const [, , w, h] = layout.geometry.viewBox;

@@ -55,7 +55,7 @@ describe('PrintGroupsCard (BIZ-360)', () => {
     const api = open([group(1, 'Default Group'), group(2, 'Fine', { overrides: { brim_type: 'no_brim' } })]);
     render(<PrintGroupsCard projectId={7} items={[]} />);
     const scope = await screen.findByTestId('group-overrides-2');
-    expect((within(scope).getByLabelText('Brim type') as HTMLSelectElement).value).toBe('no_brim');
+    expect((within(scope).getByLabelText<HTMLSelectElement>('Brim type')).value).toBe('no_brim');
     fireEvent.change(within(scope).getByLabelText('Add override'), { target: { value: 'enable_support' } });
     fireEvent.change(within(scope).getByLabelText('Brim type'), { target: { value: 'brim_ears' } });
     fireEvent.click(within(scope).getByRole('button', { name: 'Remove Enable supports' }));
@@ -101,7 +101,7 @@ describe('PrintGroupsCard (BIZ-360)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Move Fine up' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/groups/order')[0]?.body).toEqual({ group_ids: [2, 1] }));
-    expect((screen.getByRole('button', { name: 'Move Default Group up' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Move Default Group up' })).disabled).toBe(true);
 
     await userEvent.type(screen.getByPlaceholderText('New group name'), 'Draft');
     await userEvent.click(screen.getByRole('button', { name: '+ New group' }));
@@ -186,19 +186,19 @@ describe('PrintGroupsCard pools (BIZ-362)', () => {
                     group(3, 'Big', { envelope_x: 200, envelope_y: 180, overrides: { brim_width: '5' } })];
     open(groups);
     const { rerender } = render(<PrintGroupsCard projectId={7} items={[]} refreshKey={0} />);
-    const cap = await screen.findByLabelText('Most parts per plate') as HTMLInputElement;
+    const cap = await screen.findByLabelText<HTMLInputElement>('Most parts per plate');
     const big = within(screen.getByTestId('group-3'));
     fireEvent.change(cap, { target: { value: '9' } });
     fireEvent.change(screen.getByDisplayValue('Pool'), { target: { value: 'Typed' } });
     fireEvent.change(big.getByLabelText('Envelope X (mm)'), { target: { value: '99' } });
-    const width = within(await screen.findByTestId('group-overrides-3')).getByLabelText('Brim width') as HTMLInputElement;
+    const width = within(await screen.findByTestId('group-overrides-3')).getByLabelText<HTMLInputElement>('Brim width');
     fireEvent.change(width, { target: { value: '1' } });
     groups[1] = { ...groups[1]!, name: 'Pool B', max_parts: 8 };
     groups[2] = { ...groups[2]!, envelope_x: 210, overrides: { brim_width: '7' } };
     rerender(<PrintGroupsCard projectId={7} items={[]} refreshKey={1} />);
     await waitFor(() => expect(cap.value).toBe('8'));
     expect(screen.getByDisplayValue('Pool B')).toBeTruthy();
-    expect((big.getByLabelText('Envelope X (mm)') as HTMLInputElement).value).toBe('210');
+    expect((big.getByLabelText<HTMLInputElement>('Envelope X (mm)')).value).toBe('210');
     expect(width.value).toBe('7');
   });
 
@@ -210,7 +210,7 @@ describe('PrintGroupsCard pools (BIZ-362)', () => {
     fireEvent.change(screen.getByLabelText('Envelope X (mm)'), { target: { value: '99' } });
     rerender(<PrintGroupsCard projectId={7} items={[]} groupId={3} />);
     await screen.findByDisplayValue('B');
-    expect((screen.getByLabelText('Envelope X (mm)') as HTMLInputElement).value).toBe('200');
+    expect((screen.getByLabelText<HTMLInputElement>('Envelope X (mm)')).value).toBe('200');
   });
 
   // BIZ-408: CI once lost this edit. When the render that mounts a row overruns React's 5 ms slice (coverage, a loaded runner),

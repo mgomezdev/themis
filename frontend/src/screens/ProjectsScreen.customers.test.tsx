@@ -20,10 +20,10 @@ const PROJECTS = [
 ];
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-    new Response(url === '/api/v1/projects' ? JSON.stringify(PROJECTS) : '[]', { status: 200 })));
+  vi.stubGlobal('fetch', vi.fn((url: string) =>
+    Promise.resolve(new Response(url === '/api/v1/projects' ? JSON.stringify(PROJECTS) : '[]', { status: 200 }))));
   class FakeWS { onmessage = null; onopen = null; onclose = null; close() {} send() {} }
-  vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+  vi.stubGlobal('WebSocket', FakeWS);
 });
 
 describe('ProjectsScreen customers', () => {
@@ -47,13 +47,13 @@ describe('ProjectsScreen customers', () => {
   });
 
   it('disables Generate for a draft project', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/v1/projects' ? JSON.stringify([
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(url === '/api/v1/projects' ? JSON.stringify([
       project(1, 'Draft Request', { stage: 'draft', items: [{ id: 1 }] }),
       project(2, 'Ready', { stage: 'planning', items: [{ id: 2 }] }),
-    ]) : '[]', { status: 200 })));
+    ]) : '[]', { status: 200 }))));
     render(<MemoryRouter><ProjectsScreen /></MemoryRouter>);
     await screen.findByText('Draft Request');
-    const [draftBtn, readyBtn] = screen.getAllByRole('button', { name: 'Generate' }) as HTMLButtonElement[];
+    const [draftBtn, readyBtn] = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Generate' });
     expect(draftBtn!.disabled).toBe(true);
     expect(draftBtn!.title).toBe('Promote to planning before creating jobs');
     expect(readyBtn!.disabled).toBe(false);

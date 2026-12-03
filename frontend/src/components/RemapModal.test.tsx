@@ -45,9 +45,9 @@ function renderModal(p: PendingRemaps = payload()) {
   return { onDone, onCancel };
 }
 
-const confirmButton = () => screen.getByRole('button', { name: /confirm|applying/i }) as HTMLButtonElement;
-const printerInputs = () => screen.getAllByPlaceholderText('Search or select a replacement…') as HTMLInputElement[];
-const jobInput = () => screen.getByPlaceholderText('Search or leave blank to clear…') as HTMLInputElement;
+const confirmButton = () => screen.getByRole<HTMLButtonElement>('button', { name: /confirm|applying/i });
+const printerInputs = () => screen.getAllByPlaceholderText<HTMLInputElement>('Search or select a replacement…');
+const jobInput = () => screen.getByPlaceholderText<HTMLInputElement>('Search or leave blank to clear…');
 const datalistValues = (input: HTMLElement) =>
   [...document.querySelectorAll(`datalist#${input.getAttribute('list')} option`)].map(o => (o as HTMLOptionElement).value);
 
@@ -185,7 +185,7 @@ describe('RemapModal', () => {
     await userEvent.selectOptions(section.getAllByRole('combobox')[0]!, 'PETG');
 
     expect((section.getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('');
-    expect((section.getByPlaceholderText('Search PETG (any brand)…') as HTMLInputElement).value).toBe('');
+    expect((section.getByPlaceholderText<HTMLInputElement>('Search PETG (any brand)…')).value).toBe('');
   });
 
   it('disables both buttons while applying, then hands over the result', async () => {
@@ -197,7 +197,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Applying…' })).toBeTruthy());
-    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' })).disabled).toBe(true);
     expect(confirmButton().disabled).toBe(true);
     expect(onDone).not.toHaveBeenCalled();
 

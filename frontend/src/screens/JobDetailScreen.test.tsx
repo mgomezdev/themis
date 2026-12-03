@@ -178,7 +178,7 @@ describe('JobDetailScreen — manual completion', () => {
 
     // "U1"/"U2" also appear in the pre-existing eligible-printers card list, so
     // scope the assertion to the select's own options rather than the whole page.
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
     const optionLabels = Array.from(select.options).map(o => o.textContent);
     expect(optionLabels).toContain('U1');
     expect(optionLabels).toContain('U2');
@@ -204,7 +204,7 @@ describe('JobDetailScreen — scheduled start', () => {
     vi.mocked(queueApi.setJobSchedule).mockResolvedValue({ ...BASE_JOB, not_before: '2030-02-03T04:05:00.000Z' });
     renderJobDetail();
 
-    const input = await screen.findByLabelText('Earliest start') as HTMLInputElement;
+    const input = await screen.findByLabelText<HTMLInputElement>('Earliest start');
     expect(input.value).not.toBe('');
     fireEvent.change(input, { target: { value: '2030-02-03T04:05' } });
     await user.click(within(screen.getByTestId('start-time-card')).getByRole('button', { name: 'Save' }));
@@ -224,7 +224,7 @@ describe('JobDetailScreen — scheduled start', () => {
     await user.click(await screen.findByRole('button', { name: /start as soon as possible/i }));
 
     await waitFor(() => expect(queueApi.setJobSchedule).toHaveBeenCalledWith(5, null));
-    expect((screen.getByLabelText('Earliest start') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText<HTMLInputElement>('Earliest start')).value).toBe('');
     expect(screen.queryByRole('button', { name: /start as soon as possible/i })).toBeNull();
   });
 
@@ -323,7 +323,7 @@ describe('JobDetailScreen — slicing cache (BIZ-194)', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' }));
 
     expect(patch).toHaveBeenCalledWith(BASE_JOB.id, true, null);
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Save sliced gcode to library' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save sliced gcode to library' })).checked).toBe(true));
     expect(within(screen.getByTestId('slice-cache-markers')).getByText('Saving gcode')).toBeTruthy();
   });
 

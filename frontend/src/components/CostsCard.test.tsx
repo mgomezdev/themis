@@ -53,7 +53,7 @@ describe('CostsCard', () => {
     show(COSTS, onChanged);
     await screen.findByText('No labour logged yet.');
 
-    const add = screen.getByRole('button', { name: 'Log time' }) as HTMLButtonElement;
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Log time' });
     expect(add.disabled).toBe(true);
     await userEvent.type(screen.getByLabelText('Labour minutes'), '45');
     await userEvent.clear(screen.getByLabelText('Labour date'));
@@ -64,14 +64,14 @@ describe('CostsCard', () => {
     await screen.findByTestId('labor-9');
     expect(api.to('POST', URL)[0]!.body).toEqual({ minutes: 45, logged_on: '2026-09-10', note: 'packing' });
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect((screen.getByLabelText('Labour minutes') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText<HTMLInputElement>('Labour minutes')).value).toBe('');
   });
 
   it('only allows whole positive minutes', async () => {
     stubFetch({ [`GET ${URL}`]: [] });
     show();
     await screen.findByText('No labour logged yet.');
-    const add = screen.getByRole('button', { name: 'Log time' }) as HTMLButtonElement;
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Log time' });
 
     for (const bad of ['0', '-5', '1.5']) {
       await userEvent.clear(screen.getByLabelText('Labour minutes'));
@@ -90,7 +90,7 @@ describe('CostsCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log time' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe('logged_on can\'t be in the future');
-    expect((screen.getByLabelText('Labour minutes') as HTMLInputElement).value).toBe('30');
+    expect((screen.getByLabelText<HTMLInputElement>('Labour minutes')).value).toBe('30');
     expect(onChanged).not.toHaveBeenCalled();
   });
 

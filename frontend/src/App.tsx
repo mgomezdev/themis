@@ -59,7 +59,7 @@ function useServicesHealth() {
     let alive = true;
     function poll() {
       apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
         .then((d: { laminus_configured: boolean; laminus: unknown }) => {
           if (!alive) return;
           if (!d.laminus_configured) setLaminusStatus('unconfigured');

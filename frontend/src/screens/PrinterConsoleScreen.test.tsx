@@ -103,16 +103,16 @@ describe('PrinterConsoleScreen — motion', () => {
     expect(printersApi.homePrinter).toHaveBeenNthCalledWith(2, 1, 'Y');
   });
 
-  it.each([['printing', 'RUNNING'], ['paused', 'PAUSE']])('locks motion while %s', async (_n, state) => {
+  it.each([['printing', 'RUNNING'], ['paused', 'PAUSE']])('locks motion while %s', (_n, state) => {
     show([printer({ state })]);
-    for (const name of ['X+', 'Z−', 'Home all']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    for (const name of ['X+', 'Z−', 'Home all']) expect((screen.getByRole<HTMLButtonElement>('button', { name })).disabled).toBe(true);
     expect(screen.getByText(/motion is locked/)).toBeTruthy();
     expect(printersApi.jogAxis).not.toHaveBeenCalled();
-  });
+   return Promise.resolve(); });
 
   it('locks everything while offline', () => {
     show([printer({ connected: false })]);
-    expect((screen.getByRole('button', { name: 'Z+' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Z+' })).disabled).toBe(true);
     expect(screen.getByText('offline')).toBeTruthy();
   });
 
@@ -169,7 +169,7 @@ describe('PrinterConsoleScreen — temperatures', () => {
     show([printer({ id: 1 }), printer({ id: 2, name: 'Borealis' })]);
     await user.type(screen.getByLabelText('Nozzle setpoint'), '200');
     await user.click(screen.getByRole('button', { name: 'Next printer' }));
-    expect((screen.getByLabelText('Nozzle setpoint') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText<HTMLInputElement>('Nozzle setpoint')).value).toBe('');
   });
 
   it('shows current → target readings', () => {
@@ -189,7 +189,7 @@ describe('PrinterConsoleScreen — upload', () => {
   it('needs a file, then uploads without starting', async () => {
     const user = userEvent.setup();
     show([printer()]);
-    expect((screen.getByRole('button', { name: /upload only/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /upload only/i })).disabled).toBe(true);
 
     const file = pick();
     await user.click(screen.getByRole('button', { name: /upload only/i }));
@@ -218,8 +218,8 @@ describe('PrinterConsoleScreen — upload', () => {
   it('cannot start a print while one is running, but can still upload', () => {
     show([printer({ state: 'RUNNING' })]);
     pick();
-    expect((screen.getByRole('button', { name: /upload & print/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: /upload only/i }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /upload & print/i })).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /upload only/i })).disabled).toBe(false);
   });
 
   it('reports a rejected upload', async () => {
@@ -250,7 +250,7 @@ describe('PrinterConsoleScreen — switching printers', () => {
 
   it('has no switcher targets with a single printer', () => {
     show([printer()]);
-    expect((screen.getByRole('button', { name: 'Next printer' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Next printer' })).disabled).toBe(true);
   });
 
   it('says so for an unknown printer id', () => {

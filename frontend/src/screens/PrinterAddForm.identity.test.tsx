@@ -30,7 +30,7 @@ const ROUTES = { 'GET /api/v1/printers/orca-machine-catalog': [] };
 
 afterEach(() => vi.unstubAllGlobals());
 
-const select = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+const select = (label: string) => screen.getByLabelText<HTMLSelectElement>(label);
 const optionTexts = (el: HTMLElement) => within(el).getAllByRole('option').map(o => o.textContent);
 const selectedText = (el: HTMLSelectElement) => el.selectedOptions[0]?.textContent;
 const field = (label: string) => screen.getByText(label).parentElement!.querySelector('input') as HTMLInputElement;
@@ -110,7 +110,7 @@ describe('PrinterAddForm — step 1 manufacturer/model', () => {
     stubFetch(ROUTES);
     renderForm([DISABLED]);
     expect(screen.getByText(/No printer plugin is enabled/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: /^Next/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /^Next/ })).disabled).toBe(true);
   });
 
   it('Next shows "Connect to <model>" with the selected entry\'s connection fields', async () => {
@@ -214,7 +214,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     renderForm([CUSTOM]);
     await run(user);
 
-    const x = screen.getByLabelText('Bed width X (mm)') as HTMLInputElement;
+    const x = screen.getByLabelText<HTMLInputElement>('Bed width X (mm)');
     expect(x.value).toBe('250');
     await user.clear(x);
     await user.type(x, '410');
@@ -308,7 +308,7 @@ describe('PrinterAddForm — discovery pre-fill by plugin', () => {
     expect(screen.queryByText(/^Connect to/)).toBeNull();                                  // still step 1
     expect(screen.getByRole('status').textContent).toMatch(/choose the model/i);
     expect(selectedText(select('Manufacturer'))).toBe('Bambu Lab');                         // the plugin is known, the model is not
-    expect((screen.getByPlaceholderText('e.g. Atlas, Forge, Iris') as HTMLInputElement).value).toBe('Bambu-P1S');
+    expect((screen.getByPlaceholderText<HTMLInputElement>('e.g. Atlas, Forge, Iris')).value).toBe('Bambu-P1S');
 
     // choosing the model keeps what discovery found (same plugin, same connection form) and clears the notice
     await user.selectOptions(select('Model'), 'bambu/x1c');

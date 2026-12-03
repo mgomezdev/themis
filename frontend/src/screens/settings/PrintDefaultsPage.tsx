@@ -18,7 +18,11 @@ import { FieldRow, PageHeader, Toggle } from '../../components/settingsUi';
 export function PrintDefaultsPage() {
   // Last values the server confirmed, so a refused save can put the field back instead of leaving the
   // screen claiming a value that was never stored.
-  const saved = useRef({ check: 5, dead: 30, retry: 2, waive: 2, flagAt: 0, stopAt: 0, strategy: 'pool' as 'pool' | 'fixed', clearComplete: 'assume_good' as QueueConfig['plate_clear_complete'], clearFailed: 'assume_failed' as QueueConfig['plate_clear_failed'], pauseAfter: 3, snapshot: 2, name: '', estimates: false, useLatest: true });
+  const saved = useRef<{
+    check: number; dead: number; retry: number; waive: number; flagAt: number; stopAt: number; strategy: 'pool' | 'fixed';
+    clearComplete: QueueConfig['plate_clear_complete']; clearFailed: QueueConfig['plate_clear_failed'];
+    pauseAfter: number; snapshot: number; name: string; estimates: boolean; useLatest: boolean;
+  }>({ check: 5, dead: 30, retry: 2, waive: 2, flagAt: 0, stopAt: 0, strategy: 'pool', clearComplete: 'assume_good', clearFailed: 'assume_failed', pauseAfter: 3, snapshot: 2, name: '', estimates: false, useLatest: true });
   const [saveError, setSaveError] = useState<string | null>(null);
   async function persist(
     label: string, patch: Partial<QueueConfig>, revert: () => void, onSaved: () => void, setBusy?: (b: boolean) => void,

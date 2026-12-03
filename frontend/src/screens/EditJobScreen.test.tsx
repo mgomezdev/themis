@@ -113,7 +113,7 @@ const JOB_WITH_TOOL2 = apiJobDetails({
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 class FakeWS { onmessage: ((e: MessageEvent) => void) | null = null; close() {} }
-vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+vi.stubGlobal('WebSocket', FakeWS);
 
 // ── Render helper ─────────────────────────────────────────────────────────────
 
@@ -203,6 +203,15 @@ describe('EditJobScreen — tool_index round-trip', () => {
     await waitFor(() => expect(vi.mocked(queueApi.updateJobConfigs)).toHaveBeenCalled());
     const [, configs] = vi.mocked(queueApi.updateJobConfigs).mock.calls[0]!;
     expect(configs[0]!.tool_index).toBeNull();
+  });
+});
+
+describe('EditJobScreen — test slice button', () => {
+  it('shows the refresh icon next to its label, not a stringified element', async () => {
+    renderEditJob();
+    const btn = await screen.findByRole('button', { name: /Run test slice/ });
+    expect(btn.textContent).not.toContain('[object Object]');
+    expect(btn.querySelector('svg')).not.toBeNull();
   });
 });
 

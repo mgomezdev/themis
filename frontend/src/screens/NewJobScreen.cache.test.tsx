@@ -66,7 +66,7 @@ describe('NewJobScreen — cached sliced versions', () => {
     const api = open([], { 'GET /api/v1/files/42/sliced-versions?plate=1': lookup });
     await upload();
     await waitFor(() => expect(api.to('GET', '/api/v1/files/42/sliced-versions?plate=1')).toHaveLength(1));
-    await act(async () => { finishLookup([]); });
+    await act(() => { finishLookup([]);  return Promise.resolve(); });
     expect(screen.queryByRole('region', { name: 'Cached sliced versions' })).toBeNull();
   });
 

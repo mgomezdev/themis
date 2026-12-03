@@ -96,8 +96,8 @@ describe('CustomerPortal - project detail', () => {
     expect(listed('Robot arm').style.borderColor).toBe('var(--accent)');   // the open one is highlighted
     expect(listed('Gearbox').style.borderColor).toBe('');
 
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Robot arm');
-    expect((screen.getByPlaceholderText('Describe what you need') as HTMLTextAreaElement).value).toBe('need 4 of them');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Robot arm');
+    expect((screen.getByPlaceholderText<HTMLTextAreaElement>('Describe what you need')).value).toBe('need 4 of them');
     expect(screen.getByText('arm.stl × 4')).toBeTruthy();
     expect(screen.getByText('No jobs yet')).toBeTruthy();
     expect(screen.getByText('Jobs (0/0 complete)')).toBeTruthy();
@@ -144,8 +144,8 @@ describe('CustomerPortal - project detail', () => {
     await userEvent.click(listed('Robot arm'));
     await userEvent.click(listed('Bracket'));
 
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Bracket');
-    expect((screen.getByPlaceholderText('Describe what you need') as HTMLTextAreaElement).value).toBe('M3 holes');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Bracket');
+    expect((screen.getByPlaceholderText<HTMLTextAreaElement>('Describe what you need')).value).toBe('M3 holes');
   });
 });
 
@@ -172,10 +172,10 @@ describe('CustomerPortal - new request', () => {
 
     await screen.findByRole('heading', { name: 'Cable clip' });
     expect(api.to('POST', LIST).map(c => c.body)).toEqual([{ name: 'Cable clip' }]);
-    expect((screen.getByPlaceholderText(NEW_NAME) as HTMLInputElement).value).toBe('');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NEW_NAME)).value).toBe('');
     const names = screen.getAllByRole('button').filter(b => b.className.includes('card')).map(b => b.firstElementChild?.textContent);
     expect(names).toEqual(['Cable clip', 'Robot arm']);                  // newest first
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Cable clip');   // ready to edit
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Cable clip');   // ready to edit
   });
 
   it('does not submit a blank name', async () => {
@@ -197,7 +197,7 @@ describe('CustomerPortal - new request', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New request' }));
 
     expect(await screen.findByText('Customer accounts are disabled')).toBeTruthy();
-    expect((screen.getByPlaceholderText(NEW_NAME) as HTMLInputElement).value).toBe('Retry me');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NEW_NAME)).value).toBe('Retry me');
     expect(screen.getByText('No projects yet')).toBeTruthy();
   });
 });
@@ -217,7 +217,7 @@ describe('CustomerPortal - editing a draft', () => {
     await waitFor(() => expect(listed('Robot arm v2')).toBeTruthy());
     expect(api.to('PATCH', `${LIST}/1`).map(c => c.body)).toEqual([{ name: 'Robot arm v2', notes: 'need 6' }]);
     expect(screen.queryByRole('button', { name: /^Robot arm Draft/ })).toBeNull();   // replaced, not duplicated
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Robot arm v2');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Robot arm v2');
   });
 
   it('will not save a blank name', async () => {
@@ -240,7 +240,7 @@ describe('CustomerPortal - editing a draft', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Project is no longer a draft')).toBeTruthy();
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Robot arm!');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Robot arm!');
     expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);   // free to retry
   });
 

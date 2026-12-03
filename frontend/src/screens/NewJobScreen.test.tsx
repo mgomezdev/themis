@@ -70,7 +70,7 @@ const MOCK_UPLOADED_FILE = {
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 class FakeWS { onmessage: ((e: MessageEvent) => void) | null = null; close() {} }
-vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+vi.stubGlobal('WebSocket', FakeWS);
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
@@ -206,8 +206,8 @@ describe('Filament ask — with an inventory', () => {
 
     await user.click(await screen.findByTestId('filament-ask-pick'));
     await user.selectOptions(screen.getByTestId('filament-ask-material'), '19');
-    expect((screen.getByTestId('filament-ask-type') as HTMLSelectElement).value).toBe('PLA');       // the fields show what was filled
-    expect((screen.getByTestId('filament-ask-subtype') as HTMLSelectElement).value).toBe('plus');
+    expect((screen.getByTestId<HTMLSelectElement>('filament-ask-type')).value).toBe('PLA');       // the fields show what was filled
+    expect((screen.getByTestId<HTMLSelectElement>('filament-ask-subtype')).value).toBe('plus');
 
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());

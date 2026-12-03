@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import css from './styles/app.css?raw';
 
-const sources = import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob<string>('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
 
 const isTest = (path: string) => /\.test\.tsx?$/.test(path) || path.startsWith('./test/');
 const prod = Object.entries(sources).filter(([path]) => !isTest(path)).map(([path, text]) => [path.replace(/^\.\//, ''), text] as const);

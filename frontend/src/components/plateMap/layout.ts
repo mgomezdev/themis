@@ -207,21 +207,21 @@ export function computePlateLayout(plate: Plate): PlateLayout {
     const hit: Rect | null = bw < minHit || bh < minHit
       ? (() => { const w = Math.max(bw, minHit), h = Math.max(bh, minHit); return [bx + bw / 2 - w / 2, by + bh / 2 - h / 2, w, h]; })()
       : null;
-    const offBed = points.some(([x, y]) => x < -EPS || x > bed!.width + EPS || y < -EPS || y > bed!.depth + EPS);
+    const offBed = points.some(([x, y]) => x < -EPS || x > bed.width + EPS || y < -EPS || y > bed.depth + EPS);
     return { ...base, points, hit, anchor: anchorOf(points), offBed, area: Math.abs(polygonArea(points)) };
   });
 
   const drawOrder = objects.filter(o => o.points).sort((p, q) => q.area - p.area || p.index - q.index);
   if (!hasGeometry) return { geometry: null, objects, drawOrder, toView };
 
-  let x0 = 0, y0 = 0, x1 = bed!.width, y1 = bed!.depth;
+  let x0 = 0, y0 = 0, x1 = bed.width, y1 = bed.depth;
   for (const o of drawOrder) {
     const [bx, by, bw, bh] = bbox(o.points!);
     x0 = Math.min(x0, bx); y0 = Math.min(y0, by); x1 = Math.max(x1, bx + bw); y1 = Math.max(y1, by + bh);
   }
   const m = MARGIN_RATIO * M;
   return {
-    geometry: { viewBox: [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m], bed: [0, 0, bed!.width, bed!.depth], scale: M },
+    geometry: { viewBox: [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m], bed: [0, 0, bed.width, bed.depth], scale: M },
     objects, drawOrder, toView,
   };
 }

@@ -5,39 +5,39 @@ import { MemoryRouter } from 'react-router-dom';
 import { SettingsScreen } from './SettingsScreen';
 
 function stubFetch() {
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/v1/maintenance/items' && (!init || init.method === undefined)) {
-      return new Response(JSON.stringify([{
+      return Promise.resolve(new Response(JSON.stringify([{
         id: 1, name: 'Wash build plate', scope: 'general', machine_vendor: null,
         machine_model: null, enabled: true, notes: null,
         triggers: [{ id: 1, trigger_type: 'job_count', amount: 10, unit: null }],
-      }]), { status: 200 });
+      }]), { status: 200 }));
     }
     if (url === '/api/v1/maintenance/items' && init?.method === 'POST') {
-      return new Response(JSON.stringify({
+      return Promise.resolve(new Response(JSON.stringify({
         id: 2, name: 'Clean fans', scope: 'general', machine_vendor: null,
         machine_model: null, enabled: true, notes: null,
         triggers: [{ trigger_type: 'calendar', amount: 3, unit: 'months' }],
-      }), { status: 201 });
+      }), { status: 201 }));
     }
     if (url === '/api/v1/maintenance/templates') {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         { name: 'Clean fans', description: 'Blow out dust.', triggers: [{ trigger_type: 'calendar', amount: 3, unit: 'months' }] },
-      ]), { status: 200 });
+      ]), { status: 200 }));
     }
     if (url === '/api/v1/printers/orca-machine-catalog') {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         { name: 'Elegoo Centauri Carbon 0.4 nozzle', vendor: 'Elegoo', printer_model: 'Centauri Carbon', nozzle: '0.4', source: 'system' },
         { name: 'Bambu Lab X1 Carbon 0.4 nozzle', vendor: 'Bambu Lab', printer_model: 'X1 Carbon', nozzle: '0.4', source: 'system' },
-      ]), { status: 200 });
+      ]), { status: 200 }));
     }
     if (url === '/api/v1/printers') {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         { id: 1, name: 'P1', machine_profile: 'Elegoo Centauri Carbon 0.4 nozzle' },
-      ]), { status: 200 });
+      ]), { status: 200 }));
     }
     // Other settings sub-pages' unrelated calls (spoolman config, queue config, etc.)
-    return new Response(JSON.stringify({}), { status: 200 });
+    return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
   }));
 }
 

@@ -29,14 +29,14 @@ function watchTimers() { return vi.spyOn(globalThis, 'setTimeout'); }
 /** Drop the socket, run the 1 s back-off timer it scheduled, and open the replacement, as a restarted server would allow. */
 async function reconnect(timers: ReturnType<typeof watchTimers>) {
   const before = FakeWS.instances.length;
-  await act(async () => {
+  await act(() => {
     sock()!.onclose!();
     const retry = timers.mock.calls.filter(([, ms]) => ms === 1000).pop();
     expect(retry).toBeTruthy();
     (retry![0] as () => void)();
-  });
+   return Promise.resolve(); });
   expect(FakeWS.instances).toHaveLength(before + 1);
-  await act(async () => { sock()!.onopen!(); });
+  await act(() => { sock()!.onopen!();  return Promise.resolve(); });
 }
 
 describe('useQueue', () => {
@@ -105,7 +105,7 @@ describe('useQueue', () => {
     expect(result.current.jobs.map(j => j.id)).toEqual([1]);
   });
 
-  it('closes its socket on unmount', async () => {
+  it('closes its socket on unmount', () => {
     stubFetch({ 'GET /api/v1/queue': [] });
     const { unmount } = renderHook(() => useQueue());
     const socket = sock();
@@ -113,7 +113,7 @@ describe('useQueue', () => {
     unmount();
 
     expect(socket!.closed).toBe(true);
-  });
+   return Promise.resolve(); });
 
   it('after the connection drops and returns, reloads the queue to pick up what it missed', async () => {
     const timers = watchTimers();

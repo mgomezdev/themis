@@ -348,7 +348,7 @@ describe('App - service health', () => {
       expect(polls.length).toBeGreaterThan(0);
       const before = seen();
 
-      await act(async () => { polls.forEach(fn => fn()); });
+      await act(() => { polls.forEach(fn => fn());  return Promise.resolve(); });
 
       expect(seen()).toBe(before + 1);
     } finally {

@@ -12,8 +12,8 @@ describe('apiFetch', () => {
     const handler = vi.fn();
     setForbiddenHandler(handler);
 
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ detail: 'Missing required scope' }), { status: 403 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Missing required scope' }), { status: 403 }))));
 
     const resp = await apiFetch('/api/test');
 
@@ -25,8 +25,8 @@ describe('apiFetch', () => {
     const handler = vi.fn();
     setForbiddenHandler(handler);
 
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({}), { status: 403 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 403 }))));
 
     const resp = await apiFetch('/api/test');
 
@@ -38,8 +38,8 @@ describe('apiFetch', () => {
     const handler = vi.fn();
     setForbiddenHandler(handler);
 
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response('not json', { status: 403 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response('not json', { status: 403 }))));
 
     const resp = await apiFetch('/api/test');
 
@@ -49,8 +49,8 @@ describe('apiFetch', () => {
 
   it('does not call handler if no handler registered', async () => {
     // No handler registered
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ detail: 'test' }), { status: 403 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'test' }), { status: 403 }))));
 
     const resp = await apiFetch('/api/test');
 
@@ -62,7 +62,7 @@ describe('apiFetch', () => {
 describe('typed api client', () => {
   it('replays a request through apiFetch as (relative url, init): key header, JSON body, no method on a GET', async () => {
     localStorage.clear();
-    const f = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const f = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 })));
     vi.stubGlobal('fetch', f);
 
     await api.GET('/api/v1/alarms', { params: { query: { status: 'active' } } });
@@ -86,31 +86,31 @@ describe('typed api client', () => {
     setUnauthorizedHandler(unauthorized);
     setForbiddenHandler(forbidden);
 
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"nope"}', { status: 403, statusText: 'Forbidden' })));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{"detail":"nope"}', { status: 403, statusText: 'Forbidden' }))));
     const { response } = await api.GET('/api/v1/tags');
     expect(forbidden).toHaveBeenCalledWith('nope');
     expect(errorInfo(response)).toMatchObject({ status: 403, statusText: 'Forbidden', text: '{"detail":"nope"}', json: { detail: 'nope' } });
 
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('', { status: 401 }))));
     await api.GET('/api/v1/tags');
     expect(unauthorized).toHaveBeenCalledOnce();
   });
 
   it('makeRequest returns the body, maps a non-2xx through toError, and treats 204 as no body', async () => {
     const request = makeRequest(e => new Error(`${e.status}:${e.text}`));
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('[{"id":1}]', { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('[{"id":1}]', { status: 200 }))));
     expect(await request(api.GET('/api/v1/tags'))).toEqual([{ id: 1 }]);
 
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('boom', { status: 500 })));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('boom', { status: 500 }))));
     await expect(request(api.GET('/api/v1/tags'))).rejects.toThrow('500:boom');
 
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))));
     expect(await request(api.DELETE('/api/v1/tags/{tag_id}', { params: { path: { tag_id: 1 } } }))).toBeUndefined();
   });
 
   it('sends calls to fetch in the order they were made', async () => {
     const urls: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (u: string) => { urls.push(u); return new Response('{}'); }));
+    vi.stubGlobal('fetch', vi.fn((u: string) => { urls.push(u); return Promise.resolve(new Response('{}')); }));
     const slow = api.PUT('/api/v1/alarms/settings', { body: { min_severity: 'info' } });
     const fast = api.GET('/api/v1/tags');
     await Promise.all([slow, fast]);

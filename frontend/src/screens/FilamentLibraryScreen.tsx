@@ -155,7 +155,7 @@ export function FilamentLibraryScreen() {
           </table>
           {materials.filter(m => editing === `m:${m.ref}`).map(m => (
             <MaterialForm key={m.ref} initial={m} onCancel={() => setEditing(null)}
-                          onSave={v => act(() => updateMaterial(m.ref, v as never))} />
+                          onSave={v => act(() => updateMaterial(m.ref, v))} />
           ))}
         </>
       )}
@@ -195,7 +195,7 @@ export function FilamentLibraryScreen() {
           </table>
           {spools.filter(s => editing === `s:${s.ref}`).map(s => (
             <SpoolForm key={s.ref} initial={s} materials={materials} canWeigh={canWeigh} onCancel={() => setEditing(null)}
-                       onSave={v => act(() => updateSpool(s.ref, v as never))} />
+                       onSave={v => act(() => updateSpool(s.ref, v))} />
           ))}
         </>
       )}

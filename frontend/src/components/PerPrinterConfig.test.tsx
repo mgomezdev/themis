@@ -35,7 +35,7 @@ const SINGLE = { id: 1, name: 'Mono', printer_type: 'elegoo_centauri', machine_p
 
 function renderCfg(printer: any, config = defaultPerPrinterCfg(), modelFilaments?: any[]) {
   const onChange = vi.fn();
-  render(<PerPrinterConfig printerId={String(printer.id)} printers={[printer as any]} config={config} onChange={onChange} modelFilaments={modelFilaments} />);
+  render(<PerPrinterConfig printerId={String(printer.id)} printers={[printer]} config={config} onChange={onChange} modelFilaments={modelFilaments} />);
   return onChange;
 }
 
@@ -88,8 +88,8 @@ describe('PerPrinterConfig', () => {
   });
 
   it('the chip skips a slot the server reports in conflict with its bound spool, as the queue does', async () => {
-    const stubConflicts = (conflicts: number[]) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      new Response(JSON.stringify(url.endsWith('/slot-conflicts') ? { conflicts } : []), { status: 200 })));
+    const stubConflicts = (conflicts: number[]) => vi.stubGlobal('fetch', vi.fn((url: string) =>
+      Promise.resolve(new Response(JSON.stringify(url.endsWith('/slot-conflicts') ? { conflicts } : []), { status: 200 }))));
     const config = { ...defaultPerPrinterCfg(), filamentType: 'PLA', filamentSubtype: 'any' };
     stubConflicts([0]);
     const { unmount } = render(<PerPrinterConfig printerId="3" printers={[MULTI as any]} onChange={vi.fn()} config={config} />);
@@ -231,7 +231,7 @@ it('flags exactly the failing rows, including a pinned empty tool, and preserves
 describe('PerPrinterConfig printer default process (BIZ-358)', () => {
   it('offers "Printer default" as a real choice ("") distinct from not chosen (null)', async () => {
     const onChange = renderCfg(SINGLE);
-    const sel = await screen.findByTestId('print-profile-select') as HTMLSelectElement;
+    const sel = await screen.findByTestId<HTMLSelectElement>('print-profile-select');
     expect(sel.value).toBe('__unchosen__');
     const def = [...sel.options].find(o => o.textContent === 'Printer default')!;
     expect(def.value).toBe('');
@@ -241,7 +241,7 @@ describe('PerPrinterConfig printer default process (BIZ-358)', () => {
 
   it('shows a stored "" config as Printer default', async () => {
     renderCfg(SINGLE, { ...defaultPerPrinterCfg(), printProfile: '' });
-    const sel = await screen.findByTestId('print-profile-select') as HTMLSelectElement;
+    const sel = await screen.findByTestId<HTMLSelectElement>('print-profile-select');
     expect(sel.selectedOptions[0]!.textContent).toBe('Printer default');
   });
 });

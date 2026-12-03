@@ -12,16 +12,16 @@ const TAGS = [{ id: 1, name: 'PLA', color: '#fff', category: 'Material', usage_c
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url.startsWith('/api/v1/library/sources')) return new Response(JSON.stringify({ sources: [] }), { status: 200 });
-    if (url.startsWith('/api/v1/library/entries')) return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
-    if (url.startsWith('/api/v1/tags')) return new Response(JSON.stringify(TAGS), { status: 200 });
-    if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(
-      { name: 'All files', path: '', count: 1, children: {} }), { status: 200 });
-    if (url.startsWith('/api/v1/files/tree')) return new Response(JSON.stringify(
-      { name: 'All files', path: '', count: 1, children: {} }), { status: 200 });
-    if (url.startsWith('/api/v1/files')) return new Response(JSON.stringify(FILES), { status: 200 });
-    return new Response('[]', { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
+    if (url.startsWith('/api/v1/library/entries')) return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response(JSON.stringify(TAGS), { status: 200 }));
+    if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(
+      { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
+    if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(
+      { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
+    if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(FILES), { status: 200 }));
+    return Promise.resolve(new Response('[]', { status: 200 }));
   }));
 });
 
@@ -44,16 +44,16 @@ describe('FilesScreen', () => {
       { id: 2, original_filename: 'b.3mf', relative_path: 'b.3mf', folder: '/', size_bytes: 200,
         plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
     ];
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url.startsWith('/api/v1/library/sources')) return new Response(JSON.stringify({ sources: [] }), { status: 200 });
-    if (url.startsWith('/api/v1/library/entries')) return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
-    if (url.startsWith('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(
-        { name: 'All files', path: '', count: 2, children: {} }), { status: 200 });
-      if (url.startsWith('/api/v1/files/tree')) return new Response(JSON.stringify(
-        { name: 'All files', path: '', count: 2, children: {} }), { status: 200 });
-      if (url.startsWith('/api/v1/files')) return new Response(JSON.stringify(TWO), { status: 200 });
-      return new Response('[]', { status: 200 });
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
+    if (url.startsWith('/api/v1/library/entries')) return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(
+        { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
+      if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(
+        { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
+      if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(TWO), { status: 200 }));
+      return Promise.resolve(new Response('[]', { status: 200 }));
     });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('confirm', vi.fn(() => true));
@@ -69,7 +69,7 @@ describe('FilesScreen', () => {
 
     await waitFor(() => {
       const deletes = fetchMock.mock.calls.filter(
-        c => (c[1] as RequestInit | undefined)?.method === 'DELETE');
+        c => (c[1])?.method === 'DELETE');
       expect(deletes.length).toBe(2);
     });
   });
@@ -79,18 +79,18 @@ describe('FilesScreen', () => {
       { id: 1, original_filename: 'a.3mf', relative_path: 'a.3mf', folder: '/', size_bytes: 100,
         plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
     ];
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.startsWith('/api/v1/library/sources')) return new Response(JSON.stringify({ sources: [] }), { status: 200 });
-    if (url.startsWith('/api/v1/library/entries')) return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
-    if (url.startsWith('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
+    if (url.startsWith('/api/v1/library/entries')) return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(
         { name: 'All files', path: '', count: 1,
           children: { Archive: { name: 'Archive', path: '/Archive', count: 0, children: {} } } }),
-        { status: 200 });
-      if (url.startsWith('/api/v1/files/tree')) return new Response(JSON.stringify(
-        { name: 'All files', path: '', count: 1, children: {} }), { status: 200 });
-      if (url.startsWith('/api/v1/files')) return new Response(JSON.stringify(ONE), { status: 200 });
-      return new Response('[]', { status: 200 });
+        { status: 200 }));
+      if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(
+        { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
+      if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(ONE), { status: 200 }));
+      return Promise.resolve(new Response('[]', { status: 200 }));
     }));
 
     render(<MemoryRouter><FilesScreen /></MemoryRouter>);
@@ -110,14 +110,14 @@ describe('FilesScreen', () => {
       name: 'All files', path: '', count: 0,
       children: { Empty: { name: 'Empty', path: '/Empty', count: 0, children: {} } },
     };
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url.startsWith('/api/v1/library/sources')) return new Response(JSON.stringify({ sources: [] }), { status: 200 });
-    if (url.startsWith('/api/v1/library/entries')) return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
-    if (url.startsWith('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(dirsTree), { status: 200 });
-      if (url.startsWith('/api/v1/files/tree')) return new Response(JSON.stringify(dirsTree), { status: 200 });
-      if (url.startsWith('/api/v1/files')) return new Response('[]', { status: 200 }); // no files anywhere
-      return new Response('[]', { status: 200 });
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
+    if (url.startsWith('/api/v1/library/entries')) return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 })); // no files anywhere
+      return Promise.resolve(new Response('[]', { status: 200 }));
     });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('confirm', vi.fn(() => true));
@@ -133,9 +133,9 @@ describe('FilesScreen', () => {
       const dels = fetchMock.mock.calls.filter(c =>
         typeof c[0] === 'string'
         && c[0].includes('/api/v1/files/folders')
-        && (c[1] as RequestInit | undefined)?.method === 'DELETE');
+        && (c[1])?.method === 'DELETE');
       expect(dels.length).toBe(1);
-      expect(dels[0]![0] as string).toContain('path=%2FEmpty');
+      expect(dels[0]![0]).toContain('path=%2FEmpty');
     });
   });
 
@@ -144,16 +144,16 @@ describe('FilesScreen', () => {
       name: 'All files', path: '', count: 0,
       children: { Customers: { name: 'Customers', path: '/Customers', count: 0, children: {} } },
     };
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url.startsWith('/api/v1/library/sources')) return new Response(JSON.stringify({ sources: [] }), { status: 200 });
-    if (url.startsWith('/api/v1/library/entries')) return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
-    if (url.startsWith('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(dirsTree), { status: 200 });
-      if (url.startsWith('/api/v1/files/tree')) return new Response(JSON.stringify(dirsTree), { status: 200 });
-      if (url.startsWith('/api/v1/files/folders')) return new Response(
-        JSON.stringify({ path: '/Customers/Sub' }), { status: 201 });
-      if (url.startsWith('/api/v1/files')) return new Response('[]', { status: 200 });
-      return new Response('[]', { status: 200 });
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
+    if (url.startsWith('/api/v1/library/entries')) return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (url.startsWith('/api/v1/files/folders')) return Promise.resolve(new Response(
+        JSON.stringify({ path: '/Customers/Sub' }), { status: 201 }));
+      if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response('[]', { status: 200 }));
     });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('prompt', vi.fn(() => 'Sub'));
@@ -168,9 +168,9 @@ describe('FilesScreen', () => {
       const posts = fetchMock.mock.calls.filter(c =>
         typeof c[0] === 'string'
         && c[0].includes('/api/v1/files/folders')
-        && (c[1] as RequestInit | undefined)?.method === 'POST');
+        && (c[1])?.method === 'POST');
       expect(posts.length).toBe(1);
-      expect(String((posts[0]![1] as RequestInit).body)).toContain('/Customers/Sub');
+      expect((posts[0]![1] as RequestInit).body as string).toContain('/Customers/Sub');
     });
   });
 
@@ -182,14 +182,14 @@ describe('FilesScreen', () => {
         'Job Uploads': { name: 'Job Uploads', path: '/Job Uploads', count: 0, children: {} },
       },
     };
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.startsWith('/api/v1/library/sources')) return new Response(JSON.stringify({ sources: [] }), { status: 200 });
-    if (url.startsWith('/api/v1/library/entries')) return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
-    if (url.startsWith('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(dirsTree), { status: 200 });
-      if (url.startsWith('/api/v1/files/tree')) return new Response(JSON.stringify(dirsTree), { status: 200 });
-      if (url.startsWith('/api/v1/files')) return new Response('[]', { status: 200 });
-      return new Response('[]', { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
+    if (url.startsWith('/api/v1/library/entries')) return Promise.resolve(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 }));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response('[]', { status: 200 }));
     }));
 
     render(<MemoryRouter><FilesScreen /></MemoryRouter>);

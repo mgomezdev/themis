@@ -34,19 +34,19 @@ const PRINTERS: Printer[] = [
 
 beforeEach(() => {
   navigateMock.mockClear();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (url.includes('/api/v1/orders')) {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         { id: 5, order_type: 'standard', customer: 'Acme Robotics', title: 'Widget batch', due_date: null, notes: null, on_hold: false, parts: [], status: 'active', progress: 0, job_count: 1, created_at: '', updated_at: '' },
-      ]), { status: 200 });
+      ]), { status: 200 }));
     }
     if (url.includes('/api/v1/files')) {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         { id: 1, original_filename: 'bracket_v2.3mf', relative_path: 'bracket_v2.3mf', folder: '/', size_bytes: 100, plate_count: 1, uploaded_at: '', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [], kind: '3mf' },
         { id: 2, original_filename: 'clip PETG.gcode.3mf', relative_path: 'Prints/clip PETG.gcode.3mf', folder: '/Prints', size_bytes: 100, plate_count: 1, uploaded_at: '', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [], kind: 'gcode_3mf' },
-      ]), { status: 200 });
+      ]), { status: 200 }));
     }
-    return new Response('[]', { status: 200 });
+    return Promise.resolve(new Response('[]', { status: 200 }));
   }));
 });
 
@@ -174,7 +174,7 @@ describe('SearchModal', () => {
       </MemoryRouter>
     );
     await user.type(screen.getByPlaceholderText(/search jobs/i), 'Reginald');
-    expect((screen.getByPlaceholderText(/search jobs/i) as HTMLInputElement).value).toBe('Reginald');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(/search jobs/i)).value).toBe('Reginald');
 
     rerender(
       <MemoryRouter>
@@ -186,6 +186,6 @@ describe('SearchModal', () => {
         <SearchModal open={true} onClose={vi.fn()} jobs={JOBS} printers={PRINTERS} />
       </MemoryRouter>
     );
-    expect((screen.getByPlaceholderText(/search jobs/i) as HTMLInputElement).value).toBe('');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(/search jobs/i)).value).toBe('');
   });
 });

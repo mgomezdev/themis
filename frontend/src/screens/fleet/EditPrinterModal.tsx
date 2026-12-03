@@ -14,6 +14,7 @@ import {
 } from '../../api/printers';
 import { PrinterTopologyPanel } from '../../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
+import { scalarText } from '../../lib/scalarText';
 
 export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted, onClose }: {
   printer: Printer;
@@ -45,7 +46,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
       .then(api => {
         const conn: Record<string, string> = {};
         for (const [k, v] of Object.entries(api.connection_config)) {
-          conn[k] = String(v ?? '');
+          conn[k] = scalarText(v) ?? '';
         }
         setDraftConn(conn);
         setApiPrinter(api);

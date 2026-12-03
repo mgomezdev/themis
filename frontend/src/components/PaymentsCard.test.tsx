@@ -48,7 +48,7 @@ describe('PaymentsCard', () => {
     renderCard(onChanged);
     await screen.findByText('No payments recorded yet.');
 
-    const add = screen.getByRole('button', { name: 'Add payment' }) as HTMLButtonElement;
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Add payment' });
     expect(add.disabled).toBe(true);                                       // no amount yet
     await userEvent.type(screen.getByLabelText('Payment amount'), '25.5');
     await userEvent.clear(screen.getByLabelText('Date received'));
@@ -59,7 +59,7 @@ describe('PaymentsCard', () => {
     await screen.findByTestId('payment-5');
     expect(api.to('POST', URL)[0]!.body).toEqual({ amount: 25.5, received_on: '2026-09-10', method: 'cash', note: 'deposit' });
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect((screen.getByLabelText('Payment amount') as HTMLInputElement).value).toBe('');   // ready for the next one
+    expect((screen.getByLabelText<HTMLInputElement>('Payment amount')).value).toBe('');   // ready for the next one
   });
 
   it('shows the API error and keeps the entered amount when recording fails', async () => {
@@ -72,7 +72,7 @@ describe('PaymentsCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add payment' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe('Input should be greater than 0');
-    expect((screen.getByLabelText('Payment amount') as HTMLInputElement).value).toBe('5');
+    expect((screen.getByLabelText<HTMLInputElement>('Payment amount')).value).toBe('5');
     expect(onChanged).not.toHaveBeenCalled();
   });
 

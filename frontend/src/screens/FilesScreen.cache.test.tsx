@@ -28,22 +28,22 @@ const VERSIONS = [{
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
 
 function stub(extra: Handler = () => undefined) {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const hit = extra(url, init);
-    if (hit) return hit;
-    if (url.startsWith('/api/v1/tags')) return new Response('[]', { status: 200 });
-    if (url.startsWith('/api/v1/files/dirs')) return new Response(JSON.stringify(
-      { name: 'All files', path: '', count: 2, children: {} }), { status: 200 });
-    if (url.startsWith('/api/v1/files/1/sliced-versions')) return new Response(JSON.stringify(VERSIONS), { status: 200 });
-    if (url.startsWith('/api/v1/files')) return new Response(JSON.stringify([MODEL, CACHED]), { status: 200 });
-    return new Response('[]', { status: 200 });
+    if (hit) return Promise.resolve(hit);
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(
+      { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
+    if (url.startsWith('/api/v1/files/1/sliced-versions')) return Promise.resolve(new Response(JSON.stringify(VERSIONS), { status: 200 }));
+    if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify([MODEL, CACHED]), { status: 200 }));
+    return Promise.resolve(new Response('[]', { status: 200 }));
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
 const calls = (m: ReturnType<typeof stub>, method: string) =>
-  m.mock.calls.filter(c => ((c[1] as RequestInit | undefined)?.method ?? 'GET') === method).map(c => c[0] as string);
+  m.mock.calls.filter(c => ((c[1])?.method ?? 'GET') === method).map(c => c[0]);
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -161,7 +161,7 @@ describe('FilesScreen — kind filter label', () => {
     stub();
     render(<MemoryRouter><FilesScreen /></MemoryRouter>);
     await screen.findByTestId('sliced-badge');
-    const select = screen.getByLabelText('File kind') as HTMLSelectElement;
+    const select = screen.getByLabelText<HTMLSelectElement>('File kind');
     expect([...select.options].map(o => o.textContent)).toEqual(['All types', 'Models', 'Sliced gcode']);
   });
 });

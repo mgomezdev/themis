@@ -16,20 +16,20 @@ const X1 = { id: 'x1', plugin_id: 'a', manufacturer_id: 'a', manufacturer_name: 
   toolheads: 1, enabled: true, dormant: false, dormant_reason: null, printer_count: 0 };
 
 function stub(files: unknown[], uploaded?: unknown) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
-    if (init?.method === 'POST' && url === '/api/v1/files/upload') return json(uploaded);
-    if (url.startsWith('/api/v1/tags')) return json([]);
-    if (url.startsWith('/api/v1/files/dirs')) return json({ name: 'All files', path: '', count: 1, children: {} });
-    if (url === '/api/v1/printer-models') return json([X1]);
+    if (init?.method === 'POST' && url === '/api/v1/files/upload') return Promise.resolve(json(uploaded));
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(json([]));
+    if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(json({ name: 'All files', path: '', count: 1, children: {} }));
+    if (url === '/api/v1/printer-models') return Promise.resolve(json([X1]));
     if (/\/api\/v1\/files\/\d+\/eligibility$/.test(url)) {
       const parts = url.split('/');
       const id = Number(parts[parts.length - 2]);
-      return json(id === 3 ? { known: true, models: [{ model_uuid: 'x1', source: 'target', display_name: 'X1', manufacturer_name: 'Acme' }] }
-                           : { known: false, models: [] });
+      return Promise.resolve(json(id === 3 ? { known: true, models: [{ model_uuid: 'x1', source: 'target', display_name: 'X1', manufacturer_name: 'Acme' }] }
+                           : { known: false, models: [] }));
     }
-    if (url.startsWith('/api/v1/files')) return json(files);
-    return json([]);
+    if (url.startsWith('/api/v1/files')) return Promise.resolve(json(files));
+    return Promise.resolve(json([]));
   }));
 }
 

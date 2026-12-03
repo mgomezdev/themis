@@ -27,7 +27,7 @@ export function CostSettings() {
     if (!valid) return;
     setSaving(true); setMsg(null);
     try {
-      const c = await saveCostConfig({ machine_rate_per_hour: m!, labour_rate_per_hour: l! });
+      const c = await saveCostConfig({ machine_rate_per_hour: m, labour_rate_per_hour: l });
       setMachine(String(c.machine_rate_per_hour)); setLabour(String(c.labour_rate_per_hour));
       setMsg({ ok: true, text: 'Saved' });
     } catch (e) {

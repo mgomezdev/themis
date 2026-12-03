@@ -5,7 +5,7 @@ vi.mock('./client', () => ({ apiFetch: vi.fn() }));
 const fetch = vi.mocked(apiFetch);
 beforeEach(() => { vi.resetAllMocks(); });
 it('uses concrete encoded paths and preserves request methods', async () => {
-  fetch.mockImplementation(async () => new Response('{}'));
+  fetch.mockImplementation(() => Promise.resolve(new Response('{}')));
   await fetchCatalog(100); await syncSource('source/a'); await materializeEntry('entry/a'); await fetchFileOrigin(42);
   expect(fetch.mock.calls).toEqual([
     ['/api/v1/library/entries?limit=100&offset=100', undefined],
