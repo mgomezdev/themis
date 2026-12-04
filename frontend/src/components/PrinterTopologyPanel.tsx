@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { refreshPrinterTopology, type PrinterTopology } from '../api/printers';
+import type { PrinterId } from '../api/ids';
 
 export function PrinterTopologyPanel({ printerId, initial, onRefreshed }: {
-  printerId: number; initial?: PrinterTopology | null; onRefreshed?: () => void;
+  printerId: PrinterId; initial?: PrinterTopology | null; onRefreshed?: () => void;
 }) {
   const [topology, setTopology] = useState(initial);
   const [sizes, setSizes] = useState('');

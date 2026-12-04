@@ -2,9 +2,9 @@
 Never touches the network; constructed with no arguments."""
 from __future__ import annotations
 
-from ..contract import CuratedSetting, OverrideInspection, PlateEstimate, SettingTranslation
+from ..contract import CuratedSetting, OverrideInspection, PlateEstimate, PlateObjects, SettingTranslation
 from ..format_provider import FormatProvider
-from . import gcode, overrides
+from . import gcode, objects, overrides
 from .translation import TranslationRule, parse_rules
 
 
@@ -36,3 +36,6 @@ class LaminusFormatProvider(FormatProvider):
     def setting_translations(self, source_project: str) -> tuple[SettingTranslation, ...]:
         _, notes = overrides.embedded_process_overrides_with_notes(source_project, _translation_rules())
         return tuple(SettingTranslation(n.key, n.action, n.from_value, n.to_key, n.to_value) for n in notes)
+
+    def parse_plate_objects(self, artifact_path: str, plate_number: int | None = None) -> PlateObjects | None:
+        return objects.parse_plate_objects(artifact_path, plate_number)

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getPrinterProfiles } from '../api/queue';
+import type { PrinterId } from '../api/ids';
 
 /** OrcaSlicer process preset picker for the project generate step. Offers only
  * presets compatible with every selected eligible printer, since generate_project
  * applies a single process_preset across all of them. Empty = each printer's own
  * default process profile (BIZ-358). */
 export function ProcessPresetPicker({ printerIds, value, onChange }: {
-  printerIds: number[];
+  printerIds: PrinterId[];
   value: string | null;
   onChange: (v: string | null) => void;
 }) {

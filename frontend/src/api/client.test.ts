@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api, apiFetch, errorInfo, makeRequest, setForbiddenHandler, setUnauthorizedHandler, urlSearchQuery } from './client';
+import { asPrinterId } from './ids';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -66,7 +67,7 @@ describe('typed api client', () => {
     vi.stubGlobal('fetch', f);
 
     await api.GET('/api/v1/alarms', { params: { query: { status: 'active' } } });
-    await api.POST('/api/v1/alarms/acknowledge-all', { params: { query: { printer_id: 3 } } });
+    await api.POST('/api/v1/alarms/acknowledge-all', { params: { query: { printer_id: asPrinterId(3) } } });
     await api.PUT('/api/v1/alarms/settings', { body: { min_severity: 'error' } });
 
     const calls = f.mock.calls as unknown as [string, RequestInit][];

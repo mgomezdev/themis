@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RemapModal } from './RemapModal';
 import type { PendingRemaps } from '../api/laminus';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { asPrinterId } from '../api/ids';
 
 const CONFIRM = 'POST /api/v1/laminus/catalog/confirm-remap';
 const RESULT = { status: 'ok', applied: { printers: 3, jobs: 2, inventory_filaments: 1 }, inventory_failures: [] };
@@ -15,9 +16,9 @@ function payload(over: Partial<PendingRemaps> = {}): PendingRemaps {
     pending: {
       printers: [
         { field: 'machine_profile_override', stale_value: 'Old Machine', options_kind: 'machine', required: true,
-          affected_printer_ids: [1, 2], affected_printer_names: ['Forge', 'Anvil'], affected_slots: [null, null] },
+          affected_printer_ids: [asPrinterId(1), asPrinterId(2)], affected_printer_names: ['Forge', 'Anvil'], affected_slots: [null, null] },
         { field: 'filament_profile', stale_value: 'Old PLA', options_kind: 'filament', required: true,
-          affected_printer_ids: [1], affected_printer_names: ['Forge'], affected_slots: [0] },
+          affected_printer_ids: [asPrinterId(1)], affected_printer_names: ['Forge'], affected_slots: [0] },
       ],
       jobs: [
         { field: 'print_profile', stale_value: 'Old Process', options_kind: 'process', required: false,
@@ -146,7 +147,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(api.calls).toHaveLength(1));
-    expect((api.calls[0]!.body as any).resolutions.jobs).toEqual(
+    expect((api.calls[0]!.body as { resolutions: { jobs: unknown } }).resolutions.jobs).toEqual(
       [{ field: 'print_profile', stale_value: 'Old Process', new_value: '0.28mm Draft' }]);
   });
 
@@ -172,7 +173,7 @@ describe('RemapModal', () => {
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(api.calls).toHaveLength(1));
-    expect((api.calls[0]!.body as any).resolutions.inventory_filaments[0].new_name).toBe('Polymaker PLA Pro');
+    expect((api.calls[0]!.body as { resolutions: { inventory_filaments: { new_name: string }[] } }).resolutions.inventory_filaments[0]!.new_name).toBe('Polymaker PLA Pro');
   });
 
   it('changing the material clears the brand and search choice', async () => {

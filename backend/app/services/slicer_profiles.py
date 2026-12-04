@@ -20,9 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import BrandConversionPreference, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile
 from .print_artifacts import model_input, required_output
-from .providers.slicing import effective_provider_id
-
-FLOWS = ("standard", "high_flow")
+from .providers.slicing import FLOWS, effective_provider_id
 
 
 @dataclass(frozen=True)

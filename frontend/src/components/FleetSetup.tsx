@@ -5,6 +5,7 @@ import {
 } from '../api/printers';
 import { quickAddFields, stripBlank } from './quickAdd';
 import { scalarText } from '../lib/scalarText';
+import { asPrinterId } from '../api/ids';
 
 /** Why a printer is out of the queue, system cause first (BIZ-369): "Setup incomplete" is the blocking problem (no connection has
  *  confirmed its setup yet); "Queue off" is the operator's own choice. Both can hold at once. */
@@ -32,7 +33,7 @@ export function SetupIncompleteCard({ printer: p, refetchFleet }: { printer: Pri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (p.configured !== false) return null;
-  const id = Number(p.id);
+  const id = asPrinterId(Number(p.id));
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);

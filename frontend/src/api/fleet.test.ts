@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { toFleetPrinter } from './fleet';
 import { fleetPrinter } from '../test/apiFixtures';
+import { asPrinterId } from './ids';
 
 const BASE = fleetPrinter({
-  id: 1,
+  id: asPrinterId(1),
   name: 'Forge',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',
@@ -35,7 +36,7 @@ describe('toFleetPrinter alarms', () => {
 
 describe('toFleetPrinter', () => {
   it('converts numeric id to string', () => {
-    expect(toFleetPrinter({ ...BASE, id: 42 }).id).toBe('42');
+    expect(toFleetPrinter({ ...BASE, id: asPrinterId(42) }).id).toBe('42');
   });
 
   it('maps RUNNING state to printing status', () => {

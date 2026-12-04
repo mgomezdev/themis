@@ -7,16 +7,17 @@ from pydantic import Field, JsonValue
 from ...enums import EstimateStatus, JobStatus
 from .common import ApiModel, JsonObject, Number, OpenModel
 from .printers import HeldPart
+from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
 
 
 class JobOut(ApiModel):
     """A job as `jobs._to_dict` returns it: every key is always present, a value may be null."""
-    id: int
-    uploaded_file_id: int
+    id: JobId
+    uploaded_file_id: FileId
     plate_number: int
-    order_id: int | None
-    project_id: int | None
-    assigned_printer_id: int | None
+    order_id: OrderId | None
+    project_id: ProjectId | None
+    assigned_printer_id: PrinterId | None
     queue_position: Number | None
     status: JobStatus
     overrides: JsonObject | None
@@ -46,10 +47,13 @@ class JobOut(ApiModel):
     allow_cached_slice: bool
     sliced_version_id: int | None
     slice_cache_info: JsonObject | None
+    # BIZ-404: the recorded plate closeout ({"objects": {label: {state, project_item_id, skipped}}, "whole_plate_failed",
+    # "snapshot", "at"}); `snapshot` true = GET /jobs/{id}/closeout/snapshot serves its plate image.
+    plate_closeout: JsonObject | None
 
 
 class EligiblePrinterOut(ApiModel):
-    id: int
+    id: PrinterId
     name: str
 
 
@@ -92,7 +96,7 @@ class JobHistoryOut(JobOut):
 
 
 class JobFileOut(ApiModel):
-    id: int
+    id: FileId
     original_filename: str
 
 
@@ -110,7 +114,7 @@ class FilamentMatchOut(ApiModel):
 
 class JobPrinterConfigOut(ApiModel):
     """`overrides` is absent (not null) when the config has none: serve with `response_model_exclude_unset=True`."""
-    printer_id: int
+    printer_id: PrinterId
     printer_name: str
     printer_type: str
     print_profile: str
@@ -130,7 +134,7 @@ class JobPrinterConfigOut(ApiModel):
 
 
 class AssignedPrinterOut(ApiModel):
-    id: int
+    id: PrinterId
     name: str
     printer_type: str
 
@@ -157,7 +161,7 @@ class DetailFieldOut(ApiModel):
 
 
 class JobDetailFieldsOut(ApiModel):
-    job_id: int
+    job_id: JobId
     fields: dict[str, DetailFieldOut]
 
 
@@ -205,7 +209,7 @@ class VerifySliceOut(ApiModel):
 
 
 class SliceFailureOut(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     print_profile: str
     filament_profile: str | None
     slice_error: str | None
@@ -214,7 +218,7 @@ class SliceFailureOut(ApiModel):
 class JobResultsOut(ApiModel):
     """`requeue_errors` is absent unless a repack failed (serve with `response_model_exclude_unset=True`)."""
     ok: bool
-    requeued_job_ids: list[int]
+    requeued_job_ids: list[JobId]
     held: list[HeldPart]
     requeue_errors: list[str] | None = None
 
@@ -245,12 +249,12 @@ class JobFieldOut(ApiModel):
 
 class QueueJobOut(ApiModel):
     """An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."""
-    id: int
-    uploaded_file_id: int
+    id: JobId
+    uploaded_file_id: FileId
     plate_number: int
-    order_id: int | None
-    project_id: int | None
-    assigned_printer_id: int | None
+    order_id: OrderId | None
+    project_id: ProjectId | None
+    assigned_printer_id: PrinterId | None
     queue_position: Number | None
     status: JobStatus
     block_reason: str | None
@@ -275,7 +279,7 @@ class QueueJobOut(ApiModel):
 class QueuePoolOut(ApiModel):
     group_id: int
     name: str
-    project_id: int
+    project_id: ProjectId
     project_name: str | None
     queue_position: Number | None
     done: Number
@@ -290,12 +294,12 @@ class QueuePoolOut(ApiModel):
 class SlicerSendCreated(OpenModel):
     """What a send created: a job (`job_id`, `file_id`) or project work (`project_id`, `group_id`, `job_ids`). Each key is present
     only for its kind (serve with `response_model_exclude_unset=True`); a stored record may carry more, which pass through."""
-    job_id: int | None = None
-    file_id: int | None = None
+    job_id: JobId | None = None
+    file_id: FileId | None = None
     item_ids: list[int] | None = None
-    project_id: int | None = None
+    project_id: ProjectId | None = None
     group_id: int | None = None
-    job_ids: list[int] | None = None
+    job_ids: list[JobId] | None = None
 
 
 class SlicerSendOut(ApiModel):

@@ -4,8 +4,7 @@ import { Icons } from '../components/icons';
 import { Empty } from '../components/ui';
 import { StatusPill } from '../components/ui';
 import { PrintResultsModal } from '../components/PrintResultsModal';
-import { getProject } from '../api/projects';
-import { reportJobResults } from '../api/queue';
+import { getJobPlateResults, reportJobResults } from '../api/queue';
 import type { PlateResults } from '../api/printers';
 import type { StatusKey } from '../data/types';
 import { apiFetch } from '../api/client';
@@ -32,20 +31,12 @@ function fmtDate(iso: string | null): string {
   }
 }
 
-/** Report or correct what came off a finished project plate (loads the part names, then the shared results dialog). */
+/** Report or correct what came off a finished project plate (loads its parts and plate map, then the shared closeout dialog). */
 function LateReportModal({ job, onClose, onSaved }: { job: HistoryJob; onClose: () => void; onSaved: () => void }) {
   const [pending, setPending] = useState<PlateResults | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
-    if (job.project_id == null) return;
-    getProject(job.project_id).then(proj => {
-      const qty = job.project_item_quantities ?? {};
-      setPending({
-        job_id: job.id, project_id: job.project_id, test_print_waiver_id: null, print_failed: job.status === 'failed',
-        parts: proj.items.filter(it => String(it.id) in qty)
-          .map(it => ({ project_item_id: it.id, file_name: it.file_name, quantity: qty[String(it.id)]! })),
-      });
-    }).catch(e => setLoadError(e instanceof Error ? e.message : String(e)));
+    getJobPlateResults(job.id).then(setPending).catch(e => setLoadError(e instanceof Error ? e.message : String(e)));
   }, [job]);
   if (loadError) return (
     <div role="alert" className="notice err small" style={{ margin: 12 }}>
@@ -54,7 +45,7 @@ function LateReportModal({ job, onClose, onSaved }: { job: HistoryJob; onClose: 
   );
   if (!pending) return null;
   return <PrintResultsModal pending={pending} onClose={onClose} onDone={() => { onSaved(); onClose(); }}
-                            onSubmit={async results => { await reportJobResults(job.id, results); }} />;
+                            onSubmit={async closeout => { await reportJobResults(job.id, closeout); }} />;
 }
 
 function OutcomeCell({ job: j, busy, onReport }: { job: HistoryJob; busy: boolean; onReport: () => void }) {
@@ -83,7 +74,7 @@ export function HistoryScreen() {
 
   function fetchJobs(alive: { v: boolean }) {
     apiFetch('/api/v1/jobs/history')
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${r.statusText}`)))
+      .then(r => r.ok ? (r.json() as Promise<HistoryJob[]>) : Promise.reject(new Error(`${r.status} ${r.statusText}`)))
       .then(data => { if (alive.v) { setJobs(data); setLoading(false); } })
       .catch(e => { if (alive.v) { setError(String(e)); setLoading(false); } });
   }

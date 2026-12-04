@@ -5,13 +5,15 @@ import { StatusPill, Progress, Kv } from '../components/ui';
 import { Icons } from '../components/icons';
 import { SaveSliceControl, SliceCacheDebug, SliceCacheMarkers } from '../components/SliceCache';
 import { isPresliced } from '../lib/fileKind';
-import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
+import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, closeoutSnapshotUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
 import type { StatusKey } from '../data/types';
 import { JobProjectControl } from '../components/JobProjectControl';
 import { getProject } from '../api/projects';
 import { startsIn, toLocalInput, fromLocalInput } from '../lib/schedule';
 import { askIsUndefined, describeAsk } from '../lib/filamentAsk';
 import { typeBadge } from '../api/fleet';
+import { asJobId, asPrinterId } from '../api/ids';
+import type { PrinterId } from '../api/ids';
 
 function SliceStatus({ cfg }: { cfg: ApiJobPrinterConfig }) {
   if (cfg.slice_failed) {
@@ -110,7 +112,7 @@ function PrinterConfigCard({ cfg, isAssigned }: { cfg: ApiJobPrinterConfig; isAs
 export function JobDetailScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const jobId = id ? Number(id) : null;
+  const jobId = id ? asJobId(Number(id)) : null;
 
   const [job, setJob] = useState<ApiJobDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -118,7 +120,7 @@ export function JobDetailScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [unblocking, setUnblocking] = useState(false);
   const [showCompletePanel, setShowCompletePanel] = useState(false);
-  const [completePrinterId, setCompletePrinterId] = useState<number | null>(null);
+  const [completePrinterId, setCompletePrinterId] = useState<PrinterId | null>(null);
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
   const [costInput, setCostInput] = useState('');
@@ -528,6 +530,16 @@ export function JobDetailScreen() {
             </div>
           </div>
 
+          {job.plate_closeout?.snapshot === true && (
+            <div className="card" style={{ padding: 20 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Plate at closeout</div>
+              <a href={closeoutSnapshotUrl(job.id)} target="_blank" rel="noreferrer">
+                <img src={closeoutSnapshotUrl(job.id)} alt="Plate snapshot: each object coloured by its closeout result"
+                     style={{ maxWidth: '100%', display: 'block' }} />
+              </a>
+            </div>
+          )}
+
           <SliceCacheDebug info={job.slice_cache_info} />
         </div>
 
@@ -618,7 +630,7 @@ export function JobDetailScreen() {
                     <select
                       className="input"
                       value={completePrinterId ?? ''}
-                      onChange={e => setCompletePrinterId(Number(e.target.value))}
+                      onChange={e => setCompletePrinterId(asPrinterId(Number(e.target.value)))}
                     >
                       <option value="" disabled>Choose a printer…</option>
                       {job.printer_configs.map(cfg => (

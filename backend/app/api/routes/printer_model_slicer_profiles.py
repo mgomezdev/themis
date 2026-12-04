@@ -20,6 +20,7 @@ from ...models import Printer, PrinterModelRecord, PrinterModelSlicerProfile
 from ...plugins import providers_of
 from ...services import slicer_profiles
 from ...services.providers.slicing import SlicingProviderError, default_provider_id, slicing_provider_for
+from ..schemas.literals import Flow
 from ..schemas.printer_models import SlicerMappingOut, SlicerSuggestionsOut
 
 logger = logging.getLogger(__name__)
@@ -29,16 +30,9 @@ router = APIRouter(prefix="/api/v1/printer-models/{model_uuid}/slicer-profiles",
 class MappingCreate(BaseModel):
     provider_plugin_id: str
     nozzle_diameter_mm: float = Field(gt=0, le=2.0)
-    flow: str = "standard"
+    flow: Flow = "standard"
     machine_profile: str
     is_default: bool = False
-
-    @field_validator("flow")
-    @classmethod
-    def _flow(cls, v: str) -> str:
-        if v not in slicer_profiles.FLOWS:
-            raise ValueError("flow must be standard or high_flow")
-        return v
 
     @field_validator("machine_profile")
     @classmethod

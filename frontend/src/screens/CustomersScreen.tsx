@@ -7,6 +7,8 @@ import {
   listCustomers, createCustomer, getUnlinkedProjects, linkProjects, portalStatus,
   type CustomerListItem, type UnlinkedProject,
 } from '../api/customers';
+import type { CustomerId } from '../api/ids';
+import { asCustomerId } from '../api/ids';
 
 const EMPTY_FORM = { name: '', email: '', phone: '', company: '', password: '' };
 
@@ -68,7 +70,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
   unlinked: UnlinkedProject[]; customers: CustomerListItem[]; onLinked: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<Record<number, number | null>>(
+  const [choice, setChoice] = useState<Record<number, CustomerId | null>>(
     () => Object.fromEntries(unlinked.map(u => [u.project_id, u.suggested_customer_id])));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +114,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
                     <td>
                       <select className="select" aria-label={`Customer for ${u.project_name}`}
                               value={choice[u.project_id] ?? ''}
-                              onChange={e => setChoice({ ...choice, [u.project_id]: e.target.value ? Number(e.target.value) : null })}>
+                              onChange={e => setChoice({ ...choice, [u.project_id]: e.target.value ? asCustomerId(Number(e.target.value)) : null })}>
                         <option value="">Don’t link</option>
                         {customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
                       </select>

@@ -5,6 +5,7 @@ from __future__ import annotations
 from ...enums import JobStatus
 from .common import ApiModel, Number
 from .literals import ProjectStage
+from ...ids import JobId, ProjectId
 
 
 class PortalItemOut(ApiModel):
@@ -14,7 +15,7 @@ class PortalItemOut(ApiModel):
 
 
 class PortalJobOut(ApiModel):
-    id: int
+    id: JobId
     status: JobStatus
     plate_number: int
     created_at: str
@@ -39,7 +40,7 @@ class PortalQuoteOut(ApiModel):
 
 class PortalProjectOut(ApiModel):
     """`quote` is null until staff make the price visible."""
-    id: int
+    id: ProjectId
     name: str
     notes: str | None
     stage: ProjectStage

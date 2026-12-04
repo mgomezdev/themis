@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Refine, Schemas } from './schemaTypes';
+import type { Schemas } from './schemaTypes';
 import { api } from './client';
 import { typedPluginRequest, usePlugins, type CapabilityRef } from './plugins';
 
-export type CapabilityMode = 'exclusive' | 'routed' | 'choose_one' | 'fan_out';
+export type CapabilityMode = Schemas['CapabilityOut']['mode'];
 export type CapabilityStatus = Schemas['CapabilityOut']['status'];
 export type CapabilityProvider = Schemas['CapabilityProviderOut'];
 
 /** `mode`: exclusive: one provider; routed / fan_out: every enabled provider serves it; choose_one: `selected` is the DEFAULT (BIZ-250).
  *  `dormant_default`: a choose-one default that cannot serve right now. Never replaced silently: operations that would use it are blocked. */
-// `mode` is declared by the capability's defining plugin and not validated server-side, so the schema keeps it `string`.
-export type CapabilityInfo = Refine<Schemas['CapabilityOut'], { mode: CapabilityMode }>;
+export type CapabilityInfo = Schemas['CapabilityOut'];
 export type { CapabilityRef };
 
 export const fetchCapabilities = async (): Promise<CapabilityInfo[]> =>

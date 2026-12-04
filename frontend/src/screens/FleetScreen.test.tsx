@@ -20,7 +20,7 @@ class MockWS {
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 const PRINTER_1 = fleetPrinter({
-  id: 1,
+  id: asPrinterId(1),
   name: 'Forge',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',
@@ -44,7 +44,7 @@ const PRINTER_1 = fleetPrinter({
 });
 
 const PRINTER_CONTROLS = fleetPrinter({
-  id: 1,
+  id: asPrinterId(1),
   name: 'Forge',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',
@@ -182,7 +182,7 @@ describe('FleetScreen', () => {
   });
 
   it('a printer whose setup is incomplete carries the setup badge and card; a live printer_configured event clears both (BIZ-369)', async () => {
-    mockFetch([{ ...PRINTER_1, configured: false, config_error: 'Missing Access Code' }, { ...PRINTER_1, id: 2, name: 'Held', queue_on: false }]);
+    mockFetch([{ ...PRINTER_1, configured: false, config_error: 'Missing Access Code' }, { ...PRINTER_1, id: asPrinterId(2), name: 'Held', queue_on: false }]);
     render(<FleetScreen />);
     await waitFor(() => expect(screen.getByText('Forge')).toBeInTheDocument());
     expect(screen.getAllByTestId('setup-badge')).toHaveLength(1);
@@ -209,7 +209,7 @@ describe('FleetScreen', () => {
   });
 
   it('shows no alarm badge for a printer without alarms, and keeps the badge across a telemetry-only update', async () => {
-    mockFetch([{ ...PRINTER_1, alarm_count: 1, alarm_severity: 'fatal' }, { ...PRINTER_1, id: 2, name: 'Calm', alarm_count: 0, alarm_severity: null }]);
+    mockFetch([{ ...PRINTER_1, alarm_count: 1, alarm_severity: 'fatal' }, { ...PRINTER_1, id: asPrinterId(2), name: 'Calm', alarm_count: 0, alarm_severity: null }]);
     render(<FleetScreen />);
     await screen.findByText('Calm');
     expect(screen.getAllByTestId('alarm-badge')).toHaveLength(1);
@@ -364,9 +364,11 @@ describe('FleetScreen', () => {
 
 import userEvent from '@testing-library/user-event';
 import { jsonResponse } from '../test/fetchStub';
+import { jsonBodyOf } from '../test/requestBody';
+import { asPrinterId } from '../api/ids';
 
 const SPOOL_INTEGRATION = fleetPrinter({
-  id: 2,
+  id: asPrinterId(2),
   name: 'Atlas',
   printer_type: 'elegoo_centauri',
   plugin_id: 'elegoo_centauri',
@@ -486,8 +488,8 @@ describe('FleetScreen FilamentPicker + SlotSpoolPicker integration', () => {
     // Verify the PATCH call contains the correct spool fields
     const patchCall = calls.find(([url, init]) => url.match(/\/api\/v1\/printers\/\d+/) && init?.method === 'PATCH');
     expect(patchCall).toBeTruthy();
-    const body = JSON.parse(patchCall![1]!.body as string);
-    const slot = body.loaded_filaments[0];
+    const body = jsonBodyOf<{ loaded_filaments: { inventory: unknown; type: string; color: string }[] }>(patchCall![1]);
+    const slot = body.loaded_filaments[0]!;
     expect(slot.inventory).toEqual({ provider: 'spoolman', spool_ref: '3' });
     expect(slot.type).toBe('PLA');
     expect(slot.color).toBe('#AAAAAA');
@@ -528,7 +530,7 @@ describe('FleetScreen — edit printer machine rate', () => {
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
-    const body = JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
     expect(body.machine_rate_per_hour).toBe(4.5);
   });
 });
@@ -551,7 +553,7 @@ describe('FleetScreen — edit printer quiet hours', () => {
     return calls;
   }
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
 
   it('loads the stored window and saves an edited one', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, quiet_start: '22:00', quiet_end: '06:00' });
@@ -660,7 +662,7 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull());
   });
 
-  it('"Ready for new work" on a plate with a project job asks for print results and reports them with the clear (BIZ-364)', async () => {
+  it('"Ready for new work" on a plate with a project job asks for print results and reports them with the clear (BIZ-364/404)', async () => {
     const posts: { url: string; body: unknown }[] = [];
     let cleared = false;
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -671,7 +673,10 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
         return Promise.resolve(jsonResponse({ ok: true, requeued_job_ids: [9], held: [] }));
       }
       if (url === '/api/v1/printers/1/plate-results') return Promise.resolve(jsonResponse(
-        { job_id: 5, project_id: 7, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 4 }] }));
+        { job_id: 5, project_id: 7, parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 4 }], project_job: true,
+          test_print_waiver_id: null, print_failed: false, bed: { width: 200, depth: 200, origin: { x: 0, y: 0 } },
+          objects: [{ label: 'bracket_id_0_copy_0', state: 'ok', skipped: false,
+                      footprint: { polygon: [[10, 10], [30, 10], [30, 30], [10, 30]] } }] }));
       if (url === '/api/v1/maintenance/status') return Promise.resolve(jsonResponse([]));
       return Promise.resolve(jsonResponse([{ ...AWAITING, awaiting_plate_clear: !cleared }]));
     }));
@@ -679,11 +684,13 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: /ready for new work/i }))[0]!);
     const dialog = await screen.findByRole('dialog', { name: 'Print results' });
     expect(posts).toEqual([]);                                             // nothing is cleared until the results are in
-    fireEvent.change(within(dialog).getByLabelText('Failed Bracket.stl'), { target: { value: '1' } });
-    expect(within(dialog).getByTestId('succeeded-Bracket.stl').textContent).toBe('3');
+    fireEvent.click(within(dialog).getAllByRole('button').find(b => b.getAttribute('data-label') === 'bracket_id_0_copy_0')!);
+    const panel = within(within(dialog).getByRole('group', { name: 'Result for bracket_id_0_copy_0' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Failed' }));
+    fireEvent.change(panel.getByRole('combobox'), { target: { value: '50' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posts).toEqual([{ url: '/api/v1/printers/1/plate-cleared',
-      body: { job_id: 5, results: [{ project_item_id: 50, quantity_failed: 1 }] } }]));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/v1/printers/1/plate-cleared', body: { job_id: 5, whole_plate_failed: false,
+      objects: [{ label: 'bracket_id_0_copy_0', state: 'failed', project_item_id: 50 }] } }]));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Print results' })).toBeNull());
   });
 
@@ -789,7 +796,7 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
     return calls;
   }
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
   const save = async () => {
     const btn = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(btn.disabled).toBe(false));
@@ -863,7 +870,7 @@ describe('FleetScreen — edit printer nozzle variant', () => {
     return calls;
   }
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
   const save = async () => {
     const btn = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(btn.disabled).toBe(false));

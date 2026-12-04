@@ -9,6 +9,8 @@ import {
   type CustomerDetail, type CustomerFields, type ExpenseBreakdown, type CustomerProject, type FinancialSummary, type FinancialWindow,
 } from '../api/customers';
 import { getCustomerPayments, methodLabel, type CustomerPayment } from '../api/payments';
+import type { CustomerId } from '../api/ids';
+import { asCustomerId } from '../api/ids';
 
 const WINDOWS: { key: FinancialWindow; label: string }[] = [
   { key: '30d', label: '30 days' },
@@ -117,7 +119,7 @@ function FinancialSummaryCard({ financials }: { financials: CustomerDetail['fina
   );
 }
 
-function ProjectsCard({ customerId, projects }: { customerId: number; projects: CustomerProject[] }) {
+function ProjectsCard({ customerId, projects }: { customerId: CustomerId; projects: CustomerProject[] }) {
   const navigate = useNavigate();
   const current = projects.filter(p => p.status !== 'completed');
   const past = projects.filter(p => p.status === 'completed');
@@ -197,7 +199,7 @@ function ProjectsCard({ customerId, projects }: { customerId: number; projects: 
 }
 
 /** Every payment this customer has made across their projects, newest first. */
-function PaymentHistoryCard({ customerId }: { customerId: number }) {
+function PaymentHistoryCard({ customerId }: { customerId: CustomerId }) {
   const [payments, setPayments] = useState<CustomerPayment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -249,7 +251,7 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
 
   // Reset only when the saved details change — not on a reload after Enable/Set password,
   // which would otherwise wipe unsaved edits.
-  useEffect(() => { setForm(JSON.parse(savedKey)); }, [savedKey]);
+  useEffect(() => { setForm(JSON.parse(savedKey) as CustomerFields); }, [savedKey]);
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setSaving(true);
@@ -339,7 +341,7 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
 
 export function CustomerDetailScreen() {
   const { id } = useParams<{ id: string }>();
-  const customerId = id ? parseInt(id) : NaN;
+  const customerId = asCustomerId(id ? parseInt(id) : NaN);
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 

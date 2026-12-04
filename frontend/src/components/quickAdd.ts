@@ -53,7 +53,7 @@ export function statusTone(s: RowStatus): 'ok' | 'warn' | 'err' | 'muted' {
 
 /** `fn` over `items`, at most `limit` at a time; every item settles (one failure never stops the rest). */
 export async function runPool<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
-  const out: PromiseSettledResult<R>[] = new Array(items.length);
+  const out: PromiseSettledResult<R>[] = new Array<PromiseSettledResult<R>>(items.length);
   let next = 0;
   async function worker() {
     while (next < items.length) {

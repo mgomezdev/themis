@@ -46,6 +46,11 @@ export default tseslint.config(
       "@typescript-eslint/unbound-method": "error",
       "@typescript-eslint/no-redundant-type-constituents": "error",
       "@typescript-eslint/prefer-promise-reject-errors": "error",
+      "@typescript-eslint/no-unsafe-member-access": "error",
+      "@typescript-eslint/no-unsafe-assignment": "error",
+      "@typescript-eslint/no-unsafe-return": "error",
+      "@typescript-eslint/no-unsafe-argument": "error",
+      "@typescript-eslint/no-unsafe-call": "error",
     },
   },
   {

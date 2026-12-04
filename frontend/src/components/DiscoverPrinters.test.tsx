@@ -5,6 +5,7 @@ import { DiscoverPrinters } from './DiscoverPrinters';
 import type { ConnectionField, DiscoveredPrinter } from '../api/printers';
 import { stubFetch, Reply, type Call } from '../test/fetchStub';
 import { IP_FIELD, printerType } from '../test/printerTypes';
+import { asPrinterId } from '../api/ids';
 
 const quick = (name: string, label: string, over: Partial<ConnectionField> = {}): ConnectionField =>
   ({ ...IP_FIELD, name, label, quick_add: true, ...over });
@@ -187,7 +188,7 @@ describe('DiscoverPrinters', () => {
 
   it('an IP-conflict row starts unchecked, "All new" skips it, and "Edit <name>" moves the existing printer', async () => {
     const user = userEvent.setup();
-    const conflict = found({ ...BAMBU, ip_in_use_by: { printer_id: 7, name: 'A1-Bay4', model: 'A1' } });
+    const conflict = found({ ...BAMBU, ip_in_use_by: { printer_id: asPrinterId(7), name: 'A1-Bay4', model: 'A1' } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(conflict, ELEGOO('192.168.7.40')), 'GET /api/v1/printers/types': TYPES,
       'GET /api/v1/printers/7': saved(7, { connection_config: { ip_address: '192.168.7.20', access_code: 'secret' } }),
@@ -219,7 +220,7 @@ describe('DiscoverPrinters', () => {
   it('saving an already-added printer with nothing changed tests it as it is instead', async () => {
     const user = userEvent.setup();
     const added = found({ ...BAMBU, already_added: true,
-      added_printer: { printer_id: 5, name: 'Bay 2', configured: false, config_error: "Couldn't reach 192.168.7.20:8883" } });
+      added_printer: { printer_id: asPrinterId(5), name: 'Bay 2', configured: false, config_error: "Couldn't reach 192.168.7.20:8883" } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(added), 'GET /api/v1/printers/types': TYPES,
       'GET /api/v1/printers/5': saved(5, { connection_config: { ip_address: '192.168.7.20', serial_number: '01P00A111111111', access_code: 'X' } }),
@@ -238,7 +239,7 @@ describe('DiscoverPrinters', () => {
   it('an already-added printer sits in its own section and edits the saved printer by PATCH', async () => {
     const user = userEvent.setup();
     const added = found({ ...BAMBU, already_added: true,
-      added_printer: { printer_id: 5, name: 'Bay 2', configured: false, config_error: 'Missing Access Code' } });
+      added_printer: { printer_id: asPrinterId(5), name: 'Bay 2', configured: false, config_error: 'Missing Access Code' } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(added), 'GET /api/v1/printers/types': TYPES,
       'GET /api/v1/printers/5': () => calls.some(x => x.method === 'PATCH') ? saved(5)

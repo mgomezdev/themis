@@ -4,13 +4,15 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number, OpenModel
+from .literals import Severity
+from ...ids import PrinterId
 
 
 class FleetPrinterOut(OpenModel):
     """One printer's stored settings merged with its live telemetry. Serve with `response_model_exclude_unset=True`: an offline
     printer's live block has fewer keys than a connected one's, and a key it does not report must stay absent (not become `null`).
     A plugin may report keys beyond the ones named here; they pass through."""
-    id: int
+    id: PrinterId
     name: str
     printer_type: str
     enabled: bool
@@ -48,7 +50,7 @@ class FleetPrinterOut(OpenModel):
     cover_url: str | None = None
     # fleet-level decoration
     alarm_count: int
-    alarm_severity: str | None
+    alarm_severity: Severity | None
     waived_parts: int
     waiver_flag: bool
     waiver_stopped: bool
@@ -71,7 +73,7 @@ class AnalyticsTotals(ApiModel):
 
 
 class AnalyticsPrinter(AnalyticsTotals):
-    printer_id: int
+    printer_id: PrinterId
     name: str
     utilization_pct: float
 

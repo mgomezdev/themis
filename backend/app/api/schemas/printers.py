@@ -6,10 +6,11 @@ from pydantic import JsonValue
 from ...services.providers.contract import ArtifactKind
 from .common import ApiModel, JsonObject, Number
 from .literals import AssumedResult
+from ...ids import JobId, PrinterId
 
 
 class PrinterOut(ApiModel):
-    id: int
+    id: PrinterId
     name: str
     printer_type: str
     topology: JsonObject | None
@@ -51,7 +52,7 @@ class PrinterOut(ApiModel):
     single_colour_only: bool
     waiver_flag_at: int
     waiver_stop_at: int
-    test_print_job_id: int | None
+    test_print_job_id: JobId | None
     connected: bool
 
 
@@ -82,7 +83,7 @@ class PrinterFileOut(ApiModel):
 
 
 class PrinterFilesEntry(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     printer_name: str
     files: list[PrinterFileOut]
     error: str | None
@@ -108,14 +109,14 @@ class RescanOut(ApiModel):
 
 
 class DiscoveredAdded(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     name: str
     configured: bool
     config_error: str | None
 
 
 class DiscoveredInUse(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     name: str
     model: str | None
 
@@ -175,21 +176,13 @@ class WaiverOut(ApiModel):
 
 
 class TestPrintOut(ApiModel):
-    job_id: int
+    job_id: JobId
 
 
 class PlatePart(ApiModel):
     project_item_id: int
     file_name: str
     quantity: int
-
-
-class PlateResultsOut(ApiModel):
-    job_id: int | None
-    project_id: int | None
-    parts: list[PlatePart]
-    test_print_waiver_id: int | None
-    print_failed: bool
 
 
 class HeldPart(ApiModel):
@@ -199,9 +192,9 @@ class HeldPart(ApiModel):
 
 class AssumedPlate(ApiModel):
     """A plate cleared without a report; `requeued_job_ids`/`held`/`requeue_errors` appear only when the repack produced them."""
-    job_id: int
+    job_id: JobId
     result: AssumedResult
-    requeued_job_ids: list[int] | None = None
+    requeued_job_ids: list[JobId] | None = None
     held: list[HeldPart] | None = None
     requeue_errors: list[str] | None = None
 
@@ -209,7 +202,7 @@ class AssumedPlate(ApiModel):
 class PlateClearedOut(ApiModel):
     """Serve with `response_model_exclude_unset=True`: each outcome key is present only when that step produced it."""
     ok: bool
-    requeued_job_ids: list[int] | None = None
+    requeued_job_ids: list[JobId] | None = None
     held: list[HeldPart] | None = None
     requeue_errors: list[str] | None = None
     assumed: list[AssumedPlate] | None = None

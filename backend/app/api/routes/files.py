@@ -32,8 +32,10 @@ from ...services.artifact_store import (
 from ...services.library_store import (
     folder_key, get_filecache_store, get_library_store, is_reserved_name, join_key, key_name, move_unique, unique_key, with_local_path,
 )
+from ...services.print_artifacts import sliced_kind
 from ...services.queue_engine import queue_engine
 from ...services.providers.slicing import slicing_provider_for
+from ...ids import FileId
 from ..schemas.jobs import SettingTranslationOut
 from ..schemas.files import (
     EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
@@ -384,7 +386,7 @@ class EligibilityBody(BaseModel):
 
 @router.get("/{file_id}/eligibility", summary="Machine eligibility of a pre-sliced G-code file", response_model=FileEligibilityOut,
             responses={404: {"description": "File not found"}}, dependencies=[Depends(require_scope("files:read"))])
-async def get_eligibility(file_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_eligibility(file_id: FileId, session: AsyncSession = Depends(get_session)) -> dict:
     """`{known, models: [{model_uuid, source, display_name, manufacturer_name}]}`. `known: false` = legacy/unknown: it is never
     treated as a confirmed match, and a job for it needs explicit confirmation."""
     record = await session.get(UploadedFile, file_id)
@@ -396,7 +398,7 @@ async def get_eligibility(file_id: int, session: AsyncSession = Depends(get_sess
 @router.put("/{file_id}/eligibility", summary="Set the printer models a pre-sliced G-code file may be sent to", response_model=FileEligibilityOut,
             responses={404: {"description": "File not found"}, 422: {"description": "Not a pre-sliced file, or an unknown model"}},
             dependencies=[Depends(require_scope("files:write"))])
-async def put_eligibility(file_id: int, body: EligibilityBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def put_eligibility(file_id: FileId, body: EligibilityBody, session: AsyncSession = Depends(get_session)) -> dict:
     """Replace the file's eligibility with exactly these registry models. Queued jobs are re-checked at their next queue pull."""
     record = await session.get(UploadedFile, file_id)
     if record is None:
@@ -476,7 +478,7 @@ class FilePatch(BaseModel):
     },
     dependencies=[Depends(require_scope("files:write"))],
 )
-async def update_file(file_id: int, body: FilePatch,
+async def update_file(file_id: FileId, body: FilePatch,
                       session: AsyncSession = Depends(get_session)) -> dict:
     """Rename a file, move it to a different folder, or both. The destination folder
     is created if it does not exist. Filename path separators are stripped to prevent
@@ -568,7 +570,7 @@ async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model
     dependencies=[Depends(require_scope("files:write"))],
 )
 async def delete_file(
-    file_id: int,
+    file_id: FileId,
     versions: Literal["delete", "keep"] | None = Query(None),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -658,7 +660,7 @@ class TagAssign(BaseModel):
     },
     dependencies=[Depends(require_scope("files:write"))],
 )
-async def add_file_tag(file_id: int, body: TagAssign,
+async def add_file_tag(file_id: FileId, body: TagAssign,
                        session: AsyncSession = Depends(get_session)) -> dict:
     """Assign a tag to a file. Idempotent — no error if the tag is already assigned."""
     if await session.get(UploadedFile, file_id) is None:
@@ -676,7 +678,7 @@ async def add_file_tag(file_id: int, body: TagAssign,
 
 @router.delete("/{file_id}/tags/{tag_id}", summary="Remove tag from file", response_model=FileTagLinkOut,
               dependencies=[Depends(require_scope("files:write"))])
-async def remove_file_tag(file_id: int, tag_id: int,
+async def remove_file_tag(file_id: FileId, tag_id: int,
                           session: AsyncSession = Depends(get_session)) -> dict:
     """Remove a tag from a file. Idempotent — no error if the tag is not assigned."""
     link = (await session.execute(
@@ -709,7 +711,7 @@ async def rescan(session: AsyncSession = Depends(get_session)) -> dict:
     dependencies=[Depends(require_scope("files:read"))],
 )
 async def list_sliced_versions(
-    file_id: int, plate: int | None = None, provider_plugin_id: str | None = None,
+    file_id: FileId, plate: int | None = None, provider_plugin_id: str | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """The cached slices of this model, newest first, optionally filtered by plate and producing plugin. Versions whose file is
@@ -747,7 +749,7 @@ async def list_sliced_versions(
         stale, reasons = slice_cache.staleness(v.preset_content_hash, v.slicer_version, fingerprints.get(fkey, unknown))
         overrides = {k: val for k, val in (v.extra_config or {}).items() if k != "curr_bed_type"}
         out.append({
-            "id": v.id, "file_id": f.id, "name": f.original_filename, "kind": file_kind(f.original_filename),
+            "id": v.id, "file_id": f.id, "name": f.original_filename, "kind": sliced_kind(v.artifact_kind),
             "plate_number": v.plate_number, "machine_preset": v.machine_preset, "process_preset": v.process_preset,
             "filament_presets": v.filament_presets, "filament_type": v.filament_type,
             "filament_color": v.filament_color, "bed_type": (v.extra_config or {}).get("curr_bed_type"),
@@ -776,7 +778,7 @@ async def list_sliced_versions(
     },
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def get_plates(file_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_plates(file_id: FileId, session: AsyncSession = Depends(get_session)) -> dict:
     """Plate metadata extracted from the 3MF (estimated time, filament grams, thumbnail path)."""
     record = await session.get(UploadedFile, file_id)
     if record is None:
@@ -793,7 +795,7 @@ async def get_plates(file_id: int, session: AsyncSession = Depends(get_session))
     },
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def get_model_filaments(file_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def get_model_filaments(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Filament definitions embedded in the 3MF model XML (type, colour, vendor)."""
     from ...services.three_mf_parser import parse_model_filaments
     record = await session.get(UploadedFile, file_id)
@@ -811,7 +813,7 @@ async def get_model_filaments(file_id: int, session: AsyncSession = Depends(get_
                503: {"description": "No project builder is configured or it is unreachable"}},
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def get_model_objects(file_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def get_model_objects(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     from ...services.providers.construction import get_project_constructor
     from ...services.providers.contract import ErrorCode, ProviderError
     record = await session.get(UploadedFile, file_id)
@@ -840,7 +842,7 @@ async def get_model_objects(file_id: int, session: AsyncSession = Depends(get_se
     },
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def get_embedded_settings(file_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def get_embedded_settings(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """OrcaSlicer project settings embedded in `Metadata/project_settings.config` inside the 3MF."""
     from ...services.three_mf_parser import parse_embedded_settings
     record = await session.get(UploadedFile, file_id)
@@ -856,7 +858,7 @@ async def get_embedded_settings(file_id: int, session: AsyncSession = Depends(ge
     responses={404: {"description": "File not found"}},
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def get_setting_translations(file_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def get_setting_translations(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """BIZ-385: which of the settings the 3MF's author changed the slicing provider renames, remaps, clamps or drops before
     slicing (e.g. a Bambu Studio value OrcaSlicer doesn't accept). Printer-independent; [] for G-code or none."""
     from ...services.slice_overrides import translations_for
@@ -875,7 +877,7 @@ async def get_setting_translations(file_id: int, session: AsyncSession = Depends
     },
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def get_thumbnail(file_id: int, filename: str,
+async def get_thumbnail(file_id: FileId, filename: str,
                         session: AsyncSession = Depends(get_session)) -> StreamingResponse:
     """Return a PNG thumbnail for a specific plate. The filename is the basename
     of the thumbnail path from the plates list."""
@@ -891,7 +893,7 @@ async def get_thumbnail(file_id: int, filename: str,
 
 @router.get("/{file_id}/download", summary="Download raw file",
            dependencies=[Depends(require_scope("files:read"))])
-async def download_file(file_id: int, session: AsyncSession = Depends(get_session)) -> StreamingResponse:
+async def download_file(file_id: FileId, session: AsyncSession = Depends(get_session)) -> StreamingResponse:
     """Serve the raw uploaded file (STL, 3MF, etc.) for client-side use."""
     f = await session.get(UploadedFile, file_id)
     if f is None:

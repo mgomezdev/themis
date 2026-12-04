@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { closeoutSnapshotUrl } from '../api/queue';
 import { listProjectFailures, resolveHeldParts, type ProjectFailure, type ProjectItem } from '../api/projects';
+import type { ProjectId } from '../api/ids';
 
 const RESOLUTION: Record<string, string> = {
   requeued: 'Back in the queue', held: 'Held', reprinted: 'Reprinted', dropped: 'Dropped',
@@ -10,7 +12,7 @@ const RESOLUTION: Record<string, string> = {
  * plus the parts held after failing on too many printers, each with Reprint / Drop.
  */
 export function FailureLogCard({ projectId, items, onChanged }: {
-  projectId: number;
+  projectId: ProjectId;
   items: ProjectItem[];
   onChanged?: () => void;
 }) {
@@ -70,7 +72,12 @@ function FailureRow({ entry: e }: { entry: ProjectFailure }) {
       <span>{e.quantity_failed}</span>
       <span>{e.printer_name ?? (e.printer_id != null ? `Printer ${e.printer_id}` : '—')}</span>
       <span className="muted">{e.created_at ? new Date(e.created_at).toLocaleString() : '—'}</span>
-      <span>{e.resolution ? (RESOLUTION[e.resolution] ?? e.resolution) : '—'}</span>
+      <span>
+        <span>{e.resolution ? (RESOLUTION[e.resolution] ?? e.resolution) : '—'}</span>
+        {e.snapshot && (   /* BIZ-404: the plate as closed out, failures in red */
+          <>{' · '}<a href={closeoutSnapshotUrl(e.job_id)} target="_blank" rel="noreferrer" className="small">Plate</a></>
+        )}
+      </span>
     </>
   );
 }

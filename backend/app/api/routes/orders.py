@@ -13,6 +13,8 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Order, Project
 from ...enums import JobStatus
+from ...ids import OrderId
+from ..schemas.literals import OrderType
 from ..schemas.orders import OrderOut
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
@@ -47,7 +49,7 @@ class OrderPartIn(AskFields):
 
 
 class OrderCreate(BaseModel):
-    order_type: str
+    order_type: OrderType
     customer: str
     title: str
     due_date: str | None = None
@@ -63,7 +65,7 @@ class OrderCreate(BaseModel):
 
 
 class OrderPatch(BaseModel):
-    order_type: str | None = None
+    order_type: OrderType | None = None
     customer: str | None = None
     title: str | None = None
     due_date: str | None = None
@@ -154,7 +156,7 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
     return data
 
 
-async def _get_or_404(order_id: int, session: AsyncSession) -> Order:
+async def _get_or_404(order_id: OrderId, session: AsyncSession) -> Order:
     o = await session.get(Order, order_id)
     if o is None:
         raise HTTPException(404, f"Order {order_id} not found")
@@ -205,7 +207,7 @@ async def create_order(body: OrderCreate, session: AsyncSession = Depends(get_se
     },
     dependencies=[Depends(require_scope("orders:read"))],
 )
-async def get_order(order_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_order(order_id: OrderId, session: AsyncSession = Depends(get_session)) -> dict:
     """Order detail including all non-cancelled jobs."""
     return await _to_dict(session, await _get_or_404(order_id, session), with_jobs=True)
 
@@ -221,7 +223,7 @@ async def get_order(order_id: int, session: AsyncSession = Depends(get_session))
     },
     dependencies=[Depends(require_scope("orders:write"))],
 )
-async def patch_order(order_id: int, body: OrderPatch,
+async def patch_order(order_id: OrderId, body: OrderPatch,
                       session: AsyncSession = Depends(get_session)) -> dict:
     order = await _get_or_404(order_id, session)
     if body.order_type != order.order_type:   # editing a legacy customer order is fine; turning one into it is not
@@ -248,7 +250,7 @@ async def patch_order(order_id: int, body: OrderPatch,
     },
     dependencies=[Depends(require_scope("orders:write"))],
 )
-async def delete_order(order_id: int, session: AsyncSession = Depends(get_session)) -> None:
+async def delete_order(order_id: OrderId, session: AsyncSession = Depends(get_session)) -> None:
     order = await _get_or_404(order_id, session)
     await session.execute(update(Job).where(Job.order_id == order_id).values(order_id=None))
     # A project (e.g. one converted from this order by v032) may point at it; projects.order_id has no ON DELETE.

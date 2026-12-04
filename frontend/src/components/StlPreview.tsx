@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { apiFetch } from '../api/client';
+import type { FileId } from '../api/ids';
 
 interface Props {
-  fileId: number;
+  fileId: FileId;
   size?: number;
 }
 

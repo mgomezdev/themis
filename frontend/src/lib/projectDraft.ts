@@ -3,12 +3,13 @@
 import type { FilamentAsk } from './filamentAsk';
 import type { Project } from '../api/projects';
 import type { ItemKind, PackRule } from '../components/ItemSourcePicker';
+import type { CustomerId, FileId } from '../api/ids';
 
 /** An item (a model source × quantity + filament ask) as edited before saving. `serverId` is set once it exists server-side. */
 export interface LocalItem extends FilamentAsk {
   localId: string;
   serverId?: number;
-  file_id: number;
+  file_id: FileId;
   file_name: string;
   quantity: number;
   sort_order: number;
@@ -47,7 +48,7 @@ export type OrderType = 'internal' | 'customer';
 export interface ProjectDraft {
   name: string;
   customer: string;
-  customerId: number | null;
+  customerId: CustomerId | null;
   orderType: OrderType;
   onHold: boolean;
   dueDate: string;
@@ -106,7 +107,7 @@ export function projectToDraft(p: LoadedProject): ProjectDraft {
     customerId,
     // A project linked to an account is a customer project, whatever its old type said —
     // otherwise an unrelated save would unlink it.
-    orderType: customerId != null ? 'customer' : ((p.order_type as OrderType) ?? 'internal'),
+    orderType: customerId != null ? 'customer' : (p.order_type ?? 'internal'),
     onHold: p.on_hold ?? false,
     dueDate: p.due_date ?? '',
     notes: p.notes ?? '',

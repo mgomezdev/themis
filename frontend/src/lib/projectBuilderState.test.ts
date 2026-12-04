@@ -5,9 +5,10 @@ import {
 } from './projectBuilderState';
 import { draftSnapshot, type LocalItem, type LocalLink, type LocalPart } from './projectDraft';
 import type { Project } from '../api/projects';
+import { asCustomerId, asFileId, asProjectId } from '../api/ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
-  localId, file_id, file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
+  localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
   kind: 'stl', source_ref: null, pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, ...extra,
 });
@@ -35,12 +36,12 @@ function savedState(): BuilderState {
 }
 const run = (s: BuilderState, ...actions: BuilderAction[]) => actions.reduce(builderReducer, s);
 const ids = (rows: { localId: string }[]) => rows.map(r => r.localId);
-const FILE = { id: 9, original_filename: 'New.stl', kind: 'stl' as const };
+const FILE = { id: asFileId(9), original_filename: 'New.stl', kind: 'stl' as const };
 
 const PROJECT = {
-  id: 7, name: 'Gridfinity', customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null,
+  id: asProjectId(7), name: 'Gridfinity', customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null,
   price: null, customer_id: null, customer_name: null, stage: 'draft',
-  items: [{ id: 50, project_id: 7, file_id: 1, file_name: '1.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
+  items: [{ id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: '1.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
             filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, sort_order: 0,
             kind: 'stl', source_ref: null, pack_rule: 'split', group_id: 1 }],
   links: [], parts: [],
@@ -54,7 +55,7 @@ describe('initialBuilderState', () => {
   });
 
   it('pre-links a customer account as a customer project', () => {
-    expect(initialBuilderState(3).draft).toMatchObject({ customerId: 3, orderType: 'customer' });
+    expect(initialBuilderState(asCustomerId(3)).draft).toMatchObject({ customerId: 3, orderType: 'customer' });
   });
 });
 
@@ -114,7 +115,7 @@ describe('addFile', () => {
     const s = run(savedState(), { type: 'addFile', file: FILE, groupId: 2, defaultGroupId: 1 });
     expect(s.draft.items).toHaveLength(4);
     expect(s.draft.items[3]).toEqual({
-      localId: expect.any(String), file_id: 9, file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
+      localId: expect.any(String) as string, file_id: asFileId(9), file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
       kind: 'stl', source_ref: null, pack_rule: 'split',
       filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
     });
@@ -129,23 +130,23 @@ describe('addFile', () => {
   });
 
   it('bumps an STL already in the same group instead of adding it again', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: null, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: null, defaultGroupId: 1 });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 1, 2]);
   });
 
   it('treats the Default Group by id and as null alike', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: 1, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: 1, defaultGroupId: 1 });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 1, 2]);
   });
 
   it('adds a new row for the same STL in another group', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: 2, defaultGroupId: 1 });
     expect(s.draft.items).toHaveLength(4);
     expect(s.draft.items[2]!.quantity).toBe(1);
   });
 
   it('always adds a 3MF or gcode pick as its own row', () => {
-    const s = run(savedState(), { type: 'addFile', file: { id: 2, original_filename: '2.3mf', kind: '3mf' }, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { id: asFileId(2), original_filename: '2.3mf', kind: '3mf' }, groupId: 2, defaultGroupId: 1 });
     expect(s.draft.items).toHaveLength(4);
   });
 });
@@ -195,8 +196,8 @@ describe('item edits', () => {
 describe('links and parts', () => {
   it('adds a blank link and a blank part (quantity 1) with fresh local ids', () => {
     const s = run(savedState(), { type: 'addLink' }, { type: 'addPart' });
-    expect(s.draft.links[1]).toEqual({ localId: expect.any(String), url: '', label: '' });
-    expect(s.draft.parts[1]).toEqual({ localId: expect.any(String), name: '', quantity: 1, allocated: false, unitCost: '' });
+    expect(s.draft.links[1]).toEqual({ localId: expect.any(String) as string, url: '', label: '' });
+    expect(s.draft.parts[1]).toEqual({ localId: expect.any(String) as string, name: '', quantity: 1, allocated: false, unitCost: '' });
     expect(s.draft.links[1]!.localId).not.toBe(s.draft.parts[1]!.localId);
   });
 

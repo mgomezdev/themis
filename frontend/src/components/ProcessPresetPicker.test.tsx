@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProcessPresetPicker } from './ProcessPresetPicker';
 import * as queueApi from '../api/queue';
+import { asPrinterId } from '../api/ids';
 
 vi.mock('../api/queue', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/queue')>();
@@ -23,7 +24,7 @@ describe('ProcessPresetPicker', () => {
       filament_profiles: [],
     }));
 
-    render(<ProcessPresetPicker printerIds={[1, 2]} value={null} onChange={vi.fn()} />);
+    render(<ProcessPresetPicker printerIds={[asPrinterId(1), asPrinterId(2)]} value={null} onChange={vi.fn()} />);
 
     const sel = await screen.findByTestId('process-preset-select');
     await waitFor(() => {
@@ -39,7 +40,7 @@ describe('ProcessPresetPicker', () => {
       print_profiles: ['0.20mm Standard'], filament_profiles: [],
     });
     const onChange = vi.fn();
-    render(<ProcessPresetPicker printerIds={[1]} value={null} onChange={onChange} />);
+    render(<ProcessPresetPicker printerIds={[asPrinterId(1)]} value={null} onChange={onChange} />);
 
     const sel = await screen.findByTestId('process-preset-select');
     await waitFor(() => expect((sel as HTMLSelectElement).options.length).toBeGreaterThan(1));
@@ -52,7 +53,7 @@ describe('ProcessPresetPicker', () => {
       print_profiles: ['0.16mm Fine'], filament_profiles: [],
     });
     const onChange = vi.fn();
-    render(<ProcessPresetPicker printerIds={[1]} value="0.20mm Standard" onChange={onChange} />);
+    render(<ProcessPresetPicker printerIds={[asPrinterId(1)]} value="0.20mm Standard" onChange={onChange} />);
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(null));
   });

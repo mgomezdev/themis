@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ProjectLinksEditor } from './ProjectLinksEditor';
+import type { BuilderAction } from '../../lib/projectBuilderState';
 
 const LINKS = [{ localId: 'a', url: 'https://x.test', label: 'Spec' }, { localId: 'b', url: '', label: '' }];
 
@@ -14,7 +15,7 @@ describe('ProjectLinksEditor', () => {
   });
 
   it('dispatches add, edit and remove for the right row', async () => {
-    const dispatch = vi.fn();
+    const dispatch = vi.fn<(action: BuilderAction) => void>();
     render(<ProjectLinksEditor links={LINKS} dispatch={dispatch} />);
     await userEvent.click(screen.getByRole('button', { name: '+ Add link' }));
     fireEvent.change(screen.getAllByPlaceholderText('https://...')[1]!, { target: { value: 'https://y.test' } });

@@ -9,6 +9,8 @@ import { mkPlugin, mkSpool, pluginsBody } from '../test/inventoryFixtures';
 import { resetPluginStore } from '../api/plugins';
 import { printerType } from '../test/printerTypes';
 import { jsonResponse } from '../test/fetchStub';
+import { jsonBodyOf } from '../test/requestBody';
+import { asPrinterId } from '../api/ids';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
@@ -152,7 +154,7 @@ describe('PrintersScreen', () => {
     await waitFor(() => {
       const patchCall = calls.find(([, init]) => init?.method === 'PATCH');
       expect(patchCall).toBeTruthy();
-      const body = JSON.parse(patchCall![1]!.body as string);
+      const body = jsonBodyOf<{ loaded_filaments: unknown }>(patchCall![1]);
       expect(body).toHaveProperty('loaded_filaments');
       expect(Array.isArray(body.loaded_filaments)).toBe(true);
     });
@@ -174,7 +176,7 @@ describe('PrintersScreen', () => {
 // ── Integration: EditForm + SlotSpoolPicker spool selection ───────────────────
 
 const INTEGRATION_PRINTER = apiPrinter({
-  id: 7,
+  id: asPrinterId(7),
   name: 'Prism',
   printer_type: 'bambu',
   plugin_id: 'bambu',
@@ -280,8 +282,8 @@ describe('PrintersScreen EditForm + SlotSpoolPicker integration', () => {
 
     // Verify PATCH was called with the correct spool fields
     expect(patchCalls.length).toBeGreaterThan(0);
-    const body = JSON.parse(patchCalls[0]![1].body as string);
-    const slot = body.loaded_filaments[0];
+    const body = jsonBodyOf<{ loaded_filaments: { inventory: unknown; type: string; color: string }[] }>(patchCalls[0]![1]);
+    const slot = body.loaded_filaments[0]!;
     expect(slot.inventory).toEqual({ provider: 'spoolman', spool_ref: '7' });
     expect(slot.type).toBe('PLA');
     expect(slot.color).toBe('#FFFFFF');

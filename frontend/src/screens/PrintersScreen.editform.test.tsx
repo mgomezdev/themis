@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { apiPrinter } from '../test/apiFixtures';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { EditForm } from './PrintersScreen';
 import type { PrinterType } from '../api/printers';
 import { printerType } from '../test/printerTypes';
+import { asPrinterId } from '../api/ids';
 
 const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'bambu', manufacturer_id: 'bambu', manufacturer_name: 'Bambu Lab', model_id: 'p1s', display_name: 'P1S' }),
 ];
 const PRINTER = apiPrinter({
-  id: 7, name: 'Iris', printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: 'model-p1s', connection_config: {},
+  id: asPrinterId(7), name: 'Iris', printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: 'model-p1s', connection_config: {},
   awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null,
   nozzle_variant: null, machine_profile: 'Bambu Lab P1S 0.4 nozzle', machine_profile_reason: null, model_label: 'Bambu Lab P1S',
   enabled: true, queue_on: true, configured: true, config_error: null, connected: true,
@@ -32,7 +34,8 @@ const ROWS = [row(1, 0.4, 'standard', 'Bambu Lab P1S 0.4 nozzle', true), row(2, 
 
 const patchBody = () => {
   const patch = vi.mocked(fetch).mock.calls.find(c => /\/printers\/7$/.test(c[0] as string) && (c[1] as RequestInit)?.method === 'PATCH');
-  return patch ? JSON.parse((patch[1] as RequestInit).body as string) : null;
+  if (!patch) throw new Error('no PATCH recorded');
+  return jsonBodyOf(patch[1] as RequestInit);
 };
 
 beforeEach(() => {
@@ -62,8 +65,8 @@ describe('EditForm per-tray mapping', () => {
     await waitFor(() => {
       const patch = fetchMock.mock.calls.find(c => /\/printers\/7$/.test(c[0] as string) && (c[1] as RequestInit)?.method === 'PATCH');
       expect(patch).toBeTruthy();
-      const body = JSON.parse((patch![1] as RequestInit).body as string);
-      expect(body.loaded_filaments[0].filament_profile).toBe('Generic PLA @BBL');
+      const body = jsonBodyOf<{ loaded_filaments: { filament_profile: string }[] }>(patch![1]);
+      expect(body.loaded_filaments[0]!.filament_profile).toBe('Generic PLA @BBL');
     });
   });
 });

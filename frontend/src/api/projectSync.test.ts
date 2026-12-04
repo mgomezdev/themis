@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_DELETIONS, projectFieldsOf, syncProject, type SyncEvent } from './projectSync';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { LocalItem, LocalLink, LocalPart, ProjectDraft } from '../lib/projectDraft';
+import { asCustomerId, asFileId, asProjectId } from './ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
-  localId, file_id, file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
+  localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
   kind: 'stl', source_ref: null, pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, ...extra,
 });
@@ -13,10 +14,10 @@ const part = (localId: string, name: string, extra: Partial<LocalPart> = {}): Lo
   localId, name, quantity: 1, allocated: false, unitCost: '', ...extra,
 });
 const DRAFT: ProjectDraft = {
-  name: 'Shelf', customer: 'Acme', customerId: 3, orderType: 'customer', onHold: true,
+  name: 'Shelf', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: true,
   dueDate: '2026-12-01', notes: 'rush', price: '40', items: [], links: [], parts: [],
 };
-const P = 7;
+const P = asProjectId(7);
 const writes = (api: ReturnType<typeof stubFetch>) => api.calls.map(c => `${c.method} ${c.url}`);
 
 afterEach(() => vi.unstubAllGlobals());
@@ -98,7 +99,7 @@ describe('syncProject - new project', () => {
 
   it('creates a project when the id is not a real one (a malformed route)', async () => {
     const api = stubFetch(routes);
-    expect(await syncProject(NaN, DRAFT, NO_DELETIONS)).toBe(P);
+    expect(await syncProject(asProjectId(NaN), DRAFT, NO_DELETIONS)).toBe(P);
     expect(writes(api)).toEqual(['POST /api/v1/projects']);
   });
 

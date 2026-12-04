@@ -4,6 +4,7 @@ import { Icons } from '../components/icons';
 import { Empty, Progress } from '../components/ui';
 import { useProjects, deleteProject, generateProject, type Project } from '../api/projects';
 import { fmtDate as formatDate } from '../data/helpers';
+import type { ProjectId } from '../api/ids';
 
 type Filter = 'all' | 'pending' | 'active' | 'completed';
 
@@ -173,13 +174,13 @@ export function ProjectsScreen() {
     completed: forCustomer.filter(p => projectFilter(p, 'completed')).length,
   };
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: ProjectId) {
     if (!confirm('Delete this project?')) return;
     await deleteProject(id);
     refetch();
   }
 
-  async function handleGenerate(id: number) {
+  async function handleGenerate(id: ProjectId) {
     await generateProject(id);
     refetch();
   }

@@ -7,6 +7,7 @@ import { PrinterConsoleScreen } from './PrinterConsoleScreen';
 import type { FleetPrinter } from '../api/fleet';
 import * as fleetApi from '../api/fleet';
 import * as printersApi from '../api/printers';
+import { asPrinterId } from '../api/ids';
 
 vi.mock('../api/fleet', async (orig) => ({ ...(await orig<typeof fleetApi>()), useFleetRaw: vi.fn() }));
 vi.mock('../api/printers', async (orig) => {
@@ -22,7 +23,7 @@ const ALL_CAPS = { axis_jog: true, home_axes: true, nozzle_temp: true, temp_cont
 
 function printer(over: Partial<FleetPrinter> = {}): FleetPrinter {
   return fleetPrinter({
-    id: 1, name: 'Atlas', printer_type: 'bambu', plugin_id: 'bambu', enabled: true, queue_on: true, connected: true,
+    id: asPrinterId(1), name: 'Atlas', printer_type: 'bambu', plugin_id: 'bambu', enabled: true, queue_on: true, connected: true,
     awaiting_plate_clear: false, no_snapshots_while_idle: false, loaded_filaments: [], state: 'IDLE', progress: 0,
     remaining_time: 0, layer_num: null, total_layers: null,
     temperatures: { nozzle: 25, nozzle_target: 0, bed: 24, bed_target: 0, chamber: 22 },
@@ -166,7 +167,7 @@ describe('PrinterConsoleScreen — temperatures', () => {
 
   it('does not carry a half-typed setpoint over to the next printer', async () => {
     const user = userEvent.setup();
-    show([printer({ id: 1 }), printer({ id: 2, name: 'Borealis' })]);
+    show([printer({ id: asPrinterId(1) }), printer({ id: asPrinterId(2), name: 'Borealis' })]);
     await user.type(screen.getByLabelText('Nozzle setpoint'), '200');
     await user.click(screen.getByRole('button', { name: 'Next printer' }));
     expect((screen.getByLabelText<HTMLInputElement>('Nozzle setpoint')).value).toBe('');
@@ -233,7 +234,7 @@ describe('PrinterConsoleScreen — upload', () => {
 });
 
 describe('PrinterConsoleScreen — switching printers', () => {
-  const fleet = [printer({ id: 1, name: 'Atlas' }), printer({ id: 2, name: 'Borealis' }), printer({ id: 3, name: 'Cirrus' })];
+  const fleet = [printer({ id: asPrinterId(1), name: 'Atlas' }), printer({ id: asPrinterId(2), name: 'Borealis' }), printer({ id: asPrinterId(3), name: 'Cirrus' })];
 
   it('steps to the next and previous printer, wrapping at the ends', async () => {
     const user = userEvent.setup();

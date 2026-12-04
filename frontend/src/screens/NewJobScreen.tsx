@@ -26,6 +26,9 @@ import { PlateConfigPanel } from './newJob/PlateConfigPanel';
 import { SummaryCard } from './newJob/SummaryCard';
 import { CachedVersionPrompt } from './newJob/CachedVersionPrompt';
 import { versionAsk } from './newJob/versions';
+import { detailOfBody, parseJson } from '../lib/jsonBody';
+import type { FileId, ProjectId } from '../api/ids';
+import { asProjectId } from '../api/ids';
 
 // ============================================================
 // Types
@@ -39,11 +42,11 @@ export function NewJobScreen() {
   const initialProjectId = (() => {
     const raw = new URLSearchParams(location.search).get('project');
     const id = raw ? Number(raw) : NaN;
-    return Number.isInteger(id) && id > 0 ? id : null;
+    return Number.isInteger(id) && id > 0 ? asProjectId(id) : null;
   })();
 
   const [file, setFile] = useState<FileInfo | null>(null);
-  const [uploadedFileId, setUploadedFileId] = useState<number | null>(null);
+  const [uploadedFileId, setUploadedFileId] = useState<FileId | null>(null);
   const [plates, setPlates] = useState<Plate[]>([]);
   const [plateConfigs, setPlateConfigs] = useState<Record<string, PlateConfig>>({});
   const [modelFilaments, setModelFilaments] = useState<ModelFilament[]>([]);
@@ -65,8 +68,8 @@ export function NewJobScreen() {
   // Slicing cache (BIZ-194): keep the slice in the library, or print a cached version instead of slicing.
   const [saveSlice, setSaveSlice] = useState(false);
   const [saveSliceName, setSaveSliceName] = useState('');
-  const [cachedFrom, setCachedFrom] = useState<{ modelId: number; model: FileInfo; version: SlicedVersion } | null>(null);
-  const [versionPrompt, setVersionPrompt] = useState<{ fileId: number; plate: number; versions: SlicedVersion[] } | null>(null);
+  const [cachedFrom, setCachedFrom] = useState<{ modelId: FileId; model: FileInfo; version: SlicedVersion } | null>(null);
+  const [versionPrompt, setVersionPrompt] = useState<{ fileId: FileId; plate: number; versions: SlicedVersion[] } | null>(null);
   const [dismissedPrompts, setDismissedPrompts] = useState<Set<string>>(new Set());
   const { config: queueConfig } = useQueueConfig();
 
@@ -153,7 +156,7 @@ export function NewJobScreen() {
 
   // Shared path for both upload and library-pick: the /upload response no longer
   // carries a `plates` array, so plates are always loaded via getFilePlates(id).
-  async function loadFileIntoState(fileId: number, fileInfo: FileInfo) {
+  async function loadFileIntoState(fileId: FileId, fileInfo: FileInfo) {
     setUploadedFileId(fileId);
     setFile(fileInfo);
     const isGcode = isPreslicedKind(fileInfo.type);   // nothing to slice: no filament slots or embedded settings to read
@@ -199,7 +202,7 @@ export function NewJobScreen() {
     }
   }
 
-  async function selectLibraryFile(fileId: number) {
+  async function selectLibraryFile(fileId: FileId) {
     setUploading(true);
     setError(null);
     try {
@@ -231,7 +234,7 @@ export function NewJobScreen() {
   // Preselect a library file when navigated here from the Files screen
   // ("Use in new job" → state.libraryFileId).
   useEffect(() => {
-    const id = (location.state as { libraryFileId?: number } | null)?.libraryFileId;
+    const id = (location.state as { libraryFileId?: FileId } | null)?.libraryFileId;
     if (id) { setSource('library'); void selectLibraryFile(id); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -305,7 +308,7 @@ export function NewJobScreen() {
     });
   }
 
-  function setProjectForPlate(plateId: string, projectId: number | null) {
+  function setProjectForPlate(plateId: string, projectId: ProjectId | null) {
     setPlateConfig(plateId, { projectId });
   }
 
@@ -364,7 +367,7 @@ export function NewJobScreen() {
       if (created.length === 0 && text.startsWith('409') && /machine eligibility/.test(text)) {
         // A legacy pre-sliced file: nothing records which machines it is for. Ask, never guess (BIZ-263).
         let detail = text.replace(/^409\s*/, '');
-        try { detail = JSON.parse(detail).detail ?? detail; } catch { /* plain text body */ }
+        try { detail = detailOfBody(parseJson(detail)) ?? detail; } catch { /* plain text body */ }
         setEligibilityPrompt(String(detail));
         return;
       }

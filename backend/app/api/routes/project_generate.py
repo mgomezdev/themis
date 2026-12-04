@@ -50,6 +50,7 @@ from .projects import (  # noqa: I001
     router,
 )
 from ...enums import EstimateStatus, JobStatus
+from ...ids import ProjectId
 
 
 # ---------------------------------------------------------------------------
@@ -235,7 +236,7 @@ def _filament_label(ask: FilamentTuple) -> str:
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def generate_project(
-    project_id: int,
+    project_id: ProjectId,
     body: GenerateRequest,
     response: Response,
     session: AsyncSession = Depends(get_session),
@@ -305,7 +306,7 @@ class HeldAction(BaseModel):
                         "stage, groups without eligible printers, \"Printer default\" on a printer with no default process profile, "
                         "parts that fit no eligible bed (X/Y either way round, and Z when known), loaded colours, gcode eligibility.",
             dependencies=[Depends(require_scope("projects:read"))])
-async def project_review(project_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def project_review(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> dict:
     from ...services import project_review as pr
     proj = await _get_project_or_404(project_id, session)
     return pr.as_response(await pr.review(session, proj, _projects.get_project_constructor()))
@@ -315,7 +316,7 @@ async def project_review(project_id: int, session: AsyncSession = Depends(get_se
             description="Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts "
                         "(`requeued`, `held`, `reprinted`, `dropped`).",
             dependencies=[Depends(require_scope("projects:read"))])
-async def project_failures(project_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def project_failures(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _get_project_or_404(project_id, session)
     return await print_results.failure_log(session, project_id)
 
@@ -323,7 +324,7 @@ async def project_failures(project_id: int, session: AsyncSession = Depends(get_
 @router.post("/{project_id}/items/{item_id}/held", summary="Reprint or drop an item's held parts (BIZ-364)", response_model=HeldResolvedOut,
              responses={409: {"description": "Nothing of this item is held"}},
              dependencies=[Depends(require_scope("projects:write"))])
-async def resolve_held_parts(project_id: int, item_id: int, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:
+async def resolve_held_parts(project_id: ProjectId, item_id: int, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_project_or_404(project_id, session)
     out = await print_results.resolve_held(session, project_id, item_id, body.action)
     await session.commit()
@@ -422,7 +423,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
 
 
 async def _move_pack_best_effort(session: AsyncSession, pack_store, new_file: UploadedFile, tmp_key: str, final_key: str,
-                                 folder: str, project_id: int) -> None:
+                                 folder: str, project_id: ProjectId) -> None:
     """Move a committed pack from its staging key to its job-ID folder (GH #261). The jobs are already committed and the file
     is valid where it is, so a failure is logged, never raised: the pack's remaining steps still run. The row is updated in
     its own short session, so the caller's session is never rolled back (that would expire everything it still uses); if
@@ -693,7 +694,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
     return jobs_out, files_out
 
 
-async def _generate_project(project_id: int, body: GenerateRequest, session: AsyncSession, *, on_pack_jobs=None) -> dict:
+async def _generate_project(project_id: ProjectId, body: GenerateRequest, session: AsyncSession, *, on_pack_jobs=None) -> dict:
     proj = await _get_project_or_404(project_id, session)
     if proj.stage == "draft":
         raise HTTPException(409, "Promote the project to planning before creating jobs")

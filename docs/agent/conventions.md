@@ -163,13 +163,26 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   members, never literals; a member equals its stored string, so DB values and JSON are unchanged. ORM columns stay `String`
   (annotated `Mapped[JobStatus]`, never SQLAlchemy `Enum`: no CHECK, no migration) and read back as plain `str`. Raw SQL text still
   spells the literal. `tests/test_enums.py` pins every value; changing one needs a data migration.
+- **Closed response strings are `Literal`s** (`backend/app/api/schemas/literals.py`), and a value is only typed that way once it is validated
+  where it ENTERS: a request body is a `Literal` (422 on a stranger; check the frontend and documented clients first); a plugin- or
+  provider-supplied value (alarm `severity`, a manifest's `ui.mode` / `nav_placement` / capability `mode`, a slicing provider's nozzle
+  `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default (alarm severity fails safe to the HIGHEST, never `info`) plus a
+  one-time warning, never a crash and never a refused plugin load. A stored column that had no write validation gets a data migration
+  (v086) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
 - **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`; `SpoolId`/`MaterialId` name provider-owned
   strings and are not on ORM columns): `NewType`s over the stored value, so pyright rejects a `JobId` where a `PrinterId` is expected. Types only:
-  runtime is the plain int, `openapi.json` is unchanged. ORM PK/FK columns are `Mapped[PrinterId]` etc. (registered in `Base.type_annotation_map`
+  runtime is the plain int and bodies are byte-identical. Each int ID also emits `"x-id-kind": "<kind>"` in `openapi.json` (type stays `integer`; the
+  pydantic hook is set in `ids.py`), so annotate response/request fields and path/query params with the NewType, not `int`
+  (`tests/test_openapi_contract.py` pins it). The frontend turns the hint into branded types (below). ORM PK/FK columns are `Mapped[PrinterId]` etc. (registered in `Base.type_annotation_map`
   in `database.py`), so ids read off a row arrive typed. Annotate signatures (`job_id: JobId`) and pydantic/path fields (`Optional[JobId]`) instead of
   wrapping; wrap `PrinterId(raw)` only where a raw int enters with no annotation to carry it (an event-envelope entity, a sentinel probe). Use `JobId`
   for ids in `list[...]`/`dict[...]` params too: those containers are invariant, so a `list[int]` won't accept a `list[JobId]`. Inventory
   provider ids stay plain strings.
+- **Frontend branded IDs**: `npm run gen:api` (`frontend/scripts/genApi.mjs`, options in `genApiOptions.mjs`, shared with the staleness test) maps `x-id-kind`
+  to `PrinterId`/`JobId`/`ProjectId`/`FileId`/`OrderId`/`CustomerId` (`src/api/ids.ts`: `number & { __brand }`) in both generated files, so passing one kind where
+  another is expected fails `tsc -b`. Use the `asPrinterId(n)` etc. constructors ONLY where a raw number enters (a route param, a `<select>` value, a
+  string-keyed view model, a test fixture); never to silence a mismatch between two real ID kinds. A new ID NewType = a backend `_tag_int_id` entry, a
+  `BRANDS` entry and an `ids.ts` brand.
 - **Every route declares its response** (type-safety track R): a pydantic model in `backend/app/api/schemas/<area>.py` (shared
   pieces in `schemas/common.py`), set as `response_model=` on the route, or `status_code=204` with no body.
   `tests/api/test_routes_have_response_models.py` fails for a route without one (a `-> dict` annotation does not count: it declares

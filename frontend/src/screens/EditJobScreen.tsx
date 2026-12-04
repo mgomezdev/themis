@@ -12,6 +12,8 @@ import { isPresliced } from '../lib/fileKind';
 import { buildEligibility, isModelKey, modelConfigSource, modelKey, modelLabelOf } from '../components/ModelTargets';
 import { PrinterTargetPicker } from '../components/PrinterTargetPicker';
 import { apiFetch } from '../api/client';
+import { asJobId, asPrinterId } from '../api/ids';
+import type { PrinterId } from '../api/ids';
 
 // ---- hooks ----
 
@@ -19,7 +21,7 @@ function usePrinterList(): ApiPrinter[] {
   const [printers, setPrinters] = useState<ApiPrinter[]>([]);
   useEffect(() => {
     let alive = true;
-    apiFetch('/api/v1/printers').then(r => r.json()).then(d => { if (alive) setPrinters(d); }).catch(console.error);
+    apiFetch('/api/v1/printers').then(r => r.json() as Promise<ApiPrinter[]>).then(d => { if (alive) setPrinters(d); }).catch(console.error);
     return () => { alive = false; };
   }, []);
   return printers;
@@ -30,7 +32,7 @@ function usePrinterList(): ApiPrinter[] {
 export function EditJobScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const jobId = id ? Number(id) : null;
+  const jobId = id ? asJobId(Number(id)) : null;
 
   const [job, setJob] = useState<ApiJobDetails | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export function EditJobScreen() {
   const [modelFilaments, setModelFilaments] = useState<ModelFilament[]>([]);
   const [embeddedSettings, setEmbeddedSettings] = useState<EmbeddedSetting[]>([]);
   const [confirmedOverrides, setConfirmedOverrides] = useState<Record<string, string>>({});
-  const [verifyPrinterId, setVerifyPrinterId] = useState<number | null>(null);
+  const [verifyPrinterId, setVerifyPrinterId] = useState<PrinterId | null>(null);
   const [verifyRunning, setVerifyRunning] = useState(false);
   const [verifyResult, setVerifyResult] = useState<{ ok: boolean; error: string | null } | null>(null);
 
@@ -319,7 +321,7 @@ export function EditJobScreen() {
                   <select
                     className="select"
                     value={verifyPrinterId ?? ''}
-                    onChange={e => { setVerifyPrinterId(Number(e.target.value)); setVerifyResult(null); }}
+                    onChange={e => { setVerifyPrinterId(asPrinterId(Number(e.target.value))); setVerifyResult(null); }}
                     disabled={verifyRunning}
                   >
                     <option value="" disabled>Pick a printer…</option>

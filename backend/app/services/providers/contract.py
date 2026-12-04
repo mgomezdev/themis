@@ -20,6 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 CAP_3MF_CONSTRUCT = "3mf.construct"
 CAP_GCODE_PRODUCE = "gcode.produce"
@@ -254,6 +255,41 @@ class PlateEstimate:
     grams: float | None = None
     seconds: int | None = None
     per_extruder_grams: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True)
+class PlateBed:
+    """Printable bed in mm. `origin_x/origin_y`: where the slicer's (0,0) sits, in mm from the bed's front-left corner
+    (the plate map's `bed.origin`)."""
+    width: float
+    depth: float
+    origin_x: float = 0.0
+    origin_y: float = 0.0
+
+
+@dataclass(frozen=True)
+class PlateObject:
+    """One labelled object on a sliced plate (BIZ-404). `label` is opaque and slicer-owned (unique within the plate);
+    `polygon` is its footprint in slicer bed mm, or None when the artifact names the object but not where it is."""
+    label: str
+    polygon: tuple[tuple[float, float], ...] | None = None
+
+
+@dataclass(frozen=True)
+class PlateObjects:
+    """Labels + footprints of one sliced plate: geometry only. Nothing here links an object to a part."""
+    bed: PlateBed | None
+    objects: tuple[PlateObject, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """The plate-map input shape (`services/plate_map.py`), minus states."""
+        bed = None if self.bed is None else {
+            "width": self.bed.width, "depth": self.bed.depth,
+            "origin": {"x": self.bed.origin_x, "y": self.bed.origin_y}}
+        return {"bed": bed, "objects": [
+            {"label": o.label,
+             "footprint": None if o.polygon is None else {"polygon": [[x, y] for x, y in o.polygon]}}
+            for o in self.objects]}
 
 
 @dataclass(frozen=True)

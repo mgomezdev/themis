@@ -55,8 +55,13 @@ async def remaining(session: AsyncSession, group: ProjectGroup) -> dict[int, int
     reserved = await _reserved(session, group.id, live_only=False)
     returned: dict[int, int] = {}
     for jif in (await session.execute(select(JobItemFailure).join(Job, Job.id == JobItemFailure.job_id).where(
-            Job.pool_group_id == group.id, JobItemFailure.resolution.in_(["requeued", "reprinted"])))).scalars():
-        returned[jif.project_item_id] = returned.get(jif.project_item_id, 0) + jif.quantity_failed
+            Job.pool_group_id == group.id))).scalars():
+        # Failed parts come back once their hold is resolved requeued/reprinted; parts that did not print (BIZ-404) are
+        # never held, so they come back whatever the row's resolution (a held or dropped failure of the same part included).
+        back = jif.quantity_failed if jif.resolution in ("requeued", "reprinted") else 0
+        back += jif.quantity_not_printed or 0
+        if back:
+            returned[jif.project_item_id] = returned.get(jif.project_item_id, 0) + back
     return {i.id: max(0, i.quantity - reserved.get(i.id, 0) + returned.get(i.id, 0)) for i in await items_of(session, group)}
 
 

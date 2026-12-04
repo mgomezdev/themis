@@ -1,5 +1,6 @@
 import { api, makeRequest } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import type { FileId, PrinterId } from './ids';
 
 export interface PrinterFileMeta {
   estimated_seconds?: number;
@@ -25,18 +26,18 @@ export async function listAllPrinterFiles(): Promise<MergedPrinterFiles[]> {
   return Array.isArray(body?.printers) ? body.printers : [];
 }
 
-export function listPrinterFiles(printerId: number, directory = '/'): Promise<PrinterFilesListing> {
+export function listPrinterFiles(printerId: PrinterId, directory = '/'): Promise<PrinterFilesListing> {
   return request(api.GET('/api/v1/printers/{printer_id}/files', { params: { path: { printer_id: printerId }, query: { directory } } }));
 }
 
-export function printStoredFile(printerId: number, fileId: string): Promise<Schemas['StoredFilePrintOut']> {
+export function printStoredFile(printerId: PrinterId, fileId: string): Promise<Schemas['StoredFilePrintOut']> {
   return request(api.POST('/api/v1/printers/{printer_id}/files/print', { params: { path: { printer_id: printerId } }, body: { file_id: fileId } }));
 }
 
-export function deleteStoredFile(printerId: number, fileId: string): Promise<Schemas['OkOut']> {
+export function deleteStoredFile(printerId: PrinterId, fileId: string): Promise<Schemas['OkOut']> {
   return request(api.DELETE('/api/v1/printers/{printer_id}/files', { params: { path: { printer_id: printerId }, query: { file_id: fileId } } }));
 }
 
-export function copyStoredFileToLibrary(printerId: number, fileId: string): Promise<{ id: number; original_filename: string }> {
+export function copyStoredFileToLibrary(printerId: PrinterId, fileId: string): Promise<{ id: FileId; original_filename: string }> {
   return request(api.POST('/api/v1/printers/{printer_id}/files/to-library', { params: { path: { printer_id: printerId } }, body: { file_id: fileId } }));
 }

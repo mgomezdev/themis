@@ -8,10 +8,8 @@ export type PluginRenderer = Schemas['PluginUiTabOut']['renderer'];
 export type PluginTab = Refine<Schemas['PluginUiTabOut'], { component?: string | null; requires?: string | null }>;
 /** `redirects`: old absolute app URLs -> the tab of this plugin that replaced them. `connection_status`: the settings page shows a
  *  persistent connection-state pill (probed via the plugin's test endpoint on load). */
-// `mode` and `nav_placement` are declared by the plugin and not validated server-side, so the schema keeps them `string`.
+// A plugin's `mode` / `nav_placement` are validated when its manifest is built (an unknown one falls back to `section` / `settings`).
 export type PluginUi = Refine<Schemas['PluginUiOut'], {
-  mode: 'section' | 'page';
-  nav_placement: 'settings' | 'main';
   tabs: PluginTab[];
   redirects?: { from: string; tab: string }[] | null;
   connection_status?: boolean | null;
@@ -25,7 +23,7 @@ export type PluginConnectionResult = Pick<PluginTestResult, 'ok' | 'state'>;
 
 /** `selected`: this plugin is the stored choice for the capability. `mode`: `routed` / `fan_out` capabilities have no single selected
  *  provider: every enabled one serves them. */
-export type PluginProvides = Refine<Schemas['PluginProvideOut'], { mode?: 'exclusive' | 'routed' | 'choose_one' | 'fan_out' }>;
+export type PluginProvides = Refine<Schemas['PluginProvideOut'], { mode?: Schemas['PluginProvideOut']['mode'] }>;
 export type CapabilityRef = Schemas['PluginRefOut'];
 
 export type PluginDiagnostic = Schemas['PluginDiagnosticOut'];
@@ -100,7 +98,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     const text = await resp.text().catch(() => '');
     throw pluginError({ status: resp.status, statusText: resp.statusText, text, json: undefined });
   }
-  return resp.json();
+  return resp.json() as Promise<T>;
 }
 
 export const fetchPlugins = (): Promise<PluginList> => typedPluginRequest(api.GET('/api/v1/plugins'));
@@ -286,7 +284,7 @@ export const fetchTabSchema = (pluginId: string, tabId: string): Promise<TabSche
 
 /** A path relative to the plugin's own API (under the plugin's id), as the schema names it. */
 export function pluginPath(pluginId: string, path: string, vars?: Record<string, unknown>): string {
-  const filled = path.replace(/\{(\w+)\}/g, (_m, k) => {
+  const filled = path.replace(/\{(\w+)\}/g, (_m: string, k: string) => {
     const v = scalarText(vars?.[k]) ?? '';
     if (v === '' || v === '.' || v === '..') throw new Error(`Cannot build the request: the row has no usable value for {${k}}`);
     return encodeURIComponent(v);

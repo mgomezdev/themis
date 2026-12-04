@@ -5,20 +5,21 @@ from __future__ import annotations
 
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
-from .literals import OrderStatus, PaymentStatus
+from .literals import OrderStatus, OrderType, PaymentStatus
+from ...ids import FileId, JobId, OrderId
 
 
 class OrderJobOut(ApiModel):
-    id: int
+    id: JobId
     status: JobStatus
     plate_number: int
-    uploaded_file_id: int
+    uploaded_file_id: FileId
     queue_position: Number | None
 
 
 class OrderOut(ApiModel):
-    id: int
-    order_type: str
+    id: OrderId
+    order_type: OrderType
     customer: str
     title: str
     due_date: str | None

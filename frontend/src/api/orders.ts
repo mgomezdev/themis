@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import type { OrderId } from './ids';
 
-export type OrderType = 'customer' | 'internal';
+export type OrderType = Schemas['OrderOut']['order_type'];
 export type PaymentStatus = Schemas['OrderOut']['payment_status'];
 
 // An order's parts are free-form JSON in the OpenAPI schema.
@@ -59,7 +60,7 @@ export async function getOrders(): Promise<ApiOrder[]> {
   return request(api.GET('/api/v1/orders'));
 }
 
-export async function getOrder(id: number): Promise<ApiOrderDetail> {
+export async function getOrder(id: OrderId): Promise<ApiOrderDetail> {
   return request(api.GET('/api/v1/orders/{order_id}', { params: { path: { order_id: id } } }));
 }
 
@@ -67,11 +68,11 @@ export async function createOrder(body: OrderCreateInput): Promise<ApiOrderDetai
   return request(api.POST('/api/v1/orders', { body }));
 }
 
-export async function updateOrder(id: number, patch: OrderPatchInput): Promise<ApiOrderDetail> {
+export async function updateOrder(id: OrderId, patch: OrderPatchInput): Promise<ApiOrderDetail> {
   return request(api.PATCH('/api/v1/orders/{order_id}', { params: { path: { order_id: id } }, body: patch }));
 }
 
-export async function deleteOrder(id: number): Promise<void> {
+export async function deleteOrder(id: OrderId): Promise<void> {
   await request(api.DELETE('/api/v1/orders/{order_id}', { params: { path: { order_id: id } } }));
 }
 
@@ -92,7 +93,7 @@ export function useOrders(): { orders: ApiOrder[]; refetch: () => void } {
     const reload = () => { getOrders().then(d => { if (alive) setOrders(d); }).catch(() => {}); };
     const close = openLiveSocket((e) => {
       try {
-        const msg = JSON.parse(e.data) as { type: string };
+        const msg = parseFrame(e) as { type: string };
         // Order progress is derived server-side, so refetch rather than patch locally.
         if (msg.type === 'job_update' || msg.type === 'queue_update') reload();
       } catch { /* ignore malformed frames */ }

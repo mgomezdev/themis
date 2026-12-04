@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { fleetPrinter } from '../test/apiFixtures';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FleetScreen } from './FleetScreen';
 import type { PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
 import { jsonResponse } from '../test/fetchStub';
+import { asPrinterId } from '../api/ids';
 
 class MockWS { onmessage = null; close = vi.fn(); }
 
@@ -17,7 +19,7 @@ const TYPES: PrinterType[] = [
 ];
 
 const FLEET_PRINTER = fleetPrinter({
-  id: 2, name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
+  id: asPrinterId(2), name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
   enabled: true, queue_on: true, connected: true, awaiting_plate_clear: false, no_snapshots_while_idle: false,
   loaded_filaments: [], state: 'IDLE', progress: 0, remaining_time: 0, layer_num: null, total_layers: null,
   temperatures: { nozzle: 25, bed: 25 }, capabilities: {}, current_print: null, fan_model: 0, fan_aux: 0, fan_box: 0,
@@ -57,7 +59,7 @@ describe('FleetScreen — edit panel connection by plugin', () => {
     fireEvent.click(await screen.findByRole('button', { name: /test connection/i }));
     await waitFor(() => expect(calls.some(([u]) => u === '/api/v1/printers/test-connection')).toBe(true));
     const [, init] = calls.find(([u]) => u === '/api/v1/printers/test-connection')!;
-    const body = JSON.parse(init!.body as string);
+    const body = jsonBodyOf(init);
     expect(body.printer_type).toBe('moonraker');
     expect(body.printer_type).not.toBe('legacy_voron');
   });

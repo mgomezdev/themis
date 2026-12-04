@@ -8,6 +8,7 @@ import type { SlicedVersion } from '../../api/files';
 import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
+import type { FileId } from '../../api/ids';
 
 // Files: the selected file's detail drawer (thumbnail, plates, eligibility, sliced versions).
 
@@ -221,7 +222,7 @@ export function FileDetailPanel({
 }
 
 /** A model's cached sliced versions, in its detail panel (BIZ-196). */
-function SlicedVersionsList({ fileId }: { fileId: number }) {
+function SlicedVersionsList({ fileId }: { fileId: FileId }) {
   const [versions, setVersions] = useState<SlicedVersion[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -249,7 +250,7 @@ function SlicedVersionsList({ fileId }: { fileId: number }) {
 }
 
 
-function SourceAttribution({ fileId }: { fileId: number }) {
+function SourceAttribution({ fileId }: { fileId: FileId }) {
   const [origin, setOrigin] = useState<FileSourceOrigin | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);

@@ -1,4 +1,5 @@
 """Print artifact requirements and format classification shared by jobs and settings."""
+from ..closed_values import coerce_closed
 from .providers.contract import ArtifactKind, InputKind
 
 MODEL_INPUTS = (InputKind.MODEL_3MF, InputKind.STL)
@@ -19,7 +20,11 @@ def required_output(printer_type: str | None) -> ArtifactKind:
     if declared != ArtifactKind.GCODE_3MF and getattr(driver, "raw_gcode_supported", None) is False \
             and getattr(driver, "sliced_archive_supported", None) is True:
         return ArtifactKind.GCODE_3MF
-    return ArtifactKind(declared) if declared in PRINT_OUTPUTS else ArtifactKind.GCODE
+    if declared is None:
+        return ArtifactKind.GCODE
+    # A printer plugin declares its output; a value that is not a printable artifact falls back to plain G-code, with a warning.
+    return ArtifactKind(coerce_closed(declared, [k.value for k in PRINT_OUTPUTS], ArtifactKind.GCODE.value,
+                                      what="printer plugin print_artifact_kind"))
 
 
 def accepts_output(printer_type: str, kind: str) -> bool:
@@ -36,3 +41,9 @@ def accepts_output(printer_type: str, kind: str) -> bool:
         if "print_artifact_kind" in base.__dict__:
             break
     return False
+
+
+def sliced_kind(artifact_kind: str | None) -> str:
+    """The `kind` a sliced version reports: its stored `artifact_kind` (`gcode` | `gcode_3mf`, written from the slice request's
+    output kind), not the library file's current name, which the user can rename to any extension."""
+    return coerce_closed(artifact_kind, [k.value for k in PRINT_OUTPUTS], ArtifactKind.GCODE.value, what="sliced version artifact_kind")

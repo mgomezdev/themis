@@ -76,6 +76,43 @@ async def test_gcode_job_prints_without_slicing_and_keeps_the_library_file(sessi
     assert (library / "part.gcode").read_bytes() == GCODE
 
 
+LABELLED = (b"EXCLUDE_OBJECT_DEFINE NAME=a_id_0_copy_0 POLYGON=[[10,10],[20,10],[20,20],[10,20]]\n" + GCODE +
+            b"EXCLUDE_OBJECT_START NAME=a_id_0_copy_0\n; printable_area = 0x0,200x0,200x180,0x180\n")
+
+
+@pytest.mark.asyncio
+async def test_plate_geometry_is_stored_at_staging_and_copied_to_the_job_at_print_start(session_factory, tmp_path, monkeypatch):
+    """BIZ-404: the artifact's object labels + footprints reach the job, so closeout can draw the plate after the gcode is gone."""
+    library = tmp_path / "library"
+    monkeypatch.setenv("THEMIS_LIBRARY_DIR", str(library))
+    mgr = _make_mock_printer_manager([1])
+    slicer = MagicMock()
+    slicer._data_dir = tmp_path / "data"
+    qe = QueueEngine(session_factory, mgr, slicer)
+    _install_fake_put(qe)
+    job_id, _ = await _seed(session_factory, library)
+    (library / "part.gcode").write_bytes(LABELLED)
+    async with session_factory() as s:   # leftovers of an earlier attempt are cleared by the new print start
+        job = await s.get(Job, job_id)
+        job.skipped_objects, job.plate_closeout = ["old"], {"objects": {}}
+        await s.commit()
+
+    await qe._process_queue()
+
+    async def _printing():
+        async with session_factory() as s:
+            return (await s.get(Job, job_id)).status == "printing"
+    await wait_until(_printing, what="gcode job to start printing")
+    want = {"bed": {"width": 200.0, "depth": 180.0, "origin": {"x": -0.0, "y": -0.0}},
+            "objects": [{"label": "a_id_0_copy_0", "footprint": {"polygon": [[10, 10], [20, 10], [20, 20], [10, 20]]}}]}
+    async with session_factory() as s:
+        job = await s.get(Job, job_id)
+        gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
+        assert gcode.plate_objects == want
+        assert job.plate_objects == want
+        assert (job.skipped_objects, job.plate_closeout) == (None, None)
+
+
 @pytest.mark.asyncio
 async def test_gcode_job_missing_from_library_blocks_instead_of_failing(session_factory, tmp_path, monkeypatch):
     library = tmp_path / "library"
@@ -166,3 +203,31 @@ async def test_presliced_job_on_a_printer_that_cannot_take_it_blocks_instead_of_
         assert "pre-sliced" in (job.block_reason or "")
     mgr.get_client.return_value.start_print.assert_not_called()
     mgr.get_client.return_value.upload_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_plate_object_parser_crash_never_strands_the_job(session_factory, tmp_path, monkeypatch):
+    """BIZ-404 review: the plate map is optional, so a provider that raises reading it still lets the job print."""
+    from app.services.providers.laminus.format import LaminusFormatProvider
+
+    def boom(self, path, plate=None):
+        raise AttributeError("malformed plate json")
+    monkeypatch.setattr(LaminusFormatProvider, "parse_plate_objects", boom)
+    library = tmp_path / "library"
+    monkeypatch.setenv("THEMIS_LIBRARY_DIR", str(library))
+    mgr = _make_mock_printer_manager([1])
+    slicer = MagicMock()
+    slicer._data_dir = tmp_path / "data"
+    qe = QueueEngine(session_factory, mgr, slicer)
+    _install_fake_put(qe)
+    job_id, _ = await _seed(session_factory, library)
+    (library / "part.gcode").write_bytes(LABELLED)
+
+    await qe._process_queue()
+
+    async def _printing():
+        async with session_factory() as s:
+            return (await s.get(Job, job_id)).status == "printing"
+    await wait_until(_printing, what="gcode job to start printing")
+    async with session_factory() as s:
+        assert (await s.get(Job, job_id)).plate_objects is None

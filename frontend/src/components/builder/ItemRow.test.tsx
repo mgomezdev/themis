@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemRow } from './ItemRow';
 import type { LocalItem } from '../../lib/projectDraft';
+import type { BuilderAction } from '../../lib/projectBuilderState';
 import type { ProjectItem } from '../../api/projects';
 import type { LibraryFile } from '../../data/types';
 import { stubFetch } from '../../test/fetchStub';
+import { asFileId } from '../../api/ids';
 
 const ITEM: LocalItem = {
-  localId: 'a', file_id: 1, file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
+  localId: 'a', file_id: asFileId(1), file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
   kind: '3mf_plate', source_ref: '1', pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null,
 };
@@ -19,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function setup(over: Partial<Parameters<typeof ItemRow>[0]> = {}) {
   stubFetch({ 'GET /api/v1/files/1/objects': [{ id: 'o7', name: 'Lid' }] });
-  const dispatch = vi.fn();
+  const dispatch = vi.fn<(action: BuilderAction) => void>();
   render(<ItemRow item={ITEM} file={FILE} serverItem={undefined} materials={[]} catalogEnabled={false}
                   canApplyToAll dispatch={dispatch} {...over} />);
   return dispatch;
@@ -47,6 +49,7 @@ describe('ItemRow', () => {
     const dispatch = setup();
     await userEvent.selectOptions(screen.getByLabelText('Filament type'), 'PETG');
     const call = dispatch.mock.calls[0]![0];
+    if (call.type !== 'updateItem') throw new Error(`expected updateItem, got ${call.type}`);
     expect(call).toMatchObject({ type: 'updateItem', localId: 'a', patch: { filament_type: 'PETG' } });
     expect(Object.keys(call.patch).sort()).toEqual(['filament_color', 'filament_manufacturer', 'filament_subtype', 'filament_type']);
   });

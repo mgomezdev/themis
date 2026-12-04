@@ -3,13 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchPrinters, fetchMachineCatalog, type ApiPrinter, type MachinePreset } from './printers';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import type { PrinterId } from './ids';
 
 export type TriggerType = Schemas['TriggerOut']['trigger_type'];
-export type CalendarUnit = 'hours' | 'days' | 'weeks' | 'months';
+export type CalendarUnit = NonNullable<Schemas['TriggerOut']['unit']>;
 
-// `unit` is a plain string in the OpenAPI schema (nothing validates it on input). `id` is absent on a
-// trigger the client is still composing (the same shape is sent back when replacing a trigger set).
-export type MaintenanceTrigger = Refine<Schemas['TriggerOut'], { id?: number; unit: CalendarUnit | null }>;
+// `id` is absent on a trigger the client is still composing (the same shape is sent back when replacing a trigger set).
+export type MaintenanceTrigger = Refine<Schemas['TriggerOut'], { id?: number }>;
 
 export type MaintenanceItem = Refine<Schemas['MaintenanceItemOut'], { triggers: MaintenanceTrigger[] }>;
 
@@ -84,7 +84,7 @@ export const getMaintenanceTemplates = () => request<MaintenanceTemplate[]>(api.
 
 export const getMaintenanceStatus = () => request<MaintenanceStatusRow[]>(api.GET('/api/v1/maintenance/status'));
 
-export const completeMaintenanceItem = (printerId: number, itemId: number) =>
+export const completeMaintenanceItem = (printerId: PrinterId, itemId: number) =>
   request<Schemas['MaintenanceDoneOut']>(api.POST('/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete', { params: { path: { printer_id: printerId, item_id: itemId } } }));
 
 export function useMaintenanceItems(): { items: MaintenanceItem[]; refetch: () => void } {

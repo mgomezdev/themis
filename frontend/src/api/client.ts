@@ -1,6 +1,7 @@
 import createClient from 'openapi-fetch';
 import { getApiKey } from '../auth/apiKeyStore';
 import type { paths } from './schema.request.gen';
+import { detailOfBody, parseJson } from '../lib/jsonBody';
 
 let unauthorizedHandler: (() => void) | null = null;
 let forbiddenHandler: ((message: string) => void) | null = null;
@@ -27,8 +28,8 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   if (resp.status === 403) {
     const cloned = resp.clone();
     try {
-      const data = await cloned.json();
-      const message = typeof data?.detail === 'string' ? data.detail : "This API key doesn't have permission to do that.";
+      const data: unknown = await cloned.json();
+      const message = detailOfBody(data) ?? "This API key doesn't have permission to do that.";
       forbiddenHandler?.(message);
     } catch {
       forbiddenHandler?.("This API key doesn't have permission to do that.");
@@ -125,7 +126,7 @@ export async function uploadForm<T>(url: string, form: FormData, toError: (e: Er
     throw toError({ status: resp.status, statusText: resp.statusText, text, json });
   }
   if (resp.status === 204) return undefined as T;
-  return resp.json();
+  return resp.json() as Promise<T>;
 }
 
 /** A string `detail` from a JSON error body, if there is one. */
@@ -149,6 +150,12 @@ export function withKeyParam(url: string): string {
   if (!key) return url;
   const sep = url.includes('?') ? '&' : '?';
   return `${url}${sep}key=${encodeURIComponent(key)}`;
+}
+
+/** The JSON payload of a /ws text frame, as `unknown`; throws on anything that isn't JSON (callers ignore malformed frames). */
+export function parseFrame(e: MessageEvent): unknown {
+  const raw: unknown = e.data;
+  return parseJson(typeof raw === 'string' ? raw : '');
 }
 
 /** Opens an authenticated /ws connection (key carried as ?key=, the one endpoint that can't take

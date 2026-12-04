@@ -10,7 +10,9 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, ClassVar
+from typing import Callable, ClassVar, Literal, get_args
+
+from ...closed_values import coerce_closed
 
 from .format_provider import FormatProvider
 
@@ -23,6 +25,10 @@ class SlicingProviderError(Exception):
 
 class SlicingProviderNotReady(SlicingProviderError):
     """The provider answered but says it can't slice yet (e.g. still starting / building its catalog)."""
+
+
+Flow = Literal["standard", "high_flow"]
+FLOWS: tuple[Flow, ...] = get_args(Flow)
 
 
 @dataclass
@@ -40,10 +46,13 @@ class MachineCandidate:
     are addressed everywhere in Themis); `ref` is the provider's stable id for it. `confidence` is 0..1."""
     name: str
     nozzle_diameter_mm: float | None = None
-    flow: str = "standard"                 # standard | high_flow
+    flow: str = "standard"                 # standard | high_flow (anything else a provider sends becomes "standard")
     ref: str = ""
     confidence: float = 0.0
     match_reason: str = ""                 # exact_model | fuzzy_name | vendor_only
+
+    def __post_init__(self) -> None:
+        self.flow = coerce_closed(self.flow, FLOWS, "standard", what="slicing provider nozzle flow")
 
 
 @dataclass
@@ -54,6 +63,9 @@ class NozzleVariantOption:
     flow: str = "standard"
     ref: str = ""
     is_default_guess: bool = False
+
+    def __post_init__(self) -> None:
+        self.flow = coerce_closed(self.flow, FLOWS, "standard", what="slicing provider nozzle flow")
 
 
 @dataclass

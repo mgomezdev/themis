@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 from ...auth import require_scope
+from ..schemas.closeout import ObjectMark
 from ..schemas.printers import (
     AllPrinterFilesOut, DiscoverOut, OrcaMachineOut, PrinterOut, PrinterProfilesOut, PrinterTypeOut, RescanOut, SavedPrinterTestOut,
     SlotConflictsOut, TestConnectionOut,
@@ -40,8 +41,7 @@ from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
 from ...enums import JobStatus
-from ...ids import PrinterId
-from ...ids import JobId
+from ...ids import FileId, JobId, PrinterId
 
 async def _fetch_sidecar_catalog() -> Catalog | None:
     """Return the Themis-side catalog cache (never calls the slicing provider directly)."""
@@ -168,9 +168,13 @@ class PartResult(BaseModel):
 
 
 class PlateResults(BaseModel):
-    """What printed on the plate being cleared (BIZ-364). Parts not listed all succeeded."""
+    """What printed on the plate being cleared. Either the plate-map closeout (BIZ-404): `objects` that didn't succeed
+    (each with the part it was, on a project job) or `whole_plate_failed`; or per-part counts in `results` (BIZ-364, kept for
+    API callers). Anything not marked succeeded."""
     job_id: Optional[JobId] = None
     results: list[PartResult] = []
+    objects: list[ObjectMark] = Field(default=[], max_length=10000)
+    whole_plate_failed: bool = False
     clear_waiver: bool = False        # BIZ-365: the job was a test print and it came out fine: clear its printer's waiver
 
 
@@ -699,7 +703,7 @@ async def test_connection(body: TestConnectionRequest) -> dict:
 )
 async def get_profiles(
     printer_id: PrinterId,
-    file_id: int | None = None,
+    file_id: FileId | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Profiles for the selected converter and printer. A model file selects the applicable format rule."""

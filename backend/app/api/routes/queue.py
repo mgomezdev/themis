@@ -17,6 +17,7 @@ from ...plugins.capabilities.filament_inventory import InvSpool
 from ...services.inventory import read as inventory_read, refs as inventory_refs
 from ...services.inventory.preflight import check_spool_sufficiency
 from ...enums import JobStatus
+from ...ids import JobId
 from ..schemas.jobs import QueueJobOut, QueuePoolOut
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ _ACTIVE_STATUSES = {JobStatus.QUEUED, JobStatus.SLICING, JobStatus.SLICED, JobSt
 
 
 class PositionUpdate(BaseModel):
-    job_id: int
+    job_id: JobId
     queue_position: float
 
 

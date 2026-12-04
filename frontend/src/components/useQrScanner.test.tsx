@@ -30,7 +30,7 @@ describe('useQrScanner', () => {
 
   it('reports each distinct code once, and releases the camera when deactivated', async () => {
     const { t, getUserMedia } = stubCamera([['a'], ['a'], ['b'], []]);
-    const onCode = vi.fn();
+    const onCode = vi.fn<(text: string) => void>();
     const { rerender } = render(<Probe active onCode={onCode} />);
 
     await waitFor(() => expect(onCode).toHaveBeenCalledTimes(2), { timeout: 2000 });

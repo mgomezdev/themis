@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getFileEligibility, setFileEligibility } from '../api/files';
 import { fetchPrinterModels, type PrinterModelEntry } from '../api/printers';
+import type { FileId } from '../api/ids';
 
 /** Which printer models a pre-sliced G-code file may be sent to (BIZ-263). Unknown (legacy) eligibility is shown as such —
  *  never as a match — and every job for it asks for explicit confirmation until a set is saved here. */
-export function FileEligibilityEditor({ fileId, onSaved }: { fileId: number; onSaved?: () => void }) {
+export function FileEligibilityEditor({ fileId, onSaved }: { fileId: FileId; onSaved?: () => void }) {
   const [models, setModels] = useState<PrinterModelEntry[]>([]);
   const [known, setKnown] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
