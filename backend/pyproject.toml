@@ -3,7 +3,7 @@ name = "themis"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.110.0",
+    "fastapi==0.165.1",   # exact: a new release can change openapi.json (0.165.1 added `format: binary`), and CI diffs it
     "uvicorn[standard]>=0.29.0",
     "sqlalchemy[asyncio]>=2.0.0",
     "aiosqlite>=0.20.0",
