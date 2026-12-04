@@ -15,6 +15,7 @@ import {
 import { PrinterTopologyPanel } from '../../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
 import { scalarText } from '../../lib/scalarText';
+import { asPrinterId } from '../../api/ids';
 
 export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted, onClose }: {
   printer: Printer;
@@ -42,7 +43,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const printerType = printerTypes.find(t => t.plugin_id === p.pluginId);
 
   useEffect(() => {
-    fetchPrinter(Number(p.id))
+    fetchPrinter(asPrinterId(Number(p.id)))
       .then(api => {
         const conn: Record<string, string> = {};
         for (const [k, v] of Object.entries(api.connection_config)) {
@@ -84,7 +85,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
     setSaving(true);
     setError(null);
     try {
-      await updatePrinter(Number(p.id), {
+      await updatePrinter(asPrinterId(Number(p.id)), {
         name: draftName,
         connection_config: draftConn,
         ...printerSlicerPatch(slicing, apiPrinter),
@@ -104,7 +105,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const handleDelete = async () => {
     if (!confirmDelete) { setConfirmDelete(true); return; }
     try {
-      await deletePrinter(Number(p.id));
+      await deletePrinter(asPrinterId(Number(p.id)));
       onDeleted();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed');
@@ -144,7 +145,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         </div>
 
         <div className="col gap-5" style={{ padding: 20 }}>
-          <PrinterTopologyPanel printerId={Number(p.id)} initial={apiPrinter?.topology} />
+          <PrinterTopologyPanel printerId={asPrinterId(Number(p.id))} initial={apiPrinter?.topology} />
           <div className="col gap-2">
             <div className="tag-key">Identity</div>
             <label className="label">Name</label>

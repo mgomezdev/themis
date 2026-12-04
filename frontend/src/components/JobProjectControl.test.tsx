@@ -4,16 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { JobProjectControl } from './JobProjectControl';
 import { stubFetch, Reply } from '../test/fetchStub';
+import { asJobId, asProjectId } from '../api/ids';
+import type { ProjectId } from '../api/ids';
 
 afterEach(() => vi.unstubAllGlobals());
 
 const proj = (id: number, name: string, stage: string) => ({ id, name, stage });
 const job = (project_id: number | null) => ({ id: 7, project_id, order_id: null });
 
-function setup(projectId: number | null, routes: Record<string, unknown>, onChanged = vi.fn()) {
+function setup(projectId: ProjectId | null, routes: Record<string, unknown>, onChanged = vi.fn()) {
   const api = stubFetch(routes);
   render(
-    <MemoryRouter><JobProjectControl jobId={7} projectId={projectId} projectName="Bracket run" onChanged={onChanged} /></MemoryRouter>,
+    <MemoryRouter><JobProjectControl jobId={asJobId(7)} projectId={projectId} projectName="Bracket run" onChanged={onChanged} /></MemoryRouter>,
   );
   return { api, onChanged };
 }
@@ -51,7 +53,7 @@ describe('JobProjectControl', () => {
 
   it('shows the linked project and unlinks it', async () => {
     const user = userEvent.setup();
-    const { api, onChanged } = setup(3, { 'PATCH /api/v1/jobs/7/project': job(null) });
+    const { api, onChanged } = setup(asProjectId(3), { 'PATCH /api/v1/jobs/7/project': job(null) });
     expect(screen.getByText('Bracket run')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(job(null)));
@@ -60,7 +62,7 @@ describe('JobProjectControl', () => {
 
   it('surfaces the server error and does not report a change', async () => {
     const user = userEvent.setup();
-    const { onChanged } = setup(3, { 'PATCH /api/v1/jobs/7/project': new Reply(409, { detail: 'nope' }) });
+    const { onChanged } = setup(asProjectId(3), { 'PATCH /api/v1/jobs/7/project': new Reply(409, { detail: 'nope' }) });
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     await waitFor(() => expect(screen.getByText(/nope/)).toBeTruthy());
     expect(onChanged).not.toHaveBeenCalled();

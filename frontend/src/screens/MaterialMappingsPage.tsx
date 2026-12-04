@@ -4,10 +4,11 @@ import { getPrinterProfiles } from '../api/queue';
 import { CAP, fetchMaterials, materialDisplayName, profileLinks, setProfileLinks, useInventory, type InvMaterial } from '../api/inventory';
 import { FilamentProfileMultiSelect } from '../components/FilamentProfileMultiSelect';
 import { UNKNOWN_DOT_COLOR } from '../data/helpers';
+import type { PrinterId } from '../api/ids';
 
 // Map from machine preset name → one printer ID that uses it (for profile lookup)
-function buildPresetPrinterMap(printers: ApiPrinter[]): Map<string, number> {
-  const map = new Map<string, number>();
+function buildPresetPrinterMap(printers: ApiPrinter[]): Map<string, PrinterId> {
+  const map = new Map<string, PrinterId>();
   for (const p of printers) {
     if (p.machine_profile && !map.has(p.machine_profile)) {
       map.set(p.machine_profile, p.id);

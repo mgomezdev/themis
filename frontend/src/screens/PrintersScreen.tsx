@@ -31,6 +31,7 @@ import { DiscoverPrinters } from '../components/DiscoverPrinters';
 import { stripBlank } from '../components/quickAdd';
 import { NEW_SLOT_COLOR } from '../data/helpers';
 import { scalarText } from '../lib/scalarText';
+import type { PrinterId } from '../api/ids';
 
 // ---------------------------------------------------------------------------
 // Constants + small components
@@ -701,7 +702,7 @@ export function PrintersScreen() {
 
   useEffect(() => { void load(); }, []);
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: PrinterId) {
     if (!confirm('Delete this printer?')) return;
     try {
       await deletePrinter(id);

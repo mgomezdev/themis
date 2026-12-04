@@ -8,6 +8,7 @@ import { SliceOverridesEditor } from './SliceOverridesEditor';
 import type { ApiPrinter } from '../api/printers';
 import { isModelKey, modelLabelOf, printersOfKey, ANY_KEY } from './ModelTargets';
 import { PrinterTargetPicker, toggleKey, useEnabledPrinters } from './PrinterTargetPicker';
+import type { PrinterId, ProjectId } from '../api/ids';
 
 /**
  * A project's print groups (BIZ-360), in queue order: each group's eligible printers (one badge per target) with a process
@@ -15,7 +16,7 @@ import { PrinterTargetPicker, toggleKey, useEnabledPrinters } from './PrinterTar
  * Every change is saved straight away; `onChanged` lets the page refresh what depends on it.
  */
 export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshKey }: {
-  projectId: number;
+  projectId: ProjectId;
   items: ProjectItem[];
   onChanged?: () => void;
   /** BIZ-363 Builder Groups tab: edit only this group (its items and the group list are managed by the banner). */
@@ -250,7 +251,7 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
 
 /** A target's process profile: "Printer default", or a preset every printer the target covers supports. */
 function TargetProcess({ label, value, printerIds, onChange }: {
-  label: string; value: string; printerIds: number[]; onChange: (v: string) => void;
+  label: string; value: string; printerIds: PrinterId[]; onChange: (v: string) => void;
 }) {
   const [profiles, setProfiles] = useState<string[]>([]);
   const key = [...printerIds].sort((a, b) => a - b).join(',');

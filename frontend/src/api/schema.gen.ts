@@ -3,6 +3,7 @@
  * Do not make direct changes to the file.
  */
 
+import type { PrinterId, JobId, ProjectId, FileId, OrderId, CustomerId } from "./ids";
 export interface paths {
     "/api/v1/admin-account": {
         parameters: {
@@ -4384,7 +4385,7 @@ export interface components {
             /** Id */
             id: number;
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Printer Name */
             printer_name: string | null;
             /** Code */
@@ -4414,7 +4415,7 @@ export interface components {
         /** AlarmPrinterSummaryOut */
         AlarmPrinterSummaryOut: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Count */
             count: number;
             /**
@@ -4478,7 +4479,7 @@ export interface components {
             /** Filament Cost */
             filament_cost: number | null;
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Name */
             name: string;
             /** Utilization Pct */
@@ -4590,7 +4591,7 @@ export interface components {
         /** AssignedPrinterOut */
         AssignedPrinterOut: {
             /** Id */
-            id: number;
+            id: PrinterId;
             /** Name */
             name: string;
             /** Printer Type */
@@ -4602,14 +4603,14 @@ export interface components {
          */
         AssumedPlate: {
             /** Job Id */
-            job_id: number;
+            job_id: JobId;
             /**
              * Result
              * @enum {string}
              */
             result: "assumed_good" | "assumed_failed";
             /** Requeued Job Ids */
-            requeued_job_ids?: number[] | null;
+            requeued_job_ids?: JobId[] | null;
             /** Held */
             held?: components["schemas"]["HeldPart"][] | null;
             /** Requeue Errors */
@@ -4702,7 +4703,7 @@ export interface components {
         /** CameraStreamStats */
         CameraStreamStats: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Viewers */
             viewers: number;
             /** Frames */
@@ -4881,7 +4882,7 @@ export interface components {
         /** CompleteManuallyBody */
         CompleteManuallyBody: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
         };
         /** ConfirmRemapBody */
         ConfirmRemapBody: {
@@ -4978,7 +4979,7 @@ export interface components {
         /** CustomerDetailOut */
         CustomerDetailOut: {
             /** Id */
-            id: number;
+            id: CustomerId;
             /** Name */
             name: string;
             /** Email */
@@ -5002,7 +5003,7 @@ export interface components {
         /** CustomerListItemOut */
         CustomerListItemOut: {
             /** Id */
-            id: number;
+            id: CustomerId;
             /** Name */
             name: string;
             /** Email */
@@ -5031,7 +5032,7 @@ export interface components {
         /** CustomerOut */
         CustomerOut: {
             /** Id */
-            id: number;
+            id: CustomerId;
             /** Name */
             name: string;
             /** Email */
@@ -5069,7 +5070,7 @@ export interface components {
         /** CustomerProjectOut */
         CustomerProjectOut: {
             /** Id */
-            id: number;
+            id: ProjectId;
             /** Name */
             name: string;
             /**
@@ -5195,7 +5196,7 @@ export interface components {
         /** DiscoveredAdded */
         DiscoveredAdded: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Name */
             name: string;
             /** Configured */
@@ -5206,7 +5207,7 @@ export interface components {
         /** DiscoveredInUse */
         DiscoveredInUse: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Name */
             name: string;
             /** Model */
@@ -5258,7 +5259,7 @@ export interface components {
         /** DueStatusOut */
         DueStatusOut: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Printer Name */
             printer_name: string;
             /** Item Id */
@@ -5292,7 +5293,7 @@ export interface components {
         /** EligiblePrinterOut */
         EligiblePrinterOut: {
             /** Id */
-            id: number;
+            id: PrinterId;
             /** Name */
             name: string;
         };
@@ -5417,9 +5418,9 @@ export interface components {
             /** File Name */
             file_name: string | null;
             /** Job Id */
-            job_id: number;
+            job_id: JobId;
             /** Printer Id */
-            printer_id: number | null;
+            printer_id: PrinterId | null;
             /** Printer Name */
             printer_name: string | null;
             /** Quantity Failed */
@@ -5497,7 +5498,7 @@ export interface components {
         /** FileSourceOriginOut */
         FileSourceOriginOut: {
             /** File Id */
-            file_id: number;
+            file_id: FileId;
             /** Entry Id */
             entry_id: string;
             /** Provider Plugin Id */
@@ -5524,7 +5525,7 @@ export interface components {
         /** FileTagLinkOut */
         FileTagLinkOut: {
             /** File Id */
-            file_id: number;
+            file_id: FileId;
             /** Tag Id */
             tag_id: number;
         };
@@ -5582,7 +5583,7 @@ export interface components {
          */
         FleetPrinterOut: {
             /** Id */
-            id: number;
+            id: PrinterId;
             /** Name */
             name: string;
             /** Printer Type */
@@ -5709,7 +5710,7 @@ export interface components {
         /** GenerateFileOut */
         GenerateFileOut: {
             /** Id */
-            id: number;
+            id: FileId;
             /** Original Filename */
             original_filename: string;
             /** Folder */
@@ -5743,11 +5744,11 @@ export interface components {
         /** GenerateJobOut */
         GenerateJobOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Group Id */
             group_id: number;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Queue Position */
@@ -5757,13 +5758,13 @@ export interface components {
         /** GenerateOut */
         GenerateOut: {
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Jobs */
             jobs: components["schemas"]["GenerateJobOut"][];
             /** Files */
             files: components["schemas"]["GenerateFileOut"][];
             /** Eligible Printer Ids */
-            eligible_printer_ids: number[];
+            eligible_printer_ids: PrinterId[];
             /** Pack Bed X */
             pack_bed_x: number;
             /** Pack Bed Y */
@@ -5833,7 +5834,7 @@ export interface components {
             /** Id */
             id: number;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Name */
             name: string;
             /** Sort Order */
@@ -5968,7 +5969,7 @@ export interface components {
         /** HeldResolvedOut */
         HeldResolvedOut: {
             /** Requeued Job Ids */
-            requeued_job_ids: number[];
+            requeued_job_ids: JobId[];
         };
         /** HomeBody */
         HomeBody: {
@@ -6195,16 +6196,16 @@ export interface components {
             printer_preference?: components["schemas"]["PrinterPreference"] | null;
             min_bed_mm?: components["schemas"]["MinBed"] | null;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /**
              * Plate Number
              * @default 1
              */
             plate_number: number;
             /** Order Id */
-            order_id?: number | null;
+            order_id?: OrderId | null;
             /** Project Id */
-            project_id?: number | null;
+            project_id?: ProjectId | null;
             /**
              * Printer Configs
              * @default []
@@ -6237,7 +6238,7 @@ export interface components {
         /** JobDetailFieldsOut */
         JobDetailFieldsOut: {
             /** Job Id */
-            job_id: number;
+            job_id: JobId;
             /** Fields */
             fields: {
                 [key: string]: components["schemas"]["DetailFieldOut"];
@@ -6249,17 +6250,17 @@ export interface components {
          */
         JobDetailsOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Order Id */
-            order_id: number | null;
+            order_id: OrderId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Queue Position */
             queue_position: number | null;
             status: components["schemas"]["JobStatus"];
@@ -6371,7 +6372,7 @@ export interface components {
         /** JobFileOut */
         JobFileOut: {
             /** Id */
-            id: number;
+            id: FileId;
             /** Original Filename */
             original_filename: string;
         };
@@ -6381,17 +6382,17 @@ export interface components {
          */
         JobHistoryOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Order Id */
-            order_id: number | null;
+            order_id: OrderId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Queue Position */
             queue_position: number | null;
             status: components["schemas"]["JobStatus"];
@@ -6477,17 +6478,17 @@ export interface components {
          */
         JobListOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Order Id */
-            order_id: number | null;
+            order_id: OrderId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Queue Position */
             queue_position: number | null;
             status: components["schemas"]["JobStatus"];
@@ -6573,17 +6574,17 @@ export interface components {
          */
         JobOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Order Id */
-            order_id: number | null;
+            order_id: OrderId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Queue Position */
             queue_position: number | null;
             status: components["schemas"]["JobStatus"];
@@ -6660,17 +6661,17 @@ export interface components {
         /** JobOutcomeOut */
         JobOutcomeOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Order Id */
-            order_id: number | null;
+            order_id: OrderId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Queue Position */
             queue_position: number | null;
             status: components["schemas"]["JobStatus"];
@@ -6761,7 +6762,7 @@ export interface components {
          */
         JobPrinterConfigOut: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Printer Name */
             printer_name: string;
             /** Printer Type */
@@ -6798,7 +6799,7 @@ export interface components {
         /** JobProjectLink */
         JobProjectLink: {
             /** Project Id */
-            project_id?: number | null;
+            project_id?: ProjectId | null;
         };
         /**
          * JobResultsBody
@@ -6830,7 +6831,7 @@ export interface components {
             /** Ok */
             ok: boolean;
             /** Requeued Job Ids */
-            requeued_job_ids: number[];
+            requeued_job_ids: JobId[];
             /** Held */
             held: components["schemas"]["HeldPart"][];
             /** Requeue Errors */
@@ -6889,7 +6890,7 @@ export interface components {
             /** Id */
             id: number;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Minutes */
             minutes: number;
             /** Logged On */
@@ -6913,7 +6914,7 @@ export interface components {
         /** LibraryFileOut */
         LibraryFileOut: {
             /** Id */
-            id: number;
+            id: FileId;
             /** Original Filename */
             original_filename: string;
             /** Relative Path */
@@ -7041,7 +7042,7 @@ export interface components {
         /** MaintenanceDoneOut */
         MaintenanceDoneOut: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Item Id */
             item_id: number;
             /** Last Done At */
@@ -7181,7 +7182,7 @@ export interface components {
         /** MaterializationOut */
         MaterializationOut: {
             /** File Id */
-            file_id: number;
+            file_id: FileId;
             /** Fresh */
             fresh: boolean;
             /** Warning */
@@ -7380,19 +7381,19 @@ export interface components {
         /** OrderJobOut */
         OrderJobOut: {
             /** Id */
-            id: number;
+            id: JobId;
             status: components["schemas"]["JobStatus"];
             /** Plate Number */
             plate_number: number;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Queue Position */
             queue_position: number | null;
         };
         /** OrderOut */
         OrderOut: {
             /** Id */
-            id: number;
+            id: OrderId;
             /**
              * Order Type
              * @enum {string}
@@ -7535,9 +7536,9 @@ export interface components {
         /** OverrideCheckRequest */
         OverrideCheckRequest: {
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Print Profile */
             print_profile: string;
             /** Filament Profile */
@@ -7592,7 +7593,7 @@ export interface components {
             /** Id */
             id: number;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Amount */
             amount: number;
             /** Received On */
@@ -7665,7 +7666,7 @@ export interface components {
             /** Required */
             required: boolean;
             /** Affected Printer Ids */
-            affected_printer_ids: number[];
+            affected_printer_ids: PrinterId[];
             /** Affected Printer Names */
             affected_printer_names: string[];
             /** Affected Slots */
@@ -7693,9 +7694,9 @@ export interface components {
             /** Target G */
             target_g: number;
             /** Job Id */
-            job_id: number | null;
+            job_id: JobId | null;
             /** Printer Id */
-            printer_id: number | null;
+            printer_id: PrinterId | null;
             /**
              * Source
              * @enum {string}
@@ -7734,7 +7735,7 @@ export interface components {
             /** Ok */
             ok: boolean;
             /** Requeued Job Ids */
-            requeued_job_ids?: number[] | null;
+            requeued_job_ids?: JobId[] | null;
             /** Held */
             held?: components["schemas"]["HeldPart"][] | null;
             /** Requeue Errors */
@@ -7783,7 +7784,7 @@ export interface components {
          */
         PlateResults: {
             /** Job Id */
-            job_id?: number | null;
+            job_id?: JobId | null;
             /**
              * Results
              * @default []
@@ -7811,9 +7812,9 @@ export interface components {
          */
         PlateResultsOut: {
             /** Job Id */
-            job_id: number | null;
+            job_id: JobId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Parts */
             parts: components["schemas"]["PlatePart"][];
             /** Test Print Waiver Id */
@@ -8150,7 +8151,7 @@ export interface components {
         /** PortalJobOut */
         PortalJobOut: {
             /** Id */
-            id: number;
+            id: JobId;
             status: components["schemas"]["JobStatus"];
             /** Plate Number */
             plate_number: number;
@@ -8178,7 +8179,7 @@ export interface components {
          */
         PortalProjectOut: {
             /** Id */
-            id: number;
+            id: ProjectId;
             /** Name */
             name: string;
             /** Notes */
@@ -8220,7 +8221,7 @@ export interface components {
         /** PositionUpdate */
         PositionUpdate: {
             /** Job Id */
-            job_id: number;
+            job_id: JobId;
             /** Queue Position */
             queue_position: number;
         };
@@ -8248,7 +8249,7 @@ export interface components {
             /** Filament Color */
             filament_color?: string | null;
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /**
              * Print Profile
              * @default
@@ -8329,7 +8330,7 @@ export interface components {
         /** PrinterFileListOut */
         PrinterFileListOut: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Directory */
             directory: string;
             /** Files */
@@ -8361,7 +8362,7 @@ export interface components {
         /** PrinterFilesEntry */
         PrinterFilesEntry: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Printer Name */
             printer_name: string;
             /** Files */
@@ -8439,7 +8440,7 @@ export interface components {
         /** PrinterOut */
         PrinterOut: {
             /** Id */
-            id: number;
+            id: PrinterId;
             /** Name */
             name: string;
             /** Printer Type */
@@ -8530,7 +8531,7 @@ export interface components {
             /** Waiver Stop At */
             waiver_stop_at: number;
             /** Test Print Job Id */
-            test_print_job_id: number | null;
+            test_print_job_id: JobId | null;
             /** Connected */
             connected: boolean;
         };
@@ -8717,7 +8718,7 @@ export interface components {
              */
             stage: string;
             /** Customer Id */
-            customer_id?: number | null;
+            customer_id?: CustomerId | null;
         };
         /** ProjectItemCreate */
         ProjectItemCreate: {
@@ -8731,7 +8732,7 @@ export interface components {
             filament_color?: string | null;
             min_bed_mm?: components["schemas"]["MinBed"] | null;
             /** File Id */
-            file_id: number;
+            file_id: FileId;
             /**
              * Quantity
              * @default 1
@@ -8756,9 +8757,9 @@ export interface components {
             /** Id */
             id: number;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** File Id */
-            file_id: number;
+            file_id: FileId;
             /** File Name */
             file_name: string;
             /** Quantity */
@@ -8828,14 +8829,14 @@ export interface components {
         /** ProjectJobOut */
         ProjectJobOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Plate Number */
             plate_number: number;
             status: components["schemas"]["JobStatus"];
             /** Queue Position */
             queue_position: number | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Block Reason */
             block_reason: string | null;
             /** Outcome */
@@ -8854,9 +8855,9 @@ export interface components {
         /** ProjectLink */
         ProjectLink: {
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Customer Id */
-            customer_id: number;
+            customer_id: CustomerId;
         };
         /** ProjectLinkCreate */
         ProjectLinkCreate: {
@@ -8875,7 +8876,7 @@ export interface components {
             /** Id */
             id: number;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Url */
             url: string;
             /** Label */
@@ -8900,7 +8901,7 @@ export interface components {
          */
         ProjectOut: {
             /** Id */
-            id: number;
+            id: ProjectId;
             /** Name */
             name: string;
             /** Customer */
@@ -8917,7 +8918,7 @@ export interface components {
             /** Notes */
             notes: string | null;
             /** Result File Id */
-            result_file_id: number | null;
+            result_file_id: FileId | null;
             /** Source App */
             source_app: string | null;
             /** Source User */
@@ -8945,7 +8946,7 @@ export interface components {
              */
             stage: "draft" | "planning" | "queued";
             /** Customer Id */
-            customer_id: number | null;
+            customer_id: CustomerId | null;
             /** Customer Name */
             customer_name: string | null;
             /** Created At */
@@ -9005,7 +9006,7 @@ export interface components {
             /** Id */
             id: number;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Name */
             name: string;
             /** Quantity */
@@ -9055,7 +9056,7 @@ export interface components {
             /** Payment Status */
             payment_status?: string | null;
             /** Customer Id */
-            customer_id?: number | null;
+            customer_id?: CustomerId | null;
         };
         /** ProjectPromote */
         ProjectPromote: {
@@ -9210,17 +9211,17 @@ export interface components {
          */
         QueueJobOut: {
             /** Id */
-            id: number;
+            id: JobId;
             /** Uploaded File Id */
-            uploaded_file_id: number;
+            uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
             /** Order Id */
-            order_id: number | null;
+            order_id: OrderId | null;
             /** Project Id */
-            project_id: number | null;
+            project_id: ProjectId | null;
             /** Assigned Printer Id */
-            assigned_printer_id: number | null;
+            assigned_printer_id: PrinterId | null;
             /** Queue Position */
             queue_position: number | null;
             status: components["schemas"]["JobStatus"];
@@ -9266,7 +9267,7 @@ export interface components {
             /** Name */
             name: string;
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Project Name */
             project_name: string | null;
             /** Queue Position */
@@ -9465,7 +9466,7 @@ export interface components {
         /** SessionCustomerOut */
         SessionCustomerOut: {
             /** Id */
-            id: number;
+            id: CustomerId;
             /** Name */
             name: string;
             /** Email */
@@ -9505,7 +9506,7 @@ export interface components {
         /** SliceFailureOut */
         SliceFailureOut: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
             /** Print Profile */
             print_profile: string;
             /** Filament Profile */
@@ -9518,7 +9519,7 @@ export interface components {
             /** Id */
             id: number;
             /** File Id */
-            file_id: number;
+            file_id: FileId;
             /** Name */
             name: string;
             /**
@@ -9567,7 +9568,7 @@ export interface components {
             /** Id */
             id: number;
             /** Source File Id */
-            source_file_id: number | null;
+            source_file_id: FileId | null;
             /** Source Filename */
             source_filename: string | null;
             /** Plate Number */
@@ -9610,17 +9611,17 @@ export interface components {
          */
         SlicerSendCreated: {
             /** Job Id */
-            job_id?: number | null;
+            job_id?: JobId | null;
             /** File Id */
-            file_id?: number | null;
+            file_id?: FileId | null;
             /** Item Ids */
             item_ids?: number[] | null;
             /** Project Id */
-            project_id?: number | null;
+            project_id?: ProjectId | null;
             /** Group Id */
             group_id?: number | null;
             /** Job Ids */
-            job_ids?: number[] | null;
+            job_ids?: JobId[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -9649,7 +9650,7 @@ export interface components {
             kind: "job" | "project";
             job?: components["schemas"]["JobCreate"] | null;
             /** Project Id */
-            project_id?: number | null;
+            project_id?: ProjectId | null;
             /** Project Name */
             project_name?: string | null;
             group?: components["schemas"]["GroupPatch"] | null;
@@ -9805,7 +9806,7 @@ export interface components {
             /** Since */
             since: string;
             /** Job Id */
-            job_id: number | null;
+            job_id: JobId | null;
         };
         /** SyncNowOut */
         SyncNowOut: {
@@ -9955,7 +9956,7 @@ export interface components {
         /** TestPrintOut */
         TestPrintOut: {
             /** Job Id */
-            job_id: number;
+            job_id: JobId;
         };
         /** TopologyRefreshOut */
         TopologyRefreshOut: {
@@ -10004,7 +10005,7 @@ export interface components {
         /** UnlinkedProjectOut */
         UnlinkedProjectOut: {
             /** Project Id */
-            project_id: number;
+            project_id: ProjectId;
             /** Project Name */
             project_name: string;
             /** Customer Text */
@@ -10012,7 +10013,7 @@ export interface components {
             /** Created At */
             created_at: string;
             /** Suggested Customer Id */
-            suggested_customer_id: number | null;
+            suggested_customer_id: CustomerId | null;
         };
         /** UpdateCheckOut */
         UpdateCheckOut: {
@@ -10049,7 +10050,7 @@ export interface components {
         /** VerifySliceBody */
         VerifySliceBody: {
             /** Printer Id */
-            printer_id: number;
+            printer_id: PrinterId;
         };
         /** VerifySliceOut */
         VerifySliceOut: {
@@ -10504,7 +10505,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                customer_id: number;
+                customer_id: CustomerId;
             };
             cookie?: never;
         };
@@ -10535,7 +10536,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                customer_id: number;
+                customer_id: CustomerId;
             };
             cookie?: never;
         };
@@ -10566,7 +10567,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                customer_id: number;
+                customer_id: CustomerId;
             };
             cookie?: never;
         };
@@ -10601,7 +10602,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                customer_id: number;
+                customer_id: CustomerId;
             };
             cookie?: never;
         };
@@ -10692,7 +10693,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -10723,7 +10724,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -10758,7 +10759,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -10796,7 +10797,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -11070,7 +11071,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                order_id: number;
+                order_id: OrderId;
             };
             cookie?: never;
         };
@@ -11108,7 +11109,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                order_id: number;
+                order_id: OrderId;
             };
             cookie?: never;
         };
@@ -11144,7 +11145,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                order_id: number;
+                order_id: OrderId;
             };
             cookie?: never;
         };
@@ -11413,11 +11414,11 @@ export interface operations {
     get_profiles_api_v1_printers__printer_id__profiles_get: {
         parameters: {
             query?: {
-                file_id?: number | null;
+                file_id?: FileId | null;
             };
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11455,7 +11456,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11493,7 +11494,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11536,7 +11537,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11578,7 +11579,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11616,7 +11617,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11654,7 +11655,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11692,7 +11693,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11728,7 +11729,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
                 waiver_id: number;
             };
             cookie?: never;
@@ -11765,7 +11766,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
                 waiver_id: number;
             };
             cookie?: never;
@@ -11811,7 +11812,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11847,7 +11848,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11885,7 +11886,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11934,7 +11935,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -11979,7 +11980,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12024,7 +12025,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12069,7 +12070,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12114,7 +12115,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12163,7 +12164,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12212,7 +12213,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12259,7 +12260,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12308,7 +12309,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12371,7 +12372,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12434,7 +12435,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12497,7 +12498,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12560,7 +12561,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12630,7 +12631,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12691,7 +12692,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12750,7 +12751,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12813,7 +12814,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12881,7 +12882,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12926,7 +12927,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -12971,7 +12972,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -13009,7 +13010,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
             };
             cookie?: never;
         };
@@ -13491,7 +13492,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13529,7 +13530,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13663,7 +13664,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13708,7 +13709,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13757,7 +13758,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13799,7 +13800,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
                 tag_id: number;
             };
             cookie?: never;
@@ -13854,7 +13855,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13892,7 +13893,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13930,7 +13931,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -13968,7 +13969,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -14011,7 +14012,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -14049,7 +14050,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
                 filename: string;
             };
             cookie?: never;
@@ -14095,7 +14096,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -14272,7 +14273,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: FileId;
             };
             cookie?: never;
         };
@@ -14454,7 +14455,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14497,7 +14498,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14533,7 +14534,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14571,7 +14572,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14607,7 +14608,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14647,7 +14648,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14683,7 +14684,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14723,7 +14724,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14765,7 +14766,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14812,7 +14813,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14850,7 +14851,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14899,7 +14900,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14948,7 +14949,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -14995,7 +14996,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -15037,7 +15038,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -15091,7 +15092,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -15136,7 +15137,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -15174,7 +15175,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                job_id: number;
+                job_id: JobId;
             };
             cookie?: never;
         };
@@ -15242,7 +15243,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
-                printer_id?: number | null;
+                printer_id?: PrinterId | null;
                 min_severity?: string | null;
                 limit?: number;
             };
@@ -15384,7 +15385,7 @@ export interface operations {
     acknowledge_all_api_v1_alarms_acknowledge_all_post: {
         parameters: {
             query?: {
-                printer_id?: number | null;
+                printer_id?: PrinterId | null;
             };
             header?: never;
             path?: never;
@@ -15417,7 +15418,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -15455,7 +15456,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -15495,7 +15496,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 labor_id: number;
             };
             cookie?: never;
@@ -15907,7 +15908,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                printer_id: number;
+                printer_id: PrinterId;
                 item_id: number;
             };
             cookie?: never;
@@ -15946,7 +15947,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -15977,7 +15978,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16012,7 +16013,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 group_id: number;
             };
             cookie?: never;
@@ -16049,7 +16050,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 group_id: number;
             };
             cookie?: never;
@@ -16085,7 +16086,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16202,7 +16203,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16240,7 +16241,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16278,7 +16279,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16320,7 +16321,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16369,7 +16370,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16407,7 +16408,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16445,7 +16446,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16483,7 +16484,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16521,7 +16522,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16559,7 +16560,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16599,7 +16600,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16639,7 +16640,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 item_id: number;
             };
             cookie?: never;
@@ -16682,7 +16683,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 item_id: number;
             };
             cookie?: never;
@@ -16721,7 +16722,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16759,7 +16760,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16801,7 +16802,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 link_id: number;
             };
             cookie?: never;
@@ -16844,7 +16845,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 link_id: number;
             };
             cookie?: never;
@@ -16883,7 +16884,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16921,7 +16922,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -16963,7 +16964,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 part_id: number;
             };
             cookie?: never;
@@ -17006,7 +17007,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 part_id: number;
             };
             cookie?: never;
@@ -17048,7 +17049,7 @@ export interface operations {
                 "Idempotency-Key"?: string | null;
             };
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -17116,7 +17117,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -17147,7 +17148,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -17178,7 +17179,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 item_id: number;
             };
             cookie?: never;
@@ -17221,7 +17222,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -17259,7 +17260,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
             };
             cookie?: never;
         };
@@ -17299,7 +17300,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 payment_id: number;
             };
             cookie?: never;
@@ -17338,7 +17339,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                project_id: number;
+                project_id: ProjectId;
                 payment_id: number;
             };
             cookie?: never;

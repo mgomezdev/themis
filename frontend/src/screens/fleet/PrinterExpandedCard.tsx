@@ -14,6 +14,7 @@ import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
 import { AlarmBadge, DormantBadge, ReadyForWorkButton, WaiverBadge } from './PrinterTile';
 import { cardCueStyle } from './cardCue';
+import { asPrinterId } from '../../api/ids';
 
 // ── Telem row ────────────────────────────────────────────────────────────────
 function Telem({ label, value, target, tone }: { label: string; value: string; target: string; tone?: string | null }) {
@@ -175,7 +176,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               title={p.queueOn ? 'Disable queue pulling' : 'Enable queue pulling'}
               style={p.queueOn ? {} : { color: 'var(--text-3)' }}
               onClick={() => void (async () => {
-                await updatePrinter(Number(p.id), { queue_on: !p.queueOn });
+                await updatePrinter(asPrinterId(Number(p.id)), { queue_on: !p.queueOn });
                 refetchFleet();
               })()}>
               {p.queueOn ? <>{Icons.queue} Queue on</> : <>{Icons.queue} Queue off</>}
@@ -272,7 +273,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               )}
               {pickingFilament && (
                 <FilamentPicker
-                  printerId={Number(p.id)}
+                  printerId={asPrinterId(Number(p.id))}
                   onClose={() => setPickingFilament(false)}
                   onSaved={() => { setPickingFilament(false); refetchFleet(); }}
                 />
@@ -313,7 +314,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
                       <button
                         className="btn sm"
                         onClick={() => {
-                          completeMaintenanceItem(Number(p.id), row.item_id)
+                          completeMaintenanceItem(asPrinterId(Number(p.id)), row.item_id)
                             .then(refetchMaintenance)
                             .catch(console.error);
                         }}

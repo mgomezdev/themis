@@ -32,6 +32,8 @@ import {
   type ProjectGroup, type ProjectReview,
   pooledGroups, generateWarnings,
 } from '../api/projects';
+import { asCustomerId, asProjectId } from '../api/ids';
+import type { ProjectId } from '../api/ids';
 
 // ---------------------------------------------------------------------------
 // ProjectBuilderScreen
@@ -41,8 +43,9 @@ export function ProjectBuilderScreen() {
   const { id } = useParams<{ id: string }>();
   // "New project" from a customer's page links here with ?customer=<id>; used on create only.
   const [searchParams] = useSearchParams();
-  const newForCustomerId = id ? null : Number(searchParams.get('customer')) || null;
-  const projectId = id ? parseInt(id) : null;
+  const newForCustomerIdRaw = id ? null : Number(searchParams.get('customer')) || null;
+  const newForCustomerId = newForCustomerIdRaw === null ? null : asCustomerId(newForCustomerIdRaw);
+  const projectId = id ? asProjectId(parseInt(id)) : null;
   const navigate = useNavigate();
 
   // Inventory catalog (materials), when a provider is active
@@ -167,7 +170,7 @@ export function ProjectBuilderScreen() {
   }
 
   const [reviewedSnap, setReviewedSnap] = useState<string | null>(null);
-  const loadReview = useCallback(async (pid: number, snap: string) => {
+  const loadReview = useCallback(async (pid: ProjectId, snap: string) => {
     setReviewLoading(true);
     setReviewError(null);
     try {

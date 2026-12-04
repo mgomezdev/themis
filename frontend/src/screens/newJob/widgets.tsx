@@ -3,6 +3,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icons } from '../../components/icons';
 import { useProjects } from '../../api/projects';
+import type { ProjectId } from '../../api/ids';
 
 export function StepNum({ n, done }: { n: number; done: boolean }) {
   return (
@@ -114,8 +115,8 @@ export function QueueToggle({ checked, onChange }: { checked: boolean; onChange:
 // ============================================================
 
 export function ProjectPicker({ selectedProjectId, onChange }: {
-  selectedProjectId: number | null;
-  onChange: (id: number | null) => void;
+  selectedProjectId: ProjectId | null;
+  onChange: (id: ProjectId | null) => void;
 }) {
   const navigate = useNavigate();
   const { projects } = useProjects();

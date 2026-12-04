@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from .common import ApiModel
+from ...ids import CustomerId
 
 
 class SessionCustomerOut(ApiModel):
-    id: int
+    id: CustomerId
     name: str
     email: str
 

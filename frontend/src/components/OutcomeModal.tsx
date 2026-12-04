@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getProject, type ProjectItem } from '../api/projects';
 import { markJobOutcome } from '../api/queue';
+import type { JobId, ProjectId } from '../api/ids';
 
 interface Props {
   job: {
-    id: number;
-    project_id: number | null;
+    id: JobId;
+    project_id: ProjectId | null;
     project_item_quantities: Record<string, number> | null;
   };
   onClose: () => void;

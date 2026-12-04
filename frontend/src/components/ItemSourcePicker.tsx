@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getModelObjects, type ModelObject } from '../api/files';
+import type { FileId } from '../api/ids';
 
 export type ItemKind = 'stl' | '3mf_object' | '3mf_plate' | 'gcode';
 export type PackRule = 'split' | 'together' | 'solo' | 'locked';
@@ -24,7 +25,7 @@ export function initialSource(fileKind: string): { kind: ItemKind; source_ref: s
  * .gcode.3mf, which plate; and the packing rule. `fixedSource` (a saved item) keeps the plate/object and only lets the rule change.
  */
 export function ItemSourcePicker({ fileId, fileKind, plateCount, kind, sourceRef, packRule, fixedSource, onChange }: {
-  fileId: number;
+  fileId: FileId;
   fileKind: string;
   plateCount: number;
   kind: ItemKind;

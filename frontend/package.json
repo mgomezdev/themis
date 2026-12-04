@@ -14,7 +14,7 @@
     "test:e2e": "playwright test",
     "test:e2e:real": "playwright test --config playwright.real.config.ts",
     "test:e2e:ui": "playwright test --ui",
-    "gen:api": "openapi-typescript ../openapi.json -o src/api/schema.gen.ts && openapi-typescript ../openapi.json --default-non-nullable false -o src/api/schema.request.gen.ts"
+    "gen:api": "node scripts/genApi.mjs"
   },
   "dependencies": {
     "openapi-fetch": "0.17.0",

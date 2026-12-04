@@ -5,14 +5,15 @@ import { CostsCard } from './CostsCard';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { ProjectLabor } from '../api/costs';
 import type { ProjectCosts } from '../api/projects';
+import { asProjectId } from '../api/ids';
 
 const URL = '/api/v1/projects/7/labor';
 const COSTS: ProjectCosts = { filament: 3, machine: 4, labour: 45, parts: 4, machine_hours: 2, labour_hours: 1.5, total: 56 };
 const entry = (id: number, over: Partial<ProjectLabor> = {}): ProjectLabor => ({
-  id, project_id: 7, minutes: 90, logged_on: '2026-09-05', note: null, created_at: '', ...over,
+  id, project_id: asProjectId(7), minutes: 90, logged_on: '2026-09-05', note: null, created_at: '', ...over,
 });
 
-const show = (costs = COSTS, onChanged = vi.fn()) => render(<CostsCard projectId={7} costs={costs} onChanged={onChanged} />);
+const show = (costs = COSTS, onChanged = vi.fn()) => render(<CostsCard projectId={asProjectId(7)} costs={costs} onChanged={onChanged} />);
 
 describe('CostsCard', () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectMetaFields } from './ProjectMetaFields';
 import type { HeaderFields } from '../../lib/projectBuilderState';
 import { stubFetch } from '../../test/fetchStub';
+import type { ProjectId } from '../../api/ids';
+import { asProjectId } from '../../api/ids';
 
 const FIELDS: HeaderFields = {
   name: 'Shelf', customer: '', customerId: null, orderType: 'internal', onHold: false,
@@ -11,7 +13,7 @@ const FIELDS: HeaderFields = {
 };
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(fields: Partial<HeaderFields> = {}, projectId: number | null = null) {
+function setup(fields: Partial<HeaderFields> = {}, projectId: ProjectId | null = null) {
   stubFetch({ 'GET /api/v1/customers': [] });
   const onChange = vi.fn();
   render(<ProjectMetaFields fields={{ ...FIELDS, ...fields }} projectId={projectId} onChange={onChange} />);
@@ -20,7 +22,7 @@ function setup(fields: Partial<HeaderFields> = {}, projectId: number | null = nu
 
 describe('ProjectMetaFields', () => {
   it('shows the current values', () => {
-    setup({ notes: 'rush', price: '12', dueDate: '2026-12-01', onHold: true }, 7);
+    setup({ notes: 'rush', price: '12', dueDate: '2026-12-01', onHold: true }, asProjectId(7));
     expect(screen.getByLabelText(/Project name/)).toHaveValue('Shelf');
     expect(screen.getByText('#7')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Optional notes')).toHaveValue('rush');
@@ -67,7 +69,7 @@ describe('ProjectMetaFields', () => {
     setup({}, null);
     expect(screen.getByText('Record payments on the project page once it is saved.')).toBeInTheDocument();
     vi.unstubAllGlobals();
-    setup({}, 7);
+    setup({}, asProjectId(7));
     expect(screen.getByText(/Payments received are recorded on the project page/)).toBeInTheDocument();
   });
 

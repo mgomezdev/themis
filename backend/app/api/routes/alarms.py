@@ -13,12 +13,13 @@ from ...models import Printer, PrinterAlarm, QueueConfig
 from ...services import alarms as alarm_service
 from ...services.printer_manager import printer_manager
 from ...services.abstract_printer_client import SEVERITIES
+from ...ids import PrinterId
 from ..schemas.alarms import AcknowledgedAllOut, AlarmOut, AlarmSettingsOut, AlarmSummaryOut
 
 router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
 
-async def _announce_change(printer_id: int | None) -> None:
+async def _announce_change(printer_id: PrinterId | None) -> None:
     """Tell every open page (sidebar badge, Fleet tiles, other tabs) the unacknowledged counts changed."""
     broadcast = printer_manager._on_state_broadcast
     if broadcast is not None:
@@ -37,7 +38,7 @@ def _dict(a: PrinterAlarm, printer_name: str | None) -> dict:
 @router.get("", summary="List printer alarms", response_model=list[AlarmOut], dependencies=[Depends(require_scope("printers:read"))])
 async def list_alarms(
     status: str = Query("active", pattern="^(active|unacknowledged|all)$"),
-    printer_id: int | None = None,
+    printer_id: PrinterId | None = None,
     min_severity: str | None = Query(None, pattern="^(info|warning|error|fatal)$"),
     limit: int = Query(200, ge=1, le=1000),
     session: AsyncSession = Depends(get_session),
@@ -122,7 +123,7 @@ async def acknowledge(alarm_id: int, session: AsyncSession = Depends(get_session
 
 @router.post("/acknowledge-all", summary="Acknowledge every active alarm", response_model=AcknowledgedAllOut,
              dependencies=[Depends(require_scope("printers:control"))])
-async def acknowledge_all(printer_id: int | None = None, session: AsyncSession = Depends(get_session)) -> dict:
+async def acknowledge_all(printer_id: PrinterId | None = None, session: AsyncSession = Depends(get_session)) -> dict:
     q = select(PrinterAlarm).where(PrinterAlarm.resolved_at.is_(None), PrinterAlarm.acknowledged_at.is_(None))
     if printer_id is not None:
         q = q.where(PrinterAlarm.printer_id == printer_id)

@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectGroup } from '../../api/projects';
 import { RULES, type ItemKind, type PackRule } from '../ItemSourcePicker';
 import { DRAG_ITEMS, groupColour, type BannerSelection } from './GroupBanner';
+import type { FileId } from '../../api/ids';
 
 /** What the item list needs of a Builder row. */
 export interface SectionItem {
   localId: string;
-  file_id: number;
+  file_id: FileId;
   file_name: string;
   kind: ItemKind;
   quantity: number;

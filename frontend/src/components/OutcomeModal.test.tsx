@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OutcomeModal } from './OutcomeModal';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { asJobId, asProjectId } from '../api/ids';
+import type { ProjectId } from '../api/ids';
 
 const PROJECT = {
   id: 5,
@@ -12,7 +14,7 @@ const PROJECT = {
     { id: 13, file_name: 'not-on-this-plate.stl' },
   ],
 };
-const JOB = { id: 77, project_id: 5, project_item_quantities: { '11': 3, '12': 2 } };
+const JOB = { id: asJobId(77), project_id: asProjectId(5) as ProjectId | null, project_item_quantities: { '11': 3, '12': 2 } };
 
 function renderModal(overrides: Partial<typeof JOB> = {}) {
   const onClose = vi.fn();
@@ -121,7 +123,7 @@ describe('OutcomeModal', () => {
 
   it('a job with no project makes no request and cannot be saved', () => {
     const api = stubFetch({});
-    renderModal({ project_id: null as unknown as number });
+    renderModal({ project_id: null as unknown as ProjectId });
 
     expect(api.calls).toHaveLength(0);
     expect(save().disabled).toBe(true);

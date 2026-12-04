@@ -52,7 +52,7 @@ from .jobs import (  # noqa: I001
 from ...enums import EstimateStatus, JobStatus
 from ..schemas.closeout import ObjectMark, PlateResultsOut
 from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut, VerifySliceOut
-from ...ids import JobId, PrinterId
+from ...ids import JobId, PrinterId, ProjectId
 
 
 @router.post(
@@ -637,7 +637,7 @@ _TERMINAL_STATUSES = (JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED)
 
 
 class JobProjectLink(BaseModel):
-    project_id: int | None = None
+    project_id: ProjectId | None = None
 
 
 @router.patch(

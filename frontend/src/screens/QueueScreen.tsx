@@ -12,6 +12,7 @@ import { DisplayJob } from './queue/model';
 import { FilterChip, SummaryStat } from './queue/widgets';
 import { JobCardRich } from './queue/JobCardRich';
 import { JobDetailPanel } from './queue/JobDetailPanel';
+import type { JobId } from '../api/ids';
 
 // ---- QueueScreen ----
 type FilterKey = 'all' | 'active' | 'queued' | 'done' | 'failed';
@@ -152,7 +153,7 @@ export function QueueScreen() {
 
   // A rejected cancel/unblock/reorder used to be logged and nothing else: the job just stayed put and the
   // operator couldn't tell whether the click had done anything. Say what failed until the next action.
-  async function runJobAction(what: string, jobId: number, action: () => Promise<unknown>, onDone?: () => void) {
+  async function runJobAction(what: string, jobId: JobId, action: () => Promise<unknown>, onDone?: () => void) {
     setActionError(null);
     try {
       await action();
@@ -164,12 +165,12 @@ export function QueueScreen() {
     }
   }
 
-  const handleCancel = (jobId: number) =>
+  const handleCancel = (jobId: JobId) =>
     runJobAction('cancel', jobId, () => cancelJob(jobId), () => { if (selectedJobId === jobId) setSelectedJobId(null); });
 
-  const handleUnblock = (jobId: number) => runJobAction('unblock', jobId, () => unblockJob(jobId));
+  const handleUnblock = (jobId: JobId) => runJobAction('unblock', jobId, () => unblockJob(jobId));
 
-  const handleReorder = (jobId: number, action: 'promote' | 'demote' | 'front' | 'back') =>
+  const handleReorder = (jobId: JobId, action: 'promote' | 'demote' | 'front' | 'back') =>
     runJobAction('reorder', jobId, () => reorderJob(jobId, action));
 
   return (

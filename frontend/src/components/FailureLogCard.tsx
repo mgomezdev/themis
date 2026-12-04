@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { closeoutSnapshotUrl } from '../api/queue';
 import { listProjectFailures, resolveHeldParts, type ProjectFailure, type ProjectItem } from '../api/projects';
+import type { ProjectId } from '../api/ids';
 
 const RESOLUTION: Record<string, string> = {
   requeued: 'Back in the queue', held: 'Held', reprinted: 'Reprinted', dropped: 'Dropped',
@@ -11,7 +12,7 @@ const RESOLUTION: Record<string, string> = {
  * plus the parts held after failing on too many printers, each with Reprint / Drop.
  */
 export function FailureLogCard({ projectId, items, onChanged }: {
-  projectId: number;
+  projectId: ProjectId;
   items: ProjectItem[];
   onChanged?: () => void;
 }) {

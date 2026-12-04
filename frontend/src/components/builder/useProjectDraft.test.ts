@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNDO_TIMEOUT_MS, useProjectDraft } from './useProjectDraft';
 import { Reply, stubFetch, jsonResponse } from '../../test/fetchStub';
+import { asCustomerId, asProjectId } from '../../api/ids';
 
 const PROJECT = {
   id: 7, name: 'Gridfinity', customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null,
@@ -15,7 +16,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 async function loadedHook(routes: Record<string, unknown> = {}) {
   const api = stubFetch({ 'GET /api/v1/projects/7': PROJECT, 'PATCH /api/v1/projects/7': PROJECT, ...routes });
-  const hook = renderHook(() => useProjectDraft(7, null));
+  const hook = renderHook(() => useProjectDraft(asProjectId(7), null));
   await waitFor(() => expect(hook.result.current.state.draft.name).toBe('Gridfinity'));
   return { api, ...hook };
 }
@@ -23,7 +24,7 @@ async function loadedHook(routes: Record<string, unknown> = {}) {
 describe('useProjectDraft', () => {
   it('starts a new project (pre-linked to a customer) without fetching anything', () => {
     const api = stubFetch({});
-    const { result } = renderHook(() => useProjectDraft(null, 3));
+    const { result } = renderHook(() => useProjectDraft(null, asCustomerId(3)));
     expect(result.current.state.draft).toMatchObject({ customerId: 3, orderType: 'customer' });
     expect(result.current.isDirty).toBe(true);
     expect(api.calls).toEqual([]);
@@ -39,8 +40,8 @@ describe('useProjectDraft', () => {
     const pending: Record<string, (v: unknown) => void> = {};
     vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(r => { pending[url] = r; })));
     const reply = (body: unknown) => (jsonResponse(body));
-    const { result, rerender } = renderHook(({ id }) => useProjectDraft(id, null), { initialProps: { id: 7 } });
-    rerender({ id: 8 });
+    const { result, rerender } = renderHook(({ id }) => useProjectDraft(id, null), { initialProps: { id: asProjectId(7) } });
+    rerender({ id: asProjectId(8) });
     await act(() => { pending['/api/v1/projects/8']!(reply({ ...PROJECT, id: 8, name: 'Eight' }));  return Promise.resolve(); });
     await act(() => { pending['/api/v1/projects/7']!(reply(PROJECT));  return Promise.resolve(); });
     expect(result.current.state.draft.name).toBe('Eight');
@@ -87,7 +88,7 @@ describe('useProjectDraft', () => {
 
   it('treats a malformed project id as a new project', () => {
     stubFetch({});
-    const { result } = renderHook(() => useProjectDraft(NaN, null));
+    const { result } = renderHook(() => useProjectDraft(asProjectId(NaN), null));
     expect(result.current.isDirty).toBe(true);
   });
 

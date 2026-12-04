@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { acknowledgeAlarm, acknowledgeAll, listAlarms, saveAlarmSettings, useAlarmSummary } from './alarms';
 import { stubFetch } from '../test/fetchStub';
+import { asPrinterId } from './ids';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,7 +21,7 @@ describe('alarms api', () => {
       'GET /api/v1/alarms?status=all&printer_id=4': [],
       'GET /api/v1/alarms?status=active': { not: 'an array' },
     });
-    expect(await listAlarms('all', 4)).toEqual([]);
+    expect(await listAlarms('all', asPrinterId(4))).toEqual([]);
     expect(await listAlarms('active')).toEqual([]);                        // a malformed body is treated as no alarms
     expect(calls).toHaveLength(2);
   });
@@ -34,7 +35,7 @@ describe('alarms api', () => {
     });
     await acknowledgeAlarm(5);
     await acknowledgeAll();
-    await acknowledgeAll(3);
+    await acknowledgeAll(asPrinterId(3));
     await saveAlarmSettings('error');
     expect(calls.map(c => `${c.method} ${c.url}`)).toEqual([
       'POST /api/v1/alarms/5/acknowledge', 'POST /api/v1/alarms/acknowledge-all',

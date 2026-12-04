@@ -7,6 +7,7 @@ import { createOrder, updateOrder, getOrder, type OrderType, type OrderPartInput
 import { useInventory, useMaterials, type InvMaterial } from '../api/inventory';
 import { FilamentAskEditor } from '../components/FilamentAskEditor';
 import { NO_ASK, type FilamentAsk } from '../lib/filamentAsk';
+import { asOrderId } from '../api/ids';
 
 interface PartRow extends FilamentAsk {
   id?: string;
@@ -42,7 +43,7 @@ function FilamentCell({ part, catalogActive, filaments, onChange }: {
 export function NewOrderScreen() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const editingId = id ? Number(id) : null;
+  const editingId = id ? asOrderId(Number(id)) : null;
 
   const [orderType, setOrderType] = useState<OrderType>('internal');
   const [customer, setCustomer] = useState('');

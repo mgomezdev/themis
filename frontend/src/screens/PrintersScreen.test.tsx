@@ -10,6 +10,7 @@ import { resetPluginStore } from '../api/plugins';
 import { printerType } from '../test/printerTypes';
 import { jsonResponse } from '../test/fetchStub';
 import { jsonBodyOf } from '../test/requestBody';
+import { asPrinterId } from '../api/ids';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
@@ -175,7 +176,7 @@ describe('PrintersScreen', () => {
 // ── Integration: EditForm + SlotSpoolPicker spool selection ───────────────────
 
 const INTEGRATION_PRINTER = apiPrinter({
-  id: 7,
+  id: asPrinterId(7),
   name: 'Prism',
   printer_type: 'bambu',
   plugin_id: 'bambu',

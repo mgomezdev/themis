@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SaveSliceControl, SliceCacheDebug, SliceCacheMarkers } from './SliceCache';
 import type { ApiJob, SliceCacheInfo } from '../api/queue';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { asFileId, asJobId } from '../api/ids';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -13,7 +14,7 @@ const job = (over: Partial<ApiJob> = {}) => ({
   ...over,
 }) as ApiJob;
 const saved = (outcome: 'saved' | 'duplicate' | 'failed', error: string | null = null): SliceCacheInfo => ({
-  save: { outcome, sliced_version_id: 3, cache_key: 'k', file_id: 4, error, at: 't' },
+  save: { outcome, sliced_version_id: 3, cache_key: 'k', file_id: asFileId(4), error, at: 't' },
 });
 
 const markers = (j: ApiJob) => {
@@ -82,8 +83,8 @@ describe('SaveSliceControl', () => {
     control(job({ save_slice: true, status: 'printing', slice_cache_info: saved('saved') }));
     expect(screen.getByRole('link', { name: 'open the library' }).getAttribute('href')).toBe('/files');
 
-    const api = stubFetch({ 'PATCH /api/v1/jobs/8/save-slice': job({ id: 8 }) });
-    control(job({ id: 8, save_slice: true, status: 'printing', slice_cache_info: saved('failed', 'disk full') }));
+    const api = stubFetch({ 'PATCH /api/v1/jobs/8/save-slice': job({ id: asJobId(8) }) });
+    control(job({ id: asJobId(8), save_slice: true, status: 'printing', slice_cache_info: saved('failed', 'disk full') }));
     expect(screen.getByText(/Save failed: disk full/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(api.to('PATCH', '/api/v1/jobs/8/save-slice').map(c => c.body)).toEqual([{ save_slice: true, name: null }]);

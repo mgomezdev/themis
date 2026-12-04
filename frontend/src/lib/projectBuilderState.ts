@@ -11,6 +11,7 @@ import { NO_DELETIONS, type DeletedRows, type SyncEvent } from '../api/projectSy
 import type { Project, ProjectItem } from '../api/projects';
 import type { LibraryFile } from '../data/types';
 import { RULES, initialSource, type PackRule } from '../components/ItemSourcePicker';
+import type { CustomerId } from '../api/ids';
 
 export interface BuilderState {
   draft: ProjectDraft;
@@ -55,7 +56,7 @@ export type BuilderAction =
   | { type: 'promoted' };
 
 /** A new project's state; `?customer=<id>` pre-links an account (and makes it a customer project). */
-export function initialBuilderState(newForCustomerId: number | null = null): BuilderState {
+export function initialBuilderState(newForCustomerId: CustomerId | null = null): BuilderState {
   return {
     draft: {
       name: '', customer: '', customerId: newForCustomerId, orderType: newForCustomerId ? 'customer' : 'internal',
