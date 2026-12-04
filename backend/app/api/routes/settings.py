@@ -288,6 +288,10 @@ async def update_webhook_config(
     """Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
     empty string for `secret` clears it."""
     row = await webhook_service.default_destination(session, create=True)
+    try:
+        webhook_service.check_url_write(row.url, body.url)
+    except webhook_service.MaskedUrlError as e:
+        raise HTTPException(422, str(e)) from None
     if body.url is not None and not webhook_service.url_unchanged(row.url, body.url):   # the masked URL echoed back keeps the stored one
         row.url = body.url or None
     if body.secret is not None:

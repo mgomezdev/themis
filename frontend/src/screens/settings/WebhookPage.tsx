@@ -10,6 +10,7 @@ const ALL_WEBHOOK_EVENTS = ['job.complete', 'job.failed', 'job.blocked', 'spool.
 
 export function WebhookPage() {
   const [url, setUrl] = useState('');
+  const [urlTouched, setUrlTouched] = useState(false);
   const [secret, setSecret] = useState('');
   const [secretTouched, setSecretTouched] = useState(false);
   const [hasSecret, setHasSecret] = useState(false);
@@ -32,11 +33,13 @@ export function WebhookPage() {
     setSaved(false);
     try {
       const cfg = await saveWebhookConfig({
-        url: url.trim() || null,
+        url: urlTouched ? url.trim() : undefined,   // untouched: omit (keeps the stored URL); cleared: "" (clears it)
         secret: secretTouched ? secret.trim() : undefined,
         events,
       });
       setHasSecret(cfg.has_secret);
+      setUrl(cfg.url ?? '');
+      setUrlTouched(false);
       setSecret('');
       setSecretTouched(false);
       setSaved(true);
@@ -61,7 +64,7 @@ export function WebhookPage() {
           className="input"
           placeholder="https://example.com/webhook"
           value={url}
-          onChange={e => setUrl(e.target.value)}
+          onChange={e => { setUrl(e.target.value); setUrlTouched(true); }}
           style={{ width: '100%' }}
         />
       </FieldRow>
