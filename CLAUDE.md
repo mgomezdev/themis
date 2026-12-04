@@ -55,6 +55,9 @@ pyright
 pytest tests/api/test_printers_api.py::test_create_printer -v
 ```
 
+**Upgrading the pinned FastAPI:** bump `fastapi==` in `backend/pyproject.toml`, `pip install -e ".[dev]"`, then `python scripts/export_openapi.py`
+(repo root) and `npm run gen:api` (`frontend/`), run the backend and frontend suites, and commit the pin, `openapi.json` and `schema*.gen.ts` together.
+
 > **Windows venv:** build it from the **python.org** interpreter (`py -0` lists them), not the Microsoft Store Python. The Store build's AppContainer sandbox redirects the bytecode cache and `--reload` spawns its worker through it, so code changes don't take effect and subprocess calls fail with `[WinError 2]`.
 
 ### Frontend

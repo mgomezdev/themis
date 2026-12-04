@@ -23159,6 +23159,10 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "system",
+              "user"
+            ],
             "title": "Source"
           },
           "uuid": {
@@ -23850,6 +23854,11 @@
           },
           "kind": {
             "type": "string",
+            "enum": [
+              "bool",
+              "enum",
+              "text"
+            ],
             "title": "Kind"
           },
           "options": {
@@ -25531,7 +25540,20 @@
             "$ref": "#/components/schemas/JsonValue"
           },
           "state": {
-            "$ref": "#/components/schemas/JsonValue"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unconfigured",
+                  "unavailable",
+                  "healthy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
           }
         },
         "type": "object",
@@ -25539,7 +25561,7 @@
           "ok"
         ],
         "title": "PluginTestOut",
-        "description": "`message` only on a failure; `version` only on success; `state` when the plugin names one. A plugin owns `version` and `state`."
+        "description": "`message` only on a failure; `version` only on success; `state` when the plugin names one (a value outside the closed set is mapped where the route builds it). A plugin owns `version`."
       },
       "PluginUiOut": {
         "properties": {

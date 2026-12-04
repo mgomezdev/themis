@@ -10,18 +10,19 @@ from typing import Literal
 
 from ...plugins.capabilities.definition import Mode as CapabilityMode
 from ...plugins.host import CapabilityState
-from ...plugins.manifest import NavPlacement, Renderer, UiMode
+from ...plugins.manifest import ConnectionState, NavPlacement, Renderer, UiMode
 from ...services.abstract_printer_client import Severity
+from ...services.providers.contract import OverrideKind
 from ...services.providers.slicing import Flow
 
 __all__ = [
-    "CapabilityState", "Renderer", "Severity", "CapabilityMode", "NavPlacement", "UiMode", "Flow",
+    "CapabilityState", "ConnectionState", "Renderer", "Severity", "CapabilityMode", "NavPlacement", "UiMode", "Flow",
     "OrderType", "CalendarUnit", "SlicedKind",
     "ProviderState", "InstallStatus", "InstallSource", "PendingChange", "DormantDefaultReason", "ModelDormantReason",
     "ProjectStage", "PaymentStatus", "PaymentMethod", "ItemKind", "PackRule", "ReviewLevel", "ReviewTab",
     "OrderStatus", "CustomerProjectStatus", "CatalogState", "EligibilitySource", "LibraryFileKind",
     "StaleReason", "PrinterRemapKind", "JobRemapKind", "PendingWriteSource", "PendingWriteStatus", "TriggerType",
-    "MaintenanceScope", "AssumedResult",
+    "MaintenanceScope", "AssumedResult", "OverrideKind", "MachineSource",
 ]
 
 # --- plugins / capabilities
@@ -53,6 +54,7 @@ LibraryFileKind = Literal["stl", "3mf", "gcode", "gcode_3mf"]
 StaleReason = Literal["presets_changed", "slicer_version_changed"]
 PrinterRemapKind = Literal["machine", "filament"]
 JobRemapKind = Literal["process", "filament"]
+MachineSource = Literal["system", "user"]                  # an Orca machine preset's origin; the catalog route only ever serves `system`
 SlicedKind = Literal["gcode", "gcode_3mf"]               # a sliced version's `artifact_kind` (a printable output, never a model)
 
 # --- inventory / maintenance / printers

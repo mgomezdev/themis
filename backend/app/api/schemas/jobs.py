@@ -8,6 +8,7 @@ from pydantic import Field, JsonValue
 
 from ...enums import EstimateStatus, JobStatus
 from .common import ApiModel, JsonObject, Number, OpenModel
+from ...services.providers.contract import OverrideKind
 from .printers import HeldPart
 from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
 
@@ -170,7 +171,7 @@ class JobDetailFieldsOut(ApiModel):
 class OverrideSettingOut(ApiModel):
     key: str
     label: str
-    kind: str
+    kind: OverrideKind
     options: list[str]
 
 
