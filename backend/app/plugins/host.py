@@ -548,7 +548,7 @@ class PluginHost:
                     out.append((m.id, sub))
         return out
 
-    def broken_subscriptions(self) -> list[dict]:
+    def broken_subscriptions(self) -> list[dict[str, Any]]:
         """Subscriptions of running plugins whose handler is missing or not `async` (reported to operators, never delivered to)."""
         out = []
         for m in registered_plugins():
@@ -559,7 +559,7 @@ class PluginHost:
                     if not inspect.iscoroutinefunction(getattr(inst, s.handler, None))]
         return out
 
-    async def deliver_event(self, plugin_id: str, handler: str, envelope: Any, *, timeout: float) -> CallResult:
+    async def deliver_event(self, plugin_id: str, handler: str, envelope: Any, *, timeout: float) -> CallResult[Any]:
         """Run one plugin's event handler with the same containment as any provider call (timeout, exceptions caught, redacted,
         recorded in the plugin's state). Never raises (except cancellation)."""
         inst = self._instances.get(plugin_id)
