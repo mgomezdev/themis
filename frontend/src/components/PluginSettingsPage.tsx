@@ -56,7 +56,7 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
 
   // Persistent state pill: probe the saved settings once when the page opens (and again after a save / enable change).
   const watchConnection = !!plugin?.ui?.connection_status && !!plugin.enabled;
-  const settle = (seq: number, r: { ok: boolean; state?: ConnectionState }) => {
+  const settle = (seq: number, r: { ok: boolean; state?: ConnectionState | null }) => {
     if (seq === probeSeq.current) setConnState(r.state ?? (r.ok ? 'healthy' : 'unavailable'));
   };
   const probeKey = plugin ? `${plugin.id}:${JSON.stringify(plugin.settings)}` : '';

@@ -7419,8 +7419,11 @@ export interface components {
             printer_model: string;
             /** Nozzle */
             nozzle: string;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "system" | "user";
             /** Uuid */
             uuid: string;
         };
@@ -7635,8 +7638,11 @@ export interface components {
             key: string;
             /** Label */
             label: string;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bool" | "enum" | "text";
             /** Options */
             options: string[];
         };
@@ -8143,7 +8149,7 @@ export interface components {
         };
         /**
          * PluginTestOut
-         * @description `message` only on a failure; `version` only on success; `state` when the plugin names one. A plugin owns `version` and `state`.
+         * @description `message` only on a failure; `version` only on success; `state` when the plugin names one (a value outside the closed set is mapped where the route builds it). A plugin owns `version`.
          */
         PluginTestOut: {
             /** Ok */
@@ -8151,7 +8157,8 @@ export interface components {
             /** Message */
             message?: string | null;
             version?: components["schemas"]["JsonValue"];
-            state?: components["schemas"]["JsonValue"];
+            /** State */
+            state?: ("unconfigured" | "unavailable" | "healthy") | null;
         };
         /** PluginUiOut */
         PluginUiOut: {
@@ -9584,8 +9591,11 @@ export interface components {
         SettingTranslationOut: {
             /** Key */
             key: string;
-            /** Action */
-            action: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "rename" | "map" | "clamp" | "drop";
             /** From */
             from: string;
             /** To Key */

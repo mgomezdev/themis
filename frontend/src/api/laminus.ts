@@ -58,8 +58,6 @@ export async function confirmRemap(syncId: string, resolutions: Resolutions): Pr
 /** BIZ-385: how the Laminus plugin rewrites a setting an uploaded 3MF carries (e.g. a Bambu value Orca rejects). */
 export type TranslationRule = Schemas['TranslationRule'];
 export type TranslationRules = Schemas['TranslationRulesOut'];
-/** One rewrite the provider will make to a file's own settings (`GET /files/{id}/setting-translations`). */
-export type SettingTranslation = Schemas['SettingTranslationOut'];
 
 export async function fetchTranslationRules(): Promise<TranslationRules> {
   return typedPluginRequest(api.GET('/api/v1/plugins/laminus/translation-rules'));

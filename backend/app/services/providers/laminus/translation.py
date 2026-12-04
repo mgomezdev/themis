@@ -10,7 +10,9 @@ list of rules owned by the Laminus plugin (Settings -> Laminus -> Setting transl
   * ``clamp``:  a number is raised to ``min`` / lowered to ``max`` (a non-number passes through)
   * ``drop``:   the key never reaches the slicer
 
-The first rule naming a key applies; rules run on the carried 3MF settings only (job and printer overrides already use the
+The first rule naming a key applies, once (a renamed value is not run through a rule for its new key; two renames onto the
+same key: the later one wins; a clamp bound applies to the number whether or not it is written as a percentage); rules run on
+the carried 3MF settings only (job and printer overrides already use the
 curated Orca vocabulary), so translation happens before the job > 3MF > printer merge. Rules apply to every uploaded 3MF,
 not only Bambu-made ones: an Orca-made file never holds the Bambu values they match, so they are no-ops there.
 """
@@ -36,10 +38,16 @@ class TranslationRule(BaseModel):
     @model_validator(mode="after")
     def _complete(self) -> "TranslationRule":
         self.key = self.key.strip()
+        if not self.key:
+            raise ValueError("a rule needs a setting key")
         if self.action == "rename" and not (self.to_key or "").strip():
             raise ValueError(f"rename rule for {self.key!r} needs to_key")
+        if self.action == "rename" and (self.to_key or "").strip() == self.key:
+            raise ValueError(f"rename rule for {self.key!r} renames it to itself")
         if self.action == "map" and not self.values:
             raise ValueError(f"map rule for {self.key!r} needs values")
+        if self.action == "map" and any(not str(v).strip() for v in (self.values or {}).values()):
+            raise ValueError(f"map rule for {self.key!r} maps a value to nothing (use drop to remove the setting)")
         if self.action == "clamp" and self.min is None and self.max is None:
             raise ValueError(f"clamp rule for {self.key!r} needs min or max")
         if self.min is not None and self.max is not None and self.min > self.max:

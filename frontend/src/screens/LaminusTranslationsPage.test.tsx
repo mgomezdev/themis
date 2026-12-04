@@ -82,4 +82,44 @@ describe('LaminusTranslationsPage', () => {
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('needs min or max'));
   });
+
+  it('keeps each row\'s own text when an earlier row is removed', async () => {
+    stubFetch(routes());
+    const user = userEvent.setup();
+    render(<LaminusTranslationsPage />);
+    await screen.findByText('Using the shipped defaults.');
+
+    await user.click(screen.getByRole('button', { name: 'Remove rule raft_first_layer_expansion' }));
+
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]!).getByLabelText<HTMLInputElement>('Value map').value).toBe('enabled=ensure_all');
+  });
+
+  it('takes negative and decimal bounds as typed, drops fields of a previous action, and refuses a non-number', async () => {
+    const api = stubFetch(routes(false, []));
+    const user = userEvent.setup();
+    render(<LaminusTranslationsPage />);
+    await screen.findByText('Using the shipped defaults.');
+
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+    const row = rows()[0]!;
+    await user.type(within(row).getByLabelText('Setting key'), 'k');
+    await user.selectOptions(within(row).getByRole('combobox'), 'rename');
+    await user.type(within(row).getByLabelText('Rename to'), 'stale');
+    await user.selectOptions(within(row).getByRole('combobox'), 'clamp');
+    await user.type(within(row).getByLabelText('Minimum'), '-1');
+    await user.type(within(row).getByLabelText('Maximum'), 'x');
+    expect(within(row).getByLabelText<HTMLInputElement>('Minimum').value).toBe('-1');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert').textContent).toContain('must be numbers');
+    expect(api.to('PUT', '/api/v1/plugins/laminus')).toHaveLength(0);
+
+    await user.clear(within(row).getByLabelText('Maximum'));
+    await user.type(within(row).getByLabelText('Maximum'), '0.5');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved');
+    expect(api.to('PUT', '/api/v1/plugins/laminus')[0]!.body).toEqual({ settings: { translation_rules: [
+      { key: 'k', action: 'clamp', min: -1, max: 0.5 },
+    ] } });
+  });
 });

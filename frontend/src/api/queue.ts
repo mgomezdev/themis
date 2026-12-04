@@ -141,7 +141,7 @@ export async function getModelFilaments(fileId: FileId): Promise<ModelFilament[]
 export type EmbeddedSetting = Schemas['EmbeddedSettingOut'];
 
 /** A slicer setting a job or printer may override. Precedence when slicing: job > the 3MF's own changes > printer. */
-export type OverrideSetting = Refine<Schemas['OverrideSettingOut'], { kind: 'bool' | 'enum' | 'text' }>;
+export type OverrideSetting = Schemas['OverrideSettingOut'];
 
 export async function getOverrideSettings(): Promise<OverrideSetting[]> {
   return request(api.GET('/api/v1/jobs/override-settings'));
@@ -152,7 +152,10 @@ export async function getEmbeddedSettings(fileId: FileId): Promise<EmbeddedSetti
 }
 
 /** BIZ-385: what the slicing provider will rename / remap / clamp / drop among the file's own settings. */
-export async function getSettingTranslations(fileId: FileId): Promise<Schemas['SettingTranslationOut'][]> {
+/** A setting of the uploaded file the slicing provider rewrites before slicing (BIZ-385). */
+export type SettingTranslation = Schemas['SettingTranslationOut'];
+
+export async function getSettingTranslations(fileId: FileId): Promise<SettingTranslation[]> {
   return request(api.GET('/api/v1/files/{file_id}/setting-translations', { params: { path: { file_id: fileId } } }));
 }
 

@@ -20,7 +20,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
+
+from ...closed_values import coerce_closed
 
 CAP_3MF_CONSTRUCT = "3mf.construct"
 CAP_GCODE_PRODUCE = "gcode.produce"
@@ -328,14 +330,21 @@ class OverrideInspection:
         return bool(self.setting_changes or self.slot_warning or self.translations)
 
 
+OverrideKind = Literal["bool", "enum", "text"]
+OVERRIDE_KINDS: tuple[str, ...] = get_args(OverrideKind)
+
+
 @dataclass(frozen=True)
 class CuratedSetting:
     """A setting a job or printer may override. `kind` is a UI hint ("bool" | "enum" | "text"); `options` are the provider's
     accepted values for "bool"/"enum" (empty = free text)."""
     key: str
     label: str
-    kind: str = "text"
+    kind: OverrideKind = "text"
     options: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", coerce_closed(self.kind, OVERRIDE_KINDS, "text", what="curated setting kind"))
 
 
 # ── provider ABCs ─────────────────────────────────────────────────────────────────────────────────────────────────

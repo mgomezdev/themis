@@ -75,6 +75,7 @@ CASES = [
     ("OrderOut", "order_type", lit.OrderType), ("ProjectOut", "order_type", lit.OrderType),
     ("TriggerOut", "unit", lit.CalendarUnit), ("TemplateTriggerOut", "unit", lit.CalendarUnit),
     ("SlicedVersionOut", "kind", lit.SlicedKind),
+    ("PluginTestOut", "state", lit.ConnectionState), ("OverrideSettingOut", "kind", lit.OverrideKind), ("OrcaMachineOut", "source", lit.MachineSource),
     ("SlicerMappingOut", "flow", lit.Flow), ("MachineCandidateOut", "flow", lit.Flow), ("NozzleVariantOut", "flow", lit.Flow),
 ]
 

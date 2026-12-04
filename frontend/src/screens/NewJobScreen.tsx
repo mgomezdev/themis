@@ -10,10 +10,10 @@ import {
   getModelFilaments,
   getEmbeddedSettings,
   getSettingTranslations,
+  type SettingTranslation,
   type EmbeddedSetting,
   type ModelFilament,
 } from '../api/queue';
-import type { SettingTranslation } from '../api/laminus';
 import { useFiles, getFiles, getSlicedVersions, type SlicedVersion } from '../api/files';
 import { defaultPerPrinterCfg, type PerPrinterCfg } from '../components/PerPrinterConfig';
 import { buildEligibility, modelKey } from '../components/ModelTargets';

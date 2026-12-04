@@ -69,7 +69,8 @@ def test_the_first_rule_for_a_key_wins_and_unmentioned_keys_pass_through():
 @pytest.mark.parametrize("bad", [
     {"key": "k", "action": "rename"}, {"key": "k", "action": "map"}, {"key": "k", "action": "map", "values": {}},
     {"key": "k", "action": "clamp"}, {"key": "k", "action": "clamp", "min": 5, "max": 1}, {"key": "", "action": "drop"},
-    {"key": "k", "action": "explode"},
+    {"key": "k", "action": "explode"}, {"key": "  ", "action": "drop"}, {"key": "k", "action": "rename", "to_key": " k "},
+    {"key": "k", "action": "map", "values": {"a": " "}},
 ])
 def test_an_incomplete_rule_is_rejected(bad):
     with pytest.raises(ValidationError):
@@ -135,8 +136,19 @@ def test_the_connection_hands_its_saved_rules_to_the_producer():
 
 # ---- slice cache --------------------------------------------------------------------------------------------------------
 
+def test_the_shipped_defaults_are_the_cache_baseline():
+    """Editing defaults.toml's rules changes slice output: it must also change cache keys. It does (the salt is empty only for
+    the frozen baseline); this pins the baseline so such an edit is deliberate — update BASELINE_RULES_DIGEST knowingly."""
+    from app.services.providers.laminus.connection import BASELINE_RULES_DIGEST, rules_digest
+    assert rules_digest(parse_rules(defaults_of("laminus").settings["translation_rules"])) == BASELINE_RULES_DIGEST
+    changed = [*defaults_of("laminus").settings["translation_rules"], {"key": "new_default", "action": "drop"}]
+    assert LaminusConnection(LaminusSettings(url=URL, translation_rules=changed)).cache_salt() != ""
+
+
 def test_the_cache_salt_is_empty_under_the_shipped_rules_and_tracks_customized_ones():
     shipped = defaults_of("laminus").settings["translation_rules"]
+    renoted = [{**r, "note": "edited note"} for r in shipped]
+    assert LaminusConnection(LaminusSettings(url=URL, translation_rules=renoted)).cache_salt() == ""   # a note isn't output
     assert LaminusConnection(LaminusSettings(url=URL, translation_rules=shipped)).cache_salt() == ""
     a = LaminusConnection(LaminusSettings(url=URL, translation_rules=[{"key": "k", "action": "drop"}])).cache_salt()
     b = LaminusConnection(LaminusSettings(url=URL, translation_rules=[{"key": "j", "action": "drop"}])).cache_salt()

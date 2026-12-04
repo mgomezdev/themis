@@ -12,12 +12,13 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_scope
+from ...closed_values import coerce_closed
 from ...database import get_session
 from ...models import InstalledPlugin, PluginSchemaVersion
 from ...plugins import PluginError, capability_catalog, get_plugin, registered_plugins, ui_report
 from ...plugins.ui_schema import SCHEMA_VERSION
 from ...plugins.host import plugin_host
-from ...plugins.manifest import HOST_API, PluginManifest
+from ...plugins.manifest import CONNECTION_STATES, HOST_API, PluginManifest
 from ..schemas.plugins import PluginDetailOut, PluginsOut, PluginTabSchemaOut, PluginTestOut
 
 router = APIRouter(prefix="/api/v1", tags=["plugins"])
@@ -104,13 +105,15 @@ def _detail(m: PluginManifest, data: dict) -> dict:
     from ...services.abstract_printer_client import AbstractPrinterClient
     cls = client_class(m.id)
     stored = plugin_host.settings(m.id)
-    defaults = {k: f.default for k, f in m.settings_model.model_fields.items()
+    # `get_default(call_default_factory=True)`: `f.default` is PydanticUndefined for a `default_factory` field (a notify channel's
+    # `events`), which `jsonable_encoder` rendered as null instead of the real default.
+    defaults = {k: f.get_default(call_default_factory=True) for k, f in m.settings_model.model_fields.items()
                 if k not in m.secret_fields and not f.is_required()}
     return {
         **_summary(m),
         "printer_discovery": bool(cls and cls.discover_host.__func__ is not AbstractPrinterClient.discover_host.__func__),
-        # jsonable_encoder: a model default may not be JSON (a `default_factory` field has none and is shown as null, a Path/enum is its
-        # string/value), exactly as FastAPI rendered it before the response was typed
+        # jsonable_encoder: a model default may not be JSON (a Path/enum is its string/value), exactly as FastAPI rendered it before
+        # the response was typed
         "settings": jsonable_encoder({**defaults, **{k: v for k, v in stored.items() if k not in m.secret_fields}}),
         "secrets": {f: plugin_host.has_secret(m.id, f) for f in sorted(m.secret_fields)},     # set / not set, never the value
         "settings_schema": m.settings_model.model_json_schema(),
@@ -191,6 +194,11 @@ async def update_plugin(plugin_id: str, body: PluginUpdate, session: AsyncSessio
     return _detail(m, await _data_info(m, session))
 
 
+def _connection_state(value: object, default: str) -> str:
+    """A plugin names its connection state; one outside the closed set becomes `default` (failure: unavailable, success: healthy), logged."""
+    return coerce_closed(value, CONNECTION_STATES, default, what="plugin connection-test state")
+
+
 class PluginTest(BaseModel):
     settings: dict | None = None
     secrets: dict[str, str] | None = None
@@ -210,10 +218,10 @@ async def test_plugin(plugin_id: str, body: PluginTest):
     except Exception as e:
         state = getattr(e, "state", None)             # a plugin may name the failure (e.g. unconfigured / unavailable)
         return {"ok": False, "message": plugin_host.redact(plugin_id, str(e), tuple((body.secrets or {}).values())),
-                **({"state": state} if state else {})}
+                **({"state": _connection_state(state, "unavailable")} if state else {})}
     out: dict[str, Any] = {"ok": True}
     if isinstance(info, dict):
         out["version"] = jsonable_encoder(info.get("version"))
         if info.get("state"):
-            out["state"] = jsonable_encoder(info["state"])
+            out["state"] = _connection_state(jsonable_encoder(info["state"]), "healthy")
     return out
