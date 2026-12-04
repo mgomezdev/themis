@@ -240,3 +240,50 @@ def test_the_new_aliases_cover_exactly_the_sets_their_entry_points_enforce():
     assert set(lit.Flow.__args__) == set(FLOWS)
     assert set(lit.OrderType.__args__) == {"customer", "internal"}
     assert TypeAdapter(lit.SlicedKind).validate_python("gcode") == "gcode"
+
+
+# ---- BIZ-410: plugin connection-test state, curated setting kind, machine preset source ---------------------------------------------
+
+@pytest.mark.parametrize(("raised_state", "served"), [("unconfigured", "unconfigured"), ("healthy", "healthy"), ("on-fire", "unavailable"), (7, "unavailable")])
+async def test_a_failed_connection_test_serves_a_known_state_and_maps_an_unknown_one_to_unavailable(client, monkeypatch, caplog, raised_state, served):
+    caplog.set_level(logging.WARNING, logger="app")
+
+    class Boom(Exception):
+        state = raised_state
+
+    class Instance:
+        async def test_connection(self):
+            raise Boom("nope")
+
+    monkeypatch.setattr(plugin_host, "build_candidate", lambda *a, **k: Instance())
+    body = (await client.post("/api/v1/plugins/spoolman/test", json={})).json()
+    assert body["ok"] is False and body["state"] == served
+    if raised_state in ("on-fire", 7):
+        assert any("connection-test state" in w for w in _warnings(caplog))
+
+
+@pytest.mark.parametrize(("reported", "served"), [("unavailable", "unavailable"), ("sparkly", "healthy")])
+async def test_a_successful_connection_test_maps_an_unknown_state_to_healthy(client, monkeypatch, reported, served):
+    class Instance:
+        async def test_connection(self):
+            return {"version": "1", "state": reported}
+
+    monkeypatch.setattr(plugin_host, "build_candidate", lambda *a, **k: Instance())
+    assert (await client.post("/api/v1/plugins/spoolman/test", json={})).json() == {"ok": True, "version": "1", "state": served}
+
+
+def test_a_provider_supplied_unknown_curated_setting_kind_becomes_text(caplog):
+    caplog.set_level(logging.WARNING, logger="app")
+    from app.services.providers.contract import CuratedSetting
+    assert [CuratedSetting("k", "K", kind=k).kind for k in ("bool", "enum", "text")] == ["bool", "enum", "text"]   # type: ignore[arg-type]
+    assert CuratedSetting("k", "K", kind="slider").kind == "text"                                                    # type: ignore[arg-type]
+    assert CuratedSetting("k", "K").kind == "text"
+    assert any("curated setting kind" in w and "slider" in w for w in _warnings(caplog))
+
+
+def test_connection_state_override_kind_and_machine_source_aliases():
+    from app.plugins.manifest import CONNECTION_STATES
+    from app.services.providers.contract import OVERRIDE_KINDS
+    assert set(lit.ConnectionState.__args__) == set(CONNECTION_STATES) == {"unconfigured", "unavailable", "healthy"}
+    assert set(lit.OverrideKind.__args__) == set(OVERRIDE_KINDS)
+    assert set(lit.MachineSource.__args__) == {"system", "user"}

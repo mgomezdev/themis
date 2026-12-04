@@ -16,9 +16,9 @@ export type PluginUi = Refine<Schemas['PluginUiOut'], {
 }>;
 
 /** A plugin may name why a connection test came out as it did (plugin-defined, so `state` stays free-form in the schema). */
-export type ConnectionState = 'unconfigured' | 'unavailable' | 'healthy';
+export type ConnectionState = NonNullable<Schemas['PluginTestOut']['state']>;
 /** The keys of a connection-test response the settings page's state pill reads. */
-export type PluginTestResult = Refine<Schemas['PluginTestOut'], { message?: string | null; version?: string; state?: ConnectionState }>;
+export type PluginTestResult = Refine<Schemas['PluginTestOut'], { message?: string | null; version?: string }>;
 export type PluginConnectionResult = Pick<PluginTestResult, 'ok' | 'state'>;
 
 /** `selected`: this plugin is the stored choice for the capability. `mode`: `routed` / `fan_out` capabilities have no single selected

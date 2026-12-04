@@ -5,7 +5,7 @@ from pydantic import JsonValue
 
 from ...services.providers.contract import ArtifactKind
 from .common import ApiModel, JsonObject, Number
-from .literals import AssumedResult
+from .literals import AssumedResult, MachineSource
 from ...ids import JobId, PrinterId
 
 
@@ -100,7 +100,7 @@ class OrcaMachineOut(ApiModel):
     vendor: str
     printer_model: str
     nozzle: str
-    source: str
+    source: MachineSource
     uuid: str
 
 
