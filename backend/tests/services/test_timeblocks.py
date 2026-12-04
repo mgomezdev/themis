@@ -141,3 +141,35 @@ async def test_long_jobs_keep_queue_order_among_themselves(engine, world, sessio
 
     assert (await job_state(session_factory, first_long)).status == "printing"
     assert (await job_state(session_factory, second_long)).status == "queued"
+
+
+@pytest.mark.parametrize("why", ["slice_failed_here", "blocked"])
+async def test_a_long_job_that_cannot_run_here_does_not_stop_the_short_ones(engine, world, session_factory, why):
+    """Head-of-line blocking applies at the long job's real queue position, not ahead of every short job."""
+    short, long_ = await seed(session_factory, {1: {}}, [
+        {"position": 1.0, "printers": [1]},
+        {"position": 50.0, "printers": [1], "failed": {1: "slicer said no"} if why == "slice_failed_here" else {}}])
+    await _estimates(session_factory, {short: 1800, long_: 6 * 3600})
+    if why == "blocked":
+        async with session_factory() as s:
+            (await s.get(Job, long_)).status = "blocked"
+            await s.commit()
+    await _active_block_now(session_factory)
+    world.online = {1}
+
+    await cycle(engine)
+    await cycle(engine)
+
+    assert (await job_state(session_factory, short)).status == "printing"
+
+
+async def test_overlapping_blocks_use_the_lowest_threshold(engine, world, session_factory):
+    short, medium = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _estimates(session_factory, {short: 600, medium: 3 * 3600})
+    await _active_block_now(session_factory, minutes=6 * 60)      # alone, the 3 h job would not count as long
+    await _active_block_now(session_factory, minutes=2 * 60)
+    world.online = {1}
+
+    await cycle(engine)
+
+    assert (await job_state(session_factory, medium)).status == "printing"

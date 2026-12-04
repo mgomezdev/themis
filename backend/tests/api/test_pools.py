@@ -664,3 +664,37 @@ async def test_nobody_waits_for_a_preferred_printer_that_is_out_of_the_queue_or_
     qe._pool_dropped[(gid, preferred)] = (frozenset({item}), qe_monotonic() + 600)   # a plate of this part was just dropped there
     await _claim(session_factory, qe, fallback, tmp_path, packer)
     assert len(await _pool_jobs(session_factory, gid)) == 2
+
+
+@pytest.mark.parametrize("block_active", [True, False])
+async def test_a_long_job_in_a_priority_timeblock_is_claimed_before_an_earlier_pool(
+        client, upload_3mf, create_printer, session_factory, tmp_path, block_active):
+    """BIZ-402: boosted jobs take no pool turns; without a block the pool keeps its place ahead of the job."""
+    from datetime import datetime, timedelta, timezone
+    from app.models import Timeblock
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    await _pool_project(client, upload_3mf, [a], tmp_path, packer)
+    other = (await client.post("/api/v1/projects", json={"name": "Other"})).json()["id"]
+    f2 = await upload_3mf(filename="other.stl", data=b"solid other\nendsolid\n")
+    await client.post(f"/api/v1/projects/{other}/items", json={"file_id": f2, "quantity": 1})
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=FakeProjectConstructor()):
+        job = (await client.post(f"/api/v1/projects/{other}/generate",
+                                 json={"eligible_printer_ids": [a], "process_preset": "0.2"})).json()["jobs"][0]["id"]
+    now = datetime.now().astimezone()
+    async with session_factory() as s:
+        j = await s.get(Job, job)
+        j.estimate_seconds, j.estimate_status = 8 * 3600, "done"
+        if block_active:
+            s.add(Timeblock(name="Overnight", days=list(range(7)), start_time=(now - timedelta(minutes=30)).strftime("%H:%M"),
+                            end_time=(now + timedelta(minutes=30)).strftime("%H:%M"), long_job_minutes=240, enabled=True,
+                            created_at=datetime.now(timezone.utc).isoformat()))
+        await s.commit()
+    qe = _engine(session_factory, [a])
+
+    await _claim(session_factory, qe, a, tmp_path, packer)
+
+    async with session_factory() as s:
+        claimed = (await s.get(Job, job)).assigned_printer_id == a
+    assert (claimed, len(packer.next_calls) > 0) == ((True, False) if block_active else (False, True))

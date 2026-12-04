@@ -45,6 +45,9 @@ describe('TimeblocksPage (BIZ-402)', () => {
     expect((save as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Long job = at least (hours)'), { target: { value: '3' } });
     expect((save as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText('Until'), { target: { value: '' } });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Until'), { target: { value: '06:00' } });
     for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) fireEvent.click(screen.getByLabelText(d));
     expect((save as HTMLButtonElement).disabled).toBe(true);
   });
@@ -62,7 +65,8 @@ describe('TimeblocksPage (BIZ-402)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Nights' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.to('PATCH', '/api/v1/timeblocks/3')[1]?.body).toMatchObject({ name: 'Nights', long_job_minutes: 240 }));
+    await waitFor(() => expect(api.to('PATCH', '/api/v1/timeblocks/3')[1]?.body).toEqual({
+      name: 'Nights', days: [0, 1, 2, 3, 4], start_time: '22:00', end_time: '06:00', long_job_minutes: 240, enabled: true }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Overnight' }));
     await waitFor(() => expect(api.to('DELETE', '/api/v1/timeblocks/3')).toHaveLength(1));
