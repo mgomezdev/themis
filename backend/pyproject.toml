@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.165.1",   # exact: a new release can change openapi.json (0.165.1 added `format: binary`), and CI diffs it
+    "opentelemetry-api<1.46",   # 1.46.0 changed get_logger() to keyword-only args; fastapi 0.165.1 still passes them positionally (TypeError on every request)
     "uvicorn[standard]>=0.29.0",
     "sqlalchemy[asyncio]>=2.0.0",
     "aiosqlite>=0.20.0",
