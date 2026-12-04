@@ -74,9 +74,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       .then(async (r) => {
         if (!alive) return;
         if (!r.ok) throw new Error(String(r.status));
-        const me = await r.json();
+        const me: unknown = await r.json();
+        const role = typeof me === 'object' && me !== null && 'role' in me ? me.role : undefined;
         setUnreachable(false);
-        setState(me?.role ? 'ready' : 'manual');
+        setState(role ? 'ready' : 'manual');
       })
       .catch(() => {
         if (!alive) return;

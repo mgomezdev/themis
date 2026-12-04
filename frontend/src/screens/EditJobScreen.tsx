@@ -19,7 +19,7 @@ function usePrinterList(): ApiPrinter[] {
   const [printers, setPrinters] = useState<ApiPrinter[]>([]);
   useEffect(() => {
     let alive = true;
-    apiFetch('/api/v1/printers').then(r => r.json()).then(d => { if (alive) setPrinters(d); }).catch(console.error);
+    apiFetch('/api/v1/printers').then(r => r.json() as Promise<ApiPrinter[]>).then(d => { if (alive) setPrinters(d); }).catch(console.error);
     return () => { alive = false; };
   }, []);
   return printers;

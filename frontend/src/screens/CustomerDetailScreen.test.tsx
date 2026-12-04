@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -49,7 +50,7 @@ function renderScreen() {
   );
 }
 
-let fetchMock: Mock<(...args: any[]) => Promise<Response>>;
+let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 beforeEach(() => {
   vi.restoreAllMocks();
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -179,7 +180,7 @@ describe('CustomerDetailScreen', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
     const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
     expect(url).toBe('/api/v1/customers/7');
-    expect(JSON.parse(init.body)).toEqual({
+    expect(jsonBodyOf(init)).toEqual({
       name: 'Acme Corp', email: 'ops@acme.test', phone: '555-9999', company: 'Acme Inc', notes: '',
     });
   });

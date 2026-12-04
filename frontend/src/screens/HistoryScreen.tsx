@@ -74,7 +74,7 @@ export function HistoryScreen() {
 
   function fetchJobs(alive: { v: boolean }) {
     apiFetch('/api/v1/jobs/history')
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`${r.status} ${r.statusText}`)))
+      .then(r => r.ok ? (r.json() as Promise<HistoryJob[]>) : Promise.reject(new Error(`${r.status} ${r.statusText}`)))
       .then(data => { if (alive.v) { setJobs(data); setLoading(false); } })
       .catch(e => { if (alive.v) { setError(String(e)); setLoading(false); } });
   }

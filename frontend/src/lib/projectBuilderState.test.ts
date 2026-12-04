@@ -114,7 +114,7 @@ describe('addFile', () => {
     const s = run(savedState(), { type: 'addFile', file: FILE, groupId: 2, defaultGroupId: 1 });
     expect(s.draft.items).toHaveLength(4);
     expect(s.draft.items[3]).toEqual({
-      localId: expect.any(String), file_id: 9, file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
+      localId: expect.any(String) as string, file_id: 9, file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
       kind: 'stl', source_ref: null, pack_rule: 'split',
       filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
     });
@@ -195,8 +195,8 @@ describe('item edits', () => {
 describe('links and parts', () => {
   it('adds a blank link and a blank part (quantity 1) with fresh local ids', () => {
     const s = run(savedState(), { type: 'addLink' }, { type: 'addPart' });
-    expect(s.draft.links[1]).toEqual({ localId: expect.any(String), url: '', label: '' });
-    expect(s.draft.parts[1]).toEqual({ localId: expect.any(String), name: '', quantity: 1, allocated: false, unitCost: '' });
+    expect(s.draft.links[1]).toEqual({ localId: expect.any(String) as string, url: '', label: '' });
+    expect(s.draft.parts[1]).toEqual({ localId: expect.any(String) as string, name: '', quantity: 1, allocated: false, unitCost: '' });
     expect(s.draft.links[1]!.localId).not.toBe(s.draft.parts[1]!.localId);
   });
 

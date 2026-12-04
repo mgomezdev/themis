@@ -4,6 +4,7 @@ import {
   type ApiPrinter, type DiscoveredPrinter, type DiscoveryResult, type PrinterType,
 } from '../api/printers';
 import { Icons } from './icons';
+import { detailOfBody, parseJson } from '../lib/jsonBody';
 import {
   POLL, defaultNickname, missingQuickAdd, quickAddFields, runPool, statusLabel, statusTone, stripBlank, type RowStatus,
 } from './quickAdd';
@@ -23,7 +24,7 @@ function readable(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const m = msg.match(/^\d{3}\s+(\{.*\})$/s);
   if (m) {
-    try { const d = JSON.parse(m[1]!)?.detail; if (typeof d === 'string') return d; } catch { /* fall through */ }
+    try { const d = detailOfBody(parseJson(m[1]!)); if (d !== undefined) return d; } catch { /* fall through */ }
   }
   return msg;
 }

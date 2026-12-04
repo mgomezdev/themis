@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PerPrinterConfig, defaultPerPrinterCfg } from './PerPrinterConfig';
+import { PerPrinterConfig, defaultPerPrinterCfg, type PerPrinterCfg } from './PerPrinterConfig';
+import type { ApiPrinter } from '../api/printers';
+import type { FilamentMapEntry, ModelFilament } from '../api/queue';
 import * as inventoryApi from '../api/inventory';
 import { activeInventory, mkMaterial, noInventory } from '../test/inventoryFixtures';
 
@@ -33,9 +35,9 @@ const MULTI = {
 };
 const SINGLE = { id: 1, name: 'Mono', printer_type: 'elegoo_centauri', machine_profile: 'M', loaded_filaments: [] };
 
-function renderCfg(printer: any, config = defaultPerPrinterCfg(), modelFilaments?: any[]) {
-  const onChange = vi.fn();
-  render(<PerPrinterConfig printerId={String(printer.id)} printers={[printer]} config={config} onChange={onChange} modelFilaments={modelFilaments} />);
+function renderCfg(printer: { id: number }, config = defaultPerPrinterCfg(), modelFilaments?: ModelFilament[]) {
+  const onChange = vi.fn<(patch: Partial<PerPrinterCfg>) => void>();
+  render(<PerPrinterConfig printerId={String(printer.id)} printers={[printer as unknown as ApiPrinter]} config={config} onChange={onChange} modelFilaments={modelFilaments} />);
   return onChange;
 }
 
@@ -125,7 +127,7 @@ describe('PerPrinterConfig', () => {
     expect(onChange).toHaveBeenCalledWith({
       filamentMap: expect.arrayContaining([
         { model_filament: 2, tool_index: 2, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null },
-      ]),
+      ]) as FilamentMapEntry[],
     });
   });
 
@@ -134,7 +136,7 @@ describe('PerPrinterConfig', () => {
     const onChange = renderCfg(MULTI, { ...defaultPerPrinterCfg(), filamentMap: [pinned(1, 0), pinned(2, 1), pinned(3, 2)] }, MODEL_FILAMENTS_3);
     fireEvent.change(await screen.findByTestId('map-tool-2'), { target: { value: 't:0' } });
     const map = onChange.mock.calls[0]![0].filamentMap;
-    expect(map.map((e: any) => [e.model_filament, e.tool_index])).toEqual([[1, 0], [2, 0], [3, 2]]);
+    expect(map!.map(e => [e.model_filament, e.tool_index])).toEqual([[1, 0], [2, 0], [3, 2]]);
   });
 
   it('multi-material: "Match by filament" gives the colour its own tuple editor and a match chip', async () => {
@@ -143,7 +145,7 @@ describe('PerPrinterConfig', () => {
     expect(onChange).toHaveBeenCalledWith({
       filamentMap: expect.arrayContaining([
         { model_filament: 2, tool_index: null, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null },
-      ]),
+      ]) as FilamentMapEntry[],
     });
   });
 
@@ -197,7 +199,7 @@ describe('PerPrinterConfig — an inventory only fills the tuple', () => {
     fireEvent.change(screen.getByTestId('map-ask-2-material'), { target: { value: 'm-19' } });
     expect(onChange).toHaveBeenCalledWith({ filamentMap: expect.arrayContaining([
       { model_filament: 2, tool_index: null, filament_manufacturer: 'Sunlu', filament_type: 'PETG', filament_subtype: 'standard', filament_color: '#FFFFFF' },
-    ]) });
+    ]) as FilamentMapEntry[] });
   });
 
   it('typing the tuple by hand needs no inventory at all', async () => {
@@ -225,7 +227,7 @@ it('flags exactly the failing rows, including a pinned empty tool, and preserves
   expect(screen.getByTestId('map-unmatched-3')).toBeVisible();
   expect(screen.queryByTestId('map-unmatched-1')).toBeNull();
   fireEvent.change(screen.getByTestId('map-tool-2'), { target: { value: 't:0' } });
-  expect(onChange.mock.calls[0]![0].filamentMap.map((e: any) => e.model_filament)).toEqual([1, 2, 3]);
+  expect(onChange.mock.calls[0]![0].filamentMap!.map(e => e.model_filament)).toEqual([1, 2, 3]);
 });
 
 describe('PerPrinterConfig printer default process (BIZ-358)', () => {

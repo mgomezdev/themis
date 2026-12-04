@@ -1,4 +1,5 @@
 import { apiFetch } from '../api/client';
+import { detailOfBody } from '../lib/jsonBody';
 
 export type Role = 'admin' | 'staff' | 'customer' | null;
 
@@ -12,7 +13,7 @@ export async function getSession(): Promise<SessionInfo | null> {
   try {
     const r = await apiFetch('/api/v1/auth/me');
     if (!r.ok) return null;
-    const data = await r.json();
+    const data: unknown = await r.json();
     return data && typeof data === 'object' && 'role' in data ? (data as SessionInfo) : null;
   } catch {
     return null;
@@ -29,8 +30,9 @@ export async function login(email: string, password: string): Promise<{ key: str
     });
     if (r.status === 401) return { error: 'Invalid email or password' };
     if (!r.ok) return { error: await errorFrom(r) };
-    const data = await r.json();
-    return typeof data?.key === 'string' ? { key: data.key } : { error: 'Server unreachable' };
+    const data: unknown = await r.json();
+    const key = typeof data === 'object' && data !== null && 'key' in data ? data.key : undefined;
+    return typeof key === 'string' ? { key } : { error: 'Server unreachable' };
   } catch {
     return { error: 'Server unreachable' };
   }
@@ -64,7 +66,7 @@ export async function confirmRecovery(code: string, password: string): Promise<t
 
 /** A failed auth response's message: the server's string `detail`, else `fallback`, else by status. */
 async function errorFrom(r: Response, fallback?: string): Promise<string> {
-  const detail = await r.json().then((d) => d?.detail, () => null);
+  const detail = await r.json().then((d: unknown) => detailOfBody(d), () => null);
   if (typeof detail === 'string' && detail) return detail;
   if (fallback) return fallback;
   return r.status >= 500 ? 'Server unreachable' : `Request failed (${r.status})`;

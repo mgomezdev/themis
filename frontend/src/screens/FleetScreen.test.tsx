@@ -364,6 +364,7 @@ describe('FleetScreen', () => {
 
 import userEvent from '@testing-library/user-event';
 import { jsonResponse } from '../test/fetchStub';
+import { jsonBodyOf } from '../test/requestBody';
 
 const SPOOL_INTEGRATION = fleetPrinter({
   id: 2,
@@ -486,8 +487,8 @@ describe('FleetScreen FilamentPicker + SlotSpoolPicker integration', () => {
     // Verify the PATCH call contains the correct spool fields
     const patchCall = calls.find(([url, init]) => url.match(/\/api\/v1\/printers\/\d+/) && init?.method === 'PATCH');
     expect(patchCall).toBeTruthy();
-    const body = JSON.parse(patchCall![1]!.body as string);
-    const slot = body.loaded_filaments[0];
+    const body = jsonBodyOf<{ loaded_filaments: { inventory: unknown; type: string; color: string }[] }>(patchCall![1]);
+    const slot = body.loaded_filaments[0]!;
     expect(slot.inventory).toEqual({ provider: 'spoolman', spool_ref: '3' });
     expect(slot.type).toBe('PLA');
     expect(slot.color).toBe('#AAAAAA');
@@ -528,7 +529,7 @@ describe('FleetScreen — edit printer machine rate', () => {
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
-    const body = JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
     expect(body.machine_rate_per_hour).toBe(4.5);
   });
 });
@@ -551,7 +552,7 @@ describe('FleetScreen — edit printer quiet hours', () => {
     return calls;
   }
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
 
   it('loads the stored window and saves an edited one', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER, quiet_start: '22:00', quiet_end: '06:00' });
@@ -794,7 +795,7 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
     return calls;
   }
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
   const save = async () => {
     const btn = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(btn.disabled).toBe(false));
@@ -868,7 +869,7 @@ describe('FleetScreen — edit printer nozzle variant', () => {
     return calls;
   }
   const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    JSON.parse(calls.find(([, i]) => i?.method === 'PATCH')![1]!.body as string);
+    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
   const save = async () => {
     const btn = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
     await waitFor(() => expect(btn.disabled).toBe(false));

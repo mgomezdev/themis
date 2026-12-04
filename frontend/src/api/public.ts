@@ -23,5 +23,5 @@ export async function getPublicProject(token: string): Promise<PublicProject> {
     if (resp.status === 404) throw new ShareNotFoundError('not-found');
     throw new Error(`${resp.status}`);
   }
-  return resp.json();
+  return resp.json() as Promise<PublicProject>;
 }
