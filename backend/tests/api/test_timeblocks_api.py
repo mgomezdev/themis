@@ -37,7 +37,7 @@ async def test_create_list_update_and_delete(client, session_factory):
 
 
 @pytest.mark.parametrize("body", [
-    {"start_time": "24:00"}, {"end_time": "7:00"}, {"days": []}, {"days": [7]}, {"long_job_minutes": 0}, {"name": ""},
+    {"start_time": "24:00"}, {"end_time": "7:00"}, {"days": []}, {"days": [7]}, {"long_job_minutes": 0}, {"name": ""}, {"name": "   "},
 ])
 async def test_invalid_blocks_are_refused(client, body):
     base = {"name": "Overnight", "days": [0], "start_time": "22:00", "end_time": "06:00"}

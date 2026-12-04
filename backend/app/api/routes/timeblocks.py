@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,10 +29,11 @@ def _hhmm(v: str | None) -> str | None:
 
 
 class TimeblockIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=80)
     days: list[Weekday] = Field(min_length=1, description="Weekdays the block starts on, 0 = Monday … 6 = Sunday")
     start_time: str = Field(description="HH:MM, server-local clock")
-    end_time: str = Field(description="HH:MM; at or before start_time runs past midnight")
+    end_time: str = Field(description="HH:MM; before start_time runs past midnight, equal to it = all day")
     long_job_minutes: int = Field(240, ge=1, le=10080)
     enabled: bool = True
 
@@ -40,6 +41,7 @@ class TimeblockIn(BaseModel):
 
 
 class TimeblockPatch(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     name: str | None = Field(None, min_length=1, max_length=80)
     days: list[Weekday] | None = Field(None, min_length=1)
     start_time: str | None = None

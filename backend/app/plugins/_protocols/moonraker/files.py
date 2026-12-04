@@ -5,6 +5,7 @@ import urllib.parse
 from datetime import datetime, timezone
 
 from ....services.abstract_printer_client import PrinterFile
+from typing import Any
 
 
 def gcodes_url_path(file_id: str) -> str:
@@ -23,7 +24,7 @@ def directory_query(directory: str) -> tuple[str, str]:
     return rel, "gcodes" + (f"/{rel}" if rel else "")
 
 
-def _iso(ts) -> str | None:
+def _iso(ts: Any) -> str | None:
     try:
         return datetime.fromtimestamp(float(ts), tz=timezone.utc).isoformat()
     except (TypeError, ValueError, OverflowError, OSError):

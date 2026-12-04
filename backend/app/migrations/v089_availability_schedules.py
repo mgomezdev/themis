@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 89
 name = "availability_schedules"
@@ -42,7 +43,7 @@ def _server_zone() -> str:
     return "UTC"
 
 
-async def _cols(conn, table):
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
@@ -53,7 +54,7 @@ def _in_window(start: str, end: str, local: datetime) -> bool:
     return s <= m < e if s < e else (m >= s or m < e)
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS availability_schedules (
             id INTEGER PRIMARY KEY,
@@ -101,7 +102,7 @@ async def up(conn):
         await conn.execute(text("ALTER TABLE printers DROP COLUMN quiet_end"))
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     pcols = await _cols(conn, "printers")
     if "quiet_start" not in pcols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN quiet_start TEXT"))

@@ -5,12 +5,13 @@ from __future__ import annotations
 from sqlalchemy import text
 
 from ....services.filament_tuple import split_type
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 2
 name = "subtype"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(local_inv_materials)"))).fetchall()}
     if "subtype" not in cols:
         await conn.execute(text("ALTER TABLE local_inv_materials ADD COLUMN subtype VARCHAR(64)"))
@@ -21,7 +22,7 @@ async def up(conn) -> None:
                            {"m": base, "s": subtype, "i": row_id})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(local_inv_materials)"))).fetchall()}
     if "subtype" in cols:
         await conn.execute(text("ALTER TABLE local_inv_materials DROP COLUMN subtype"))      # `material` stays the base type

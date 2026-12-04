@@ -211,8 +211,8 @@ export function QueueScreen() {
 
         <QueuePools refreshKey={rawJobs} onPools={ps => setPoolNames(new Map(ps.map(p => [p.group_id, p.name])))} />
 
-        {/* Laminus health banner */}
         <ActiveTimeblockBanner />
+        {/* Laminus health banner */}
         {laminusDown && (
           <div className="tone-warn tint" style={{ padding: '10px 14px', marginBottom: 14, borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ color: 'var(--warn)', fontSize: 15 }}>⚠</span>

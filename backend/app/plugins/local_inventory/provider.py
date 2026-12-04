@@ -21,17 +21,19 @@ from ..capabilities.filament_inventory import (
 )
 from ...services.filament_tuple import STANDARD
 from .settings import LocalInventorySettings
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.engine import RowMapping
 
 _LABEL = re.compile(r"^(?:themis:)?s-([0-9]{1,18})$|^([0-9]{1,18})$", re.IGNORECASE)
 _MAX_REF_DIGITS = 18                                   # comfortably inside SQLite's int64
 
 
-def is_ref(ref) -> bool:
+def is_ref(ref: object) -> bool:
     """A well-formed local ref: ASCII digits only (no Unicode digits, no int64 overflow)."""
     return isinstance(ref, str) and ref.isascii() and ref.isdecimal() and len(ref) <= _MAX_REF_DIGITS
 
 
-def _weight(value, what: str) -> float:
+def _weight(value: object, what: str) -> float:
     """A finite, non-negative weight, or a 422."""
     if value is None or not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
         raise _err(f"{what} must be a finite, non-negative number of grams", 422)
@@ -46,7 +48,7 @@ def _err(message: str, status: int) -> InventoryProviderError:
     return InventoryProviderError(message, code=str(status), status=status)
 
 
-def _type_pair(material, subtype) -> tuple[str | None, str | None]:
+def _type_pair(material: str | None, subtype: str | None) -> tuple[str | None, str | None]:
     """The stored (type, subtype): blank = None; a type with no subtype is plain ("standard"); a subtype needs a type."""
     material, subtype = (material or "").strip() or None, (subtype or "").strip() or None
     if material is None:
@@ -56,7 +58,7 @@ def _type_pair(material, subtype) -> tuple[str | None, str | None]:
     return material, subtype or STANDARD
 
 
-def _material(r) -> InvMaterial:
+def _material(r: RowMapping) -> InvMaterial:
     try:
         links = json.loads(r["profile_links"] or "{}")
     except Exception:
@@ -78,7 +80,7 @@ class LocalInventoryProvider(FilamentInventoryProvider):
     # -- plumbing -------------------------------------------------------------------------------------------------
 
     @staticmethod
-    def _factory():
+    def _factory() -> async_sessionmaker[AsyncSession]:
         factory = plugin_host.session_factory
         if factory is None:
             raise _err("Local inventory has no database", 500)
@@ -90,11 +92,11 @@ class LocalInventoryProvider(FilamentInventoryProvider):
             raise _err(f"{what} {ref} not found", 404)
         return int(ref)
 
-    async def _materials(self, session, where: str = "", **params) -> list[InvMaterial]:
+    async def _materials(self, session: AsyncSession, where: str = "", **params: object) -> list[InvMaterial]:
         rows = (await session.execute(text(f"SELECT * FROM local_inv_materials {where} ORDER BY id"), params)).mappings().all()
         return [_material(r) for r in rows]
 
-    async def _spools(self, session, where: str = "", **params) -> list[InvSpool]:
+    async def _spools(self, session: AsyncSession, where: str = "", **params: object) -> list[InvSpool]:
         rows = (await session.execute(text(f"SELECT * FROM local_inv_spools {where} ORDER BY id"), params)).mappings().all()
         mats = {m.ref: m for m in await self._materials(session)}
         return [InvSpool(
@@ -102,13 +104,13 @@ class LocalInventoryProvider(FilamentInventoryProvider):
             remaining_g=r["remaining_g"], initial_g=r["initial_g"], location=r["location"], label=r["label"],
             archived=bool(r["archived"])) for r in rows]
 
-    async def _one_material(self, session, ref: str) -> InvMaterial:
+    async def _one_material(self, session: AsyncSession, ref: str) -> InvMaterial:
         found = await self._materials(session, "WHERE id = :i", i=self._id(ref, "Material"))
         if not found:
             raise _err(f"Material {ref} not found", 404)
         return found[0]
 
-    async def _one_spool(self, session, ref: str) -> InvSpool:
+    async def _one_spool(self, session: AsyncSession, ref: str) -> InvSpool:
         found = await self._spools(session, "WHERE id = :i", i=self._id(ref, "Spool"))
         if not found:
             raise _err(f"Spool {ref} not found", 404)

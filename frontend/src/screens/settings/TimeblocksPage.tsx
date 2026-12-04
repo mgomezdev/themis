@@ -12,8 +12,8 @@ function Editor({ initial, onSave, onCancel, busy }: {
   const [b, setB] = useState(initial);
   const [hours, setHours] = useState(String(initial.long_job_minutes / 60));
   const minutes = Math.round(Number(hours) * 60);
-  const valid = b.name.trim() !== '' && b.days.length > 0 && Number.isFinite(minutes) && minutes >= 1;
-  const toggleDay = (d: number) => setB(x => ({ ...x, days: x.days.includes(d) ? x.days.filter(y => y !== d) : [...x.days, d].sort() }));
+  const valid = b.name.trim() !== '' && b.days.length > 0 && b.start_time !== '' && b.end_time !== '' && Number.isFinite(minutes) && minutes >= 1;
+  const toggleDay = (d: number) => setB(x => ({ ...x, days: x.days.includes(d) ? x.days.filter(y => y !== d) : [...x.days, d].sort((p, q) => p - q) }));
   return (
     <div className="card col gap-3" style={{ padding: 16, marginBottom: 12 }}>
       <label className="col gap-1 small">Name
@@ -39,7 +39,7 @@ function Editor({ initial, onSave, onCancel, busy }: {
         </label>
       </div>
       <div className="tiny muted">
-        An end at or before the start runs past midnight into the next day. Times use the Themis server's clock.
+        An end before the start runs past midnight into the next day; the same start and end means all day. Times use the Themis server's clock.
       </div>
       <div className="row gap-2">
         <button className="btn primary sm" disabled={busy || !valid}
@@ -77,7 +77,7 @@ export function TimeblocksPage() {
       )}
       {blocks?.length === 0 && editing !== 'new' && <div className="muted small">No timeblocks: the queue always runs in queue order.</div>}
       {blocks?.map(b => editing === b.id ? (
-        <Editor key={b.id} initial={b} busy={busy} onCancel={() => setEditing(null)} onSave={x => void run(() => updateTimeblock(b.id, x))} />
+        <Editor key={b.id} initial={{ name: b.name, days: b.days, start_time: b.start_time, end_time: b.end_time, long_job_minutes: b.long_job_minutes, enabled: b.enabled }} busy={busy} onCancel={() => setEditing(null)} onSave={x => void run(() => updateTimeblock(b.id, x))} />
       ) : (
         <div key={b.id} className="row gap-3 small" style={{ padding: '10px 0', borderBottom: '1px solid var(--border-1)', alignItems: 'center' }}>
           <strong>{b.name}</strong>

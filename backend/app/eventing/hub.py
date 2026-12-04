@@ -19,17 +19,20 @@ import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import EventDelivery, EventOutbox
-from .definitions import EVENT_NAME_RE
+from .definitions import EVENT_NAME_RE, EventDef
 from .envelope import EventEnvelope, EventError
 from .redaction import redact_error
 from .registry import validate_publication
+
+if TYPE_CHECKING:
+    from ..plugins.host import PluginHost
 
 logger = logging.getLogger("app")
 
@@ -116,7 +119,7 @@ class _State:
 
 
 class EventHub:
-    def __init__(self, host=None) -> None:
+    def __init__(self, host: PluginHost | None = None) -> None:
         self._host = host                       # a PluginHost; None = the process-wide `plugin_host` (resolved lazily)
         self._core: dict[str, Subscriber] = {}
         self._stats: dict[str, Stats] = {}
@@ -125,7 +128,7 @@ class EventHub:
         self._s = _State()
 
     @property
-    def host(self):
+    def host(self) -> PluginHost:
         if self._host is None:
             from ..plugins.host import plugin_host
             self._host = plugin_host
@@ -183,7 +186,7 @@ class EventHub:
             st = self._stats[sub.key] = Stats(event=sub.event, kind=sub.kind, plugin_id=sub.plugin_id)
         return st
 
-    def _validate(self, envelope: EventEnvelope, as_plugin: str | None):
+    def _validate(self, envelope: EventEnvelope, as_plugin: str | None) -> EventDef:
         d = validate_publication(envelope, as_plugin=as_plugin)
         if as_plugin is not None and not self.host.is_enabled(as_plugin):         # a disabled plugin publishes nothing
             raise EventError(f"plugin {as_plugin!r} is not enabled")

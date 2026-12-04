@@ -18,6 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import PartSize, Printer, Project, ProjectItem, UploadedFile
 from . import filament_matching, gcode_eligibility, part_waivers, project_groups
 from ..ids import FileId
+from .artifact_store import ArtifactStore
+from .providers.contract import ProjectConstructor
+from typing import cast
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +54,7 @@ def _selection(item: ProjectItem) -> dict:
     return {}
 
 
-def _measure_files(store, constructor, wanted: dict[str, tuple[str, list[dict]]]) -> dict[str, list]:
+def _measure_files(store: ArtifactStore, constructor: ProjectConstructor, wanted: dict[str, tuple[str, list[dict]]]) -> dict[str, list]:
     """{file key: (library key, [selection])} -> {file key: [size | None]}. Blocking (worker thread)."""
     out = {}
     for fkey, (lib_key, sels) in wanted.items():
@@ -64,7 +68,7 @@ def _measure_files(store, constructor, wanted: dict[str, tuple[str, list[dict]]]
 
 
 async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dict[FileId, UploadedFile],
-                     constructor) -> dict[int, tuple[float, float, float] | None]:
+                     constructor: ProjectConstructor | None) -> dict[int, tuple[float, float, float] | None]:
     """{item id: (x, y, z) | None}: cached sizes, the rest measured (one call per file) and cached."""
     from .library_store import get_library_store
     keys = {i.id: part_waivers.part_key(i, files.get(i.file_id)) for i in items}
@@ -86,7 +90,7 @@ async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dic
         pending.setdefault(str(f.id), []).append((i.id, len(sels)))
         sels.append(_selection(i))
     if wanted:
-        measured = await asyncio.to_thread(_measure_files, get_library_store(), constructor, wanted)
+        measured = await asyncio.to_thread(_measure_files, get_library_store(), cast("ProjectConstructor", constructor), wanted)  # `wanted` is only filled when it is set
         now = datetime.now(timezone.utc).isoformat()
         for fkey, slots in pending.items():
             for item_id, idx in slots:
@@ -115,23 +119,23 @@ async def bed_height(session: AsyncSession, printer: Printer) -> float | None:
     return next((p.height_mm for p in catalog.machines if p.name == name and p.height_mm), None)
 
 
-def fits(size, printer: Printer, height: float | None) -> bool:
+def fits(size: tuple[float, float, float], printer: Printer, height: float | None) -> bool:
     bx, by = float(printer.bed_x_mm), float(printer.bed_y_mm)
     sx, sy, sz = size
     flat = (sx <= bx and sy <= by) or (sy <= bx and sx <= by)
     return flat and (height is None or sz <= height)
 
 
-def _ask(item):
+def _ask(item: ProjectItem) -> SimpleNamespace:
     return SimpleNamespace(ask_manufacturer=item.ask_manufacturer, ask_type=item.ask_type, ask_subtype=item.ask_subtype,
                            ask_color=item.ask_color, filament_map=None, tool_index=None)
 
 
-def _names(printers) -> str:
+def _names(printers: Iterable[Printer]) -> str:
     return ", ".join(p.name for p in printers)
 
 
-async def review(session: AsyncSession, project: Project, constructor) -> list[Check]:
+async def review(session: AsyncSession, project: Project, constructor: ProjectConstructor | None) -> list[Check]:
     checks: list[Check] = []
     if project.stage == "draft":
         checks.append(Check("error", "details", "This project is a draft: promote it to planning before queueing"))

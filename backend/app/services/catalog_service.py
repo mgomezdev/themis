@@ -13,7 +13,7 @@ import uuid as _uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .providers.slicing import Catalog, SlicingProviderError, get_slicing_provider
+from .providers.slicing import Catalog, SlicingProviderError, get_slicing_provider, SlicingProvider
 
 logger = logging.getLogger("app.laminus")
 
@@ -44,7 +44,7 @@ class CatalogUnavailable(Exception):
 # Cache access
 # ---------------------------------------------------------------------------
 
-def cached_catalog(provider=None) -> Catalog | None:
+def cached_catalog(provider: SlicingProvider | None = None) -> Catalog | None:
     """The cached catalog if loaded; never fetches."""
     if provider is not None and _catalog is not None and _catalog.provider_identity not in (None, (type(provider), provider.identity)):
         return None
@@ -69,7 +69,7 @@ def commit_catalog(raw: bytes, catalog: Catalog) -> None:
     logger.info("Catalog cached: %d bytes", len(raw))
 
 
-def remember_catalog(catalog: Catalog, provider) -> None:
+def remember_catalog(catalog: Catalog, provider: SlicingProvider) -> None:
     """Cache a catalog fetched outside the HTTP flow (sync callers in the slice thread pool) without
     touching the serialized bytes / fetch timestamp."""
     global _catalog

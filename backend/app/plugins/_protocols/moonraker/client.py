@@ -19,7 +19,7 @@ import json
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import Callable, ClassVar, Any
 
 import httpx
 import websocket
@@ -32,6 +32,9 @@ from . import files as mfiles
 from ..payload import PayloadWarnings, decode_payload, present
 from .alarms import klipper_alarms
 from .status import Heater, MoonrakerStatus, RpcResult
+from ....services.discovery_net import Network
+from ...printer_topology import PrinterTopology
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +106,7 @@ class MoonrakerState:
         }
 
 
-def serialize_moonraker(state, printer_id: int, printer_type: str) -> dict:
+def serialize_moonraker(state: MoonrakerState, printer_id: int, printer_type: str) -> dict:
     conn = bool(getattr(state, "connected", False) and getattr(state, "klippy_ready", False))
     fan = getattr(state, "fan_speed", None)
     return {
@@ -199,7 +202,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- discovery (Moonraker web API: GET /server/info, GET /printer/info) ----
     @classmethod
-    async def _discover_moonraker(cls, net, ip: str, model: str) -> DiscoveredPrinter | None:
+    async def _discover_moonraker(cls, net: Network, ip: str, model: str) -> DiscoveredPrinter | None:
         """Moonraker answers `GET /server/info` on :7125 with `result.moonraker_version`; with an API key configured
         and the caller untrusted it answers 401/403 — still a Moonraker, flagged as needing a key."""
         status, body = await net.http_get_json(f"http://{ip}:{DEFAULT_PORT}/server/info", 1.0)
@@ -230,7 +233,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def serialize_state(self, printer_id: int) -> dict:
         return serialize_moonraker(self.state, printer_id, self.printer_type)
 
-    def refresh_topology(self, configuration: dict):
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ...printer_topology import PrinterTopology
         response = httpx.get(f"{self._http_base}/printer/objects/query", params={'configfile': '', **{k: '' for k in self._extra_objects()}},
                              headers=self._headers(), timeout=10)
@@ -253,7 +256,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             self._ws_send('printer.objects.subscribe', {'objects': self._subscribe_objects()})
         return topology
 
-    def _topology_positions(self, status, configuration, names):
+    def _topology_positions(self, status: dict[str, Any], configuration: dict[str, Any], names: Iterable[str]) -> list[dict[str, Any]]:
         return configuration.get('positions') or [{'id': name, 'filament': None} for name in names]
 
     def get_capabilities(self) -> PrinterCapabilities:
@@ -307,7 +310,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         return {"X-Api-Key": self._api_key} if self._api_key else {}
 
     # ---- connection lifecycle ----
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
         self._stop_event.clear()
         threading.Thread(target=self._run_ws, name=f"{self.label.lower()}-{self._ip}", daemon=True).start()
@@ -356,7 +359,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         except Exception:
             logger.exception("%s %s: WebSocket send failed (%s)", self.label, self._ip, method)
 
-    def _on_ws_open(self, ws) -> None:
+    def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         with self._lock:
             self.state.connected = True
         logger.info("%s %s: Moonraker WebSocket connected", self.label, self._ip)
@@ -366,7 +369,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._ws_send("printer.objects.query", {"objects": objs})
         self._ws_send("server.webcams.list")       # camera discovery; an install without the webcam component just errors
 
-    def _on_ws_close(self, ws, *_) -> None:
+    def _on_ws_close(self, ws: websocket.WebSocketApp, *_: object) -> None:
         with self._lock:
             was = self.state.connected
             self.state.connected = False
@@ -375,10 +378,10 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             logger.warning("%s %s: Moonraker WebSocket disconnected", self.label, self._ip)
             self._fire_state_change()
 
-    def _on_ws_error(self, ws, error) -> None:
+    def _on_ws_error(self, ws: websocket.WebSocketApp, error: object) -> None:
         logger.warning("%s %s: WebSocket error: %s", self.label, self._ip, error)
 
-    def _on_ws_message(self, ws, message: str) -> None:
+    def _on_ws_message(self, ws: websocket.WebSocketApp, message: str) -> None:
         try:
             data = json.loads(message)
         except Exception:

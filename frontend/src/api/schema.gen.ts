@@ -10139,7 +10139,7 @@ export interface components {
             start_time: string;
             /**
              * End Time
-             * @description HH:MM; at or before start_time runs past midnight
+             * @description HH:MM; before start_time runs past midnight, equal to it = all day
              */
             end_time: string;
             /**

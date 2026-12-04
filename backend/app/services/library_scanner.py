@@ -76,7 +76,7 @@ def content_changed(info: ArtifactInfo, row_hash: str, row_size: int, row_mtime:
     return info.size != row_size or info.mtime != row_mtime
 
 
-def fresh_content_hash(store: ArtifactStore, key: str, row_hash: str, row_size: int, row_mtime: float):
+def fresh_content_hash(store: ArtifactStore, key: str, row_hash: str, row_size: int, row_mtime: float) -> tuple[str, int, float] | None:
     """`(hash, size, mtime)` of the artifact as it is in the store NOW — re-hashed only when `content_changed` says it moved
     on from the indexed row (the index is refreshed by rescans, not a watcher, so a file overwritten in place keeps a stale
     hash until then). None if the artifact is gone or unreadable. Blocking: call via asyncio.to_thread."""
@@ -155,7 +155,7 @@ class LibraryScanner:
     the local-disk ones under `library_dir` / `filecache_dir`; tests (and a future backend) may inject others."""
 
     def __init__(self, session: AsyncSession, library_dir: Path, filecache_dir: Path, *,
-                 library_store: ArtifactStore | None = None, filecache_store: ArtifactStore | None = None):
+                 library_store: ArtifactStore | None = None, filecache_store: ArtifactStore | None = None) -> None:
         self.session = session
         self.library_dir = Path(library_dir)
         self.filecache_dir = Path(filecache_dir)
@@ -203,7 +203,7 @@ class LibraryScanner:
                               estimated_time=secs or 0, filament_g=grams or 0.0)]
         return [PlateInfo(plate_number=1, thumbnail_path=None, estimated_time=0, filament_g=0.0)]
 
-    async def _detach_edited_version(self, row, new_hash: str) -> None:
+    async def _detach_edited_version(self, row: UploadedFile, new_hash: str) -> None:
         """A cached gcode edited on disk is no longer what was sliced: drop its link to the model (it stays a plain
         library file) so it is never offered or reused as that model's version (BIZ-195)."""
         from ..models import SlicedVersion   # local: keep the module's import surface small
@@ -307,7 +307,7 @@ class LibraryScanner:
         return summary
 
 
-async def migrate_legacy_uploads(session, data_dir, library_dir, filecache_dir) -> int:
+async def migrate_legacy_uploads(session: AsyncSession, data_dir: Path | str, library_dir: Path | str, filecache_dir: Path | str) -> int:
     """One-time, idempotent: move pre-library uploads under <data>/uploads/<uuid>/
     into <library>/Job Uploads/ and backfill index columns. Returns count moved."""
     data_dir, library_dir = Path(data_dir), Path(library_dir)

@@ -1,12 +1,13 @@
 """Priority timeblocks (BIZ-402): named recurring windows (days of week + start/end time) in which the queue claims long jobs
 ahead of queue order. Fleet-wide. Idempotent."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 88
 name = "timeblocks"
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS timeblocks (
             id INTEGER PRIMARY KEY,
@@ -20,5 +21,5 @@ async def up(conn):
         )"""))
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS timeblocks"))

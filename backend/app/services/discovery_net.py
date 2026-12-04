@@ -56,11 +56,11 @@ class RealNetwork:
         fut: asyncio.Future[bytes] = loop.create_future()
 
         class _Proto(asyncio.DatagramProtocol):
-            def datagram_received(self, data, addr):
+            def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 if not fut.done():
                     fut.set_result(data)
 
-            def error_received(self, exc):
+            def error_received(self, exc: Exception | None) -> None:
                 if not fut.done():
                     fut.set_result(b"")
 
@@ -101,7 +101,7 @@ class RealNetwork:
         transports = []
 
         class _Proto(asyncio.DatagramProtocol):
-            def datagram_received(self, data, addr):
+            def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 if len(found) < 512:                # bound memory against a flood during the listen window
                     found.append((addr[0], data))
 

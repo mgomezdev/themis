@@ -2,12 +2,13 @@
 showing (stale) data during an outage and across a restart."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 38
 name = "inventory_cache"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS inventory_cache (
             provider VARCHAR(64) NOT NULL,
@@ -19,5 +20,5 @@ async def up(conn) -> None:
     """))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS inventory_cache"))

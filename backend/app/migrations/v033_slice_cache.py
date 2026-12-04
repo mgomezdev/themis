@@ -1,6 +1,7 @@
 """Slicing cache (BIZ-191/192): sliced_versions + the job/queue/file/gcode columns it needs."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 33
 name = "slice_cache"
@@ -14,11 +15,11 @@ _JOB_COLUMNS = {
 }
 
 
-async def _columns(conn, table: str) -> set[str]:
+async def _columns(conn: AsyncConnection, table: str) -> set[str]:
     return {row[1] for row in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS sliced_versions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,7 +63,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE gcode_files ADD COLUMN slice_inputs JSON"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE gcode_files DROP COLUMN slice_inputs"))
     await conn.execute(text("ALTER TABLE uploaded_files DROP COLUMN pack_recipe_hash"))
     await conn.execute(text("ALTER TABLE queue_config DROP COLUMN slice_cache_use_latest_settings"))

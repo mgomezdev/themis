@@ -32698,7 +32698,7 @@
           "end_time": {
             "type": "string",
             "title": "End Time",
-            "description": "HH:MM; at or before start_time runs past midnight"
+            "description": "HH:MM; before start_time runs past midnight, equal to it = all day"
           },
           "long_job_minutes": {
             "type": "integer",

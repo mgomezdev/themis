@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -33,7 +33,7 @@ class UsageReport(BaseModel):
     slots: list[SlotUsage] = Field(max_length=MAX_REPORT_SLOTS)
 
     @model_validator(mode="after")
-    def unique_slots(self):
+    def unique_slots(self) -> Self:
         if len({s.slot for s in self.slots}) != len(self.slots):
             raise ValueError("a slot appears more than once")
         return self
@@ -92,7 +92,7 @@ def allocate(context: dict, *, ended: str, report: dict | None, end_loaded: list
     return _estimate(context, estimate_grams, estimate_breakdown)
 
 
-def _estimate(context: dict, grams, breakdown: list | None) -> Allocation:
+def _estimate(context: dict, grams: Any, breakdown: list | None) -> Allocation:
     """The slicer estimate through the claim-time slot plan (slicer filament index N = model filament N+1)."""
     if type(grams) not in (int, float) or not math.isfinite(grams) or grams < 0:
         return Allocation(source="none", reason="No filament usage was reported or estimated for this print")

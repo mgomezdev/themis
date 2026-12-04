@@ -109,7 +109,7 @@ def embedded_process_overrides(source_3mf: str | Path, rules: tuple[TranslationR
     return embedded_process_overrides_with_notes(source_3mf, rules)[0]
 
 
-def _per_extruder(value) -> bool:
+def _per_extruder(value: object) -> bool:
     """A multi-value list in a process setting is one value per extruder/nozzle of the original machine (e.g. a
     two-nozzle Bambu H2D): it doesn't fit another printer's extruder count, so it isn't carried."""
     return isinstance(value, list) and len(value) > 1

@@ -2,6 +2,7 @@
 pack_rule (split | together | solo | locked) and source_hash. Idempotent."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 61
 name = "project_item_kinds"
@@ -14,17 +15,17 @@ _COLUMNS = (
 )
 
 
-async def _cols(conn) -> set[str]:
+async def _cols(conn: AsyncConnection) -> set[str]:
     return {r[1] for r in (await conn.execute(text("PRAGMA table_info(project_items)"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     for col, ddl in _COLUMNS:
         if col not in await _cols(conn):
             await conn.execute(text(f"ALTER TABLE project_items ADD COLUMN {col} {ddl}"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     for col, _ in reversed(_COLUMNS):
         if col in await _cols(conn):
             await conn.execute(text(f"ALTER TABLE project_items DROP COLUMN {col}"))
