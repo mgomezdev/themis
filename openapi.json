@@ -4550,6 +4550,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "tag",
               "title": "Tag Id"
             }
           }
@@ -7429,6 +7430,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "group",
               "title": "Group Id"
             }
           }
@@ -7489,6 +7491,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "group",
               "title": "Group Id"
             }
           }
@@ -8272,6 +8275,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project-item",
               "title": "Item Id"
             }
           }
@@ -8335,6 +8339,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project-item",
               "title": "Item Id"
             }
           }
@@ -9006,6 +9011,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "project-item",
               "title": "Item Id"
             }
           }
@@ -9169,6 +9175,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "payment",
               "title": "Payment Id"
             }
           }
@@ -9233,6 +9240,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "payment",
               "title": "Payment Id"
             }
           }
@@ -12538,6 +12546,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "tag",
               "title": "Tag Id"
             }
           }
@@ -12594,6 +12603,7 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "x-id-kind": "tag",
               "title": "Tag Id"
             }
           }
@@ -15968,7 +15978,8 @@
           },
           "project_item_id": {
             "type": "integer",
-            "title": "Project Item Id"
+            "title": "Project Item Id",
+            "x-id-kind": "project-item"
           },
           "file_name": {
             "anyOf": [
@@ -16338,7 +16349,8 @@
           },
           "tag_id": {
             "type": "integer",
-            "title": "Tag Id"
+            "title": "Tag Id",
+            "x-id-kind": "tag"
           }
         },
         "type": "object",
@@ -17058,7 +17070,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "group"
           },
           "pool": {
             "anyOf": [
@@ -17141,7 +17154,8 @@
           },
           "group_id": {
             "type": "integer",
-            "title": "Group Id"
+            "title": "Group Id",
+            "x-id-kind": "group"
           },
           "uploaded_file_id": {
             "type": "integer",
@@ -17359,7 +17373,8 @@
         "properties": {
           "group_ids": {
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "x-id-kind": "group"
             },
             "type": "array",
             "title": "Group Ids"
@@ -17375,7 +17390,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "group"
           },
           "project_id": {
             "type": "integer",
@@ -17854,7 +17870,8 @@
         "properties": {
           "project_item_id": {
             "type": "integer",
-            "title": "Project Item Id"
+            "title": "Project Item Id",
+            "x-id-kind": "project-item"
           },
           "quantity": {
             "type": "integer",
@@ -19093,7 +19110,8 @@
           "sliced_version_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "sliced-version"
               },
               {
                 "type": "null"
@@ -19693,7 +19711,8 @@
           "sliced_version_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "sliced-version"
               },
               {
                 "type": "null"
@@ -20162,7 +20181,8 @@
           "sliced_version_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "sliced-version"
               },
               {
                 "type": "null"
@@ -20619,7 +20639,8 @@
           "sliced_version_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "sliced-version"
               },
               {
                 "type": "null"
@@ -21052,7 +21073,8 @@
           "sliced_version_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "sliced-version"
               },
               {
                 "type": "null"
@@ -23037,7 +23059,8 @@
           "project_item_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project-item"
               },
               {
                 "type": "null"
@@ -23622,7 +23645,8 @@
         "properties": {
           "project_item_id": {
             "type": "integer",
-            "title": "Project Item Id"
+            "title": "Project Item Id",
+            "x-id-kind": "project-item"
           },
           "quantity_failed": {
             "type": "integer",
@@ -23640,7 +23664,8 @@
         "properties": {
           "project_item_id": {
             "type": "integer",
-            "title": "Project Item Id"
+            "title": "Project Item Id",
+            "x-id-kind": "project-item"
           },
           "quantity_failed": {
             "type": "integer",
@@ -23802,7 +23827,8 @@
         "properties": {
           "project_item_id": {
             "type": "integer",
-            "title": "Project Item Id"
+            "title": "Project Item Id",
+            "x-id-kind": "project-item"
           },
           "quantity_failed": {
             "type": "integer",
@@ -23885,7 +23911,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "payment"
           },
           "project_id": {
             "type": "integer",
@@ -24562,7 +24589,8 @@
         "properties": {
           "project_item_id": {
             "type": "integer",
-            "title": "Project Item Id"
+            "title": "Project Item Id",
+            "x-id-kind": "project-item"
           },
           "file_name": {
             "type": "string",
@@ -27969,7 +27997,8 @@
           "group_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "group"
               },
               {
                 "type": "null"
@@ -27988,7 +28017,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "project-item"
           },
           "project_id": {
             "type": "integer",
@@ -28067,7 +28097,8 @@
           "group_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "group"
               },
               {
                 "type": "null"
@@ -28253,7 +28284,8 @@
           "group_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "group"
               },
               {
                 "type": "null"
@@ -29892,7 +29924,8 @@
           "sliced_version_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "sliced-version"
               },
               {
                 "type": "null"
@@ -29917,7 +29950,8 @@
           "pool_group_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "group"
               },
               {
                 "type": "null"
@@ -29992,7 +30026,8 @@
         "properties": {
           "group_id": {
             "type": "integer",
-            "title": "Group Id"
+            "title": "Group Id",
+            "x-id-kind": "group"
           },
           "name": {
             "type": "string",
@@ -30295,7 +30330,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "project-item"
           },
           "sort_order": {
             "type": "integer",
@@ -30504,7 +30540,8 @@
           "group_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "group"
               },
               {
                 "type": "null"
@@ -30515,7 +30552,8 @@
           "item_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "project-item"
               },
               {
                 "type": "null"
@@ -30774,7 +30812,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "sliced-version"
           },
           "file_id": {
             "type": "integer",
@@ -30948,7 +30987,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "sliced-version"
           },
           "source_file_id": {
             "anyOf": [
@@ -31106,7 +31146,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "type": "integer",
+                  "x-id-kind": "project-item"
                 },
                 "type": "array"
               },
@@ -31131,7 +31172,8 @@
           "group_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "x-id-kind": "group"
               },
               {
                 "type": "null"
@@ -32010,7 +32052,8 @@
         "properties": {
           "tag_id": {
             "type": "integer",
-            "title": "Tag Id"
+            "title": "Tag Id",
+            "x-id-kind": "tag"
           }
         },
         "type": "object",
@@ -32046,7 +32089,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "tag"
           },
           "name": {
             "type": "string",
@@ -32113,7 +32157,8 @@
         "properties": {
           "id": {
             "type": "integer",
-            "title": "Id"
+            "title": "Id",
+            "x-id-kind": "tag"
           },
           "name": {
             "type": "string",

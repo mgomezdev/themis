@@ -35,7 +35,7 @@ from ...services.library_store import (
 from ...services.print_artifacts import sliced_kind
 from ...services.queue_engine import queue_engine
 from ...services.providers.slicing import slicing_provider_for
-from ...ids import FileId
+from ...ids import FileId, TagId
 from ..schemas.files import (
     EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
     FolderPathOut, LibraryFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
@@ -647,7 +647,7 @@ async def _refuse_if_in_use(session: AsyncSession, f: UploadedFile) -> None:
 # ---------- tag assign / unassign ----------
 
 class TagAssign(BaseModel):
-    tag_id: int
+    tag_id: TagId
 
 
 @router.post(
@@ -677,7 +677,7 @@ async def add_file_tag(file_id: FileId, body: TagAssign,
 
 @router.delete("/{file_id}/tags/{tag_id}", summary="Remove tag from file", response_model=FileTagLinkOut,
               dependencies=[Depends(require_scope("files:write"))])
-async def remove_file_tag(file_id: FileId, tag_id: int,
+async def remove_file_tag(file_id: FileId, tag_id: TagId,
                           session: AsyncSession = Depends(get_session)) -> dict:
     """Remove a tag from a file. Idempotent — no error if the tag is not assigned."""
     link = (await session.execute(

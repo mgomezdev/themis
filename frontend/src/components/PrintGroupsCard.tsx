@@ -8,7 +8,7 @@ import { SliceOverridesEditor } from './SliceOverridesEditor';
 import type { ApiPrinter } from '../api/printers';
 import { isModelKey, modelLabelOf, printersOfKey, ANY_KEY } from './ModelTargets';
 import { PrinterTargetPicker, toggleKey, useEnabledPrinters } from './PrinterTargetPicker';
-import type { PrinterId, ProjectId } from '../api/ids';
+import { asGroupId, type GroupId, type PrinterId, type ProjectId, type ProjectItemId } from '../api/ids';
 
 /**
  * A project's print groups (BIZ-360), in queue order: each group's eligible printers (one badge per target) with a process
@@ -106,7 +106,7 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
   group: ProjectGroup; index: number; count: number; groups: ProjectGroup[]; printers: ApiPrinter[]; items: ProjectItem[];
   scoped?: boolean;     // the Builder's Groups tab: the banner shows the items and sets the order
   onPatch: (body: ProjectGroupPatch) => void; onMove: (by: number) => void; onDelete: () => void;
-  onMoveItem: (itemId: number, groupId: number) => void;
+  onMoveItem: (itemId: ProjectItemId, groupId: GroupId) => void;
 }) {
   const [name, setName] = useSaved(group.name, group.name);
   const [env, setEnv] = useSaved({ x: group.envelope_x?.toString() ?? '', y: group.envelope_y?.toString() ?? '' },
@@ -237,7 +237,7 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
               <span className="grow">{it.file_name} × {it.quantity}</span>
               {groups.length > 1 && (
                 <select className="select" aria-label={`Group for ${it.file_name}`} value={group.id}
-                        onChange={e => onMoveItem(it.id, Number(e.target.value))} style={{ maxWidth: 200 }}>
+                        onChange={e => onMoveItem(it.id, asGroupId(Number(e.target.value)))} style={{ maxWidth: 200 }}>
                   {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                 </select>
               )}

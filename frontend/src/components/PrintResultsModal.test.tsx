@@ -4,9 +4,9 @@ import { PrintResultsModal } from './PrintResultsModal';
 import { closeoutProblem } from './closeout';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { PlateResults } from '../api/printers';
-import { asJobId, asProjectId } from '../api/ids';
+import { asJobId, asProjectId, asProjectItemId } from '../api/ids';
 
-const PARTS = [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 2 }, { project_item_id: 51, file_name: 'Lid.stl', quantity: 1 }];
+const PARTS = [{ project_item_id: asProjectItemId(50), file_name: 'Bracket.stl', quantity: 2 }, { project_item_id: asProjectItemId(51), file_name: 'Lid.stl', quantity: 1 }];
 const LABELS = ['bracket_id_0_copy_0', 'bracket_id_0_copy_1', 'lid_id_1_copy_0'];
 const square = (x: number): [number, number][] => [[x, 10], [x + 20, 10], [x + 20, 30], [x, 30]];
 const objects = (skipped: string[] = []) => LABELS.map((label, i) => ({
@@ -49,8 +49,8 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
-      { label: LABELS[0], state: 'failed', project_item_id: 50 },
-      { label: LABELS[2], state: 'not_printed', project_item_id: 51 }] }));
+      { label: LABELS[0], state: 'failed', project_item_id: asProjectItemId(50) },
+      { label: LABELS[2], state: 'not_printed', project_item_id: asProjectItemId(51) }] }));
   });
 
   it('setting an object back to Succeeded unmarks it', async () => {
@@ -85,7 +85,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.change(panel(LABELS[1]!).getByRole('combobox'), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false,
-      objects: [{ label: LABELS[1], state: 'not_printed', project_item_id: 50 }] }));
+      objects: [{ label: LABELS[1], state: 'not_printed', project_item_id: asProjectItemId(50) }] }));
   });
 
   it('"Whole plate failed" marks everything red with no picks; an edit after it keeps the others red', async () => {
@@ -112,23 +112,23 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(posted(api, 1)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
-      { label: LABELS[0], state: 'failed', project_item_id: 50 },
-      { label: LABELS[1], state: 'failed', project_item_id: 50 },
-      { label: LABELS[2], state: 'not_printed', project_item_id: 51 },
+      { label: LABELS[0], state: 'failed', project_item_id: asProjectItemId(50) },
+      { label: LABELS[1], state: 'failed', project_item_id: asProjectItemId(50) },
+      { label: LABELS[2], state: 'not_printed', project_item_id: asProjectItemId(51) },
     ] }));
   });
 
   it('on a failed print, marking the usable object succeeded credits only that one (a one-part plate needs no picks)', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });
-    const one = [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 3 }];
+    const one = [{ project_item_id: asProjectItemId(50), file_name: 'Bracket.stl', quantity: 3 }];
     render(<PrintResultsModal printerId="1" pending={pending({ print_failed: true, parts: one })}
                               onClose={() => {}} onDone={() => {}} />);
     fireEvent.click(row(LABELS[1]!));
     fireEvent.click(panel(LABELS[1]!).getByRole('button', { name: 'Succeeded' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
-      { label: LABELS[0], state: 'failed', project_item_id: 50 },
-      { label: LABELS[2], state: 'failed', project_item_id: 50 },
+      { label: LABELS[0], state: 'failed', project_item_id: asProjectItemId(50) },
+      { label: LABELS[2], state: 'failed', project_item_id: asProjectItemId(50) },
     ] }));
   });
 
@@ -190,7 +190,7 @@ describe('PrintResultsModal: late report mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save results' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(onSubmit).toHaveBeenCalledWith({ whole_plate_failed: false,
-      objects: [{ label: LABELS[0], state: 'not_printed', project_item_id: 50 }] });
+      objects: [{ label: LABELS[0], state: 'not_printed', project_item_id: asProjectItemId(50) }] });
     expect(api.calls).toEqual([]);
   });
 
@@ -208,7 +208,7 @@ describe('job closeout API (History wiring)', () => {
   it('posts the closeout to /jobs/{id}/results and surfaces a 409 detail', async () => {
     const { reportJobResults } = await import('../api/queue');
     const api = stubFetch({ 'POST /api/v1/jobs/9/results': new Reply(409, { detail: 'Its parts are already being reprinted' }) });
-    const closeout = { objects: [{ label: 'a', state: 'failed' as const, project_item_id: 1 }], whole_plate_failed: false };
+    const closeout = { objects: [{ label: 'a', state: 'failed' as const, project_item_id: asProjectItemId(1) }], whole_plate_failed: false };
     await expect(reportJobResults(asJobId(9), closeout)).rejects.toThrow('Its parts are already being reprinted');
     expect(api.to('POST', '/api/v1/jobs/9/results')[0]!.body).toEqual(closeout);
   });

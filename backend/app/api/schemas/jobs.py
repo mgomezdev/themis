@@ -8,7 +8,7 @@ from ...enums import EstimateStatus, JobStatus
 from .common import ApiModel, JsonObject, Number, OpenModel
 from ...services.providers.contract import OverrideKind
 from .printers import HeldPart
-from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
+from ...ids import FileId, GroupId, JobId, OrderId, PrinterId, ProjectId, ProjectItemId, SlicedVersionId
 
 
 class JobOut(ApiModel):
@@ -46,7 +46,7 @@ class JobOut(ApiModel):
     save_slice: bool
     save_slice_name: str | None
     allow_cached_slice: bool
-    sliced_version_id: int | None
+    sliced_version_id: SlicedVersionId | None
     slice_cache_info: JsonObject | None
     # BIZ-404: the recorded plate closeout ({"objects": {label: {state, project_item_id, skipped}}, "whole_plate_failed",
     # "snapshot", "at"}); `snapshot` true = GET /jobs/{id}/closeout/snapshot serves its plate image.
@@ -214,7 +214,7 @@ class JobResultsOut(ApiModel):
 
 
 class OutcomeFailureOut(ApiModel):
-    project_item_id: int
+    project_item_id: ProjectItemId
     quantity_failed: int
 
 
@@ -257,9 +257,9 @@ class QueueJobOut(ApiModel):
     save_slice: bool
     save_slice_name: str | None
     allow_cached_slice: bool
-    sliced_version_id: int | None
+    sliced_version_id: SlicedVersionId | None
     slice_cache_info: JsonObject | None
-    pool_group_id: int | None
+    pool_group_id: GroupId | None
     materials: list[str]
     eligible_printers: list[EligiblePrinterOut]
     model_targets: list[ModelTargetOut]
@@ -267,7 +267,7 @@ class QueueJobOut(ApiModel):
 
 
 class QueuePoolOut(ApiModel):
-    group_id: int
+    group_id: GroupId
     name: str
     project_id: ProjectId
     project_name: str | None
@@ -286,9 +286,9 @@ class SlicerSendCreated(OpenModel):
     only for its kind (serve with `response_model_exclude_unset=True`); a stored record may carry more, which pass through."""
     job_id: JobId | None = None
     file_id: FileId | None = None
-    item_ids: list[int] | None = None
+    item_ids: list[ProjectItemId] | None = None
     project_id: ProjectId | None = None
-    group_id: int | None = None
+    group_id: GroupId | None = None
     job_ids: list[JobId] | None = None
 
 

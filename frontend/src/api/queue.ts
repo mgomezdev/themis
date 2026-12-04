@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import type { Closeout, PlateResults } from './printers';
-import type { FileId, JobId, OrderId, PrinterId, ProjectId } from './ids';
+import type { FileId, JobId, OrderId, PrinterId, ProjectId, ProjectItemId } from './ids';
 
 export type ApiPlate = Schemas['PlateOut'];
 
@@ -288,7 +288,7 @@ export async function completeJobManually(
 
 export async function markJobOutcome(
   jobId: JobId,
-  failures: { project_item_id: number; quantity_failed: number }[],
+  failures: { project_item_id: ProjectItemId; quantity_failed: number }[],
 ): Promise<Pick<Schemas['JobOutcomeOut'], 'failures'>> {
   return request(api.PUT('/api/v1/jobs/{job_id}/outcome', { params: { path: { job_id: jobId } }, body: { failures } }));
 }

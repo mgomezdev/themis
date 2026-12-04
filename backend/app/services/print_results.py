@@ -18,6 +18,7 @@ from ..database import rows_affected
 from ..models import Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, UploadedFile
 from . import project_groups
 from ..enums import JobStatus
+from ..ids import ProjectId, ProjectItemId
 
 DEFAULT_RETRY_LIMIT = 2
 logger = logging.getLogger(__name__)
@@ -326,7 +327,7 @@ async def failure_log(session: AsyncSession, project_id: int) -> list[dict]:
     } for jif, pi, job in rows]
 
 
-async def resolve_held(session: AsyncSession, project_id: int, item_id: int, action: str) -> dict:
+async def resolve_held(session: AsyncSession, project_id: ProjectId, item_id: ProjectItemId, action: str) -> dict:
     """Reprint (requeue on the printers its last failed job could use) or Drop the parts held for a person."""
     item = await session.get(ProjectItem, item_id)
     if item is None or item.project_id != project_id:

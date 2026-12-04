@@ -3,6 +3,7 @@ import { markPlateCleared, type Closeout, type ObjectMark, type PlateResults } f
 import { PlateMap } from './plateMap/PlateMap';
 import type { Plate } from './plateMap/layout';
 import { CLOSEOUT_STATES, closeoutProblem, type Mark, type Marked } from './closeout';
+import { asProjectItemId, type ProjectItemId } from '../api/ids';
 
 /**
  * Plate closeout (BIZ-404, replacing BIZ-364's per-part counts): the plate as the slicer laid it out. Every object starts
@@ -46,7 +47,7 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
   const whole = (failed: boolean) => { setWholeFailed(failed); setMarks({}); setSelected(null); };
   /** Set one object. An edit after "whole plate failed" leaves whole-plate mode with every other object still failed,
    *  so marking the usable ones succeeded credits only those. */
-  const setObject = (label: string, state: Mark | 'ok', part?: number | null) => {
+  const setObject = (label: string, state: Mark | 'ok', part?: ProjectItemId | null) => {
     const base: Record<string, Marked> = wholeFailed
       ? Object.fromEntries(pending.objects.map(o => [o.label, { state: 'failed', part: onlyPart }]))
       : marks;
@@ -112,7 +113,7 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
               ))}
               {pending.project_job && current && (
                 <select className="input" aria-label={`Part for ${obj.label}`} value={current.part ?? ''} style={{ minWidth: 160 }}
-                        onChange={e => setObject(obj.label, current.state, e.target.value === '' ? null : Number(e.target.value))}>
+                        onChange={e => setObject(obj.label, current.state, e.target.value === '' ? null : asProjectItemId(Number(e.target.value)))}>
                   <option value="">Which part was it?</option>
                   {pending.parts.map(p => (
                     <option key={p.project_item_id} value={p.project_item_id}>{p.file_name} × {p.quantity}</option>
