@@ -2,6 +2,7 @@ import type { FilamentAsk } from '../lib/filamentAsk';
 import { useCallback, useEffect, useState } from 'react';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
+import type { OrderType } from './orders';
 
 const request = makeRequest(statusAndText);
 
@@ -20,7 +21,6 @@ export type ProjectPart = Schemas['ProjectPartOut'];   // `unit_cost`: cost of o
 
 export type PaymentStatus = Schemas['ProjectOut']['payment_status'];
 
-// `order_type` is "internal" | "customer" but nothing validates it, so it stays a string.
 export type Project = Refine<Schemas['ProjectOut'], { items: ProjectItem[] }>;
 
 export type GenerateOut = Schemas['GenerateOut'];
@@ -28,7 +28,7 @@ export type GenerateOut = Schemas['GenerateOut'];
 export interface ProjectCreate {
   name: string;
   customer?: string;
-  order_type?: string;
+  order_type?: OrderType;
   on_hold?: boolean;
   due_date?: string | null;
   notes?: string | null;

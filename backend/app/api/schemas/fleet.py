@@ -4,6 +4,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number, OpenModel
+from .literals import Severity
 
 
 class FleetPrinterOut(OpenModel):
@@ -48,7 +49,7 @@ class FleetPrinterOut(OpenModel):
     cover_url: str | None = None
     # fleet-level decoration
     alarm_count: int
-    alarm_severity: str | None
+    alarm_severity: Severity | None
     waived_parts: int
     waiver_flag: bool
     waiver_stopped: bool

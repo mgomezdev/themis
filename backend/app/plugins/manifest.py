@@ -11,6 +11,7 @@ from typing import Any, Callable, Literal, get_args
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from ..closed_values import coerce_closed
 from ..eventing.definitions import EVENT_NAME_RE, EventDef, EventSubscription
 from .capabilities import CORE
 from .capabilities.definition import CAP_ID_RE, CapabilityDef
@@ -21,6 +22,8 @@ Renderer = Literal["default", "schema", "component"]
 UiMode = Literal["section", "page"]
 NavPlacement = Literal["settings", "main"]
 RENDERERS: tuple[str, ...] = get_args(Renderer)
+UI_MODES: tuple[str, ...] = get_args(UiMode)
+NAV_PLACEMENTS: tuple[str, ...] = get_args(NavPlacement)
 
 
 class PluginError(Exception):
@@ -53,6 +56,12 @@ class UiContribution:
     # True: the settings page probes `POST /plugins/{id}/test` on load and shows the named `state` (unconfigured / unavailable /
     # healthy) as a persistent pill. Only for plugins whose test is cheap and read-only.
     connection_status: bool = False
+
+    def __post_init__(self) -> None:
+        # Cosmetic fields: a plugin that names an unknown one still loads, with the documented default (a collapsible section under
+        # Settings -> Plugins) and a one-time warning, rather than being refused over where its page appears.
+        object.__setattr__(self, "mode", coerce_closed(self.mode, UI_MODES, "section", what="plugin ui.mode"))
+        object.__setattr__(self, "nav_placement", coerce_closed(self.nav_placement, NAV_PLACEMENTS, "settings", what="plugin ui.nav_placement"))
 
 
 _MODEL_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")

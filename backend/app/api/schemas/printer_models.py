@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .common import ApiModel, Number
-from .literals import ModelDormantReason
+from .literals import Flow, ModelDormantReason
 
 
 class PrinterModelOut(ApiModel):
@@ -32,7 +32,7 @@ class SlicerMappingOut(ApiModel):
     model_uuid: str
     provider_plugin_id: str
     nozzle_diameter_mm: Number
-    flow: str                           # written from a slicing provider's variant, which is not validated
+    flow: Flow
     machine_profile: str
     is_default: bool
 
@@ -40,7 +40,7 @@ class SlicerMappingOut(ApiModel):
 class MachineCandidateOut(ApiModel):
     name: str
     nozzle_diameter_mm: Number | None
-    flow: str
+    flow: Flow
     ref: str
     confidence: Number
     match_reason: str
@@ -49,7 +49,7 @@ class MachineCandidateOut(ApiModel):
 class NozzleVariantOut(ApiModel):
     name: str
     nozzle_diameter_mm: Number | None
-    flow: str
+    flow: Flow
     ref: str
     is_default_guess: bool
 

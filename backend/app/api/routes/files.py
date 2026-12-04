@@ -32,6 +32,7 @@ from ...services.artifact_store import (
 from ...services.library_store import (
     folder_key, get_filecache_store, get_library_store, is_reserved_name, join_key, key_name, move_unique, unique_key, with_local_path,
 )
+from ...services.print_artifacts import sliced_kind
 from ...services.queue_engine import queue_engine
 from ...services.providers.slicing import slicing_provider_for
 from ..schemas.files import (
@@ -746,7 +747,7 @@ async def list_sliced_versions(
         stale, reasons = slice_cache.staleness(v.preset_content_hash, v.slicer_version, fingerprints.get(fkey, unknown))
         overrides = {k: val for k, val in (v.extra_config or {}).items() if k != "curr_bed_type"}
         out.append({
-            "id": v.id, "file_id": f.id, "name": f.original_filename, "kind": file_kind(f.original_filename),
+            "id": v.id, "file_id": f.id, "name": f.original_filename, "kind": sliced_kind(v.artifact_kind),
             "plate_number": v.plate_number, "machine_preset": v.machine_preset, "process_preset": v.process_preset,
             "filament_presets": v.filament_presets, "filament_type": v.filament_type,
             "filament_color": v.filament_color, "bed_type": (v.extra_config or {}).get("curr_bed_type"),

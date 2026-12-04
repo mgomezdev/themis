@@ -12,6 +12,7 @@ from ...models import MaintenanceItem, MaintenanceTrigger, Printer, PrinterMaint
 from ...services import maintenance_service
 from ...services.maintenance_service import COMMON_MAINTENANCE_TEMPLATES
 from ..schemas.common import DeletedOut
+from ..schemas.literals import CalendarUnit
 from ..schemas.maintenance import (
     DueStatusOut, MaintenanceDoneOut, MaintenanceItemOut, MaintenanceTemplateOut,
 )
@@ -25,7 +26,7 @@ VALID_TRIGGER_TYPES = ("calendar", "job_time", "job_count")
 class TriggerIn(BaseModel):
     trigger_type: str
     amount: float
-    unit: str | None = None
+    unit: CalendarUnit | None = None
 
 
 class MaintenanceItemCreate(BaseModel):

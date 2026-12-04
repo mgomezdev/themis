@@ -67,6 +67,15 @@ CASES = [
     ("PendingPrinterRemapOut", "options_kind", lit.PrinterRemapKind), ("PendingJobRemapOut", "options_kind", lit.JobRemapKind),
     ("PendingWriteOut", "source", lit.PendingWriteSource), ("PendingWriteOut", "status", lit.PendingWriteStatus),
     ("TriggerOut", "trigger_type", lit.TriggerType), ("MaintenanceItemOut", "scope", lit.MaintenanceScope),
+    # Y6: open-set strings validated where they enter (tests/test_open_string_boundaries.py)
+    ("AlarmOut", "severity", lit.Severity), ("AlarmPrinterSummaryOut", "worst", lit.Severity), ("AlarmSummaryOut", "worst", lit.Severity),
+    ("FleetPrinterOut", "alarm_severity", lit.Severity),
+    ("PluginUiOut", "mode", lit.UiMode), ("PluginUiOut", "nav_placement", lit.NavPlacement),
+    ("PluginProvideOut", "mode", lit.CapabilityMode), ("CapabilityOut", "mode", lit.CapabilityMode),
+    ("OrderOut", "order_type", lit.OrderType), ("ProjectOut", "order_type", lit.OrderType),
+    ("TriggerOut", "unit", lit.CalendarUnit), ("TemplateTriggerOut", "unit", lit.CalendarUnit),
+    ("SlicedVersionOut", "kind", lit.SlicedKind),
+    ("SlicerMappingOut", "flow", lit.Flow), ("MachineCandidateOut", "flow", lit.Flow), ("NozzleVariantOut", "flow", lit.Flow),
 ]
 
 

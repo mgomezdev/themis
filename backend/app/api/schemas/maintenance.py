@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from .common import ApiModel, Number
-from .literals import MaintenanceScope, TriggerType
+from .literals import CalendarUnit, MaintenanceScope, TriggerType
 
 
 class TriggerOut(ApiModel):
     id: int
     trigger_type: TriggerType
     amount: Number
-    unit: str | None
+    unit: CalendarUnit | None
 
 
 class MaintenanceItemOut(ApiModel):
@@ -26,7 +26,7 @@ class MaintenanceItemOut(ApiModel):
 class TemplateTriggerOut(ApiModel):
     trigger_type: TriggerType
     amount: Number
-    unit: str | None
+    unit: CalendarUnit | None
 
 
 class MaintenanceTemplateOut(ApiModel):

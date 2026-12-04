@@ -9,7 +9,7 @@ from pydantic import JsonValue
 
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
-from .literals import ItemKind, PackRule, PaymentStatus, ProjectStage, ReviewLevel, ReviewTab
+from .literals import ItemKind, OrderType, PackRule, PaymentStatus, ProjectStage, ReviewLevel, ReviewTab
 
 
 class ProjectItemOut(ApiModel):
@@ -70,7 +70,7 @@ class ProjectOut(ApiModel):
     id: int
     name: str
     customer: str
-    order_type: str
+    order_type: OrderType
     on_hold: bool
     due_date: str | None
     notes: str | None

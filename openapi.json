@@ -12618,6 +12618,12 @@
           },
           "severity": {
             "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "fatal"
+            ],
             "title": "Severity"
           },
           "message": {
@@ -12711,6 +12717,12 @@
           },
           "worst": {
             "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "fatal"
+            ],
             "title": "Worst"
           }
         },
@@ -12777,7 +12789,13 @@
           "worst": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
               },
               {
                 "type": "null"
@@ -13599,6 +13617,12 @@
           },
           "mode": {
             "type": "string",
+            "enum": [
+              "exclusive",
+              "routed",
+              "choose_one",
+              "fan_out"
+            ],
             "title": "Mode"
           },
           "dormant_default": {
@@ -16685,7 +16709,13 @@
           "alarm_severity": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
               },
               {
                 "type": "null"
@@ -21799,6 +21829,10 @@
           },
           "flow": {
             "type": "string",
+            "enum": [
+              "standard",
+              "high_flow"
+            ],
             "title": "Flow"
           },
           "ref": {
@@ -22102,6 +22136,10 @@
           },
           "flow": {
             "type": "string",
+            "enum": [
+              "standard",
+              "high_flow"
+            ],
             "title": "Flow",
             "default": "standard"
           },
@@ -22772,6 +22810,10 @@
           },
           "flow": {
             "type": "string",
+            "enum": [
+              "standard",
+              "high_flow"
+            ],
             "title": "Flow"
           },
           "ref": {
@@ -22884,6 +22926,10 @@
         "properties": {
           "order_type": {
             "type": "string",
+            "enum": [
+              "customer",
+              "internal"
+            ],
             "title": "Order Type"
           },
           "customer": {
@@ -22999,6 +23045,10 @@
           },
           "order_type": {
             "type": "string",
+            "enum": [
+              "customer",
+              "internal"
+            ],
             "title": "Order Type"
           },
           "customer": {
@@ -23239,7 +23289,11 @@
           "order_type": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "customer",
+                  "internal"
+                ]
               },
               {
                 "type": "null"
@@ -24909,6 +24963,12 @@
           },
           "mode": {
             "type": "string",
+            "enum": [
+              "exclusive",
+              "routed",
+              "choose_one",
+              "fan_out"
+            ],
             "title": "Mode"
           },
           "status": {
@@ -25209,6 +25269,10 @@
         "properties": {
           "mode": {
             "type": "string",
+            "enum": [
+              "section",
+              "page"
+            ],
             "title": "Mode"
           },
           "nav_label": {
@@ -25217,6 +25281,10 @@
           },
           "nav_placement": {
             "type": "string",
+            "enum": [
+              "settings",
+              "main"
+            ],
             "title": "Nav Placement"
           },
           "nav_icon": {
@@ -27424,6 +27492,10 @@
           },
           "order_type": {
             "type": "string",
+            "enum": [
+              "customer",
+              "internal"
+            ],
             "title": "Order Type",
             "default": "internal"
           },
@@ -28247,6 +28319,10 @@
           },
           "order_type": {
             "type": "string",
+            "enum": [
+              "customer",
+              "internal"
+            ],
             "title": "Order Type"
           },
           "on_hold": {
@@ -28782,7 +28858,11 @@
           "order_type": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "customer",
+                  "internal"
+                ]
               },
               {
                 "type": "null"
@@ -30458,6 +30538,10 @@
           },
           "kind": {
             "type": "string",
+            "enum": [
+              "gcode",
+              "gcode_3mf"
+            ],
             "title": "Kind"
           },
           "plate_number": {
@@ -30715,6 +30799,10 @@
           },
           "flow": {
             "type": "string",
+            "enum": [
+              "standard",
+              "high_flow"
+            ],
             "title": "Flow"
           },
           "machine_profile": {
@@ -31823,7 +31911,13 @@
           "unit": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "hours",
+                  "days",
+                  "weeks",
+                  "months"
+                ]
               },
               {
                 "type": "null"
@@ -31959,7 +32053,13 @@
           "unit": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "hours",
+                  "days",
+                  "weeks",
+                  "months"
+                ]
               },
               {
                 "type": "null"
@@ -32004,7 +32104,13 @@
           "unit": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "hours",
+                  "days",
+                  "weeks",
+                  "months"
+                ]
               },
               {
                 "type": "null"

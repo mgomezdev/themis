@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ._filament_ask import AskFields, ask_out
 from ..schemas.common import DeletedOut
-from ..schemas.literals import ItemKind, PackRule
+from ..schemas.literals import ItemKind, OrderType, PackRule
 from ..schemas.projects import ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
@@ -68,7 +68,7 @@ def _slugify(name: str) -> str:
 class ProjectCreate(BaseModel):
     name: str
     customer: str = ""
-    order_type: str = "internal"   # "customer" | "internal"
+    order_type: OrderType = "internal"
     on_hold: bool = False
     due_date: Optional[str] = None
     notes: Optional[str] = None
@@ -102,7 +102,7 @@ class ProjectCreate(BaseModel):
 class ProjectPatch(BaseModel):
     name: Optional[str] = None
     customer: Optional[str] = None
-    order_type: Optional[str] = None
+    order_type: Optional[OrderType] = None
     on_hold: Optional[bool] = None
     due_date: Optional[str] = None
     notes: Optional[str] = None

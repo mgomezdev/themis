@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Generic, Literal, TypeVar
+from typing import Generic, Literal, TypeVar, get_args
+
+from ...closed_values import coerce_closed
 
 # Dotted lowercase segments; a segment may start with a digit ("3mf.construct", the contract name from BIZ-248).
 CAP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_]*(\.[a-z0-9][a-z0-9_]*)+$")
@@ -15,6 +17,7 @@ P = TypeVar("P")
 # the provider bound to its resource. choose_one: every enabled provider is built, one eligible provider is picked per
 # operation (per-resource preference -> capability default -> blocked). fan_out: every enabled provider receives each event.
 Mode = Literal["exclusive", "routed", "choose_one", "fan_out"]
+MODES: tuple[str, ...] = get_args(Mode)
 BUILDS_ALL: frozenset[str] = frozenset({"routed", "choose_one", "fan_out"})    # modes where every enabled provider is built
 
 
@@ -32,6 +35,11 @@ class CapabilityDef:
     mode: Mode = "exclusive"
     # Typing contract: a `runtime_checkable` Protocol the serving part must satisfy (checked when the instance is built).
     protocol: type | None = None
+
+    def __post_init__(self) -> None:
+        # A plugin-defined capability declares its mode; an unknown one is served as "exclusive" (one selected provider: the documented
+        # default and the narrowest behaviour) with a one-time warning, instead of refusing the plugin.
+        object.__setattr__(self, "mode", coerce_closed(self.mode, MODES, "exclusive", what="capability mode"))
 
 
 @dataclass(frozen=True)
