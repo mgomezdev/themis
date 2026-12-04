@@ -3,7 +3,7 @@ plugin manifests. Core resolves legacy printer-type aliases from plugin declarat
 from __future__ import annotations
 
 from dataclasses import asdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Iterator
 from collections.abc import Iterable
 from typing import Any, cast
 
@@ -11,19 +11,19 @@ from ..plugins import get_plugin, registered_plugins
 from ..plugins.host import plugin_host
 from ..plugins.manifest import PrinterModel, PluginManifest
 
-class _LegacyIdentities(Mapping):
+class _LegacyIdentities(Mapping[str, tuple[str, str, str]]):
     """Compatibility aliases belong to their declaring plugins, including late registrations."""
-    def _entries(self):
+    def _entries(self) -> dict[str, tuple[str, str, str]]:
         return {key: (manifest.id, *identity) for manifest in registered_plugins()
                 for key, identity in manifest.legacy_printer_types.items()}
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return iter(self._entries())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._entries())
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: str) -> tuple[str, str, str]:
         return self._entries()[key]
 
 

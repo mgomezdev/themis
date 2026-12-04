@@ -18,9 +18,11 @@ def install_ws_schemas(app: FastAPI) -> None:
         spec = default_openapi()
         generated = WS_MESSAGE_ADAPTER.json_schema(ref_template="#/components/schemas/{model}", mode="validation")
         schemas: dict[str, Any] = spec.setdefault("components", {}).setdefault("schemas", {})
-        for name, schema in generated.pop("$defs", {}).items():
-            schemas.setdefault(name, schema)
-        schemas["WsMessage"] = {"title": "WsMessage", "description": "A frame of the live /ws feed.", **generated}
+        wanted = {**generated.pop("$defs", {}), "WsMessage": {"title": "WsMessage", "description": "A frame of the live /ws feed.", **generated}}
+        for name, schema in wanted.items():
+            # The spec is cached and this runs on every call: a repeat finds its own schema, a different one under the name is a clash.
+            if schemas.setdefault(name, schema) != schema:
+                raise RuntimeError(f"/ws schema {name!r} collides with a different schema of the same name in openapi.json")
         return spec
 
     app.openapi = openapi  # type: ignore[method-assign]

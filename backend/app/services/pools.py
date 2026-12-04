@@ -17,19 +17,21 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import Job, JobItemFailure, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, UploadedFile
 from . import filament_matching, part_waivers, project_groups
 from .library_store import get_library_store
-from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter
+from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter, ProjectConstructor
 from ..enums import JobStatus
 from ..ids import GroupId, JobId, PrinterId
+from typing import Any
+from .artifact_store import ArtifactStore
 
 POOL = "pool"
 
 
-def poolable(item) -> bool:
+def poolable(item: ProjectItem) -> bool:
     return (item.kind or "stl") in ("stl", "3mf_object", "3mf_plate") and (item.pack_rule or "split") in ("split", "together")
 
 
@@ -73,7 +75,7 @@ async def active_pools(session: AsyncSession) -> list[ProjectGroup]:
         .order_by(ProjectGroup.queue_position))).scalars().all())
 
 
-def _ask(item):
+def _ask(item: ProjectItem) -> SimpleNamespace:
     return SimpleNamespace(ask_manufacturer=item.ask_manufacturer, ask_type=item.ask_type, ask_subtype=item.ask_subtype,
                            ask_color=item.ask_color, filament_map=None, tool_index=None)
 
@@ -113,7 +115,7 @@ _ASK = ("ask_manufacturer", "ask_type", "ask_subtype", "ask_color")
 PACK_FOLDER = "Job Pack 3MFs"
 
 
-def _next_plate(store, constructor, wanted, target, max_parts):
+def _next_plate(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str, dict[str, Any]]], target: TargetPrinter, max_parts: int | None) -> tuple[Any, dict[str, Any]]:
     """`constructor.next_plate` over the stored files `wanted` = [(key, copies, ref, select)] -> (3MF bytes, copies taken per
     input). The provider counts instances: a 3MF plate bundle is several per copy, so they are divided by the instances per copy
     the plate's manifest says were requested (as generation does, BIZ-359). Blocking."""
@@ -136,7 +138,7 @@ def _next_plate(store, constructor, wanted, target, max_parts):
         return artifact.path.read_bytes(), copies
 
 
-async def pack_plate(factory, group_id: GroupId, printer_id: PrinterId, constructor, skip_items: frozenset = frozenset()) -> JobId | None:
+async def pack_plate(factory: async_sessionmaker[AsyncSession], group_id: GroupId, printer_id: PrinterId, constructor: ProjectConstructor, skip_items: frozenset = frozenset()) -> JobId | None:
     """Pack `printer`'s next plate from the pool and queue it as a job for that printer alone; the job id, or None when the
     pool has nothing this printer can take any more. Raises `NothingFits` / `ProviderError` from the constructor. The pack call
     runs in a worker thread with no session open; the caller serialises packs per pool, so nothing is reserved twice."""
@@ -160,7 +162,7 @@ async def pack_plate(factory, group_id: GroupId, printer_id: PrinterId, construc
             for item in ask_items:
                 f = await session.get(UploadedFile, item.file_id)
                 kind = item.kind or "stl"
-                wanted.append((f.relative_path, take[item.id], f"item-{item.id}",
+                wanted.append((f.relative_path, take[item.id], f"item-{item.id}",  # pyright: ignore[reportOptionalMemberAccess] -- the item's file row exists (FK)
                                {"object_id": item.source_ref if kind == "3mf_object" else None,
                                 "plate": int(item.source_ref) if kind == "3mf_plate" else None, "rule": item.pack_rule or "split"}))
             attempts.append((ask, ask_items, wanted))
@@ -175,8 +177,8 @@ async def pack_plate(factory, group_id: GroupId, printer_id: PrinterId, construc
         filament_profile = chosen.filament_profile if chosen else None
         filament_map = chosen.filament_map if chosen else None
         project = await session.get(Project, group.project_id)
-        position, max_parts, project_id, order_id = group.queue_position, group.max_parts, project.id, project.order_id
-        slug = re.sub(r"[^a-z0-9]+", "-", project.name.lower()).strip("-") or "project"
+        position, max_parts, project_id, order_id = group.queue_position, group.max_parts, project.id, project.order_id  # pyright: ignore[reportOptionalMemberAccess] -- the group's project exists (FK)
+        slug = re.sub(r"[^a-z0-9]+", "-", project.name.lower()).strip("-") or "project"  # pyright: ignore[reportOptionalMemberAccess] -- see above
 
     for ask, items, wanted in attempts:
         try:

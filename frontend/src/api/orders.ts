@@ -96,7 +96,7 @@ export function useOrders(): { orders: ApiOrder[]; refetch: () => void } {
       try {
         const msg = parseWsMessage(e);
         // Order progress is derived server-side, so refetch rather than patch locally.
-        if (msg.type === 'job_update' || msg.type === 'queue_update') reload();
+        if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) reload();
       } catch { /* ignore malformed frames */ }
     }, reload);   // and once more after a reconnect, for whatever changed while the socket was down
     return () => { alive = false; close(); };

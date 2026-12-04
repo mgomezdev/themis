@@ -4880,6 +4880,57 @@
         }
       }
     },
+    "/api/v1/files/{file_id}/setting-translations": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Get the slicing provider's translations of a 3MF's settings",
+        "description": "BIZ-385: which of the settings the 3MF's author changed the slicing provider renames, remaps, clamps or drops before\nslicing (e.g. a Bambu Studio value OrcaSlicer doesn't accept). Printer-independent; [] for G-code or none.",
+        "operationId": "get_setting_translations_api_v1_files__file_id__setting_translations_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SettingTranslationOut"
+                  },
+                  "title": "Response Get Setting Translations Api V1 Files  File Id  Setting Translations Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/{file_id}/thumbnails/{filename}": {
       "get": {
         "tags": [
@@ -11971,6 +12022,27 @@
           },
           "422": {
             "description": "The destination has no URL"
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/laminus/translation-rules": {
+      "get": {
+        "tags": [
+          "laminus"
+        ],
+        "summary": "Setting translations for settings carried from uploaded 3MFs",
+        "operationId": "get_translation_rules_api_v1_plugins_laminus_translation_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationRulesOut"
+                }
+              }
+            }
           }
         }
       }
@@ -23706,6 +23778,14 @@
               }
             ]
           },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/SettingTranslationOut"
+            },
+            "type": "array",
+            "title": "Translations",
+            "default": []
+          },
           "error": {
             "anyOf": [
               {
@@ -30738,6 +30818,60 @@
         ],
         "title": "SettingChangeOut"
       },
+      "SettingTranslationOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "map",
+              "clamp",
+              "drop"
+            ],
+            "title": "Action"
+          },
+          "from": {
+            "type": "string",
+            "title": "From"
+          },
+          "to_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Key"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "action",
+          "from",
+          "to_key",
+          "to"
+        ],
+        "title": "SettingTranslationOut",
+        "description": "A setting from the uploaded file the slicing provider rewrites before slicing (BIZ-385): `action` rename / map / clamp /\ndrop; a drop has null `to_key` / `to`."
+      },
       "SettingsIn": {
         "properties": {
           "deduct_on_complete": {
@@ -32342,6 +32476,121 @@
         ],
         "title": "TrackingOut"
       },
+      "TranslationRule": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "map",
+              "clamp",
+              "drop"
+            ],
+            "title": "Action"
+          },
+          "to_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Key"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "action"
+        ],
+        "title": "TranslationRule"
+      },
+      "TranslationRulesOut": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "defaults": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationRule"
+            },
+            "type": "array",
+            "title": "Defaults"
+          },
+          "customized": {
+            "type": "boolean",
+            "title": "Customized"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rules",
+          "defaults",
+          "customized"
+        ],
+        "title": "TranslationRulesOut"
+      },
       "TriggerIn": {
         "properties": {
           "trigger_type": {
@@ -32927,6 +33176,29 @@
         ],
         "title": "RescanOut"
       },
+      "WsAlarmsChanged": {
+        "additionalProperties": false,
+        "description": "`printer_id` is null when the change spans every printer (acknowledge all).",
+        "properties": {
+          "printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Id"
+          }
+        },
+        "required": [
+          "printer_id"
+        ],
+        "title": "WsAlarmsChanged",
+        "type": "object"
+      },
       "WsAlarmsChangedMessage": {
         "additionalProperties": false,
         "properties": {
@@ -32936,7 +33208,7 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/WsPrinterRef"
+            "$ref": "#/components/schemas/WsAlarmsChanged"
           }
         },
         "required": [

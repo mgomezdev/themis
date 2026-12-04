@@ -25,6 +25,8 @@ from ..job_reporter import REPORT_FIELD, REPORTS_FIELD
 from . import config, deduction, outbox, provider, refs, snapshots
 from ...enums import JobStatus
 from ...ids import JobId, PrinterId
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from ...eventing.hub import EventHub
 
 
 # Settling an attempt is read-modify-write of the job's `filament_accounting`; `job_complete.inventory` and
@@ -47,7 +49,7 @@ def _job_and_printer(envelope: EventEnvelope) -> tuple[JobId, PrinterId | None]:
     return JobId(int(envelope.entities["job_id"])), None if printer_id is None else PrinterId(int(printer_id))
 
 
-async def _config_for(session, job_id: JobId, printer_id: PrinterId | None) -> JobPrinterConfig | None:
+async def _config_for(session: AsyncSession, job_id: JobId, printer_id: PrinterId | None) -> JobPrinterConfig | None:
     if printer_id is None:
         return None
     return (await session.execute(select(JobPrinterConfig).where(
@@ -85,7 +87,7 @@ async def snapshot_on_start(envelope: EventEnvelope) -> None:
         await snapshots.take(factory, job_id, printer_id, spool_ref, attempt_id)    # provider I/O, with no session held
 
 
-async def _awaiting_settlement(session, job_id: JobId, attempt_id: str) -> bool:
+async def _awaiting_settlement(session: AsyncSession, job_id: JobId, attempt_id: str) -> bool:
     """Is `attempt_id` waiting on its `job.attempt_ended` (published, but its deductions not planned yet)?"""
     saved = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     entry = _attempts(saved).get(attempt_id)
@@ -95,7 +97,7 @@ async def _awaiting_settlement(session, job_id: JobId, attempt_id: str) -> bool:
         EventOutbox.dedup_key == f"job.attempt_ended:{attempt_id}").limit(1))).first() is not None
 
 
-def _attempts(accounting) -> dict:
+def _attempts(accounting: object) -> dict:
     """The job's settled attempts ({attempt_id: entry}); a single-entry record from PR #173 (before v2) counts as one `legacy`
     attempt: its writes were keyed by job, not attempt, so a redelivery must check them that way."""
     if not isinstance(accounting, dict):
@@ -107,7 +109,7 @@ def _attempts(accounting) -> dict:
     return {}
 
 
-async def _mark_planned(session, job_id: JobId, attempt_id: str) -> None:
+async def _mark_planned(session: AsyncSession, job_id: JobId, attempt_id: str) -> None:
     saved = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     if not isinstance(saved, dict) or not isinstance(saved.get("attempts"), dict) or attempt_id not in saved["attempts"]:
         return
@@ -116,8 +118,8 @@ async def _mark_planned(session, job_id: JobId, attempt_id: str) -> None:
     await session.commit()
 
 
-async def _settle(session, job: Job, printer_id: PrinterId | None, context: dict, *, ended: str, end_loaded: list | None,
-                  actual_grams) -> dict:
+async def _settle(session: AsyncSession, job: Job, printer_id: PrinterId | None, context: dict, *, ended: str, end_loaded: list | None,
+                  actual_grams: float | None) -> dict:
     """Allocate and freeze one attempt's usage (once). Returns its entry."""
     saved = (await job_details.get_details_in(session, job.id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     attempts = _attempts(saved)
@@ -159,7 +161,7 @@ async def _settle(session, job: Job, printer_id: PrinterId | None, context: dict
     return entry
 
 
-async def _deduct(factory, job_id: JobId, printer_id: PrinterId | None, uses: list, notes: list, *, source: str,
+async def _deduct(factory: async_sessionmaker[AsyncSession], job_id: JobId, printer_id: PrinterId | None, uses: list, notes: list, *, source: str,
                   attempt_id: str | None) -> None:
     for use in uses:
         async with factory() as session:
@@ -261,7 +263,7 @@ async def deduct_on_complete(envelope: EventEnvelope) -> None:
     await _deduct(factory, job_id, printer_id, uses, notes, source=source, attempt_id=None)
 
 
-def register(hub, *, timeout: float) -> None:
+def register(hub: EventHub, *, timeout: float) -> None:
     for event, name, handler in (("job.started", "job_started.inventory", snapshot_on_start),
                                  ("job.complete", "job_complete.inventory", deduct_on_complete),
                                  ("job.attempt_ended", "job_attempt_ended.inventory", deduct_on_attempt_ended)):

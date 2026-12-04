@@ -10,7 +10,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, ClassVar, Literal, get_args
+from typing import Callable, ClassVar, Literal, get_args, Any
 
 from ...closed_values import coerce_closed
 
@@ -221,7 +221,7 @@ def configured_server_url() -> str | None:
     return provider_url(default_provider_id())
 
 
-def _plugin_part(plugin_id: str, what: str):
+def _plugin_part(plugin_id: str, what: str) -> Any:
     """Ask an enabled slicing plugin for its adapter. The plugin decides which settings it needs."""
     from ...plugins import PluginError, get_plugin
     from ...plugins.host import plugin_host
@@ -249,9 +249,30 @@ def slicing_provider_for(plugin_id: str | None) -> SlicingProvider | None:
     return _plugin_part(plugin_id, "slicing_provider") if plugin_id else None
 
 
-def gcode_producer_for(plugin_id: str | None):
+def gcode_producer_for(plugin_id: str | None) -> Any:
     """The neutral `GcodeProducer` of one specific plugin, or None while it is unconfigured/unavailable."""
     return _plugin_part(plugin_id, "gcode_producer") if plugin_id else None
+
+
+def provider_cache_salt(plugin_id: str | None) -> str:
+    """A slicing plugin's settings that change its output beyond the request (e.g. Laminus' setting translations, BIZ-385), as
+    an opaque string for the slice-cache key; "" when it has none (or is unavailable, or exposes no `cache_salt()`)."""
+    from ...plugins import get_plugin
+    from ...plugins.host import plugin_host
+
+    manifest = get_plugin(plugin_id) if plugin_id else None
+    if manifest is None or _CAP not in manifest.provides or not plugin_host.is_enabled(plugin_id or ""):
+        return ""
+    try:
+        instance = plugin_host.build_candidate(plugin_id or "")
+    except Exception:
+        return ""
+    salt = getattr(instance, "cache_salt", None)
+    try:
+        return str(salt() or "") if callable(salt) else ""
+    except Exception:
+        logger.warning("Plugin %s cache_salt() failed; slicing cache keys ignore its settings", plugin_id, exc_info=True)
+        return ""
 
 
 def get_slicing_provider() -> SlicingProvider | None:

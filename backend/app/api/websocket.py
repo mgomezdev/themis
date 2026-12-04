@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 from ..database import get_session
-from .schemas.ws import ws_payload
+from .schemas.ws import checked_frame
 
 logger = logging.getLogger("app.websocket")
 
@@ -19,6 +19,10 @@ EVENT_SCOPE_MAP = {
     "job_updated": "jobs:read",
     "job_update": "jobs:read",
     "queue_update": "queue:read",
+    # Fleet-screen data like printer_state / printer_configured (topology carries the printer's connection layout; the alarm
+    # counts feed the Fleet tiles). Before these entries both went to every connection.
+    "printer_topology": "fleet:read",
+    "alarms_changed": "fleet:read",
 }
 
 
@@ -39,7 +43,7 @@ class ConnectionManager:
         ]
 
     async def broadcast(self, event_type: str, data: Any) -> None:
-        payload = ws_payload(event_type, data)
+        payload = checked_frame(event_type, data)
         required_scope = EVENT_SCOPE_MAP.get(event_type)
         dead = []
         for ws, scopes in self.active_connections:

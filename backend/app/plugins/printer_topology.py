@@ -1,5 +1,6 @@
 """Neutral, validated per-device topology. No protocol or manufacturer assumptions."""
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Self
 
 
 class Tool(BaseModel):
@@ -22,7 +23,7 @@ class PrinterTopology(BaseModel):
     swapping: bool
 
     @model_validator(mode='after')
-    def valid_topology(self):
+    def valid_topology(self) -> Self:
         if len(self.positions) < len(self.tools):
             raise ValueError('configured filament positions must be >= toolheads')
         if len({t.id for t in self.tools}) != len(self.tools) or len({p.id for p in self.positions}) != len(self.positions):

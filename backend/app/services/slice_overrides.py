@@ -21,6 +21,7 @@ from typing import Any, Mapping, cast
 from .library_scanner import is_presliced_file
 from .library_store import get_library_store, with_local_path
 from .providers.slicing import get_format_provider
+from ..models import UploadedFile
 
 logger = logging.getLogger(__name__)
 
@@ -41,13 +42,13 @@ def effective(printer: Mapping | None, embedded: Mapping | None, job: Mapping | 
 _MISSING = object()
 
 
-def _read_embedded(uploaded_file):
+def _read_embedded(uploaded_file: UploadedFile) -> object:
     """{key: value}, or `_MISSING` when the file isn't in the store (never memoized)."""
     return with_local_path(get_library_store(), uploaded_file.relative_path,
                            lambda path: get_format_provider().embedded_overrides(path), _MISSING)
 
 
-async def embedded_for(uploaded_file) -> dict:
+async def embedded_for(uploaded_file: UploadedFile) -> dict:
     """The project file's own preset changes (see module doc); {} for G-code, a missing file or none recorded. Read in a
     worker thread (never on the queue loop); a read error is logged and yields {}. Used by `POST /jobs/check-overrides` — at
     slice time the provider reads the file it slices itself."""
@@ -59,3 +60,17 @@ async def embedded_for(uploaded_file) -> dict:
         logger.warning("could not read the project file's own settings from %s", uploaded_file.relative_path, exc_info=True)
         return {}
     return {} if found is _MISSING else dict(cast("Mapping[str, Any] | None", found) or {})
+
+
+async def translations_for(uploaded_file: UploadedFile | None) -> list[dict]:
+    """What the slicing provider rewrites among the file's own changes before slicing (BIZ-385), as the
+    `SettingTranslationOut` JSON; [] for G-code, a missing file, none recorded or a read error (logged)."""
+    if uploaded_file is None or not uploaded_file.relative_path or is_presliced_file(uploaded_file):
+        return []
+    try:
+        notes = await asyncio.to_thread(with_local_path, get_library_store(), uploaded_file.relative_path,
+                                        lambda path: get_format_provider().setting_translations(path), ())
+    except Exception:
+        logger.warning("could not read the project file's own settings from %s", uploaded_file.relative_path, exc_info=True)
+        return []
+    return [{"key": t.key, "action": t.action, "from": t.from_value, "to_key": t.to_key, "to": t.to_value} for t in notes]

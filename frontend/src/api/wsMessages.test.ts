@@ -8,12 +8,23 @@ const frame = (m: unknown) => new MessageEvent('message', { data: JSON.stringify
 
 describe('parseWsMessage', () => {
   it('returns the frame the server sent', () => {
-    const m = parseWsMessage(frame({ type: 'job_updated', data: { job_id: 4 } }));
-    expect(m).toEqual({ type: 'job_updated', data: { job_id: 4 } });
+    expect(parseWsMessage(frame({ type: 'job_updated', data: { job_id: 4 } }))).toEqual({ type: 'job_updated', data: { job_id: 4 } });
+    expect(parseWsMessage(frame({ type: 'queue_update', data: [] }))).toEqual({ type: 'queue_update', data: [] });
   });
 
-  it('throws on a frame that is not JSON, for callers to ignore', () => {
-    expect(() => parseWsMessage(new MessageEvent('message', { data: 'nope' }))).toThrow();
+  it.each([
+    ['not JSON', new MessageEvent('message', { data: 'nope' })],
+    ['a non-string payload', new MessageEvent('message', { data: new ArrayBuffer(2) })],
+    ['null', frame(null)],
+    ['a number', frame(3)],
+    ['an array', frame([])],
+    ['no type', frame({ data: {} })],
+    ['a non-string type', frame({ type: 4, data: {} })],
+    ['no data', frame({ type: 'job_updated' })],
+    ['null data', frame({ type: 'job_updated', data: null })],
+    ['string data', frame({ type: 'job_updated', data: 'x' })],
+  ])('returns null for %s', (_name, event) => {
+    expect(parseWsMessage(event)).toBeNull();
   });
 
   it('narrows data by type, with branded ids', () => {
@@ -29,5 +40,8 @@ describe('parseWsMessage', () => {
       data: { job_id: asPrinterId(1) },
     };
     expect(wrong.type).toBe('job_updated');
+    // a sweep-all alarm acknowledgement has no printer
+    const all: WsMessage = { type: 'alarms_changed', data: { printer_id: null } };
+    expect(all.data).toEqual({ printer_id: null });
   });
 });

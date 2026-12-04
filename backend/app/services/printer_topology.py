@@ -5,6 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import Printer, JobPrinterConfig, Job
 from ..enums import JobStatus
+from ..ids import PrinterId
+from typing import Any
 
 _locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int], asyncio.Lock] = WeakValueDictionary()
 _refresh_generations: dict[int, int] = {}
@@ -57,7 +59,7 @@ class TopologyRefreshError(ValueError):
     pass
 
 
-async def refresh_device(session, printer_id, configuration=None):
+async def refresh_device(session: AsyncSession, printer_id: PrinterId, configuration: dict[str, Any] | None = None) -> dict[str, Any]:
     from .printer_manager import printer_manager
     from .queue_engine import queue_engine
     from ..plugins.printer_topology import PrinterTopology

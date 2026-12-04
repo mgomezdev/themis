@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -34,18 +34,23 @@ from ..schemas.jobs import (
     JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
 )
 from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
 def _inspection_json(i: OverrideInspection) -> dict:
     """The check-overrides response body for an `OverrideInspection` DTO (keys unchanged: `from`/`to`, ...)."""
-    return {
+    out = {
         "has_embedded_settings": i.has_embedded_settings,
         "setting_changes": [{"key": c.key, "from": c.from_value, "to": c.to_value} for c in i.setting_changes],
         "slot_warning": ({"used_slots": i.slot_warning.used_slots, "printer_slots": i.slot_warning.printer_slots}
                          if i.slot_warning else None),
         "has_findings": i.has_findings,
     }
+    if i.translations:    # BIZ-385: absent when the provider rewrote nothing (the response omits unset fields)
+        out["translations"] = [{"key": t.key, "action": t.action, "from": t.from_value, "to_key": t.to_key, "to": t.to_value}
+                               for t in i.translations]
+    return out
 
 
 def _clean_overrides(o: dict | None) -> dict | None:
@@ -620,7 +625,7 @@ async def check_overrides(
     return _inspection_json(inspection)
 
 
-async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[int | None, str]:
+async def _names_by_id(session: AsyncSession, model: type[Any], ids: Iterable[int | None], column: Any = None) -> dict[int | None, str]:
     """`{id: name}` for the rows of `model` among `ids` (None/absent ids are skipped), in one query."""
     wanted = {i for i in ids if i is not None}
     if not wanted:

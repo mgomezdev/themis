@@ -10,7 +10,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import Any, Callable, ClassVar
 
 import httpx
 import websocket
@@ -27,11 +27,14 @@ from ...services.abstract_printer_client import (
     PrinterFile,
     StartPrintOptions,
 )
+import asyncio
+from ...services.discovery_net import Network
+from ..printer_topology import PrinterTopology
 
 logger = logging.getLogger(__name__)
 
 
-def _as_bool(v) -> bool:
+def _as_bool(v: object) -> bool:
     """Coerce a config value (which arrives as a string from the frontend) to bool."""
     if isinstance(v, bool):
         return v
@@ -123,7 +126,7 @@ class ElegooState:
 
     # Compat shims so generic code that reads Bambu fields doesn't crash
     @property
-    def raw_data(self):
+    def raw_data(self) -> None:
         return None
 
     @property
@@ -141,7 +144,7 @@ class ElegooState:
         return 0
 
 
-def _epoch_to_iso(value) -> str | None:
+def _epoch_to_iso(value: Any) -> str | None:
     """SDCP `CreateTime` is epoch seconds; absent or 0 means the printer did not report one."""
     try:
         seconds = int(value)
@@ -152,7 +155,7 @@ def _epoch_to_iso(value) -> str | None:
     return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
 
 
-def serialize_elegoo(state, printer_id: int) -> dict:
+def serialize_elegoo(state: ElegooState, printer_id: int) -> dict:
     total_ticks = getattr(state, "total_ticks", 0)
     current_ticks = getattr(state, "current_ticks", 0)
     if getattr(state, "print_state", "") != "complete" and total_ticks > 0 and current_ticks < total_ticks:
@@ -223,14 +226,14 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # ------------------------------------------------------------------
 
     @classmethod
-    async def discover_host(cls, net, ip: str):
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """SDCP discovery: the datagram `M99999` to UDP 3000 is answered with a JSON description (documented in the
         SDCP spec; usually sent as a broadcast, here unicast to each address so it works across VLANs)."""
         reply = await net.udp_request(ip, 3000, b"M99999", 1.0)
         return cls.parse_discovery_reply(ip, reply) if reply else None
 
     @staticmethod
-    def parse_discovery_reply(ip: str, datagram: bytes):
+    def parse_discovery_reply(ip: str, datagram: bytes) -> DiscoveredPrinter | None:
         try:
             d = json.loads(datagram.decode("utf-8", "replace"))["Data"]
         except Exception:
@@ -286,7 +289,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
             ),
         ]
 
-    def refresh_topology(self, configuration: dict):
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ..printer_topology import PrinterTopology
         sizes = configuration.get('nozzle_sizes_mm')
         if not sizes or len(sizes) != 1:
@@ -362,7 +365,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # Connection lifecycle
     # ------------------------------------------------------------------
 
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
         self._stop_event.clear()
         threading.Thread(
@@ -412,12 +415,12 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # WebSocket event handlers
     # ------------------------------------------------------------------
 
-    def _on_ws_open(self, ws) -> None:
+    def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         # Request current state and static attributes immediately on connect
         self._send(_Cmd.GET_STATUS, {}, wait_ack=False)
         self._send(_Cmd.GET_ATTR, {}, wait_ack=False)
 
-    def _on_ws_close(self, ws, close_status_code, close_msg) -> None:
+    def _on_ws_close(self, ws: websocket.WebSocketApp, close_status_code: int | None, close_msg: str | None) -> None:
         with self._lock:
             was_connected = self.state.connected
             self.state.connected = False
@@ -427,10 +430,10 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 self._on_state_change(self.state), self._loop
             )
 
-    def _on_ws_error(self, ws, error) -> None:
+    def _on_ws_error(self, ws: websocket.WebSocketApp, error: object) -> None:
         pass  # run_forever handles reconnect via _on_ws_close
 
-    def _on_ws_message(self, ws, message: str) -> None:
+    def _on_ws_message(self, ws: websocket.WebSocketApp, message: str) -> None:
         try:
             data = json.loads(message)
         except Exception:

@@ -5,7 +5,7 @@ import os
 from contextlib import nullcontext
 from types import SimpleNamespace
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Self
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AliasChoices, BaseModel, Field, model_validator
@@ -21,7 +21,7 @@ from ..schemas.printers import (
     SlotConflictsOut, TestConnectionOut,
 )
 from ...database import get_session
-from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile
+from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
 from ...plugins import providers_of
 from ...services import catalog_service
 from ...services.print_artifacts import required_output
@@ -42,6 +42,9 @@ from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
 from ...enums import JobStatus
 from ...ids import FileId, JobId, PrinterId, ProjectItemId
+from ...services.abstract_printer_client import AbstractPrinterClient, PrinterFile
+from ...plugins.manifest import PrinterModel
+from ...services.discovery_net import Network
 
 async def _fetch_sidecar_catalog() -> Catalog | None:
     """Return the Themis-side catalog cache (never calls the slicing provider directly)."""
@@ -150,7 +153,7 @@ class PrinterUpdate(BaseModel):
     waiver_stop_at: int | None = Field(default=None, ge=0, le=1000)
 
     @model_validator(mode="after")
-    def _quiet_hours_pair(self):
+    def _quiet_hours_pair(self) -> Self:
         for v in (self.quiet_start, self.quiet_end):
             if v is not None:
                 try:
@@ -300,7 +303,7 @@ async def _get_or_404(printer_id: PrinterId, session: AsyncSession) -> Printer:
     return printer
 
 
-def _get_connected_client(printer_id: PrinterId):
+def _get_connected_client(printer_id: PrinterId) -> AbstractPrinterClient:
     try:
         client = printer_manager.get_client(printer_id)
     except ValueError as exc:
@@ -353,7 +356,7 @@ def _ip_of(p: Printer) -> str | None:
     return None
 
 
-def _identity_for_create(body: PrinterCreate, registered=None):
+def _identity_for_create(body: PrinterCreate, registered: PrinterModelRecord | None = None) -> tuple[str, str, str, str, PrinterModel]:
     """(plugin_id, manufacturer_id, model_id, stored printer_type, declared model). A legacy printer_type is mapped; an
     explicit triple must be declared by its plugin. Raises IdentityError (-> 422) before anything is stored."""
     if body.model_uuid is not None and body.plugin_id is None and not body.manufacturer_id and not body.model_id:
@@ -398,7 +401,7 @@ def _stem(name: str) -> str:
     return base
 
 
-def _file_dict(f) -> dict:
+def _file_dict(f: PrinterFile) -> dict:
     return {
         "id": f.id, "name": f.name, "size": f.size, "modified_at": f.modified_at, "is_dir": f.is_dir,
         "metadata": f.metadata,
@@ -409,7 +412,7 @@ def _file_dict(f) -> dict:
 _LIST_TIMEOUT_S = 25
 
 
-async def _list_printer_files(client, directory: str) -> list[dict]:
+async def _list_printer_files(client: AbstractPrinterClient, directory: str) -> list[dict]:
     files = await asyncio.wait_for(asyncio.to_thread(client.list_files, directory), _LIST_TIMEOUT_S)
     return sorted((_file_dict(f) for f in files), key=lambda d: (not d["is_dir"], d["name"].lower()))
 
@@ -598,7 +601,7 @@ class DiscoverRequest(BaseModel):
 _discovery_lock = asyncio.Lock()
 
 
-def _discovery_network():
+def _discovery_network() -> Network:
     """Seam for tests: the network discovery runs over."""
     from ...services.discovery_net import RealNetwork
     return RealNetwork()

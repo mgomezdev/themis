@@ -9,6 +9,7 @@ from app.services.providers.slicing import Catalog
 from app.plugins.capabilities.filament_inventory import PROFILE_LINKS_READ, InvMaterial
 from app.services.inventory import provider as inventory_provider
 from ..enums import JobStatus
+from collections.abc import Callable
 
 logger = logging.getLogger("app.catalog_utils")
 
@@ -26,7 +27,7 @@ def catalog_name_sets(catalog: Catalog) -> tuple[set[str], set[str], set[str], s
     )
 
 
-def stale_binding_groups(filaments: list[InvMaterial], is_stale) -> dict[tuple[str, str], dict]:
+def stale_binding_groups(filaments: list[InvMaterial], is_stale: Callable[[str], bool]) -> dict[tuple[str, str], dict]:
     """Group the profile names bound to inventory filaments that `is_stale(name)` flags, by (printer preset, name)."""
     groups: dict[tuple[str, str], dict] = {}
     for fil in filaments:

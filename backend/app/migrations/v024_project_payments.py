@@ -4,6 +4,7 @@ Existing projects keep what was recorded as `amount_paid` as a single opening pa
 creation day, which is the day reporting already bucketed it under), so no money history is lost or shifted."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 24
 name = "project_payments"
@@ -11,7 +12,7 @@ name = "project_payments"
 OPENING_NOTE = "Opening balance (migrated from amount paid)"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS project_payments (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,5 +34,5 @@ async def up(conn) -> None:
         """), {"note": OPENING_NOTE})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS project_payments"))

@@ -55,7 +55,7 @@ export function useAlarmFeed<T>(load: () => Promise<T>, initial: T): [T, () => v
 
   useEffect(() => openLiveSocket((e) => {
     try {
-      if (parseWsMessage(e).type === 'alarms_changed') refetch();
+      if (parseWsMessage(e)?.type === 'alarms_changed') refetch();
     } catch { /* ignore malformed frames */ }
   }, refetch), [refetch]);
 

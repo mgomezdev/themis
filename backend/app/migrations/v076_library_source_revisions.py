@@ -1,12 +1,13 @@
 """Historical source attribution; existing files and catalog rows are untouched."""
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 76
 name = "library_source_revisions"
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(
         text("""CREATE TABLE IF NOT EXISTS library_source_revisions (
         file_id INTEGER PRIMARY KEY REFERENCES uploaded_files(id) ON DELETE CASCADE,
@@ -20,5 +21,5 @@ async def up(conn):
     )
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS library_source_revisions"))

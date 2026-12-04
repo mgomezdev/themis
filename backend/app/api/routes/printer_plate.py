@@ -6,7 +6,7 @@ point covers every printers route.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Any
 from fastapi import Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy import update as sa_update
@@ -15,7 +15,7 @@ from ...auth import require_scope
 from ..schemas.closeout import PlateResultsOut
 from ..schemas.printers import PlateClearedOut, TestPrintOut, WaiverOut
 from ...database import get_session
-from ...models import Job, JobModelTarget, JobPrinterConfig, Printer
+from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, ApiKey
 from ...services import plate_closeout, print_start, print_results
 
 from . import printers as _printers
@@ -170,7 +170,7 @@ async def plate_results(printer_id: PrinterId, session: AsyncSession = Depends(g
 async def plate_cleared(
     printer_id: PrinterId,
     body: Optional[PlateResults] = None,
-    key=Depends(require_scope("printers:control")),
+    key: ApiKey | None = Depends(require_scope("printers:control")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Mark the printer's bed as cleared so the queue engine can assign the next job. With `results` (BIZ-364), also record
@@ -192,9 +192,9 @@ async def plate_cleared(
         if source_job is not None:
             again = await print_results.requeue_reported(session, source_job, a["requeue"])
             a["requeued_job_ids"] = again["requeued_job_ids"]
-            for key in ("held", "requeue_errors"):          # a repack that could not be built holds the parts for a person
-                if again.get(key):
-                    a[key] = again[key]
+            for field in ("held", "requeue_errors"):        # a repack that could not be built holds the parts for a person
+                if again.get(field):
+                    a[field] = again[field]
     if assumed:
         outcome["assumed"] = [{k: v for k, v in a.items() if k != "requeue"} for a in assumed]
     leftover = await print_results.resume_pending_for_printer(session, printer_id)   # GH #249: earlier interrupted clears
@@ -207,7 +207,7 @@ async def plate_cleared(
     return {"ok": True, **outcome}
 
 
-async def _resume_interrupted_requeue(printer_id: PrinterId, job_id: JobId, key, session: AsyncSession) -> dict:
+async def _resume_interrupted_requeue(printer_id: PrinterId, job_id: JobId, key: ApiKey | None, session: AsyncSession) -> dict:
     """GH #227: this job's results (and the clear) were committed, but repacking its failed parts was interrupted. The
     recorded results stand; a retry only finishes the repack — nothing is recorded or counted twice."""
     if "jobs:write" not in (getattr(key, "scopes", None) or []):
@@ -225,7 +225,7 @@ async def _resume_interrupted_requeue(printer_id: PrinterId, job_id: JobId, key,
     return {"ok": True, **requeued}
 
 
-async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, key, session: AsyncSession):
+async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, key: ApiKey | None, session: AsyncSession) -> tuple[Job | None, dict[str, Any] | None, list[dict[str, Any]]]:
     printer = await _get_or_404(printer_id, session)
     client = _printers.printer_manager._clients.get(printer_id)
     if client is not None and client.connected and not client.is_idle:

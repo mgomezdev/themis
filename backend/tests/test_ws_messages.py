@@ -1,19 +1,19 @@
-"""The `/ws` frames (`app/api/schemas/ws.py`): every payload a producer sends is built through its model, the wire format is the
-one the producers always sent (byte for byte), and a producer that drifts from its model fails here."""
+"""The `/ws` frames (`app/api/schemas/ws.py`): every payload a producer sends fits its model, the frame that reaches the socket is
+the producer's own bytes (never reordered, coerced or trimmed), and a producer that drifts from its model fails here."""
 from __future__ import annotations
 
+import ast
 import json
 import logging
-import re
 from pathlib import Path
 from typing import Any, get_args
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from pydantic import ValidationError
 
-from app.api.schemas.ws import WS_MESSAGE_ADAPTER, WsMessage, ws_payload
-from app.api.websocket import ConnectionManager
+from app.api.schemas import ws as ws_module
+from app.api.schemas.ws import WS_MESSAGE_ADAPTER, WsMessage
+from app.api.websocket import EVENT_SCOPE_MAP, ConnectionManager
 from app.plugins.bambu.client import PrinterState, serialize_bambu
 from app.services.abstract_printer_client import PrinterCapabilities
 from app.services.printer_manager import PrinterManager
@@ -23,6 +23,12 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 MODEL_EVENT_TYPES = {
     get_args(m.model_fields["type"].annotation)[0] for m in get_args(get_args(WsMessage)[0])
 }
+ALL_SCOPES = ["fleet:read", "jobs:read", "queue:read"]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_drift_log() -> None:
+    ws_module._reported.clear()
 
 
 class _Recorder:
@@ -37,13 +43,22 @@ def _wire(event: str, data: Any) -> str:
     return json.dumps({"type": event, "data": data})
 
 
-def _assert_unchanged_on_the_wire(event: str, data: Any) -> None:
-    """The model validates the producer's payload, and the frame that goes out is the producer's own bytes."""
-    WS_MESSAGE_ADAPTER.validate_python({"type": event, "data": data})     # raises on drift
-    assert json.dumps(ws_payload(event, data)) == _wire(event, data)
+def _fits_model(event: str, data: Any) -> None:
+    """Strictly (no coercion), the way `checked_frame` checks it; raises on drift."""
+    WS_MESSAGE_ADAPTER.validate_json(_wire(event, data), strict=True)
 
 
-async def test_job_and_queue_frames_from_the_queue_engine_keep_the_wire_format(create_job, session_factory):
+async def _sent(event: str, data: Any) -> str:
+    """What a connected socket actually receives from `ConnectionManager.broadcast(event, data)`, as JSON text."""
+    mgr = ConnectionManager()
+    ws = AsyncMock()
+    mgr.active_connections.append((ws, ALL_SCOPES))
+    await mgr.broadcast(event, data)
+    ws.send_json.assert_called_once()
+    return json.dumps(ws.send_json.call_args[0][0])
+
+
+async def test_job_and_queue_frames_from_the_queue_engine_fit_their_models_and_go_out_as_built(create_job, session_factory):
     rec = _Recorder()
     job_id = await create_job()
     engine = QueueEngine(session_factory, PrinterManager(), MagicMock(), broadcast_cb=rec)
@@ -52,20 +67,19 @@ async def test_job_and_queue_frames_from_the_queue_engine_keep_the_wire_format(c
     finally:
         engine._executor.shutdown(wait=False)
 
-    kinds = [e for e, _ in rec.frames]
-    assert kinds == ["job_update", "queue_update"]
+    assert [e for e, _ in rec.frames] == ["job_update", "queue_update"]
     (_, job_update), (_, queue_update) = rec.frames
-    assert set(job_update) == {"id", "status", "assigned_printer_id", "queue_position", "project_id"}
+    assert list(job_update) == ["id", "status", "assigned_printer_id", "queue_position", "project_id"]
     for event, data in rec.frames:
-        _assert_unchanged_on_the_wire(event, data)
-    # the exact frame, as the browser reads it
-    assert _wire("job_update", job_update) == (
+        _fits_model(event, data)
+        assert await _sent(event, data) == _wire(event, data)
+    # the exact text a socket receives for a job update
+    assert await _sent("job_update", job_update) == (
         f'{{"type": "job_update", "data": {{"id": {job_id}, "status": "queued", "assigned_printer_id": null, '
         f'"queue_position": {job_update["queue_position"]}, "project_id": null}}}}')
-    assert json.dumps(ws_payload("queue_update", queue_update)) == _wire("queue_update", queue_update)
 
 
-async def test_printer_state_frame_from_the_manager_keeps_the_wire_format():
+async def test_printer_state_frame_from_the_manager_fits_its_model_and_goes_out_as_built():
     mgr = PrinterManager()
     client = MagicMock()
     client.printer_type = "bambu"
@@ -81,7 +95,8 @@ async def test_printer_state_frame_from_the_manager_keeps_the_wire_format():
 
     (event, data), = [f for f in rec.frames if f[0] == "printer_state"]
     assert data["id"] == 1 and data["state"] == "IDLE"
-    _assert_unchanged_on_the_wire(event, data)
+    _fits_model(event, data)
+    assert await _sent(event, data) == _wire(event, data)
 
 
 @pytest.mark.parametrize("event, data", [
@@ -91,55 +106,91 @@ async def test_printer_state_frame_from_the_manager_keeps_the_wire_format():
     ("printer_topology", {"printer_id": 3, "topology": {"positions": []}, "revision": 2}),
     ("printer_topology", {"printer_id": 3, "error": "Refresh failed", "revision": 2}),
     ("alarms_changed", {"printer_id": 3}),
+    ("alarms_changed", {"printer_id": None}),        # acknowledge-all spans every printer
     ("job_updated", {"job_id": 9}),
 ], ids=lambda v: v if isinstance(v, str) else "")
-def test_the_remaining_frames_keep_the_wire_format(event, data):
-    _assert_unchanged_on_the_wire(event, data)
+async def test_the_remaining_frames_fit_their_models_and_go_out_as_built(event, data):
+    _fits_model(event, data)
+    assert await _sent(event, data) == _wire(event, data)
 
 
-async def test_the_manager_sends_the_frames_it_builds_through_the_models():
-    """A real broadcast: the socket receives exactly the model-built frame."""
-    mgr = ConnectionManager()
-    ws = AsyncMock()
-    mgr.active_connections.append((ws, ["fleet:read", "queue:read", "jobs:read"]))
-    await mgr.broadcast("printer_configured", {"printer_id": 3, "configured": True, "config_error": None})
-    sent = ws.send_json.call_args[0][0]
-    assert json.dumps(sent) == _wire("printer_configured", {"printer_id": 3, "configured": True, "config_error": None})
-
-
-async def test_the_connection_manager_builds_every_frame_through_the_models(caplog):
-    mgr = ConnectionManager()
-    ws = AsyncMock()
-    mgr.active_connections.append((ws, ["jobs:read"]))
-    with caplog.at_level(logging.ERROR, logger="app.websocket"):
-        await mgr.broadcast("job_updated", {"job_id": 1, "stray": True})
-    assert "does not match its WsMessage model" in caplog.text
-    ws.send_json.assert_called_once_with({"type": "job_updated", "data": {"job_id": 1, "stray": True}})
+async def test_key_order_is_the_producers_not_the_models(caplog):
+    data = {"project_id": None, "queue_position": 1, "assigned_printer_id": None, "status": "queued", "id": 5}   # model order reversed
+    with caplog.at_level(logging.WARNING, logger="app.websocket"):
+        text = await _sent("job_update", data)
+    assert text == _wire("job_update", data)
+    assert text.index('"project_id"') < text.index('"id"')
+    assert caplog.text == ""                                   # a reordered frame is not drift
 
 
 @pytest.mark.parametrize("event, data", [
+    ("job_updated", {"job_id": "7"}),                                                       # a coerced id
+    ("alarms_changed", {"printer_id": "7"}),
     ("job_update", {"id": 1, "status": "queued", "assigned_printer_id": None, "queue_position": 1, "project_id": None, "new": 1}),
     ("job_update", {"id": 1, "status": "queued", "assigned_printer_id": None, "queue_position": 1}),       # a dropped key
     ("job_update", {"id": 1, "status": "nonsense", "assigned_printer_id": None, "queue_position": 1, "project_id": None}),
-    ("printer_configured", {"printer_id": "3", "configured": True, "config_error": None, "extra": 1}),
+    ("printer_configured", {"printer_id": 3, "configured": 1, "config_error": None}),       # an int for a bool
     ("queue_update", [{"id": 1, "status": "queued", "queue_position": 1, "extra": 2}]),
-    ("printer_state", {"state": "IDLE"}),                                                                    # no id
+    ("printer_state", {"state": "IDLE"}),                                                    # no id
+    ("not_modelled", {"x": 1}),
 ])
-def test_a_payload_that_drifts_from_its_model_is_flagged_and_still_sent_unchanged(event, data, caplog):
-    with pytest.raises(ValidationError):
-        WS_MESSAGE_ADAPTER.validate_python({"type": event, "data": data})
-    with caplog.at_level(logging.ERROR, logger="app.websocket"):
-        frame = ws_payload(event, data)
-    assert frame == {"type": event, "data": data}      # the feed never drops or trims a frame over drift
-    assert "does not match its WsMessage model" in caplog.text
+async def test_a_payload_that_drifts_is_logged_and_still_sent_unchanged(event, data, caplog):
+    with pytest.raises(ValueError):                             # pydantic's ValidationError is a ValueError
+        _fits_model(event, data)
+    with caplog.at_level(logging.WARNING, logger="app.websocket"):
+        text = await _sent(event, data)
+    assert text == _wire(event, data)                           # never coerced, trimmed, reordered or dropped
+    (record,) = caplog.records
+    assert record.levelno == logging.WARNING and record.exc_info is None
+    assert "does not match its WsMessage model" in record.getMessage()
 
 
-def test_every_event_the_backend_broadcasts_has_a_model():
-    """A new `_on_state_broadcast("x", ...)` / `_broadcast_cb("x", ...)` without a model in schemas/ws.py fails here."""
-    pattern = re.compile(r"""(?:_on_state_broadcast|_broadcast_cb|broadcast_callback)\(\s*["'](\w+)["']""")
-    sent = {m for p in APP_DIR.rglob("*.py") for m in pattern.findall(p.read_text(encoding="utf-8"))}
+async def test_a_repeating_drift_is_logged_once_per_event_and_shape(caplog):
+    stray = {"job_id": 1, "stray": True}
+    with caplog.at_level(logging.WARNING, logger="app.websocket"):
+        for _ in range(50):
+            await _sent("job_updated", stray)
+        assert len(caplog.records) == 1
+        await _sent("job_updated", {"job_id": "1"})            # another shape of the same event
+        assert len(caplog.records) == 2
+        await _sent("alarms_changed", {"printer_id": 1, "stray": True})   # the same problem on another event
+        assert len(caplog.records) == 3
+        await _sent("job_updated", stray)
+        assert len(caplog.records) == 3
+
+
+def _broadcast_event_literals() -> set[str]:
+    """Every event name passed as the first argument of a call to anything named `*broadcast*` (including aliases such as
+    `broadcast("alarms_changed", ...)` and `_on_state_broadcast`, `_broadcast_cb`)."""
+    found: set[str] = set()
+    for path in APP_DIR.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            func = node.func
+            name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+            first = node.args[0]
+            if "broadcast" in name and isinstance(first, ast.Constant) and isinstance(first.value, str):
+                found.add(first.value)
+    return found
+
+
+def test_every_event_the_backend_broadcasts_has_a_model_and_a_scope():
+    """A new `broadcast("x", ...)` without a model in schemas/ws.py (and a scope in `EVENT_SCOPE_MAP`) fails here."""
+    sent = _broadcast_event_literals()
     assert sent >= {"printer_state", "job_update", "queue_update", "printer_topology", "alarms_changed"}   # the scan finds the producers
     assert sent <= MODEL_EVENT_TYPES, f"events without a WsMessage model: {sorted(sent - MODEL_EVENT_TYPES)}"
+    assert MODEL_EVENT_TYPES <= set(EVENT_SCOPE_MAP), f"events with no scope: {sorted(MODEL_EVENT_TYPES - set(EVENT_SCOPE_MAP))}"
+    assert set(EVENT_SCOPE_MAP) <= MODEL_EVENT_TYPES
+
+
+async def test_a_connection_without_the_scope_does_not_get_the_frame():
+    mgr = ConnectionManager()
+    ws = AsyncMock()
+    mgr.active_connections.append((ws, ["jobs:read", "queue:read"]))
+    await mgr.broadcast("alarms_changed", {"printer_id": 1})
+    await mgr.broadcast("printer_topology", {"printer_id": 1, "error": "Refresh failed", "revision": 1})
+    ws.send_json.assert_not_called()
 
 
 async def test_openapi_carries_the_frame_models(client):
@@ -148,3 +199,24 @@ async def test_openapi_carries_the_frame_models(client):
     assert set(schemas["WsMessage"]["discriminator"]["mapping"]) == MODEL_EVENT_TYPES
     assert schemas["WsJobUpdate"]["properties"]["id"]["x-id-kind"] == "job"
     assert schemas["WsPrinterConfigured"]["properties"]["printer_id"]["x-id-kind"] == "printer"
+    assert {"type": "null"} in schemas["WsAlarmsChanged"]["properties"]["printer_id"]["anyOf"]
+
+
+def test_a_schema_name_clash_in_openapi_is_an_error():
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+
+    from app.api.ws_openapi import install_ws_schemas
+
+    class WsJobRef(BaseModel):          # same name as a /ws model, different shape
+        other: str
+
+    app = FastAPI()
+
+    @app.get("/x", response_model=WsJobRef)
+    def x() -> WsJobRef:
+        return WsJobRef(other="a")
+
+    install_ws_schemas(app)
+    with pytest.raises(RuntimeError, match="WsJobRef"):
+        app.openapi()

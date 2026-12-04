@@ -22,8 +22,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from .providers.slicing import SlicingProvider, default_provider_id
+from .providers.slicing import SlicingProvider, default_provider_id, provider_cache_salt
 from .slicer_service import SliceRequest
+from ..models import Printer, SlicedVersion
 
 logger = logging.getLogger("app.services.slice_cache")
 
@@ -75,6 +76,9 @@ class CacheKeyInputs:
     # unchanged. The project file's own preset changes need no field: they are a function of `source_content_hash`.
     printer_overrides: dict = field(default_factory=dict)
     nozzle_sizes_mm: tuple[float, ...] = ()
+    # The provider's own output-changing settings (`slicing.provider_cache_salt`, e.g. Laminus' setting translations, BIZ-385):
+    # hashed only when set, so keys under the shipped settings are unchanged.
+    provider_salt: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -84,10 +88,12 @@ class CacheKeyInputs:
             del d["nozzle_sizes_mm"]
         if not d["printer_overrides"]:
             del d["printer_overrides"]
+        if not d["provider_salt"]:
+            del d["provider_salt"]
         return d
 
 
-def nozzle_compatibility_reason(version, printer) -> str | None:
+def nozzle_compatibility_reason(version: SlicedVersion, printer: Printer) -> str | None:
     """Saved toolpaths require the same ordered physical nozzle-size vector."""
     saved = version.nozzle_sizes_mm
     if not saved:
@@ -125,6 +131,7 @@ def key_inputs(
         provider=provider_id,
         printer_overrides=dict(getattr(req, "printer_overrides", None) or {}),
         nozzle_sizes_mm=tuple(req.nozzle_sizes_mm),
+        provider_salt=provider_cache_salt(provider_id),
     )
 
 

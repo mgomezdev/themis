@@ -34,7 +34,8 @@ API response types flow to the frontend by codegen: route `response_model` -> `o
 `frontend/` -> `src/api/schema.gen.ts` (a test fails while it is stale), so a renamed/dropped response field fails the FE's
 `tsc -b`. A field a model leaves free-form (`JsonValue`/`JsonObject`) is hand-narrowed on the FE with `Refine`, so type it in the
 model when you can. Still hand-synced: the `SCOPES` registry mirrored in `frontend/src/api/apiKeys.ts`, `Sidebar.tsx`'s settings
-nav, WebSocket payloads. `frontend/src/api/contract.test.ts` checks every FE URL/method against `openapi.json`.
+nav. `/ws` frames are generated too (`api/schemas/ws.py` -> `openapi.json` -> `WsMessage`, read through `parseWsMessage`); a new event needs
+a model there and an `EVENT_SCOPE_MAP` entry (`tests/test_ws_messages.py` fails otherwise). `frontend/src/api/contract.test.ts` checks every FE URL/method against `openapi.json`.
 
 If a change adds or renames a response field the frontend consumes, grep the frontend for where it's
 read and confirm the key matches byte-for-byte — don't trust a plan, a negotiated contract, or "I
@@ -123,8 +124,9 @@ sufficient — check that each test could fail:
   assertions flaky — `make_3mf_bytes` fixes them.
 - **Contracts.** A renamed/added response field, changed route or param → regenerate `openapi.json`
   (`python scripts/export_openapi.py` from the repo root; CI diffs it) then `npm run gen:api` in `frontend/` and fix the
-  `tsc -b` errors. Routes without a `response_model` (the allowlist) and WebSocket payloads are protected only by a hand
-  grep of both sides — do it.
+  `tsc -b` errors. Routes without a `response_model` (the allowlist) are protected only by a hand grep of both sides — do it. `/ws` frames
+  are models (`api/schemas/ws.py`): a changed payload updates its model, then the same regeneration; a drifting producer is only logged at
+  runtime (the frame is sent unchanged), so `tests/test_ws_messages.py` is the guard.
 - **Ratchets.** `fail_under` in `pyproject.toml` only goes up. A diff that lowers it, adds `# pragma: no
   cover`, skips/xfails a test, or deletes one without a replacement needs a stated reason in the PR.
 - **Run it.** Author: full suite green (`pytest -ra -n auto --cov` from `backend/`, as CI does) and `ruff check .` clean before calling

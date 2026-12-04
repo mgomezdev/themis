@@ -9,12 +9,11 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...plugins.host import plugin_host
 from ...plugins.capabilities.filament_inventory import CAPABILITY, REMOTE, TRACKS_WEIGHT, InventoryProviderError
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ...models import InventoryPendingWrite
 from . import alerts, cache, events, outbox, provider, read
@@ -132,7 +131,7 @@ class InventorySyncLoop:
         self._session_factory = None
         self._task: asyncio.Task | None = None
 
-    def configure(self, session_factory) -> None:
+    def configure(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
     async def start(self) -> None:

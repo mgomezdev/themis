@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import BrandConversionPreference, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile
 from .print_artifacts import model_input, required_output
 from .providers.slicing import FLOWS, effective_provider_id
+from collections.abc import Sequence
 
 
 @dataclass(frozen=True)
@@ -90,7 +91,7 @@ def resolve_from_rows(
     return replace(_resolve(override, model_uuid, model_name, nozzle_variant, provider_id, rows), model_label=model_label)
 
 
-def _resolve(override, model_uuid, model_name, nozzle_variant, provider_id, rows) -> MachineProfileResolution:
+def _resolve(override: str | None, model_uuid: str | None, model_name: str | None, nozzle_variant: object, provider_id: str | None, rows: Iterable[PrinterModelSlicerProfile]) -> MachineProfileResolution:
     if override:
         return MachineProfileResolution(override, None, provider_id, from_override=True)
     variant = NozzleVariant.parse(nozzle_variant)
@@ -137,7 +138,7 @@ async def resolve_for_printer(session: AsyncSession, printer: Printer, provider_
     return _resolve_printer(printer, rec, rows, provider_id, brand=brand, route=route)
 
 
-def _resolve_printer(printer, model, rows, provider_id: str | None | EllipsisType = ..., *, brand=None, route=None) -> MachineProfileResolution:
+def _resolve_printer(printer: Printer, model: PrinterModelRecord | None, rows: Sequence[PrinterModelSlicerProfile], provider_id: str | None | EllipsisType = ..., *, brand: BrandConversionPreference | None = None, route: PrintConversionDefault | None = None) -> MachineProfileResolution:
     model_provider_id = model.default_slicer_plugin_id if model else None
     brand_provider_id = brand.provider_plugin_id if brand else None
     conversion_default_id = route.provider_plugin_id if route else None

@@ -6,7 +6,9 @@ from __future__ import annotations
 import hashlib
 import json
 
-from sqlalchemy import text
+from sqlalchemy import text, Row
+from sqlalchemy.ext.asyncio import AsyncConnection
+from typing import Any
 
 version = 51
 data_only = True        # changes rows, not schema (tests/test_migrations.py skips such a migration when it looks for a schema rollback)
@@ -15,8 +17,8 @@ name = "slice_cache_provider_keys"
 PROVIDER = "laminus"
 
 
-def _key(row, *, with_provider: bool) -> str:
-    def load(v):
+def _key(row: Row[Any], *, with_provider: bool) -> str:
+    def load(v: object) -> Any:
         return json.loads(v) if isinstance(v, str) else v
     inputs = {
         "source_content_hash": row.source_content_hash, "plate_number": row.plate_number,
@@ -31,7 +33,7 @@ def _key(row, *, with_provider: bool) -> str:
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
-async def _rewrite(conn, *, with_provider: bool) -> None:
+async def _rewrite(conn: AsyncConnection, *, with_provider: bool) -> None:
     rows = (await conn.execute(text(
         "SELECT id, source_content_hash, plate_number, machine_preset, process_preset, filament_presets, extra_config, "
         "tool_index, filament_map, artifact_kind FROM sliced_versions"))).fetchall()
@@ -40,9 +42,9 @@ async def _rewrite(conn, *, with_provider: bool) -> None:
                            {"k": _key(row, with_provider=with_provider), "i": row.id})
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await _rewrite(conn, with_provider=True)
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await _rewrite(conn, with_provider=False)

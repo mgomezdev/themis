@@ -11,7 +11,7 @@ import ssl
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import Callable, ClassVar, Any
 
 import paho.mqtt.client as mqtt
 
@@ -31,6 +31,11 @@ from ...services.abstract_printer_client import (
     PrinterFile,
     StartPrintOptions,
 )
+import asyncio
+import socket
+from collections.abc import AsyncGenerator, Iterator
+from ...services.discovery_net import Network
+from ..printer_topology import PrinterTopology
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +133,7 @@ def parse_unix_list_line(line: str) -> tuple[str, int, bool, str | None] | None:
     return name, size, parts[0][0] == "d", modified
 
 
-def _as_bool(v) -> bool:
+def _as_bool(v: object) -> bool:
     """Coerce a config value (arrives as a string from the frontend) to bool."""
     if isinstance(v, bool):
         return v
@@ -140,16 +145,16 @@ class _ImplicitFTP_TLS(ftplib.FTP_TLS):
     990 (the control socket is TLS from the first byte). Wrap the socket in TLS as
     soon as it's set."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._sock = None
 
     @property
-    def sock(self):
+    def sock(self) -> socket.socket | None:
         return self._sock
 
     @sock.setter
-    def sock(self, value):  # pyright: ignore[reportIncompatibleVariableOverride] -- deliberately replaces FTP's plain `sock` attribute (wrap on assign)
+    def sock(self, value: socket.socket | None) -> None:  # pyright: ignore[reportIncompatibleVariableOverride] -- deliberately replaces FTP's plain `sock` attribute (wrap on assign)
         if value is not None and not isinstance(value, ssl.SSLSocket):
             value = self.context.wrap_socket(value, server_hostname=None)
         self._sock = value
@@ -178,7 +183,7 @@ class PrinterState:
     ams_tray_now: int | None = None
 
 
-def serialize_bambu(state, printer_id: int) -> dict:
+def serialize_bambu(state: PrinterState, printer_id: int) -> dict:
     return {
         "printer_type": "bambu",
         "id": printer_id,
@@ -209,7 +214,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     SSDP_PORTS: ClassVar[tuple[int, ...]] = SSDP_PORTS      # discovery listens for announcements on these
 
     @classmethod
-    async def discover_host(cls, net, ip: str):
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """A Bambu printer in LAN mode exposes MQTT (8883) and FTPS (990). Both open is the signature; a unicast
         SSDP M-SEARCH (works across VLANs, unlike multicast) adds serial / model / name when the printer answers."""
         import asyncio
@@ -224,7 +229,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
                                  note="Serial number not announced — read it from the printer's screen")
 
     @classmethod
-    def parse_announcement(cls, ip: str, datagram: bytes):
+    def parse_announcement(cls, ip: str, datagram: bytes) -> DiscoveredPrinter | None:
         return bambu_from_ssdp(ip, datagram)
 
     # `start_print` always sends `project_file` (a 3MF); starting plain gcode is not verified — see
@@ -290,7 +295,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     def connected(self) -> bool:
         return self.state.connected
 
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
         client = mqtt.Client()
         client.username_pw_set("bblp", self._access_code)
@@ -316,7 +321,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         return True
 
     @contextmanager
-    def _ftps(self):
+    def _ftps(self) -> Iterator[_ImplicitFTP_TLS]:
         """Logged-in implicit-FTPS session (port 990, user `bblp`, access code, self-signed TLS, encrypted data
         channel). Always closed on exit."""
         ctx = ssl.create_default_context()
@@ -442,7 +447,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             return "ffmpeg not available for RTSP streaming"
         return None
 
-    async def camera_stream(self):
+    async def camera_stream(self) -> AsyncGenerator[bytes, None]:
         url = self.camera_rtsp_url
         if not url:
             async for chunk in super().camera_stream():
@@ -530,7 +535,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     def get_loaded_filaments(self) -> list:
         return list(self.state.ams_trays)
 
-    def refresh_topology(self, configuration: dict):
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ..printer_topology import PrinterTopology
         self._topology_received.clear()
         self.request_status_update()
@@ -604,7 +609,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         )
         return True
 
-    def _on_connect(self, client, userdata, flags, rc) -> None:
+    def _on_connect(self, client: mqtt.Client, userdata: object, flags: dict[str, int], rc: int) -> None:
         if rc == 0:
             self.state.connected = True
             logger.info("Bambu %s: MQTT connected", self._ip)
@@ -622,7 +627,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
                 self._ip, rc, reason,
             )
 
-    def _on_disconnect(self, client, userdata, rc) -> None:
+    def _on_disconnect(self, client: mqtt.Client, userdata: object, rc: int) -> None:
         self.state.connected = False
         if rc != 0:
             logger.warning("Bambu %s: MQTT disconnected unexpectedly (rc=%s)", self._ip, rc)
@@ -630,7 +635,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     def control_endpoint(self) -> tuple[str, int]:
         return (self._ip, MQTT_PORT)
 
-    def _on_message(self, client, userdata, msg) -> None:
+    def _on_message(self, client: mqtt.Client, userdata: object, msg: mqtt.MQTTMessage) -> None:
         try:
             data = json.loads(msg.payload)
         except Exception:

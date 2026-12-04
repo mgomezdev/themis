@@ -23,6 +23,8 @@ from ..models import Job, JobPrinterConfig, Printer, SlicedVersion, UploadedFile
 from . import gcode_eligibility, slice_cache
 from .providers.slicing import get_format_provider, slicing_provider_for
 from .library_scanner import LibraryScanner, folder_of
+from .providers.contract import PlateEstimate
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +80,7 @@ async def _find_duplicate(
                  if slice_cache.staleness(v.preset_content_hash, v.slicer_version, current)[0] is not True), None)
 
 
-async def _record(session: AsyncSession, job_id: int, outcome: str, **kw) -> None:
+async def _record(session: AsyncSession, job_id: int, outcome: str, **kw: Any) -> None:
     """Store the save outcome on the job. Best-effort: a DB error here is logged, never raised."""
     try:
         job = await session.get(Job, job_id)
@@ -113,7 +115,7 @@ async def save_slice_version(
         return await _save_locked(session, job_id, printer_id, artifact_path, inputs, key, fields, require_flag)
 
 
-async def _save_locked(session, job_id, printer_id, artifact_path, inputs, key, fields, require_flag):
+async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, artifact_path: str, inputs: slice_cache.CacheKeyInputs, key: str, fields: dict[str, Any], require_flag: bool) -> SlicedVersion | None:
     library = get_library_store()
     filecache = get_filecache_store()
     dest_key: str | None = None   # the library artifact this save created (removed again on failure)
@@ -226,7 +228,7 @@ async def _save_locked(session, job_id, printer_id, artifact_path, inputs, key, 
             _cleanup(library, filecache, dest_key, file_id)
 
 
-def _parse_estimates(library: ArtifactStore, key: str, plate_number: int, provider_id: str):
+def _parse_estimates(library: ArtifactStore, key: str, plate_number: int, provider_id: str) -> PlateEstimate:
     """Grams / seconds of a library artifact: the format provider reads a path, so the artifact is materialized."""
     with library.materialize(key) as local:
         return get_format_provider(provider_id).parse_estimates(str(local), plate_number)

@@ -17,8 +17,10 @@ from __future__ import annotations
 import json
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ..services.filament_tuple import ask_from_legacy, slot_from_legacy
+from typing import Any
 
 version = 53
 name = "filament_tuple"
@@ -30,7 +32,7 @@ _FILAMENT_BLOCK_REASONS = ("a mapped tool has no loaded filament", "required fil
                            "loaded filament doesn't match required%")
 
 
-def _loads(raw, default):
+def _loads(raw: object, default: Any) -> Any:
     try:
         value = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
     except Exception:
@@ -38,7 +40,7 @@ def _loads(raw, default):
     return value if isinstance(value, type(default)) else default
 
 
-async def _columns(conn, table: str) -> set[str]:
+async def _columns(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
@@ -47,7 +49,7 @@ def _tuple_keys(entry: dict) -> dict:
     return {"filament_manufacturer": t.manufacturer, "filament_type": t.type, "filament_subtype": t.subtype, "filament_color": t.color}
 
 
-def _migrate_map(raw) -> tuple[list | None, bool]:
+def _migrate_map(raw: object) -> tuple[list | None, bool]:
     entries = _loads(raw, [])
     changed = False
     for e in entries:
@@ -58,7 +60,7 @@ def _migrate_map(raw) -> tuple[list | None, bool]:
     return entries, changed
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     for table in _TABLES:
         have = await _columns(conn, table)
         if not have:
@@ -112,7 +114,7 @@ async def up(conn) -> None:
                        {f"r{i}": r for i, r in enumerate(_FILAMENT_BLOCK_REASONS)})
 
 
-def _legacy_pair(ask_type, ask_subtype, ask_color) -> tuple[str, str]:
+def _legacy_pair(ask_type: str | None, ask_subtype: str | None, ask_color: str | None) -> tuple[str, str]:
     """A tuple ask as the pre-tuple (type string, colour): undefined = "any"; subtype any/standard folds away, plus -> "PLA+"."""
     if not ask_type:
         return "any", ask_color or "any"
@@ -130,7 +132,7 @@ def _restore_keys(entry: dict) -> bool:
     return True
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     for table in _TABLES:
         have = await _columns(conn, table)
         if "ask_type" in have:

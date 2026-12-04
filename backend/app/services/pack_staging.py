@@ -10,11 +10,13 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, select, ColumnElement
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm import InstrumentedAttribute
 
 from ..models import Job, Project, ProjectItem, SlicedVersion, UploadedFile
 from .artifact_store import ArtifactStore
+from ..ids import FileId
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +28,7 @@ def is_staged_key(key: str) -> bool:
     return key.startswith(STAGING_PREFIX)
 
 
-def _referenced(file_id):
+def _referenced(file_id: FileId | InstrumentedAttribute[FileId]) -> ColumnElement[bool]:
     return (exists().where(Job.uploaded_file_id == file_id)
             | exists().where(ProjectItem.file_id == file_id)
             | exists().where(Project.result_file_id == file_id)

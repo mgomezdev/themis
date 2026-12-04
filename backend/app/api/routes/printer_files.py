@@ -34,9 +34,10 @@ from ...enums import JobStatus
 from ..schemas.printer_controls import OkOut, PrinterFileListOut, PrinterUploadOut, StoredFilePrintOut
 from ..schemas.files import LibraryFileOut
 from ...ids import FileId, PrinterId
+from ...services.abstract_printer_client import AbstractPrinterClient
 
 
-async def _check_start_client(session, client, printer_id: PrinterId) -> Printer:
+async def _check_start_client(session: AsyncSession, client: AbstractPrinterClient, printer_id: PrinterId) -> Printer:
     try:
         printer = await check_device(session, printer_id)
         if _printers.printer_manager.get_client(printer_id) is not client or not client.connected:
@@ -48,7 +49,7 @@ async def _check_start_client(session, client, printer_id: PrinterId) -> Printer
     return printer
 
 
-async def _direct_start(session: AsyncSession, client, printer_id: PrinterId, file_id: str, failure: str,
+async def _direct_start(session: AsyncSession, client: AbstractPrinterClient, printer_id: PrinterId, file_id: str, failure: str,
                         *, upload: Callable[[], Awaitable[None]] | None = None) -> None:
     """Hold the topology lock through preparation and reserve the plate before submitting a start."""
     from ...services.abstract_printer_client import StartPrintOptions

@@ -152,6 +152,14 @@ export async function getEmbeddedSettings(fileId: FileId): Promise<EmbeddedSetti
   return request(api.GET('/api/v1/files/{file_id}/embedded-settings', { params: { path: { file_id: fileId } } }));
 }
 
+/** BIZ-385: what the slicing provider will rename / remap / clamp / drop among the file's own settings. */
+/** A setting of the uploaded file the slicing provider rewrites before slicing (BIZ-385). */
+export type SettingTranslation = Schemas['SettingTranslationOut'];
+
+export async function getSettingTranslations(fileId: FileId): Promise<SettingTranslation[]> {
+  return request(api.GET('/api/v1/files/{file_id}/setting-translations', { params: { path: { file_id: fileId } } }));
+}
+
 export async function getPrinterProfiles(printerId: PrinterId, fileId?: FileId | null): Promise<PrinterProfiles> {
   return request(api.GET('/api/v1/printers/{printer_id}/profiles', { params: { path: { printer_id: printerId }, query: fileId == null ? {} : { file_id: fileId } } }));
 }
@@ -340,14 +348,15 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
     return openLiveSocket((e) => {
       try {
         const msg = parseWsMessage(e);
+        if (!msg) return;
         if (msg.type === 'queue_update' && Array.isArray(msg.data)) {
           // Merge status/position updates so enriched fields (materials, eligible_printers) survive
-          const updates = msg.data;
+          const updates = msg.data.filter(u => typeof u === 'object' && u !== null);   // a stray entry must not throw inside the state update
           setJobs(prev => {
             const prevMap = new Map(prev.map(j => [j.id, j]));
             return updates.map(u => ({ ...(prevMap.get(u.id) ?? {} as ApiJob), ...u }));
           });
-        } else if (msg.type === 'job_update') {
+        } else if (msg.type === 'job_update' && typeof msg.data.id === 'number') {
           const update = msg.data as ApiJob;   // a partial job (id, status, printer, position, project): merged over the row, or added as sent if new
           setJobs(prev => {
             const idx = prev.findIndex(j => j.id === update.id);

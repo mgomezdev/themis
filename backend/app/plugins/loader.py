@@ -15,6 +15,7 @@ from pathlib import Path
 from . import PluginError, bundled_ids, register_plugin
 from .package import check_matches, entry_file_exists, read_toml
 from .manifest import ID_RE
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger("app")
 
@@ -106,7 +107,7 @@ def load_installed(plugins_dir: Path, db_path: Path) -> LoadReport:
     return report
 
 
-async def reconcile(session_factory, report: LoadReport, migration_errors: dict[str, str]) -> None:
+async def reconcile(session_factory: async_sessionmaker[AsyncSession], report: LoadReport, migration_errors: dict[str, str]) -> None:
     """After migrations: record each installed plugin's outcome (active / error), and drop the rows of removed ones."""
     from sqlalchemy import select
     from ..models import InstalledPlugin

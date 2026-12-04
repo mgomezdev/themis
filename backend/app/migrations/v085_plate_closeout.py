@@ -7,6 +7,7 @@
 * `job_item_failures.quantity_not_printed`: parts marked "did not print": requeued, never counted as failures.
 """
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 85
 name = "plate_closeout"
@@ -20,17 +21,17 @@ _COLUMNS = (
 )
 
 
-async def _cols(conn, table: str) -> set[str]:
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     for table, col, ddl in _COLUMNS:
         if col not in await _cols(conn, table):
             await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     for table, col, _ in reversed(_COLUMNS):
         if col in await _cols(conn, table):
             await conn.execute(text(f"ALTER TABLE {table} DROP COLUMN {col}"))

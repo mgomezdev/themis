@@ -1,15 +1,16 @@
 """Frames the live `/ws` feed sends (`api/websocket.py` `ConnectionManager.broadcast`): `{"type": <event>, "data": <payload>}`.
 
 One model per event, joined into the `WsMessage` union discriminated on `type`. `ConnectionManager.broadcast` builds every
-payload through `ws_payload`, so a producer that drifts from its model is logged (and the frame still goes out unchanged).
-The union is not served by a route: `ws_openapi.add_ws_schemas` adds it to `openapi.json` so `npm run gen:api` types the
-frontend's `/ws` readers from it. Field order is the key order on the wire (the dump keeps the producer's order)."""
+payload through `checked_frame`: it validates the producer's frame and always sends it unchanged (key order, values and
+all), so a producer that drifts from its model is logged once, never altered. The union is not served by a route:
+`ws_openapi.install_ws_schemas` adds it to `openapi.json` so `npm run gen:api` types the frontend's `/ws` readers from it."""
 from __future__ import annotations
 
+import json
 import logging
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 
 from ...enums import JobStatus
 from ...ids import JobId, PrinterId, ProjectId
@@ -49,6 +50,11 @@ class WsPrinterState(BaseModel):
 
 class WsPrinterRef(_Closed):
     printer_id: PrinterId
+
+
+class WsAlarmsChanged(_Closed):
+    """`printer_id` is null when the change spans every printer (acknowledge all)."""
+    printer_id: PrinterId | None
 
 
 class WsPrinterConfigured(_Closed):
@@ -105,7 +111,7 @@ class WsPrinterTopologyMessage(_Closed):
 
 class WsAlarmsChangedMessage(_Closed):
     type: Literal["alarms_changed"]
-    data: WsPrinterRef
+    data: WsAlarmsChanged
 
 
 class WsJobUpdatedMessage(_Closed):
@@ -131,16 +137,26 @@ WsMessage = Annotated[
 WS_MESSAGE_ADAPTER: TypeAdapter[Any] = TypeAdapter(WsMessage)
 
 
-def ws_payload(event_type: str, data: Any) -> dict[str, Any]:
-    """The frame to send for `event_type`, built through its model. An event with no model, or data that no longer fits its model,
-    is logged and sent as given (the feed never drops a frame over a schema drift; the tests catch the drift)."""
-    frame = {"type": event_type, "data": data}
+_reported: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
+
+
+def checked_frame(event_type: str, data: Any) -> dict[str, Any]:
+    """The frame for `event_type`, checked against its model and returned exactly as the producer built it.
+
+    The check is strict (an int id sent as `"7"`, a missing or extra key and an unknown event all fail it). A frame that fails is
+    never changed, trimmed or dropped: it is logged once per event type and shape at warning level and sent as given, so the
+    feed keeps working and a repeating drift can't flood the log. The tests catch the drift."""
+    frame: dict[str, Any] = {"type": event_type, "data": data}
     try:
-        message = WS_MESSAGE_ADAPTER.validate_python(frame)
-    except Exception:  # noqa: BLE001 - a frame with no/another shape still goes out
-        logger.exception("ws frame %r does not match its WsMessage model", event_type)
-        return frame
-    if event_type == "printer_state":
-        return frame        # open telemetry: vendor keys keep the order the client built them in
-    dumped: dict[str, Any] = message.model_dump(mode="json", exclude_unset=True)
-    return dumped
+        WS_MESSAGE_ADAPTER.validate_json(json.dumps(frame), strict=True)
+    except ValidationError as exc:
+        shape = tuple(sorted((".".join(str(part) for part in e["loc"]), e["type"]) for e in exc.errors()))
+        if (event_type, shape) not in _reported:
+            _reported.add((event_type, shape))
+            logger.warning("ws frame %r does not match its WsMessage model: %s", event_type,
+                           "; ".join(f"{loc or '-'} ({kind})" for loc, kind in shape))
+    except (TypeError, ValueError):
+        if (event_type, ()) not in _reported:
+            _reported.add((event_type, ()))
+            logger.warning("ws frame %r is not JSON serialisable", event_type)
+    return frame

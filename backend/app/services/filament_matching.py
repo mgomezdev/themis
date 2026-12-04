@@ -13,6 +13,7 @@ from typing import Any
 
 from . import filament_tuple as ft
 from .inventory import read as inventory_read, refs as inventory_refs
+from ..plugins.capabilities.filament_inventory import InvSpool
 
 logger = logging.getLogger(__name__)
 
@@ -72,14 +73,14 @@ def _slot_text(slot: dict) -> str:
         or "unknown filament"
 
 
-def _first_match(ask: ft.FilamentTuple, loaded: list, conflicts) -> int | None:
+def _first_match(ask: ft.FilamentTuple, loaded: list, conflicts: AbstractSet[int]) -> int | None:
     for i, slot in enumerate(loaded):
         if is_loaded(slot) and i not in conflicts and ft.satisfies(ask, ft.slot_tuple(slot)):
             return i
     return None
 
 
-def _why_not(ask: ft.FilamentTuple, loaded: list, conflicts, prefix: str = "") -> list[str]:
+def _why_not(ask: ft.FilamentTuple, loaded: list, conflicts: AbstractSet[int], prefix: str = "") -> list[str]:
     """One line per slot saying why it does not satisfy `ask`."""
     wanted = ft.describe(ask)
     out = []
@@ -93,7 +94,7 @@ def _why_not(ask: ft.FilamentTuple, loaded: list, conflicts, prefix: str = "") -
     return out
 
 
-def _pinned(i: int, loaded: list, conflicts, prefix: str = "") -> str | None:
+def _pinned(i: int, loaded: list, conflicts: AbstractSet[int], prefix: str = "") -> str | None:
     """Why pinned slot `i` cannot be used (None = it can)."""
     if not (0 <= i < len(loaded)):
         return f"{prefix}{_label(i)} does not exist on this printer"
@@ -156,7 +157,7 @@ def evaluate(config: Any, loaded: list[dict[str, Any]] | None, conflicts: Abstra
     return Verdict(False, [], _why_not(ask, loaded, conflicts), [1])
 
 
-def is_multicolour(config) -> bool:
+def is_multicolour(config: Any) -> bool:
     """A config that prints two or more colours (its filament_map routes 2+ model filaments)."""
     return len(getattr(config, "filament_map", None) or []) >= 2
 
@@ -190,7 +191,7 @@ def slot_for_config(config: Any, loaded: list[dict[str, Any]] | None, conflicts:
     return loaded[use.slot] if use is not None and 0 <= use.slot < len(loaded) else None
 
 
-def plan_from_json(raw) -> list[SlotUse] | None:
+def plan_from_json(raw: object) -> list[SlotUse] | None:
     """A stored `slot_plan` (list of {model_filament, slot}), or None when absent / malformed."""
     if not isinstance(raw, list):
         return None
@@ -251,7 +252,7 @@ def still_loaded(plan: list[SlotUse], loaded: list[dict[str, Any]] | None) -> st
     return None
 
 
-def spool_tuple(spool) -> ft.FilamentTuple:
+def spool_tuple(spool: InvSpool) -> ft.FilamentTuple:
     m = getattr(spool, "material", None)
     if m is None:
         return ft.FilamentTuple()

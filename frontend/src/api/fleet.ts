@@ -131,11 +131,12 @@ export function useFleetRaw(): [FleetPrinter[], () => void] {
     return openLiveSocket((e) => {
       try {
         const msg = parseWsMessage(e);
+        if (!msg) return;
         if (msg.type === 'printer_topology') {
           refetch();
           return;
         }
-        if (msg.type === 'printer_configured') {
+        if (msg.type === 'printer_configured' && typeof msg.data.printer_id === 'number') {
           // a connection test finished or the first live connection confirmed the setup (BIZ-369)
           const d = msg.data;
           setRaw(prev => prev.map(p => (p.id === d.printer_id ? { ...p, configured: d.configured, config_error: d.config_error } : p)));
