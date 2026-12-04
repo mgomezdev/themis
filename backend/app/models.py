@@ -767,7 +767,7 @@ class JobItemFailure(Base):
     quantity_failed: Mapped[int] = mapped_column(Integer)
     quantity_on_plate: Mapped[int] = mapped_column(Integer)
     # BIZ-364 failure log: the printer it printed on (plain int: a deleted printer keeps its history), when it was reported, and
-    # what happened to the failed parts: "requeued" | "held" | "reprinted" | "dropped" (NULL = a plain outcome review).
+    # what happened to the failed parts: "requeued" | "held" | "reprinted" | "dropped" | "moved" (NULL = a plain outcome review).
     printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     resolution: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
@@ -777,6 +777,8 @@ class JobItemFailure(Base):
     # BIZ-404: parts marked "did not print" at closeout. Requeued like failures but never counted as one (retry limit,
     # waivers and the failure log all filter on quantity_failed).
     quantity_not_printed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # BIZ-353: the project held parts were moved to ("Create project from held parts"); resolution "moved". No FK: history stays.
+    moved_to_project_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class MaintenanceItem(Base):

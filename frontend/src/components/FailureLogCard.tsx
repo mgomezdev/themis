@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { closeoutSnapshotUrl } from '../api/queue';
-import { listProjectFailures, resolveHeldParts, type ProjectFailure, type ProjectItem } from '../api/projects';
+import { createProjectFromHeld, listProjectFailures, resolveHeldParts, type ProjectFailure, type ProjectItem } from '../api/projects';
 import type { ProjectId } from '../api/ids';
 
 const RESOLUTION: Record<string, string> = {
-  requeued: 'Back in the queue', held: 'Held', reprinted: 'Reprinted', dropped: 'Dropped',
+  requeued: 'Back in the queue', held: 'Held', reprinted: 'Reprinted', dropped: 'Dropped', moved: 'Moved',
 };
 
 /**
  * A project's failure log (BIZ-364): every reported failure with its printer and time and what happened to the failed parts,
- * plus the parts held after failing on too many printers, each with Reprint / Drop.
+ * plus the parts held after failing on too many printers, each with Reprint / Drop — or, picked together, turned into a new
+ * project (BIZ-353).
  */
 export function FailureLogCard({ projectId, items, onChanged }: {
   projectId: ProjectId;
@@ -19,6 +21,9 @@ export function FailureLogCard({ projectId, items, onChanged }: {
   const [log, setLog] = useState<ProjectFailure[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [unpicked, setUnpicked] = useState<Set<number>>(new Set());   // held items left out of "New project" (all picked by default)
+  const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     listProjectFailures(projectId).then(l => setLog(Array.isArray(l) ? l : [])).catch(e => setError(String(e)));
@@ -36,6 +41,18 @@ export function FailureLogCard({ projectId, items, onChanged }: {
     finally { setBusy(null); }
   }
 
+  const picked = held.filter(i => !unpicked.has(i.id));
+  async function toProject() {
+    setCreating(true);
+    setError(null);
+    try {
+      const created = await createProjectFromHeld(picked.map(i => ({ project_id: projectId, item_id: i.id })));
+      onChanged?.();
+      navigate(`/projects/${created.id}`);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setCreating(false); }
+  }
+
   return (
     <div className="card" style={{ padding: 20 }} data-testid="failure-log">
       <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Failures</div>
@@ -44,12 +61,20 @@ export function FailureLogCard({ projectId, items, onChanged }: {
         <div className="col gap-2" style={{ marginBottom: 14 }}>
           {held.map(i => (
             <div key={i.id} className="row gap-2 small">
+              <input type="checkbox" aria-label={`Include ${i.file_name} in a new project`} checked={!unpicked.has(i.id)}
+                     onChange={e => setUnpicked(u => { const n = new Set(u); if (e.target.checked) n.delete(i.id); else n.add(i.id); return n; })} />
               <span className="pill warn">Held</span>
               <span className="grow">{i.file_name} × {i.quantity_held}: failed on too many printers</span>
               <button className="btn sm" disabled={busy === i.id} onClick={() => void act(i.id, 'reprint')}>Reprint</button>
               <button className="btn ghost sm" disabled={busy === i.id} onClick={() => void act(i.id, 'drop')}>Drop</button>
             </div>
           ))}
+          <div className="row gap-2 small">
+            <span className="grow muted">Or make the picked held parts their own project, to fix and reprint as a unit.</span>
+            <button className="btn sm" disabled={creating || picked.length === 0} onClick={() => void toProject()}>
+              New project from held parts
+            </button>
+          </div>
         </div>
       )}
       {log.length > 0 && (
@@ -74,6 +99,9 @@ function FailureRow({ entry: e }: { entry: ProjectFailure }) {
       <span className="muted">{e.created_at ? new Date(e.created_at).toLocaleString() : '—'}</span>
       <span>
         <span>{e.resolution ? (RESOLUTION[e.resolution] ?? e.resolution) : '—'}</span>
+        {e.moved_to_project_id != null && (   /* BIZ-353: the project the held parts went to */
+          <>{' · '}<Link to={`/projects/${e.moved_to_project_id}`} className="small">Project #{e.moved_to_project_id}</Link></>
+        )}
         {e.snapshot && (   /* BIZ-404: the plate as closed out, failures in red */
           <>{' · '}<a href={closeoutSnapshotUrl(e.job_id)} target="_blank" rel="noreferrer" className="small">Plate</a></>
         )}

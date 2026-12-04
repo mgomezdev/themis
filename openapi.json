@@ -9098,6 +9098,54 @@
         }
       }
     },
+    "/api/v1/projects/from-held": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create a project from held parts (BIZ-353)",
+        "description": "Turns the held parts of the picked items (one project or several) into a new `planning` project: each item with its held quantity, its print group's settings copied, customer/order kept when every source shares them. On the source the held parts are released as `moved` (the failure log's `moved_to_project_id` names the new project).",
+        "operationId": "create_project_from_held_api_v1_projects_from_held_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromHeldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project or item"
+          },
+          "409": {
+            "description": "An item has nothing held"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/payments": {
       "get": {
         "tags": [
@@ -16107,6 +16155,18 @@
             ],
             "title": "Resolution"
           },
+          "moved_to_project_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "project"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved To Project Id"
+          },
           "snapshot": {
             "type": "boolean",
             "title": "Snapshot"
@@ -16123,6 +16183,7 @@
           "quantity_failed",
           "created_at",
           "resolution",
+          "moved_to_project_id",
           "snapshot"
         ],
         "title": "FailureOut"
@@ -17080,6 +17141,36 @@
         ],
         "title": "FootprintOut"
       },
+      "FromHeldRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HeldPick"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FromHeldRequest"
+      },
       "GenerateFileOut": {
         "properties": {
           "id": {
@@ -17939,6 +18030,25 @@
           "quantity"
         ],
         "title": "HeldPart"
+      },
+      "HeldPick": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id",
+            "x-id-kind": "project"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "item_id"
+        ],
+        "title": "HeldPick"
       },
       "HeldResolvedOut": {
         "properties": {

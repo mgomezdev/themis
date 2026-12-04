@@ -82,6 +82,10 @@ export const listProjectFailures = (projectId: ProjectId) => request<ProjectFail
 export const resolveHeldParts = (projectId: ProjectId, itemId: number, action: 'reprint' | 'drop') =>
   request<Schemas['HeldResolvedOut']>(api.POST('/api/v1/projects/{project_id}/items/{item_id}/held', { params: { path: { project_id: projectId, item_id: itemId } }, body: { action } }));
 
+/** BIZ-353: a new `planning` project from held parts (one project or several); the source releases them as "moved". */
+export const createProjectFromHeld = (items: { project_id: ProjectId; item_id: number }[], name?: string | null) =>
+  request<Schemas['ProjectOut']>(api.POST('/api/v1/projects/from-held', { body: { items, name: name || null } }));
+
 export const listProjectGroups = (projectId: ProjectId) => request<ProjectGroup[]>(api.GET('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } } }));
 export const createProjectGroup = (projectId: ProjectId, name: string) =>
   request<ProjectGroup>(api.POST('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } }, body: { name } }));

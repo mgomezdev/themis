@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { FailureLogCard } from './FailureLogCard';
-import { stubFetch } from '../test/fetchStub';
+import { Reply, stubFetch } from '../test/fetchStub';
 import type { ProjectItem } from '../api/projects';
 import { asProjectId } from '../api/ids';
 
@@ -22,7 +23,7 @@ describe('FailureLogCard (BIZ-364)', () => {
       'GET /api/v1/projects/7/failures': LOG,
       'POST /api/v1/projects/7/items/50/held': { requeued_job_ids: [12] },
     });
-    render(<FailureLogCard projectId={asProjectId(7)} items={[ITEM]} onChanged={onChanged} />);
+    render(<FailureLogCard projectId={asProjectId(7)} items={[ITEM]} onChanged={onChanged} />, { wrapper: MemoryRouter });
     expect(await screen.findByText('Kepler')).toBeTruthy();
     expect(screen.getByText('Juno')).toBeTruthy();
     expect(screen.getByText('Back in the queue')).toBeTruthy();
@@ -37,7 +38,54 @@ describe('FailureLogCard (BIZ-364)', () => {
 
   it('shows nothing for a project with no failures or held parts', async () => {
     stubFetch({ 'GET /api/v1/projects/7/failures': [] });
-    const { container } = render(<FailureLogCard projectId={asProjectId(7)} items={[{ ...ITEM, quantity_held: 0 }]} />);
+    const { container } = render(<FailureLogCard projectId={asProjectId(7)} items={[{ ...ITEM, quantity_held: 0 }]} />, { wrapper: MemoryRouter });
     await waitFor(() => expect(container.textContent).toBe(''));
+  });
+
+  describe('new project from held parts (BIZ-353)', () => {
+    const OTHER = { ...ITEM, id: 51, file_name: 'Hinge.stl', quantity_held: 2 } as ProjectItem;
+    const routes = (extra: Record<string, unknown> = {}) => ({
+      'GET /api/v1/projects/7/failures': LOG,
+      'POST /api/v1/projects/from-held': { id: 42, name: 'Results — held parts' },
+      ...extra,
+    });
+    const renderAt = (onChanged = vi.fn()) => render(
+      <MemoryRouter initialEntries={['/projects/7']}>
+        <Routes>
+          <Route path="/projects/7" element={<FailureLogCard projectId={asProjectId(7)} items={[ITEM, OTHER]} onChanged={onChanged} />} />
+          <Route path="/projects/42" element={<div>new project page</div>} />
+        </Routes>
+      </MemoryRouter>);
+
+    it('creates a project from the picked held items and opens it', async () => {
+      const api = stubFetch(routes());
+      const onChanged = vi.fn();
+      renderAt(onChanged);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Include Hinge.stl in a new project' }));   // leave it out
+      fireEvent.click(screen.getByRole('button', { name: 'New project from held parts' }));
+
+      expect(await screen.findByText('new project page')).toBeTruthy();
+      expect(api.to('POST', '/api/v1/projects/from-held')[0]?.body).toEqual({ items: [{ project_id: 7, item_id: 50 }], name: null });
+      expect(onChanged).toHaveBeenCalled();
+    });
+
+    it('cannot create one with nothing picked, and shows a refusal', async () => {
+      stubFetch(routes({ 'POST /api/v1/projects/from-held': new Reply(409, { detail: 'Nothing of item 50 is held' }) }));
+      renderAt();
+      const create = await screen.findByRole<HTMLButtonElement>('button', { name: 'New project from held parts' });
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Include Hinge.stl in a new project' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Include Bracket.stl in a new project' }));
+      expect(create.disabled).toBe(true);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Include Bracket.stl in a new project' }));
+      fireEvent.click(create);
+      expect(await screen.findByText(/Nothing of item 50 is held/)).toBeTruthy();
+    });
+
+    it('links a moved failure to the project that took the parts', async () => {
+      stubFetch({ 'GET /api/v1/projects/7/failures': [{ ...LOG[1], resolution: 'moved', moved_to_project_id: 42 }] });
+      render(<FailureLogCard projectId={asProjectId(7)} items={[{ ...ITEM, quantity_held: 0 }]} />, { wrapper: MemoryRouter });
+      expect(await screen.findByText('Moved')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Project #42' }).getAttribute('href')).toBe('/projects/42');
+    });
   });
 });

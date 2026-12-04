@@ -17,14 +17,14 @@ from pathlib import Path
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal, Optional
 from fastapi import Depends, Header, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ._filament_ask import row_tuple, tuple_columns
 from ...services.filament_tuple import FilamentTuple
 from ...auth import require_scope
-from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ReviewOut
+from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ProjectOut, ReviewOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, SlicedVersion, UploadedFile
 from ...services import idempotency, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
@@ -329,6 +329,32 @@ async def resolve_held_parts(project_id: ProjectId, item_id: int, body: HeldActi
     out = await print_results.resolve_held(session, project_id, item_id, body.action)
     await session.commit()
     return out
+
+
+class HeldPick(BaseModel):
+    project_id: ProjectId
+    item_id: int
+
+
+class FromHeldRequest(BaseModel):
+    items: list[HeldPick] = Field(min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=255)
+
+
+@router.post("/from-held", status_code=201, summary="Create a project from held parts (BIZ-353)", response_model=ProjectOut,
+             description="Turns the held parts of the picked items (one project or several) into a new `planning` project: each "
+                         "item with its held quantity, its print group's settings copied, customer/order kept when every source "
+                         "shares them. On the source the held parts are released as `moved` (the failure log's "
+                         "`moved_to_project_id` names the new project).",
+             responses={404: {"description": "Unknown project or item"}, 409: {"description": "An item has nothing held"}},
+             dependencies=[Depends(require_scope("projects:write"))])
+async def create_project_from_held(body: FromHeldRequest, session: AsyncSession = Depends(get_session)) -> dict:
+    from ...services import held_projects
+    proj = await held_projects.create_from_held(session, [(p.project_id, p.item_id) for p in body.items], body.name)
+    await session.commit()
+    await session.refresh(proj)
+    await project_events.publish("project.created", proj)
+    return await _projects._project_dict(proj, session)
 
 
 async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved):
