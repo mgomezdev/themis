@@ -9,6 +9,8 @@ import {
   getFilePlates,
   getModelFilaments,
   getEmbeddedSettings,
+  getSettingTranslations,
+  type SettingTranslation,
   type EmbeddedSetting,
   type ModelFilament,
 } from '../api/queue';
@@ -49,6 +51,7 @@ export function NewJobScreen() {
   const [plateConfigs, setPlateConfigs] = useState<Record<string, PlateConfig>>({});
   const [modelFilaments, setModelFilaments] = useState<ModelFilament[]>([]);
   const [embeddedSettings, setEmbeddedSettings] = useState<EmbeddedSetting[]>([]);
+  const [settingTranslations, setSettingTranslations] = useState<SettingTranslation[]>([]);
   const [activePlateId, setActivePlateId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -157,13 +160,15 @@ export function NewJobScreen() {
     setUploadedFileId(fileId);
     setFile(fileInfo);
     const isGcode = isPreslicedKind(fileInfo.type);   // nothing to slice: no filament slots or embedded settings to read
-    const [apiPlates, filaments, settings] = await Promise.all([
+    const [apiPlates, filaments, settings, translations] = await Promise.all([
       getFilePlates(fileId),
       isGcode ? Promise.resolve([] as ModelFilament[]) : getModelFilaments(fileId).catch(() => [] as ModelFilament[]),
       isGcode ? Promise.resolve([] as EmbeddedSetting[]) : getEmbeddedSettings(fileId).catch(() => [] as EmbeddedSetting[]),
+      isGcode ? Promise.resolve([] as SettingTranslation[]) : getSettingTranslations(fileId).catch(() => [] as SettingTranslation[]),
     ]);
     setModelFilaments(filaments);
     setEmbeddedSettings(settings);
+    setSettingTranslations(translations);
     const detected = platesToLocal(apiPlates, fileId);
     setPlates(detected);
     const configs: Record<string, PlateConfig> = {};
@@ -242,7 +247,7 @@ export function NewJobScreen() {
 
   function clearFile() {
     setFile(null); setUploadedFileId(null); setPlates([]);
-    setPlateConfigs({}); setActivePlateId(null); setError(null); setModelFilaments([]); setEmbeddedSettings([]);
+    setPlateConfigs({}); setActivePlateId(null); setError(null); setModelFilaments([]); setEmbeddedSettings([]); setSettingTranslations([]);
     setCachedFrom(null); setVersionPrompt(null); setSaveSlice(false); setSaveSliceName('');
   }
 
@@ -586,6 +591,7 @@ export function NewJobScreen() {
                   printers={printers}
                   modelFilaments={modelFilaments}
                   embeddedSettings={embeddedSettings}
+                  settingTranslations={settingTranslations}
                   onSetField={patch => setPlateConfig(activePlateId, patch)}
                   onTogglePrinter={pid => togglePrinterForPlate(activePlateId, pid)}
                   onSetPerPrinter={(pid, patch) => setPerPrinter(activePlateId, pid, patch)}

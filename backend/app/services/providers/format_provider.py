@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from .contract import CuratedSetting, OverrideInspection, PlateEstimate, PlateObjects
+from .contract import CuratedSetting, OverrideInspection, PlateEstimate, PlateObjects, SettingTranslation
 
 
 class FormatProvider(ABC):
@@ -35,6 +35,11 @@ class FormatProvider(ABC):
         (values exactly as the file stores them). Slicing re-applies them onto whichever preset the routed printer
         slices with. {} when the file records none (or the provider can't tell). Default: none."""
         return {}
+
+    def setting_translations(self, source_project: str) -> tuple[SettingTranslation, ...]:
+        """What the provider rewrites or drops among `embedded_overrides` before slicing (BIZ-385: e.g. a Bambu value
+        Orca doesn't accept). Printer-independent. Default: nothing."""
+        return ()
 
     def parse_plate_objects(self, artifact_path: str, plate_number: int | None = None) -> PlateObjects | None:
         """The labelled objects (and bed) of a sliced artifact, for the plate map (BIZ-404). None when the artifact

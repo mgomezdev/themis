@@ -230,6 +230,11 @@ def settings_kind(prop: dict, defs: dict | None = None) -> str | None:
     return kinds.pop() if len(kinds) == 1 else None
 
 
+EDITED_ON_TAB = "x-themis-tab"
+"""A setting's `json_schema_extra` key naming the plugin tab that edits it (a bundled plugin's `component` tab): the default
+settings form leaves the field out, so its type needn't be one the form can render."""
+
+
 def settings_diagnostics(model: type[BaseModel], secret_fields: frozenset[str]) -> list[Diagnostic]:
     schema = model.model_json_schema()
     defs = schema.get("$defs", {})
@@ -237,6 +242,8 @@ def settings_diagnostics(model: type[BaseModel], secret_fields: frozenset[str]) 
     for name, prop in schema.get("properties", {}).items():
         if name in secret_fields:
             continue                                   # secrets render as write-only password inputs whatever their type
+        if prop.get(EDITED_ON_TAB):
+            continue                                   # a `component` tab edits it; the settings form leaves it out
         if settings_kind(prop, defs) is None:
             out.append(Diagnostic(f"settings.{name}", f"setting {name!r} uses a type the settings form cannot render; "
                                                      f"it is shown as not editable here (supported: {', '.join(SETTINGS_KINDS)})"))

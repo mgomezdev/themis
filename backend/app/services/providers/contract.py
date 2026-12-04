@@ -308,14 +308,26 @@ class SlotWarning:
 
 
 @dataclass(frozen=True)
+class SettingTranslation:
+    """A setting from the uploaded project file that the provider rewrote before slicing: `action` is rename / map / clamp / drop
+    (a drop has no `to_key` / `to_value`)."""
+    key: str
+    action: str
+    from_value: str
+    to_key: str | None
+    to_value: str | None
+
+
+@dataclass(frozen=True)
 class OverrideInspection:
     has_embedded_settings: bool = False
     setting_changes: tuple[SettingChange, ...] = ()
     slot_warning: SlotWarning | None = None
+    translations: tuple[SettingTranslation, ...] = ()   # the provider's rewrites of the file's own settings (BIZ-385)
 
     @property
     def has_findings(self) -> bool:
-        return bool(self.setting_changes or self.slot_warning)
+        return bool(self.setting_changes or self.slot_warning or self.translations)
 
 
 OverrideKind = Literal["bool", "enum", "text"]
