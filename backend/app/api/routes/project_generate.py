@@ -314,7 +314,7 @@ async def project_review(project_id: ProjectId, session: AsyncSession = Depends(
 
 @router.get("/{project_id}/failures", summary="The project's failure log (BIZ-364)", response_model=list[FailureOut],
             description="Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts "
-                        "(`requeued`, `held`, `reprinted`, `dropped`).",
+                        "(`requeued`, `held`, `reprinted`, `dropped`, `moved` — `moved_to_project_id` names the project that took them).",
             dependencies=[Depends(require_scope("projects:read"))])
 async def project_failures(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _get_project_or_404(project_id, session)

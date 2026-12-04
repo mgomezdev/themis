@@ -19,14 +19,16 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import inspect as sa_inspect, select
+from sqlalchemy import inspect as sa_inspect, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..database import rows_affected
 from ..models import JobItemFailure, Project, ProjectGroup, ProjectGroupTarget, ProjectItem
 from . import project_groups
 
 # Columns of a project item that say what it is (copied); the rest is identity, progress or placement.
-_ITEM_SKIP = {"id", "project_id", "quantity", "quantity_completed", "quantity_failed", "quantity_held", "group_id", "sort_order"}
+_ITEM_SKIP = {"id", "project_id", "quantity", "quantity_completed", "quantity_failed", "quantity_held", "group_id", "sort_order",
+              "send_id", "source_app"}     # provenance of the slicer send that created the source item, not of these
 _GROUP_SKIP = {"id", "project_id", "name", "sort_order", "is_default", "queue_position"}
 _TARGET_SKIP = {"id", "group_id"}
 
@@ -56,6 +58,17 @@ async def create_from_held(session: AsyncSession, picks: list[tuple[int, int]], 
         if not item.quantity_held:
             raise HTTPException(409, f"Nothing of item {item_id} is held")
         items.append(item)
+    # Claim each item's held quantity before writing anything else: a conditional UPDATE, so a second request (double click,
+    # client retry) or a Drop/Reprint that committed since this request read the item finds it changed and gets 409 instead of
+    # duplicating the parts. The UPDATE also opens the write transaction, so later reads here are serialized behind it.
+    held_qty: dict[int, int] = {}
+    for item in items:
+        seen = item.quantity_held
+        claimed = rows_affected(await session.execute(
+            update(ProjectItem).where(ProjectItem.id == item.id, ProjectItem.quantity_held == seen).values(quantity_held=0)))
+        if claimed != 1:
+            raise HTTPException(409, f"Item {item.id}'s held parts changed; reload and try again")
+        held_qty[item.id] = seen
     sources: list[Project] = []
     for pid in dict.fromkeys(i.project_id for i in items):
         proj = await session.get(Project, pid)
@@ -88,7 +101,7 @@ async def create_from_held(session: AsyncSession, picks: list[tuple[int, int]], 
         if item.group_id in group_map:
             continue
         src = await session.get(ProjectGroup, item.group_id) if item.group_id is not None else None
-        if src is None:
+        if src is None or src.project_id != item.project_id:      # group_id has no FK: a stale id falls back to the default
             group_map[item.group_id] = default.id
             continue
         if src.is_default and not default_taken:
@@ -108,7 +121,7 @@ async def create_from_held(session: AsyncSession, picks: list[tuple[int, int]], 
         group_map[item.group_id] = target.id
 
     for n, item in enumerate(items):
-        session.add(ProjectItem(project_id=new.id, quantity=item.quantity_held, quantity_completed=0, quantity_failed=0,
+        session.add(ProjectItem(project_id=new.id, quantity=held_qty[item.id], quantity_completed=0, quantity_failed=0,
                                 quantity_held=0, group_id=group_map[item.group_id], sort_order=n,
                                 **_copy(item, ProjectItem, _ITEM_SKIP)))
         held = (await session.execute(select(JobItemFailure).where(
@@ -116,7 +129,7 @@ async def create_from_held(session: AsyncSession, picks: list[tuple[int, int]], 
         for jif in held:
             jif.resolution = "moved"
             jif.moved_to_project_id = new.id
-        item.quantity_held = 0
+        item.quantity_held = 0                                    # already 0 in the DB (claimed above); keep the ORM copy in step
     for p in sources:
         p.updated_at = now
     await session.flush()

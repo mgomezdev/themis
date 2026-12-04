@@ -3045,7 +3045,7 @@ export interface paths {
         };
         /**
          * The project's failure log (BIZ-364)
-         * @description Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts (`requeued`, `held`, `reprinted`, `dropped`).
+         * @description Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts (`requeued`, `held`, `reprinted`, `dropped`, `moved` — `moved_to_project_id` names the project that took them).
          */
         get: operations["project_failures_api_v1_projects__project_id__failures_get"];
         put?: never;

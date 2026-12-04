@@ -61,7 +61,7 @@ describe('FailureLogCard (BIZ-364)', () => {
       const api = stubFetch(routes());
       const onChanged = vi.fn();
       renderAt(onChanged);
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Include Hinge.stl in a new project' }));   // leave it out
+      fireEvent.click(await screen.findByRole('checkbox', { name: /^Include Hinge\.stl \(item #\d+\) in a new project$/ }));   // leave it out
       fireEvent.click(screen.getByRole('button', { name: 'New project from held parts' }));
 
       expect(await screen.findByText('new project page')).toBeTruthy();
@@ -73,12 +73,23 @@ describe('FailureLogCard (BIZ-364)', () => {
       stubFetch(routes({ 'POST /api/v1/projects/from-held': new Reply(409, { detail: 'Nothing of item 50 is held' }) }));
       renderAt();
       const create = await screen.findByRole<HTMLButtonElement>('button', { name: 'New project from held parts' });
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Include Hinge.stl in a new project' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Include Bracket.stl in a new project' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /^Include Hinge\.stl \(item #\d+\) in a new project$/ }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /^Include Bracket\.stl \(item #\d+\) in a new project$/ }));
       expect(create.disabled).toBe(true);
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Include Bracket.stl in a new project' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /^Include Bracket\.stl \(item #\d+\) in a new project$/ }));
       fireEvent.click(create);
       expect(await screen.findByText(/Nothing of item 50 is held/)).toBeTruthy();
+    });
+
+    it('disables Reprint and Drop while the new project is being created', async () => {
+      let release: (v: unknown) => void = () => {};
+      stubFetch(routes({ 'POST /api/v1/projects/from-held': () => new Promise(r => { release = r; }) }));
+      renderAt();
+      fireEvent.click(await screen.findByRole('button', { name: 'New project from held parts' }));
+      await waitFor(() => expect(screen.getAllByRole('button', { name: 'Reprint' }).every(b => (b as HTMLButtonElement).disabled)).toBe(true));
+      expect(screen.getAllByRole('button', { name: 'Drop' }).every(b => (b as HTMLButtonElement).disabled)).toBe(true);
+      release({ id: 42, name: 'x' });
+      expect(await screen.findByText('new project page')).toBeTruthy();
     });
 
     it('links a moved failure to the project that took the parts', async () => {

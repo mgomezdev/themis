@@ -75,7 +75,7 @@ export interface ProjectGroupPatch {
   overrides?: Record<string, string> | null;   // null/{} clears
 }
 
-/** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts (`resolution`: requeued | held | reprinted | dropped). */
+/** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts (`resolution`: requeued | held | reprinted | dropped | moved, with `moved_to_project_id`). */
 export type ProjectFailure = Schemas['FailureOut'];
 
 export const listProjectFailures = (projectId: ProjectId) => request<ProjectFailure[]>(api.GET('/api/v1/projects/{project_id}/failures', { params: { path: { project_id: projectId } } }));

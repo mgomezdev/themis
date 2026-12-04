@@ -2,7 +2,7 @@
 their print group's settings); on the source they are released as `moved`, and the failure log links to the new project."""
 from sqlalchemy import select
 
-from app.models import Project, ProjectGroup, ProjectGroupTarget, ProjectItem
+from app.models import JobItemFailure, Project, ProjectGroup, ProjectGroupTarget, ProjectItem
 from tests.api.test_print_results import _clear, _printed, _setup
 import pytest
 
@@ -22,6 +22,10 @@ async def _held(client, upload_3mf, create_printer, session_factory, tmp_path, q
 async def test_held_parts_become_a_new_project_and_are_moved_on_the_source(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     pid, item, a, b = await _held(client, upload_3mf, create_printer, session_factory, tmp_path)
+    async with session_factory() as s:
+        src = await s.get(ProjectItem, item)
+        src.ask_type, src.ask_subtype, src.ask_color, src.source_app, src.send_id = "PETG", "any", "#FF0000", "orca", "send-1"
+        await s.commit()
     await client.patch(f"/api/v1/projects/{pid}", json={"customer": "ACME", "order_type": "customer"})
     default = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]
     assert (await client.patch(f"/api/v1/projects/{pid}/groups/{default['id']}", json={
@@ -36,8 +40,10 @@ async def test_held_parts_become_a_new_project_and_are_moved_on_the_source(
         src, copy = await s.get(ProjectItem, item), (await s.execute(
             select(ProjectItem).where(ProjectItem.project_id == new["id"]))).scalars().all()
         assert src.quantity_held == 0 and src.quantity_failed == 2                 # the failure history stays on the source
-        assert [(c.file_id, c.quantity, c.kind, c.pack_rule, c.quantity_completed, c.quantity_failed, c.quantity_held)
-                for c in copy] == [(src.file_id, 1, src.kind, src.pack_rule, 0, 0, 0)]
+        assert [(c.file_id, c.quantity, c.kind, c.source_ref, c.pack_rule, c.quantity_completed, c.quantity_failed, c.quantity_held)
+                for c in copy] == [(src.file_id, 1, src.kind, src.source_ref, src.pack_rule, 0, 0, 0)]
+        assert [(c.ask_type, c.ask_subtype, c.ask_color) for c in copy] == [("PETG", "any", "#FF0000")]   # the filament ask
+        assert [(c.source_app, c.send_id) for c in copy] == [(None, None)]          # no slicer send created these
         group = await s.get(ProjectGroup, copy[0].group_id)
         assert group.project_id == new["id"] and group.is_default and group.overrides == {"wall_loops": "3"}
         targets = (await s.execute(select(ProjectGroupTarget).where(ProjectGroupTarget.group_id == group.id))).scalars().all()
@@ -77,9 +83,45 @@ async def test_unknown_items_and_items_with_nothing_held_are_refused_and_nothing
         await client.post(f"/api/v1/projects/{pid}/items/{item}/held", json={"action": "drop"})
         pick = {"project_id": pid, "item_id": item}
 
-    r = await client.post("/api/v1/projects/from-held", json={"items": [pick]})
+    # The bad pick comes second: a good pick ahead of it must not be released either.
+    good = {"project_id": pid, "item_id": item}
+    r = await client.post("/api/v1/projects/from-held", json={"items": [good, pick] if pick != good else [pick]})
 
     assert r.status_code == status
     async with session_factory() as s:
         assert len((await s.execute(select(Project))).scalars().all()) == 2
+        if status == 404:
+            assert (await s.get(ProjectItem, item)).quantity_held == 1
+            assert [f.resolution for f in (await s.execute(select(JobItemFailure).where(
+                JobItemFailure.project_item_id == item).order_by(JobItemFailure.id))).scalars()] == ["requeued", "held"]
     assert (await client.post("/api/v1/projects/from-held", json={"items": []})).status_code == 422
+
+
+async def test_the_same_held_parts_cannot_be_moved_twice(client, upload_3mf, create_printer, session_factory, tmp_path):
+    """A repeated pick in one request counts once; a second request (double click, retry) is refused, not duplicated."""
+    pid, item, *_ = await _held(client, upload_3mf, create_printer, session_factory, tmp_path)
+    pick = {"project_id": pid, "item_id": item}
+
+    first = await client.post("/api/v1/projects/from-held", json={"items": [pick, pick]})
+    again = await client.post("/api/v1/projects/from-held", json={"items": [pick]})
+
+    assert (first.status_code, again.status_code) == (201, 409)
+    async with session_factory() as s:
+        copies = (await s.execute(select(ProjectItem).where(ProjectItem.project_id == first.json()["id"]))).scalars().all()
+        assert [c.quantity for c in copies] == [1]
+        assert len((await s.execute(select(Project))).scalars().all()) == 2
+
+
+async def test_held_parts_released_since_this_request_read_them_are_refused(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    """The race: this request read 1 part held, then a Drop committed. The claim sees the change and refuses (409)."""
+    from fastapi import HTTPException
+    from app.services.held_projects import create_from_held
+    pid, item, *_ = await _held(client, upload_3mf, create_printer, session_factory, tmp_path)
+    async with session_factory() as stale:
+        seen = await stale.get(ProjectItem, item)                              # read before the drop (held: kept in the identity map)
+        assert seen.quantity_held == 1
+        assert (await client.post(f"/api/v1/projects/{pid}/items/{item}/held", json={"action": "drop"})).status_code == 200
+        with pytest.raises(HTTPException) as err:
+            await create_from_held(stale, [(pid, item)], None)
+        assert (err.value.status_code, err.value.detail) == (409, f"Item {item}'s held parts changed; reload and try again")
