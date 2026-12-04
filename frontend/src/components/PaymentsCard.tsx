@@ -4,6 +4,7 @@ import {
   PAYMENT_METHODS, addPayment, deletePayment, listPayments, methodLabel,
   type PaymentMethod, type ProjectPayment,
 } from '../api/payments';
+import type { ProjectId } from '../api/ids';
 
 const todayLocal = () => {
   const d = new Date();
@@ -12,7 +13,7 @@ const todayLocal = () => {
 
 /** A project's payments: what came in, when and how. Amount paid and payment status are derived from these. */
 export function PaymentsCard({ projectId, price, onChanged }: {
-  projectId: number; price: number | null; onChanged: () => void;
+  projectId: ProjectId; price: number | null; onChanged: () => void;
 }) {
   const [payments, setPayments] = useState<ProjectPayment[] | null>(null);
   const [amount, setAmount] = useState('');

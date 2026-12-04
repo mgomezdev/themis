@@ -17,6 +17,7 @@ from ...services.library_scanner import is_presliced_name
 from ...services.payments import outstanding, paid_amount
 from .files import upload_file
 from ...enums import JobStatus
+from ...ids import CustomerId, ProjectId
 from ..schemas.customer_portal import PortalProjectOut
 
 router = APIRouter(prefix="/api/v1/customer", tags=["customer"])
@@ -74,7 +75,7 @@ async def _project_dict(p: Project, session: AsyncSession) -> dict:
     }
 
 
-async def _own_project(project_id: int, customer_id: int, session: AsyncSession) -> Project:
+async def _own_project(project_id: ProjectId, customer_id: CustomerId, session: AsyncSession) -> Project:
     p = await session.get(Project, project_id)
     if p is None or p.customer_id != customer_id:
         raise HTTPException(404, "Project not found")
@@ -97,7 +98,7 @@ class DraftPatch(BaseModel):
 
 
 @router.get("/projects", summary="List my projects", response_model=list[PortalProjectOut])
-async def list_my_projects(customer_id: int = Depends(require_customer),
+async def list_my_projects(customer_id: CustomerId = Depends(require_customer),
                            session: AsyncSession = Depends(get_session)) -> list[dict]:
     rows = (await session.execute(
         select(Project).where(Project.customer_id == customer_id).order_by(Project.created_at.desc())
@@ -106,14 +107,14 @@ async def list_my_projects(customer_id: int = Depends(require_customer),
 
 
 @router.get("/projects/{project_id}", summary="Get my project", response_model=PortalProjectOut)
-async def get_my_project(project_id: int, customer_id: int = Depends(require_customer),
+async def get_my_project(project_id: ProjectId, customer_id: CustomerId = Depends(require_customer),
                          session: AsyncSession = Depends(get_session)) -> dict:
     return await _project_dict(await _own_project(project_id, customer_id, session), session)
 
 
 @router.post("/projects/{project_id}/quote/accept", summary="Accept the quote", response_model=PortalProjectOut,
              responses={409: {"description": "No visible quote, or the quote changed while it was being accepted"}})
-async def accept_quote(project_id: int, customer_id: int = Depends(require_customer),
+async def accept_quote(project_id: ProjectId, customer_id: CustomerId = Depends(require_customer),
                        session: AsyncSession = Depends(get_session)) -> dict:
     """Records that the customer agreed to the quote they can see, and moves a draft request on to planning.
     Idempotent: accepting again changes nothing. 409 when there is no visible quote to accept, or when the quote changed
@@ -142,7 +143,7 @@ async def accept_quote(project_id: int, customer_id: int = Depends(require_custo
 
 
 @router.post("/projects", status_code=201, summary="Create draft project", response_model=PortalProjectOut)
-async def create_draft(body: DraftCreate, customer_id: int = Depends(require_customer),
+async def create_draft(body: DraftCreate, customer_id: CustomerId = Depends(require_customer),
                        session: AsyncSession = Depends(get_session)) -> dict:
     name = body.name.strip()
     if not name:
@@ -160,7 +161,7 @@ async def create_draft(body: DraftCreate, customer_id: int = Depends(require_cus
 
 
 @router.patch("/projects/{project_id}", summary="Edit draft project", response_model=PortalProjectOut)
-async def update_draft(project_id: int, body: DraftPatch, customer_id: int = Depends(require_customer),
+async def update_draft(project_id: ProjectId, body: DraftPatch, customer_id: CustomerId = Depends(require_customer),
                        session: AsyncSession = Depends(get_session)) -> dict:
     p = await _own_project(project_id, customer_id, session)
     _require_draft(p)
@@ -175,8 +176,8 @@ async def update_draft(project_id: int, body: DraftPatch, customer_id: int = Dep
 
 @router.post("/projects/{project_id}/files", status_code=201, summary="Upload file to draft project",
              response_model=PortalProjectOut)
-async def upload_to_draft(project_id: int, file: UploadFile,
-                          customer_id: int = Depends(require_customer),
+async def upload_to_draft(project_id: ProjectId, file: UploadFile,
+                          customer_id: CustomerId = Depends(require_customer),
                           session: AsyncSession = Depends(get_session)) -> dict:
     p = await _own_project(project_id, customer_id, session)
     _require_draft(p)

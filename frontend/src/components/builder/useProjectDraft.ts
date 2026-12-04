@@ -4,6 +4,7 @@ import { syncProject } from '../../api/projectSync';
 import { draftSnapshot } from '../../lib/projectDraft';
 import { builderReducer, initialBuilderState, isDirty } from '../../lib/projectBuilderState';
 import { useAutoDismiss } from '../useAutoDismiss';
+import type { CustomerId, ProjectId } from '../../api/ids';
 
 /** How long the "Removed … Undo" toast stays up. */
 export const UNDO_TIMEOUT_MS = 6000;
@@ -12,7 +13,7 @@ export const UNDO_TIMEOUT_MS = 6000;
  * The Project Builder's draft state (`lib/projectBuilderState`), loaded from the server for an existing project,
  * with the undo toast timing out by itself and `save()` persisting the draft.
  */
-export function useProjectDraft(projectId: number | null, newForCustomerId: number | null) {
+export function useProjectDraft(projectId: ProjectId | null, newForCustomerId: CustomerId | null) {
   const [state, dispatch] = useReducer(builderReducer, newForCustomerId, initialBuilderState);
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export function useProjectDraft(projectId: number | null, newForCustomerId: numb
    * request succeeds (so a retry after a partial failure doesn't repeat it), and on success what was saved
    * becomes the clean baseline. Edits made while the save runs stay unsaved.
    */
-  async function save(): Promise<number> {
+  async function save(): Promise<ProjectId> {
     const saving = state.draft;
     const pid = await syncProject(projectId, saving, state.deleted, event => dispatch({ type: 'synced', event }));
     dispatch({ type: 'saved', snap: draftSnapshot(saving) });

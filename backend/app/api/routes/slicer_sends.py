@@ -27,6 +27,7 @@ from .project_children import add_item
 from .project_groups import GroupPatch, patch_group
 from . import projects as project_routes
 from ...enums import EstimateStatus, JobStatus
+from ...ids import ProjectId
 from ..schemas.jobs import SlicerSendOut
 
 router = APIRouter(prefix="/api/v1/slicer-sends", tags=["slicer-sends"],
@@ -40,7 +41,7 @@ class SlicerSendInput(BaseModel):
     update: bool = False
     kind: Literal["job","project"]
     job: JobCreate | None = None
-    project_id: int | None = None
+    project_id: ProjectId | None = None
     project_name: str | None = Field(default=None,min_length=1,max_length=255)
     group: GroupPatch | None = None
     items: list[ProjectItemCreate] = Field(default_factory=list,max_length=500)

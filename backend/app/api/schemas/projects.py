@@ -10,12 +10,13 @@ from pydantic import JsonValue
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
 from .literals import ItemKind, OrderType, PackRule, PaymentStatus, ProjectStage, ReviewLevel, ReviewTab
+from ...ids import CustomerId, FileId, JobId, PrinterId, ProjectId
 
 
 class ProjectItemOut(ApiModel):
     id: int
-    project_id: int
-    file_id: int
+    project_id: ProjectId
+    file_id: FileId
     file_name: str
     quantity: int
     quantity_completed: int
@@ -37,7 +38,7 @@ class ProjectItemOut(ApiModel):
 
 class ProjectLinkOut(ApiModel):
     id: int
-    project_id: int
+    project_id: ProjectId
     url: str
     label: str | None
     sort_order: int
@@ -46,7 +47,7 @@ class ProjectLinkOut(ApiModel):
 
 class ProjectPartOut(ApiModel):
     id: int
-    project_id: int
+    project_id: ProjectId
     name: str
     quantity: int
     allocated: bool
@@ -67,14 +68,14 @@ class ProjectCostsOut(ApiModel):
 
 class ProjectOut(ApiModel):
     """A project as `projects._project_dict` returns it: every key is always present, a value may be null."""
-    id: int
+    id: ProjectId
     name: str
     customer: str
     order_type: OrderType
     on_hold: bool
     due_date: str | None
     notes: str | None
-    result_file_id: int | None
+    result_file_id: FileId | None
     source_app: str | None
     source_user: str | None
     source_layout_id: int | None
@@ -85,7 +86,7 @@ class ProjectOut(ApiModel):
     price_visible: bool
     quote_accepted_at: str | None
     stage: ProjectStage
-    customer_id: int | None
+    customer_id: CustomerId | None
     customer_name: str | None
     created_at: str
     updated_at: str
@@ -105,11 +106,11 @@ class ProjectOut(ApiModel):
 
 
 class ProjectJobOut(ApiModel):
-    id: int
+    id: JobId
     plate_number: int
     status: JobStatus
     queue_position: Number | None
-    assigned_printer_id: int | None
+    assigned_printer_id: PrinterId | None
     block_reason: str | None
     outcome: str | None
     created_at: str
@@ -137,7 +138,7 @@ class GroupPoolOut(ApiModel):
 class GroupOut(ApiModel):
     """A print group. `printer_preference` is absent when the group has none; `pool` / `pool_warning` are null for a fixed group."""
     id: int
-    project_id: int
+    project_id: ProjectId
     name: str
     sort_order: int
     is_default: bool
@@ -154,16 +155,16 @@ class GroupOut(ApiModel):
 
 
 class GenerateJobOut(ApiModel):
-    id: int
+    id: JobId
     group_id: int
-    uploaded_file_id: int
+    uploaded_file_id: FileId
     plate_number: int
     queue_position: Number | None
     status: JobStatus
 
 
 class GenerateFileOut(ApiModel):
-    id: int
+    id: FileId
     original_filename: str
     folder: str | None
     plate_count: int
@@ -183,10 +184,10 @@ class GenerateGroupOut(ApiModel):
 
 
 class GenerateOut(ApiModel):
-    project_id: int
+    project_id: ProjectId
     jobs: list[GenerateJobOut]
     files: list[GenerateFileOut]
-    eligible_printer_ids: list[int]
+    eligible_printer_ids: list[PrinterId]
     pack_bed_x: Number
     pack_bed_y: Number
     groups: list[GenerateGroupOut]
@@ -209,8 +210,8 @@ class FailureOut(ApiModel):
     id: int
     project_item_id: int
     file_name: str | None
-    job_id: int
-    printer_id: int | None
+    job_id: JobId
+    printer_id: PrinterId | None
     printer_name: str | None
     quantity_failed: int
     created_at: str | None
@@ -219,4 +220,4 @@ class FailureOut(ApiModel):
 
 
 class HeldResolvedOut(ApiModel):
-    requeued_job_ids: list[int]
+    requeued_job_ids: list[JobId]

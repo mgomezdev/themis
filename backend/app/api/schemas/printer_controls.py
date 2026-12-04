@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .common import ApiModel, Number
 from .printers import PrinterFileOut
+from ...ids import PrinterId
 
 
 class OkOut(ApiModel):
@@ -23,7 +24,7 @@ class StoredFilePrintOut(ApiModel):
 
 
 class PrinterFileListOut(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     directory: str
     files: list[PrinterFileOut]
     can_delete: bool
@@ -31,7 +32,7 @@ class PrinterFileListOut(ApiModel):
 
 
 class CameraStreamStats(ApiModel):
-    printer_id: int
+    printer_id: PrinterId
     viewers: int
     frames: int
     bytes_in: int

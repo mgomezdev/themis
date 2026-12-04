@@ -5,9 +5,10 @@ import { InventoryProviderPanel } from './InventoryProviderPanel';
 import { Reply, stubFetch } from '../test/fetchStub';
 import { ALL_CAPS, mkPlugin, mkStatus } from '../test/inventoryFixtures';
 import type { PendingWrite } from '../api/inventory';
+import { asJobId, asPrinterId } from '../api/ids';
 
 const write = (id: number, over: Partial<PendingWrite> = {}): PendingWrite => ({
-  id, provider: 'p', spool_ref: String(id + 10), target_g: 412.4, job_id: 5, printer_id: 1, source: 'queue',
+  id, provider: 'p', spool_ref: String(id + 10), target_g: 412.4, job_id: asJobId(5), printer_id: asPrinterId(1), source: 'queue',
   created_at: '2026-01-01T00:00:00Z', attempts: 2, last_attempt_at: null, last_error: 'connection refused', status: 'pending', pre_weight_g: null, conflict_current_g: null, ...over,
 });
 
@@ -34,7 +35,7 @@ describe('InventoryProviderPanel', () => {
   });
 
   it('shows a held weight conflict for any provider that tracks weight and resolves it with the chosen option', async () => {
-    const held = write(7, { status: 'conflict', spool_ref: '3', target_g: 90, pre_weight_g: 100, conflict_current_g: 80, job_id: 5, last_error: null });
+    const held = write(7, { status: 'conflict', spool_ref: '3', target_g: 90, pre_weight_g: 100, conflict_current_g: 80, job_id: asJobId(5), last_error: null });
     const api = stubFetch(routes({
       'GET /api/v1/inventory/pending-writes': { provider: 'p', items: [held, write(8)] },
       'POST /api/v1/inventory/pending-writes/7/resolve-conflict': write(7, { status: 'applied' }),

@@ -14,6 +14,7 @@ from ...plugins.host import plugin_host
 from ...services.library_catalog import CatalogSyncBusy, CatalogSyncError
 
 from ...services.library_sync import synchronize
+from ...ids import FileId
 
 router = APIRouter(prefix="/api/v1/library", tags=["library"])
 
@@ -150,7 +151,7 @@ async def entry_detail(entry_id: str, session: AsyncSession = Depends(get_sessio
 
 
 class MaterializationOut(BaseModel):
-    file_id: int
+    file_id: FileId
     fresh: bool
     warning: str | None
 
@@ -183,7 +184,7 @@ async def materialize_entry(
 
 
 class FileSourceOriginOut(BaseModel):
-    file_id: int
+    file_id: FileId
     entry_id: str
     provider_plugin_id: str
     source_url: str
@@ -204,7 +205,7 @@ class FileSourceOriginResponse(BaseModel):
     dependencies=[Depends(require_scope("files:read"))],
 )
 async def file_source_origin(
-    file_id: int, session: AsyncSession = Depends(get_session)
+    file_id: FileId, session: AsyncSession = Depends(get_session)
 ):
     from ...models import LibrarySourceRevision, UploadedFile
 

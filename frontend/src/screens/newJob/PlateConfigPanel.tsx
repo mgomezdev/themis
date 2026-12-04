@@ -11,6 +11,7 @@ import { SliceOverridesEditor } from '../../components/SliceOverridesEditor';
 import { GcodeWarning } from '../../components/GcodeWarning';
 import { Plate, PlateConfig } from './model';
 import { ProjectPicker, QueueToggle, StepNum } from './widgets';
+import type { FileId, ProjectId } from '../../api/ids';
 
 function PlateThumbnail({
   fileId,
@@ -18,7 +19,7 @@ function PlateThumbnail({
   label,
   style,
 }: {
-  fileId: number | null;
+  fileId: FileId | null;
   thumbnailPath: string | null;
   label: string;
   style?: React.CSSProperties;
@@ -60,7 +61,7 @@ export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers,
   onSetField: (patch: Partial<PlateConfig>) => void;
   onTogglePrinter: (id: string) => void;
   onSetPerPrinter: (printerId: string, patch: Partial<PerPrinterCfg>) => void;
-  onSetProject: (id: number | null) => void;
+  onSetProject: (id: ProjectId | null) => void;
   onToggleQueued: (v: boolean) => void;
   onSetOverrides: (v: Record<string, string>) => void;
 }) {

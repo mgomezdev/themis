@@ -7,10 +7,11 @@ from __future__ import annotations
 from .common import ApiModel, DeletedOut, Number
 from .literals import CustomerProjectStatus, PaymentStatus, ProjectStage
 from .projects import ProjectCostsOut
+from ...ids import CustomerId, ProjectId
 
 
 class CustomerOut(ApiModel):
-    id: int
+    id: CustomerId
     name: str
     email: str
     enabled: bool
@@ -29,7 +30,7 @@ class CustomerListItemOut(CustomerOut):
 
 
 class CustomerProjectOut(ApiModel):
-    id: int
+    id: ProjectId
     name: str
     stage: ProjectStage
     on_hold: bool
@@ -76,11 +77,11 @@ class CustomerDetailOut(CustomerOut):
 
 
 class UnlinkedProjectOut(ApiModel):
-    project_id: int
+    project_id: ProjectId
     project_name: str
     customer_text: str
     created_at: str
-    suggested_customer_id: int | None
+    suggested_customer_id: CustomerId | None
 
 
 class LinkedOut(ApiModel):

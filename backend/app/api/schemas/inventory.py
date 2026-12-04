@@ -12,6 +12,7 @@ from pydantic import JsonValue
 
 from .common import ApiModel, Number, OpenModel
 from .literals import PendingWriteSource, PendingWriteStatus
+from ...ids import JobId, PrinterId
 
 
 class InvMaterialOut(OpenModel):
@@ -86,7 +87,7 @@ class SuspendedSpoolOut(ApiModel):
     spool_ref: str
     reason: str
     since: str
-    job_id: int | None
+    job_id: JobId | None
 
 
 class TrackingOut(ApiModel):
@@ -105,8 +106,8 @@ class PendingWriteOut(ApiModel):
     provider: str
     spool_ref: str
     target_g: Number
-    job_id: int | None
-    printer_id: int | None
+    job_id: JobId | None
+    printer_id: PrinterId | None
     source: PendingWriteSource
     created_at: str
     attempts: int

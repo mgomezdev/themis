@@ -3,16 +3,17 @@ import {
   GENERATE_ERRORS, askOf, draftSnapshot, newLocalId, parseGenerateError, projectToDraft, unitCostValue,
   type LoadedProject, type ProjectDraft,
 } from './projectDraft';
+import { asCustomerId, asFileId, asProjectId } from '../api/ids';
 
 const ITEM = {
-  localId: 'L1', serverId: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 2, sort_order: 0,
+  localId: 'L1', serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 0,
   kind: 'stl' as const, source_ref: null, pack_rule: 'split' as const, group_id: 1,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null,
 };
 const LINK = { localId: 'L2', serverId: 70, url: 'https://example.test', label: 'Spec' };
 const PART = { localId: 'L3', serverId: 80, name: 'magnet', quantity: 4, allocated: false, unitCost: '0.25' };
 const DRAFT: ProjectDraft = {
-  name: 'Gridfinity', customer: 'Acme', customerId: 3, orderType: 'customer', onHold: false,
+  name: 'Gridfinity', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: false,
   dueDate: '2026-12-01', notes: 'rush', price: '40', items: [ITEM], links: [LINK], parts: [PART],
 };
 
@@ -62,13 +63,13 @@ describe('draftSnapshot', () => {
   it.each<[string, Partial<ProjectDraft>]>([
     ['name', { name: 'Other' }],
     ['customer', { customer: 'Beta' }],
-    ['customer account', { customerId: 4 }],
+    ['customer account', { customerId: asCustomerId(4) }],
     ['order type', { orderType: 'internal' }],
     ['on hold', { onHold: true }],
     ['due date', { dueDate: '' }],
     ['notes', { notes: '' }],
     ['price', { price: '41' }],
-    ['item file', { items: [{ ...ITEM, file_id: 2 }] }],
+    ['item file', { items: [{ ...ITEM, file_id: asFileId(2) }] }],
     ['item quantity', { items: [{ ...ITEM, quantity: 3 }] }],
     ['item manufacturer', { items: [{ ...ITEM, filament_manufacturer: 'Acme' }] }],
     ['item type', { items: [{ ...ITEM, filament_type: 'PETG' }] }],
@@ -78,7 +79,7 @@ describe('draftSnapshot', () => {
     ['item packing rule', { items: [{ ...ITEM, pack_rule: 'solo' }] }],
     ['item group', { items: [{ ...ITEM, group_id: 2 }] }],
     ['item moved to the Default Group', { items: [{ ...ITEM, group_id: null }] }],
-    ['an added item', { items: [ITEM, { ...ITEM, localId: 'L9', file_id: 2 }] }],
+    ['an added item', { items: [ITEM, { ...ITEM, localId: 'L9', file_id: asFileId(2) }] }],
     ['a removed item', { items: [] }],
     ['link url', { links: [{ ...LINK, url: 'https://other.test' }] }],
     ['link label', { links: [{ ...LINK, label: '' }] }],
@@ -94,7 +95,7 @@ describe('draftSnapshot', () => {
 
   it('ignores the customer name and account of an internal project (Save drops them)', () => {
     const internal = { ...DRAFT, orderType: 'internal' as const };
-    expect(draftSnapshot({ ...internal, customer: 'Beta', customerId: 9 })).toBe(draftSnapshot(internal));
+    expect(draftSnapshot({ ...internal, customer: 'Beta', customerId: asCustomerId(9) })).toBe(draftSnapshot(internal));
     expect(draftSnapshot({ ...internal, customer: '', customerId: null })).toBe(draftSnapshot(internal));
   });
 
@@ -102,7 +103,7 @@ describe('draftSnapshot', () => {
     const byHand: ProjectDraft = {
       name: 'Gridfinity', customer: 'typed name', customerId: null, orderType: 'internal', onHold: true,
       dueDate: '2026-12-01', notes: 'rush', price: '40',
-      items: [{ localId: 'a', serverId: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
+      items: [{ localId: 'a', serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
                 kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
                 filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000' }],
       links: [{ localId: 'b', serverId: 70, url: 'https://example.test', label: '' }],
@@ -119,14 +120,14 @@ const LOADED: LoadedProject = {
   name: 'Gridfinity', customer: 'typed name', order_type: 'internal', on_hold: true, due_date: '2026-12-01',
   notes: 'rush', price: 40, customer_id: null, customer_name: null,
   items: [{
-    id: 50, project_id: 7, file_id: 1, file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
+    id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
     filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000', sort_order: 3,
     kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
   } as LoadedProject['items'][number]],
-  links: [{ id: 70, project_id: 7, url: 'https://example.test', label: null, sort_order: 0, created_at: '' }],
+  links: [{ id: 70, project_id: asProjectId(7), url: 'https://example.test', label: null, sort_order: 0, created_at: '' }],
   parts: [
-    { id: 80, project_id: 7, name: 'magnet', quantity: 4, allocated: true, sort_order: 0, created_at: '', unit_cost: 0.25 },
-    { id: 81, project_id: 7, name: 'screw', quantity: 1, allocated: false, sort_order: 1, created_at: '', unit_cost: null },
+    { id: 80, project_id: asProjectId(7), name: 'magnet', quantity: 4, allocated: true, sort_order: 0, created_at: '', unit_cost: 0.25 },
+    { id: 81, project_id: asProjectId(7), name: 'screw', quantity: 1, allocated: false, sort_order: 1, created_at: '', unit_cost: null },
   ],
 };
 
@@ -138,7 +139,7 @@ describe('projectToDraft', () => {
       dueDate: '2026-12-01', notes: 'rush', price: '40', items: [], links: [], parts: [],
     });
     expect(d.items).toEqual([{
-      localId: expect.any(String) as string, serverId: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
+      localId: expect.any(String) as string, serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
       kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
       filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000',
     }]);
@@ -174,12 +175,12 @@ describe('projectToDraft', () => {
   });
 
   it('treats a project linked to a customer account as a customer project, whatever its stored type', () => {
-    const d = projectToDraft({ ...LOADED, order_type: 'internal', customer_id: 3, customer_name: 'Acme Ltd' });
+    const d = projectToDraft({ ...LOADED, order_type: 'internal', customer_id: asCustomerId(3), customer_name: 'Acme Ltd' });
     expect(d).toMatchObject({ orderType: 'customer', customerId: 3, customer: 'Acme Ltd' });
   });
 
   it('shows the typed customer name when the linked account has no name', () => {
-    expect(projectToDraft({ ...LOADED, customer_id: 3, customer_name: null }).customer).toBe('typed name');
+    expect(projectToDraft({ ...LOADED, customer_id: asCustomerId(3), customer_name: null }).customer).toBe('typed name');
   });
 
   it('keeps the typed customer name for an unlinked project even if a stale account name came back', () => {

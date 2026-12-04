@@ -33,7 +33,7 @@ from ...enums import EstimateStatus, JobStatus
 from ..schemas.jobs import (
     JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
 )
-from ...ids import JobId, PrinterId
+from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
 
 logger = logging.getLogger(__name__)
 
@@ -273,7 +273,7 @@ def _add_targets(session: AsyncSession, job_id: JobId, targets: list[ModelTarget
 
 
 class OverrideCheckRequest(BaseModel):
-    uploaded_file_id: int
+    uploaded_file_id: FileId
     printer_id: PrinterId
     print_profile: str
     filament_profile: str | None = None
@@ -295,12 +295,12 @@ def _normalise_not_before(v: str | None) -> str | None:
 class JobCreate(BaseModel):
     printer_preference: PrinterPreference | None = None
     min_bed_mm: MinBed | None = None
-    uploaded_file_id: int
+    uploaded_file_id: FileId
     plate_number: int = 1
-    order_id: int | None = None
+    order_id: OrderId | None = None
     # Link to a project (customer or internal work). The job then takes the project's order grouping when the
     # project has one (else `order_id` stands). Not allowed while the project is still a draft.
-    project_id: int | None = None
+    project_id: ProjectId | None = None
     printer_configs: list[PrinterConfigInput] = []
     # Make/model eligibility ("any Bambu P1S"); at least one printer config or target is required.
     model_targets: list[ModelTargetInput] = []
@@ -318,7 +318,7 @@ class JobCreate(BaseModel):
         return _normalise_not_before(v)
 
 
-async def _linkable_project(session: AsyncSession, project_id: int) -> Project:
+async def _linkable_project(session: AsyncSession, project_id: ProjectId) -> Project:
     """The project a job may be attached to, or 404 / 409 (a draft project can't have jobs yet)."""
     project = await session.get(Project, project_id)
     if project is None:

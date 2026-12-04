@@ -7,9 +7,10 @@ import type { BuilderAction } from '../../lib/projectBuilderState';
 import type { ProjectItem } from '../../api/projects';
 import type { LibraryFile } from '../../data/types';
 import { stubFetch } from '../../test/fetchStub';
+import { asFileId } from '../../api/ids';
 
 const ITEM: LocalItem = {
-  localId: 'a', file_id: 1, file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
+  localId: 'a', file_id: asFileId(1), file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
   kind: '3mf_plate', source_ref: '1', pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null,
 };

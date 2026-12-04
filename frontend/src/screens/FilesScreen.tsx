@@ -24,6 +24,7 @@ import { FacetGroup, FilterCard } from './files/FilterCard';
 import { FileDetailPanel, FileThumb } from './files/FileDetailPanel';
 import { versionSummary } from './files/palette';
 import { DeleteVersionsDialog, FolderPicker } from './files/dialogs';
+import type { FileId } from '../api/ids';
 
 // -------------------------------------------------------------------------
 // helpers
@@ -62,8 +63,8 @@ export function FilesScreen() {
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
   const [folderExpanded, setFolderExpanded] = useState(true);
   const [filterExpanded, setFilterExpanded] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [movePicker, setMovePicker] = useState<{ ids: number[] } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<FileId>>(new Set());
+  const [movePicker, setMovePicker] = useState<{ ids: FileId[] } | null>(null);
 
   const filter = useMemo(() => ({
     folder: currentFolder || undefined,
@@ -187,12 +188,12 @@ export function FilesScreen() {
 
   // -- bulk selection ----------------------------------------------------
 
-  const toggleSelect = (id: number) => setSelectedIds(prev => {
+  const toggleSelect = (id: FileId) => setSelectedIds(prev => {
     const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n;
   });
   const clearSelection = () => setSelectedIds(new Set());
   const selectAll = () => setSelectedIds(new Set(sorted.map(f => f.id)));
-  const nameOf = (id: number) => files.find(f => f.id === id)?.original_filename ?? `#${id}`;
+  const nameOf = (id: FileId) => files.find(f => f.id === id)?.original_filename ?? `#${id}`;
 
   // drop selections for files that vanished after a refetch
   useEffect(() => {

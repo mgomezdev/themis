@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { SearchModal } from './SearchModal';
 import type { ApiJob } from '../api/queue';
 import type { Printer } from '../data/types';
+import { asFileId, asJobId, asOrderId } from '../api/ids';
 
 const navigateMock = vi.fn();
 
@@ -15,7 +16,7 @@ vi.mock('react-router-dom', async () => {
 
 const JOBS: ApiJob[] = [
   {
-    id: 101, uploaded_file_id: 1, plate_number: 1, order_id: 5, project_id: null, assigned_printer_id: null,
+    id: asJobId(101), uploaded_file_id: asFileId(1), plate_number: 1, order_id: asOrderId(5), project_id: null, assigned_printer_id: null,
     queue_position: 1, status: 'queued', overrides: null, block_reason: null,
     actual_filament_grams: null, actual_seconds: null, actual_filament_breakdown: null, deduction_skipped: null,
     estimate_status: null, estimate_seconds: null, estimate_filament_grams: null, estimate_filament_breakdown: null,

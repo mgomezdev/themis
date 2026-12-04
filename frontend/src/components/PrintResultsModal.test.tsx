@@ -4,6 +4,7 @@ import { PrintResultsModal } from './PrintResultsModal';
 import { closeoutProblem } from './closeout';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { PlateResults } from '../api/printers';
+import { asJobId, asProjectId } from '../api/ids';
 
 const PARTS = [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 2 }, { project_item_id: 51, file_name: 'Lid.stl', quantity: 1 }];
 const LABELS = ['bracket_id_0_copy_0', 'bracket_id_0_copy_1', 'lid_id_1_copy_0'];
@@ -13,7 +14,7 @@ const objects = (skipped: string[] = []) => LABELS.map((label, i) => ({
   state: skipped.includes(label) ? 'failed' as const : 'ok' as const,
 }));
 const pending = (over: Partial<PlateResults> = {}): PlateResults => ({
-  job_id: 5, project_id: 7, test_print_waiver_id: null, print_failed: false, parts: PARTS, project_job: true,
+  job_id: asJobId(5), project_id: asProjectId(7), test_print_waiver_id: null, print_failed: false, parts: PARTS, project_job: true,
   bed: { width: 200, depth: 200, origin: { x: 0, y: 0 } }, objects: objects(), ...over,
 });
 const NOTICE = /This print ended in a failure/;
@@ -208,14 +209,14 @@ describe('job closeout API (History wiring)', () => {
     const { reportJobResults } = await import('../api/queue');
     const api = stubFetch({ 'POST /api/v1/jobs/9/results': new Reply(409, { detail: 'Its parts are already being reprinted' }) });
     const closeout = { objects: [{ label: 'a', state: 'failed' as const, project_item_id: 1 }], whole_plate_failed: false };
-    await expect(reportJobResults(9, closeout)).rejects.toThrow('Its parts are already being reprinted');
+    await expect(reportJobResults(asJobId(9), closeout)).rejects.toThrow('Its parts are already being reprinted');
     expect(api.to('POST', '/api/v1/jobs/9/results')[0]!.body).toEqual(closeout);
   });
 
   it('loads a job\'s plate results and builds the snapshot URL', async () => {
     const { getJobPlateResults, closeoutSnapshotUrl } = await import('../api/queue');
-    stubFetch({ 'GET /api/v1/jobs/9/plate-results': pending({ job_id: 9 }) });
-    expect((await getJobPlateResults(9)).objects).toHaveLength(3);
-    expect(closeoutSnapshotUrl(9)).toMatch(/^\/api\/v1\/jobs\/9\/closeout\/snapshot/);
+    stubFetch({ 'GET /api/v1/jobs/9/plate-results': pending({ job_id: asJobId(9) }) });
+    expect((await getJobPlateResults(asJobId(9))).objects).toHaveLength(3);
+    expect(closeoutSnapshotUrl(asJobId(9))).toMatch(/^\/api\/v1\/jobs\/9\/closeout\/snapshot/);
   });
 });

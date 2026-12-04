@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useProjects, type ProjectTarget } from '../api/projects';
+import { asProjectId } from '../api/ids';
 
 /** Pick a project (existing or new) and a quantity for `fileName`; `onConfirm` does the work and may throw. */
 export function AddToProjectDialog({ fileName, onClose, onConfirm }: {
@@ -23,7 +24,7 @@ export function AddToProjectDialog({ fileName, onClose, onConfirm }: {
     setBusy(true);
     setError('');
     try {
-      await onConfirm(effectiveMode === 'new' ? { kind: 'new', name } : { kind: 'existing', projectId: Number(projectId) }, quantity);
+      await onConfirm(effectiveMode === 'new' ? { kind: 'new', name } : { kind: 'existing', projectId: asProjectId(Number(projectId)) }, quantity);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);

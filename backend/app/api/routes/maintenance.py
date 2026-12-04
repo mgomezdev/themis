@@ -11,6 +11,7 @@ from ...database import get_session
 from ...models import MaintenanceItem, MaintenanceTrigger, Printer, PrinterMaintenanceState
 from ...services import maintenance_service
 from ...services.maintenance_service import COMMON_MAINTENANCE_TEMPLATES
+from ...ids import PrinterId
 from ..schemas.common import DeletedOut
 from ..schemas.literals import CalendarUnit
 from ..schemas.maintenance import (
@@ -237,7 +238,7 @@ async def maintenance_status(session: AsyncSession = Depends(get_session)) -> li
     responses={404: {"description": "Printer or maintenance item not found"}},
     dependencies=[Depends(require_scope("maintenance:write"))],
 )
-async def complete_item(printer_id: int, item_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def complete_item(printer_id: PrinterId, item_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     printer = await session.get(Printer, printer_id)
     if printer is None:
         raise HTTPException(404, f"Printer {printer_id} not found")

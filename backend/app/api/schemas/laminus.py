@@ -11,6 +11,7 @@ from pydantic import JsonValue
 
 from .common import ApiModel, Number
 from .literals import CatalogState, JobRemapKind, PrinterRemapKind
+from ...ids import PrinterId
 
 
 class LaminusHealthOut(ApiModel):
@@ -48,7 +49,7 @@ class PendingPrinterRemapOut(ApiModel):
     stale_value: str
     options_kind: PrinterRemapKind
     required: bool
-    affected_printer_ids: list[int]
+    affected_printer_ids: list[PrinterId]
     affected_printer_names: list[str]
     affected_slots: list[int | None]
     affected_model_names: list[str] | None = None     # only a model-mapping entry for a model no printer uses yet

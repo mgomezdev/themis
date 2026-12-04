@@ -31,7 +31,7 @@ from ...services.providers.construction import get_project_constructor
 from ...services.library_store import get_library_store
 from ...services.library_scanner import is_presliced_name, refresh_content_hash
 from ...enums import JobStatus
-from ...ids import CustomerId, ProjectId
+from ...ids import CustomerId, FileId, ProjectId
 
 # Collaborators project_children.py / project_generate.py call as `_projects.<name>` rather than importing themselves:
 # tests swap them out on THIS module (`patch("app.api.routes.projects.get_project_constructor")`).
@@ -131,7 +131,7 @@ _RULES: dict[str, tuple[str, ...]] = {"stl": ("split", "solo"), "3mf_object": ("
 
 class ProjectItemCreate(AskFields):
     min_bed_mm: MinBed | None = None
-    file_id: int
+    file_id: FileId
     quantity: int = 1
     sort_order: int = 0
     # BIZ-356: what of the file this item is. Omitted = inferred from the file: an STL; a .gcode / .gcode.3mf (plate
@@ -269,7 +269,7 @@ def _link_dict(link: ProjectLink) -> dict:
     }
 
 
-async def _load_links(session: AsyncSession, project_id: int) -> list[dict]:
+async def _load_links(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
             select(ProjectLink)
@@ -293,7 +293,7 @@ def _part_dict(part: ProjectPart) -> dict:
     }
 
 
-async def _load_parts(session: AsyncSession, project_id: int) -> list[dict]:
+async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
             select(ProjectPart)
@@ -304,7 +304,7 @@ async def _load_parts(session: AsyncSession, project_id: int) -> list[dict]:
     return [_part_dict(p) for p in rows]
 
 
-async def _load_items(session: AsyncSession, project_id: int) -> list[dict]:
+async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
             select(ProjectItem)
@@ -417,7 +417,7 @@ async def _valid_customer_id(customer_id: Optional[CustomerId], session: AsyncSe
     return customer_id
 
 
-async def _get_project_or_404(project_id: int, session: AsyncSession) -> Project:
+async def _get_project_or_404(project_id: ProjectId, session: AsyncSession) -> Project:
     proj = await session.get(Project, project_id)
     if proj is None:
         raise HTTPException(404, f"Project {project_id} not found")
@@ -462,7 +462,7 @@ async def _remember(factory: async_sessionmaker[AsyncSession], scope: str, key: 
         logger.exception("Could not store the idempotent response for %s", scope)
 
 
-async def _job_count(factory: async_sessionmaker[AsyncSession], project_id: int) -> int:
+async def _job_count(factory: async_sessionmaker[AsyncSession], project_id: ProjectId) -> int:
     async with factory() as s:
         return (await s.execute(select(func.count()).select_from(Job).where(Job.project_id == project_id))).scalar_one()
 
@@ -586,7 +586,7 @@ async def create_project(
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def get_project(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     proj = await _get_project_or_404(project_id, session)
@@ -603,7 +603,7 @@ async def get_project(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def patch_project(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectPatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -669,7 +669,7 @@ class ProjectPromote(BaseModel):
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def promote_project(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectPromote,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -700,7 +700,7 @@ async def promote_project(
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def delete_project(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     proj = await _get_project_or_404(project_id, session)
@@ -717,7 +717,7 @@ async def delete_project(
     dependencies=[Depends(require_scope("projects:share"))],
 )
 async def get_project_share(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> ProjectShareOut:
     proj = await _get_project_or_404(project_id, session)
@@ -735,7 +735,7 @@ async def get_project_share(
     dependencies=[Depends(require_scope("projects:share"))],
 )
 async def put_project_share(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> ProjectShareOut:
     """Always generates a fresh token, whether or not one already existed - "create"
@@ -764,7 +764,7 @@ async def put_project_share(
     dependencies=[Depends(require_scope("projects:share"))],
 )
 async def delete_project_share(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> ProjectShareOut:
     proj = await _get_project_or_404(project_id, session)
@@ -785,7 +785,7 @@ async def delete_project_share(
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def list_project_jobs(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """All jobs belonging to this project, ordered by job ID."""
@@ -825,7 +825,7 @@ async def list_project_jobs(
 
 
 # Shared by the item routes (project_children.py) and generation (project_generate.py).
-async def _item_group(session: AsyncSession, project_id: int, group_id: int | None) -> int:
+async def _item_group(session: AsyncSession, project_id: ProjectId, group_id: int | None) -> int:
     """The group a new item joins: `group_id` when it is a print group of this project (422 otherwise), else the Default Group."""
     if group_id is None:
         return (await project_groups.ensure_default_group(session, project_id)).id

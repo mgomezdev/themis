@@ -7,6 +7,7 @@ import {
   listAllPrinterFiles, listPrinterFiles, printStoredFile, deleteStoredFile, copyStoredFileToLibrary,
   type MergedPrinterFiles, type PrinterFileEntry,
 } from '../api/printerFiles';
+import type { ProjectId } from '../api/ids';
 
 function fmtDuration(seconds: number): string {
   const m = Math.round(seconds / 60);
@@ -34,7 +35,7 @@ export function PrinterFilesScreen() {
   const [filter, setFilter] = useState('');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [toProject, setToProject] = useState<{ section: Section; file: PrinterFileEntry } | null>(null);
-  const createdProject = useRef<number | null>(null);      // a "new project" already created by a failed attempt: retry adds to it
+  const createdProject = useRef<ProjectId | null>(null);      // a "new project" already created by a failed attempt: retry adds to it
 
   const load = useCallback(async () => {
     setLoading(true);

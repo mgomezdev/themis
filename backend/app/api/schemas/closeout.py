@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from .common import ApiModel
 from .printers import PlatePart
+from ...ids import JobId, ProjectId
 
 
 class ObjectMark(BaseModel):
@@ -42,8 +43,8 @@ class PlateObjectOut(ApiModel):
 
 class PlateResultsOut(ApiModel):
     """The finished job whose plate is to be closed out. `job_id` null = nothing to report: a plain clear."""
-    job_id: int | None
-    project_id: int | None
+    job_id: JobId | None
+    project_id: ProjectId | None
     parts: list[PlatePart]
     test_print_waiver_id: int | None
     print_failed: bool

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LibraryFile, FolderNode } from '../data/types';
 import { api, errorInfo, makeRequest, statusAndText, uploadForm, urlSearchQuery } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import type { FileId } from './ids';
 
 const request = makeRequest(statusAndText);
 
@@ -26,10 +27,10 @@ export const getFolderDirs = () => request<FolderNode>(api.GET('/api/v1/files/di
 
 export type FileEligibility = Schemas['FileEligibilityOut'];
 
-export const getFileEligibility = (id: number) => request<FileEligibility>(api.GET('/api/v1/files/{file_id}/eligibility', { params: { path: { file_id: id } } }));
+export const getFileEligibility = (id: FileId) => request<FileEligibility>(api.GET('/api/v1/files/{file_id}/eligibility', { params: { path: { file_id: id } } }));
 
 /** Replace the printer models a pre-sliced file may be sent to (registry UUIDs). */
-export const setFileEligibility = (id: number, modelUuids: string[]) =>
+export const setFileEligibility = (id: FileId, modelUuids: string[]) =>
   request<FileEligibility>(api.PUT('/api/v1/files/{file_id}/eligibility', { params: { path: { file_id: id } }, body: { model_uuids: modelUuids } }));
 
 export async function uploadLibraryFile(file: File, folder?: string, eligibleModelUuids: string[] = []): Promise<LibraryFile> {
@@ -44,16 +45,16 @@ export const createFolder = (path: string) =>
   request<Schemas['FolderPathOut']>(api.POST('/api/v1/files/folders', { body: { path } }));
 export const deleteFolder = (path: string) =>
   request<Schemas['FolderDeletedOut']>(api.DELETE('/api/v1/files/folders', { params: { query: { path } } }));
-export const updateFile = (id: number, b: { name?: string; folder?: string }) =>
+export const updateFile = (id: FileId, b: { name?: string; folder?: string }) =>
   request<LibraryFile>(api.PATCH('/api/v1/files/{file_id}', { params: { path: { file_id: id } }, body: b }));
-export type CachedVersionRef = { id: number; file_id: number; name: string; folder: string };
+export type CachedVersionRef = { id: number; file_id: FileId; name: string; folder: string };
 export type DeleteFileResult =
   | Schemas['FileDeletedOut']
   | { needsChoice: true; versions: CachedVersionRef[] };
 
 /** Delete a library file. A model with cached sliced versions answers 409 with them until `versions` says what to do
  * with them (`delete` together, or `keep` as standalone gcode) — returned as `needsChoice` rather than thrown. */
-export async function deleteFile(id: number, versions?: 'delete' | 'keep'): Promise<DeleteFileResult> {
+export async function deleteFile(id: FileId, versions?: 'delete' | 'keep'): Promise<DeleteFileResult> {
   const { data, response } = await api.DELETE('/api/v1/files/{file_id}', {
     params: { path: { file_id: id }, query: versions ? { versions } : {} },
   });
@@ -66,9 +67,9 @@ export async function deleteFile(id: number, versions?: 'delete' | 'keep'): Prom
   if (!response.ok) throw statusAndText(errorInfo(response));
   return data as DeleteFileResult;
 }
-export const addFileTag = (id: number, tagId: number) =>
+export const addFileTag = (id: FileId, tagId: number) =>
   request<unknown>(api.POST('/api/v1/files/{file_id}/tags', { params: { path: { file_id: id } }, body: { tag_id: tagId } }));
-export const removeFileTag = (id: number, tagId: number) =>
+export const removeFileTag = (id: FileId, tagId: number) =>
   request<unknown>(api.DELETE('/api/v1/files/{file_id}/tags/{tag_id}', { params: { path: { file_id: id, tag_id: tagId } } }));
 export const rescanLibrary = () =>
   request<Schemas['app__api__schemas__files__RescanOut']>(api.POST('/api/v1/files/rescan'));
@@ -82,7 +83,7 @@ export type SlicedVersion = Refine<Schemas['SlicedVersionOut'], {
   overrides: Record<string, string>;
 }>;
 
-export const getSlicedVersions = (fileId: number, plate?: number) =>
+export const getSlicedVersions = (fileId: FileId, plate?: number) =>
   request<SlicedVersion[]>(api.GET('/api/v1/files/{file_id}/sliced-versions', { params: { path: { file_id: fileId }, query: plate != null ? { plate } : {} } }));
 
 export const fileThumbnailUrl = (f: LibraryFile) => f.thumbnail_url ?? undefined;
@@ -103,4 +104,4 @@ export function useFiles(filter: FileFilter): { files: LibraryFile[]; refetch: (
 /** One object of a 3MF (BIZ-356), for picking a project item. */
 export type ModelObject = Schemas['ModelObjectOut'];
 
-export const getModelObjects = (id: number) => request<ModelObject[]>(api.GET('/api/v1/files/{file_id}/objects', { params: { path: { file_id: id } } }));
+export const getModelObjects = (id: FileId) => request<ModelObject[]>(api.GET('/api/v1/files/{file_id}/objects', { params: { path: { file_id: id } } }));

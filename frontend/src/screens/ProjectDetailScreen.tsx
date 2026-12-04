@@ -21,6 +21,7 @@ import { CostsCard } from '../components/CostsCard';
 import { FileDropZone } from '../components/FileDropZone';
 import { listCustomers, promoteProject, NEXT_STAGE, type Customer } from '../api/customers';
 import type { LibraryFile } from '../data/types';
+import { asCustomerId, asProjectId } from '../api/ids';
 
 const STAGE_LABEL = { draft: 'Draft', planning: 'Planning', queued: 'Queued' } as const;
 
@@ -37,7 +38,7 @@ const STATUS_META: Record<string, { label: string; color: string }> = {
 
 export function ProjectDetailScreen() {
   const { id } = useParams<{ id: string }>();
-  const projectId = id ? parseInt(id) : null;
+  const projectId = id ? asProjectId(parseInt(id)) : null;
   const navigate = useNavigate();
 
   const [project, setProject] = useState<Project | null>(null);
@@ -77,7 +78,7 @@ export function ProjectDetailScreen() {
   async function handleCustomerChange(value: string) {
     if (!project) return;
     setStageError('');
-    try { setProject(await patchProject(project.id, { customer_id: value ? Number(value) : null })); }
+    try { setProject(await patchProject(project.id, { customer_id: value ? asCustomerId(Number(value)) : null })); }
     catch (e) { setStageError(e instanceof Error ? e.message : String(e)); }
   }
 

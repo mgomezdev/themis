@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam, parseFrame } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import type { Closeout, PlateResults } from './printers';
+import type { FileId, JobId, OrderId, PrinterId, ProjectId } from './ids';
 
 export type ApiPlate = Schemas['PlateOut'];
 
@@ -17,7 +18,7 @@ export type ModelFilament = Refine<Schemas['ModelFilamentOut'], { color: string;
 export type FilamentMapEntry = { model_filament: number; tool_index: number | null } & FilamentAsk;
 
 export interface PrinterConfigInput extends Partial<FilamentAsk> {
-  printer_id: number;
+  printer_id: PrinterId;
   print_profile: string;
   filament_profile?: string | null;
   tool_index?: number | null;
@@ -74,7 +75,7 @@ export interface SliceCacheInfo {
   cache_key?: string | null;
   source_content_hash?: string | null;
   sliced_version_id?: number | null;
-  cached_file_id?: number | null;
+  cached_file_id?: FileId | null;
   cached_file_hash?: string | null;
   preset_content_hash_stored?: string | null;
   preset_content_hash_current?: string | null;
@@ -88,7 +89,7 @@ export interface SliceCacheInfo {
     outcome: 'saved' | 'duplicate' | 'failed';
     sliced_version_id: number | null;
     cache_key: string | null;
-    file_id: number | null;
+    file_id: FileId | null;
     error: string | null;
     at: string;
   };
@@ -112,7 +113,7 @@ export type ApiJobDetails = Refine<Schemas['JobDetailsOut'], JobJson & {
 }>;
 
 /** Build the URL that serves a plate's embedded thumbnail via the files API. */
-export function plateThumbnailUrl(fileId: number, thumbnailPath: string | null | undefined): string | null {
+export function plateThumbnailUrl(fileId: FileId, thumbnailPath: string | null | undefined): string | null {
   if (!thumbnailPath) return null;
   const filename = thumbnailPath.replace(/\\/g, '/').split('/').pop();
   if (!filename) return null;
@@ -128,12 +129,12 @@ export async function uploadFile(file: File, folder?: string): Promise<ApiUpload
   return uploadForm('/api/v1/files/upload', body, statusAndText);
 }
 
-export async function getFilePlates(fileId: number): Promise<ApiPlate[]> {
+export async function getFilePlates(fileId: FileId): Promise<ApiPlate[]> {
   const body = await request<Schemas['FilePlatesOut']>(api.GET('/api/v1/files/{file_id}/plates', { params: { path: { file_id: fileId } } }));
   return body.plates;
 }
 
-export async function getModelFilaments(fileId: number): Promise<ModelFilament[]> {
+export async function getModelFilaments(fileId: FileId): Promise<ModelFilament[]> {
   return request(api.GET('/api/v1/files/{file_id}/model-filaments', { params: { path: { file_id: fileId } } }));
 }
 
@@ -146,21 +147,21 @@ export async function getOverrideSettings(): Promise<OverrideSetting[]> {
   return request(api.GET('/api/v1/jobs/override-settings'));
 }
 
-export async function getEmbeddedSettings(fileId: number): Promise<EmbeddedSetting[]> {
+export async function getEmbeddedSettings(fileId: FileId): Promise<EmbeddedSetting[]> {
   return request(api.GET('/api/v1/files/{file_id}/embedded-settings', { params: { path: { file_id: fileId } } }));
 }
 
-export async function getPrinterProfiles(printerId: number, fileId?: number | null): Promise<PrinterProfiles> {
+export async function getPrinterProfiles(printerId: PrinterId, fileId?: FileId | null): Promise<PrinterProfiles> {
   return request(api.GET('/api/v1/printers/{printer_id}/profiles', { params: { path: { printer_id: printerId }, query: fileId == null ? {} : { file_id: fileId } } }));
 }
 
 export async function createJob(body: {
-  uploaded_file_id: number;
+  uploaded_file_id: FileId;
   plate_number: number;
   printer_configs: PrinterConfigInput[];
   model_targets?: ModelTargetInput[];
-  order_id?: number | null;
-  project_id?: number | null;
+  order_id?: OrderId | null;
+  project_id?: ProjectId | null;
   overrides?: Record<string, string> | null;
   save_slice?: boolean;
   save_slice_name?: string | null;
@@ -176,12 +177,12 @@ export async function listJobs(): Promise<ApiJob[]> {
 }
 
 /** Attach an existing job to a project, or detach it with null (a job moves between projects only via null first). */
-export async function setJobProject(jobId: number, projectId: number | null): Promise<ApiJobOut> {
+export async function setJobProject(jobId: JobId, projectId: ProjectId | null): Promise<ApiJobOut> {
   return request(api.PATCH('/api/v1/jobs/{job_id}/project', { params: { path: { job_id: jobId } }, body: { project_id: projectId } }));
 }
 
 /** Flag a job to keep its slice in the library (saved right away if it's already sliced), or stop a pending save. */
-export async function setJobSaveSlice(jobId: number, saveSlice: boolean, name?: string | null): Promise<ApiJobOut> {
+export async function setJobSaveSlice(jobId: JobId, saveSlice: boolean, name?: string | null): Promise<ApiJobOut> {
   return request(api.PATCH('/api/v1/jobs/{job_id}/save-slice', { params: { path: { job_id: jobId } }, body: { save_slice: saveSlice, name: name || null } }));
 }
 
@@ -189,8 +190,8 @@ export type OverrideChange = Schemas['SettingChangeOut'];
 export type OverrideCheck = Schemas['OverrideCheckOut'];
 
 export async function checkOverrides(body: {
-  uploaded_file_id: number;
-  printer_id: number;
+  uploaded_file_id: FileId;
+  printer_id: PrinterId;
   print_profile: string;
   filament_profile?: string | null;
   filament_color?: string | null;
@@ -231,23 +232,23 @@ export async function getQueue(): Promise<ApiJob[]> {
   return request(api.GET('/api/v1/queue'));
 }
 
-export async function cancelJob(jobId: number): Promise<ApiJobOut> {
+export async function cancelJob(jobId: JobId): Promise<ApiJobOut> {
   return request(api.POST('/api/v1/jobs/{job_id}/cancel', { params: { path: { job_id: jobId } } }));
 }
 
-export async function unblockJob(jobId: number): Promise<ApiJobOut> {
+export async function unblockJob(jobId: JobId): Promise<ApiJobOut> {
   return request(api.POST('/api/v1/jobs/{job_id}/unblock', { params: { path: { job_id: jobId } } }));
 }
 
 export async function reorderJob(
-  jobId: number,
+  jobId: JobId,
   action: 'promote' | 'demote' | 'front' | 'back',
 ): Promise<ApiJobOut> {
   return request<ApiJobOut>(api.POST('/api/v1/jobs/{job_id}/reorder', { params: { path: { job_id: jobId } }, body: { action } }));
 }
 
 export async function updateJobConfigs(
-  jobId: number,
+  jobId: JobId,
   configs: PrinterConfigInput[],
   overrides?: Record<string, string> | null,
   modelTargets: ModelTargetInput[] = [],
@@ -255,38 +256,38 @@ export async function updateJobConfigs(
   return request(api.PATCH('/api/v1/jobs/{job_id}/configs', { params: { path: { job_id: jobId } }, body: { printer_configs: configs, model_targets: modelTargets, overrides: overrides ?? null } }));
 }
 
-export async function getJobDetails(jobId: number): Promise<ApiJobDetails> {
+export async function getJobDetails(jobId: JobId): Promise<ApiJobDetails> {
   return request(api.GET('/api/v1/jobs/{job_id}/details', { params: { path: { job_id: jobId } } }));
 }
 
-export async function setJobCost(jobId: number, filamentCost: number | null): Promise<ApiJobOut> {
+export async function setJobCost(jobId: JobId, filamentCost: number | null): Promise<ApiJobOut> {
   return request(api.PATCH('/api/v1/jobs/{job_id}/cost', { params: { path: { job_id: jobId } }, body: { filament_cost: filamentCost } }));
 }
 
-export async function setJobSchedule(jobId: number, notBefore: string | null): Promise<ApiJobOut> {
+export async function setJobSchedule(jobId: JobId, notBefore: string | null): Promise<ApiJobOut> {
   return request(api.PATCH('/api/v1/jobs/{job_id}/schedule', { params: { path: { job_id: jobId } }, body: { not_before: notBefore } }));
 }
 
-export async function getSliceFailures(jobId: number): Promise<ApiSliceFailure[]> {
+export async function getSliceFailures(jobId: JobId): Promise<ApiSliceFailure[]> {
   return request(api.GET('/api/v1/jobs/{job_id}/slice-failures', { params: { path: { job_id: jobId } } }));
 }
 
 export async function verifySlice(
-  jobId: number,
-  printerId: number,
+  jobId: JobId,
+  printerId: PrinterId,
 ): Promise<Schemas['VerifySliceOut']> {
   return request(api.POST('/api/v1/jobs/{job_id}/verify-slice', { params: { path: { job_id: jobId } }, body: { printer_id: printerId } }));
 }
 
 export async function completeJobManually(
-  jobId: number,
-  printerId: number,
+  jobId: JobId,
+  printerId: PrinterId,
 ): Promise<ApiJobOut> {
   return request(api.POST('/api/v1/jobs/{job_id}/complete-manually', { params: { path: { job_id: jobId } }, body: { printer_id: printerId } }));
 }
 
 export async function markJobOutcome(
-  jobId: number,
+  jobId: JobId,
   failures: { project_item_id: number; quantity_failed: number }[],
 ): Promise<Pick<Schemas['JobOutcomeOut'], 'failures'>> {
   return request(api.PUT('/api/v1/jobs/{job_id}/outcome', { params: { path: { job_id: jobId } }, body: { failures } }));
@@ -301,20 +302,20 @@ const resultsRequest = makeRequest(e => {
 
 /** Report (or correct) what came off a finished project plate after it was cleared; failed parts are requeued. A 409 carries the reason in `detail`. */
 /** Report (or correct) a finished plate later, from History: a plate-map closeout (BIZ-404). */
-export async function reportJobResults(jobId: number, closeout: Closeout): Promise<JobResultsOut> {
+export async function reportJobResults(jobId: JobId, closeout: Closeout): Promise<JobResultsOut> {
   return resultsRequest(api.POST('/api/v1/jobs/{job_id}/results', { params: { path: { job_id: jobId } }, body: closeout }));
 }
 
 /** What the closeout dialog needs about a finished job (its parts and plate map), for a report given from History. */
-export function getJobPlateResults(jobId: number): Promise<PlateResults> {
+export function getJobPlateResults(jobId: JobId): Promise<PlateResults> {
   return request(api.GET('/api/v1/jobs/{job_id}/plate-results', { params: { path: { job_id: jobId } } }));
 }
 
 /** The plate image saved when the job's closeout recorded a failure (an <img> source: the key rides as ?key=). */
-export const closeoutSnapshotUrl = (jobId: number) => withKeyParam(`/api/v1/jobs/${jobId}/closeout/snapshot`);
+export const closeoutSnapshotUrl = (jobId: JobId) => withKeyParam(`/api/v1/jobs/${jobId}/closeout/snapshot`);
 
 export async function reorderQueue(
-  positions: { job_id: number; queue_position: number }[],
+  positions: { job_id: JobId; queue_position: number }[],
 ): Promise<ApiJob[]> {
   return request(api.PATCH('/api/v1/queue/reorder', { body: { positions } }));
 }
@@ -340,7 +341,7 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
         const msg = parseFrame(e) as { type: string; data: unknown };
         if (msg.type === 'queue_update' && Array.isArray(msg.data)) {
           // Merge status/position updates so enriched fields (materials, eligible_printers) survive
-          const updates = msg.data as Array<{ id: number; status: ApiJob['status']; queue_position: number | null }>;
+          const updates = msg.data as Array<{ id: JobId; status: ApiJob['status']; queue_position: number | null }>;
           setJobs(prev => {
             const prevMap = new Map(prev.map(j => [j.id, j]));
             return updates.map(u => ({ ...(prevMap.get(u.id) ?? {} as ApiJob), ...u }));
@@ -366,13 +367,13 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
 }
 
 // Cache file plate metadata to avoid repeated fetches for the same file
-const _plateCache = new Map<number, ApiPlate[]>();
-const _filenameCache = new Map<number, string>();
-const _plateCallbacks = new Map<number, Set<() => void>>();
+const _plateCache = new Map<FileId, ApiPlate[]>();
+const _filenameCache = new Map<FileId, string>();
+const _plateCallbacks = new Map<FileId, Set<() => void>>();
 
-export function useFilePlates(fileIds: number[]): {
-  getPlate: (fileId: number, plateNumber: number) => ApiPlate | null;
-  getFileName: (fileId: number) => string | null;
+export function useFilePlates(fileIds: FileId[]): {
+  getPlate: (fileId: FileId, plateNumber: number) => ApiPlate | null;
+  getFileName: (fileId: FileId) => string | null;
 } {
   const [, setVersion] = useState(0);
 
@@ -402,11 +403,11 @@ export function useFilePlates(fileIds: number[]): {
   }, [fileIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    getPlate: (fileId: number, plateNumber: number) => {
+    getPlate: (fileId: FileId, plateNumber: number) => {
       const plates = _plateCache.get(fileId);
       if (!plates) return null;
       return plates.find(p => p.plate_number === plateNumber) ?? null;
     },
-    getFileName: (fileId: number) => _filenameCache.get(fileId) ?? null,
+    getFileName: (fileId: FileId) => _filenameCache.get(fileId) ?? null,
   };
 }

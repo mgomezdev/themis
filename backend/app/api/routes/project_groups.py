@@ -16,6 +16,7 @@ from ..schemas.projects import GroupOut
 from ...services import project_groups as pg
 from ...services.providers.slicing import get_format_provider
 from ...services.slicer_intent import OverrideFields, PrinterPreference, validate_preference
+from ...ids import ProjectId
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 
@@ -93,14 +94,14 @@ async def _full(session: AsyncSession, g: ProjectGroup) -> dict:
     return out
 
 
-async def _project(session: AsyncSession, project_id: int) -> Project:
+async def _project(session: AsyncSession, project_id: ProjectId) -> Project:
     proj = await session.get(Project, project_id)
     if proj is None:
         raise HTTPException(404, f"Project {project_id} not found")
     return proj
 
 
-async def _group(session: AsyncSession, project_id: int, group_id: int) -> ProjectGroup:
+async def _group(session: AsyncSession, project_id: ProjectId, group_id: int) -> ProjectGroup:
     g = await session.get(ProjectGroup, group_id)
     if g is None or g.project_id != project_id:
         raise HTTPException(404, f"Group {group_id} not found in project {project_id}")
@@ -109,7 +110,7 @@ async def _group(session: AsyncSession, project_id: int, group_id: int) -> Proje
 
 @router.get("/{project_id}/groups", summary="List a project's print groups, in queue order", response_model=list[GroupOut],
             response_model_exclude_unset=True, dependencies=[Depends(require_scope("projects:read"))])
-async def list_groups(project_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def list_groups(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _project(session, project_id)
     groups = await pg.groups_of(session, project_id)
     await session.commit()                                   # a lazily created Default Group is kept
@@ -118,7 +119,7 @@ async def list_groups(project_id: int, session: AsyncSession = Depends(get_sessi
 
 @router.post("/{project_id}/groups", status_code=201, summary="Add a print group (last in queue order)", response_model=GroupOut,
              response_model_exclude_unset=True, dependencies=[Depends(require_scope("projects:write"))])
-async def create_group(project_id: int, body: GroupCreate, session: AsyncSession = Depends(get_session)) -> dict:
+async def create_group(project_id: ProjectId, body: GroupCreate, session: AsyncSession = Depends(get_session)) -> dict:
     await _project(session, project_id)
     await pg.ensure_default_group(session, project_id)
     g = ProjectGroup(project_id=project_id, name=body.name, sort_order=await pg.next_sort_order(session, project_id),
@@ -133,7 +134,7 @@ async def create_group(project_id: int, body: GroupCreate, session: AsyncSession
               description="Only the fields sent change. `targets` replaces the whole list; `envelope_x`/`envelope_y` null = auto "
                           "(the smallest bed among the printers the targets cover).",
               dependencies=[Depends(require_scope("projects:write"))])
-async def patch_group(project_id: int, group_id: int, body: GroupPatch, session: AsyncSession = Depends(get_session)) -> dict:
+async def patch_group(project_id: ProjectId, group_id: int, body: GroupPatch, session: AsyncSession = Depends(get_session)) -> dict:
     g = await _group(session, project_id, group_id)
     sent = body.model_fields_set
     if "printer_preference" in sent:
@@ -175,7 +176,7 @@ async def patch_group(project_id: int, group_id: int, body: GroupPatch, session:
 
 @router.put("/{project_id}/groups/order", summary="Set the queue order of a project's print groups", response_model=list[GroupOut],
             response_model_exclude_unset=True, dependencies=[Depends(require_scope("projects:write"))])
-async def order_groups(project_id: int, body: GroupOrder, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def order_groups(project_id: ProjectId, body: GroupOrder, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _project(session, project_id)
     groups = {g.id: g for g in await pg.groups_of(session, project_id)}
     if sorted(body.group_ids) != sorted(groups):
@@ -189,7 +190,7 @@ async def order_groups(project_id: int, body: GroupOrder, session: AsyncSession 
 @router.delete("/{project_id}/groups/{group_id}", status_code=204, summary="Delete a print group (its items move to the Default Group)",
                responses={409: {"description": "The Default Group can't be deleted"}},
                dependencies=[Depends(require_scope("projects:write"))])
-async def delete_group(project_id: int, group_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def delete_group(project_id: ProjectId, group_id: int, session: AsyncSession = Depends(get_session)) -> Response:
     g = await _group(session, project_id, group_id)
     if g.is_default:
         raise HTTPException(409, "The Default Group can't be deleted; rename it instead")

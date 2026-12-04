@@ -1,5 +1,6 @@
 import { api, makeRequest, validationDetailOrStatus } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
+import type { CustomerId, ProjectId } from './ids';
 
 export const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -23,14 +24,14 @@ export type NewPayment = RequestSchemas['PaymentCreate'];
 // FastAPI validation errors are a list of {msg}; everything else is a string.
 const request = makeRequest(validationDetailOrStatus);
 
-export const listPayments = (projectId: number) =>
+export const listPayments = (projectId: ProjectId) =>
   request<ProjectPayment[]>(api.GET('/api/v1/projects/{project_id}/payments', { params: { path: { project_id: projectId } } }));
 
-export const addPayment = (projectId: number, body: NewPayment) =>
+export const addPayment = (projectId: ProjectId, body: NewPayment) =>
   request<ProjectPayment>(api.POST('/api/v1/projects/{project_id}/payments', { params: { path: { project_id: projectId } }, body }));
 
-export const deletePayment = (projectId: number, paymentId: number) =>
+export const deletePayment = (projectId: ProjectId, paymentId: number) =>
   request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/payments/{payment_id}', { params: { path: { project_id: projectId, payment_id: paymentId } } }));
 
-export const getCustomerPayments = (customerId: number) =>
+export const getCustomerPayments = (customerId: CustomerId) =>
   request<CustomerPayment[]>(api.GET('/api/v1/customers/{customer_id}/payments', { params: { path: { customer_id: customerId } } }));

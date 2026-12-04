@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fmtDate, fmtMoney } from '../data/helpers';
 import { addLabor, deleteLabor, fmtMinutes, listLabor, type ProjectLabor } from '../api/costs';
 import type { ProjectCosts } from '../api/projects';
+import type { ProjectId } from '../api/ids';
 
 const todayLocal = () => {
   const d = new Date();
@@ -16,7 +17,7 @@ const ROWS: { key: 'filament' | 'machine' | 'labour' | 'parts'; label: string; h
 ];
 
 /** What a project cost to make: filament + machine + labour + parts, plus the labour log. */
-export function CostsCard({ projectId, costs, onChanged }: { projectId: number; costs: ProjectCosts; onChanged: () => void }) {
+export function CostsCard({ projectId, costs, onChanged }: { projectId: ProjectId; costs: ProjectCosts; onChanged: () => void }) {
   const [labor, setLabor] = useState<ProjectLabor[] | null>(null);
   const [minutes, setMinutes] = useState('');
   const [loggedOn, setLoggedOn] = useState(todayLocal);

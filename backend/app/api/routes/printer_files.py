@@ -33,7 +33,7 @@ from .printer_controls import _CONSOLE_RESPONSES, _ok_or_502, _require_capabilit
 from ...enums import JobStatus
 from ..schemas.printer_controls import OkOut, PrinterFileListOut, PrinterUploadOut, StoredFilePrintOut
 from ..schemas.files import LibraryFileOut
-from ...ids import PrinterId
+from ...ids import FileId, PrinterId
 
 
 async def _check_start_client(session, client, printer_id: PrinterId) -> Printer:
@@ -242,7 +242,7 @@ async def copy_stored_file_to_library(
     return rec
 
 
-async def _add_printer_eligibility(session: AsyncSession, file_id: int, model_uuid: str) -> None:
+async def _add_printer_eligibility(session: AsyncSession, file_id: FileId, model_uuid: str) -> None:
     """Sliced output found on a printer was sliced for its model: make the file eligible for that model and its registry
     equivalents. Adds to a known eligibility (the same file may sit on printers of several models, or was set by hand);
     a file with unknown eligibility gets exactly the target set."""

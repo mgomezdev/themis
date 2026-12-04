@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { FailureLogCard } from './FailureLogCard';
 import { stubFetch } from '../test/fetchStub';
 import type { ProjectItem } from '../api/projects';
+import { asProjectId } from '../api/ids';
 
 const ITEM = { id: 50, project_id: 7, file_id: 1, file_name: 'Bracket.stl', quantity: 4, quantity_completed: 2, quantity_failed: 1,
   filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, sort_order: 0, group_id: 1,
@@ -21,7 +22,7 @@ describe('FailureLogCard (BIZ-364)', () => {
       'GET /api/v1/projects/7/failures': LOG,
       'POST /api/v1/projects/7/items/50/held': { requeued_job_ids: [12] },
     });
-    render(<FailureLogCard projectId={7} items={[ITEM]} onChanged={onChanged} />);
+    render(<FailureLogCard projectId={asProjectId(7)} items={[ITEM]} onChanged={onChanged} />);
     expect(await screen.findByText('Kepler')).toBeTruthy();
     expect(screen.getByText('Juno')).toBeTruthy();
     expect(screen.getByText('Back in the queue')).toBeTruthy();
@@ -36,7 +37,7 @@ describe('FailureLogCard (BIZ-364)', () => {
 
   it('shows nothing for a project with no failures or held parts', async () => {
     stubFetch({ 'GET /api/v1/projects/7/failures': [] });
-    const { container } = render(<FailureLogCard projectId={7} items={[{ ...ITEM, quantity_held: 0 }]} />);
+    const { container } = render(<FailureLogCard projectId={asProjectId(7)} items={[{ ...ITEM, quantity_held: 0 }]} />);
     await waitFor(() => expect(container.textContent).toBe(''));
   });
 });

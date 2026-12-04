@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .ids import CustomerId
 from .database import get_session
 from .models import AdminAccount, ApiKey
 from .services.api_key_service import hash_key
@@ -154,7 +155,7 @@ async def require_any_key(request: Request, session: AsyncSession = Depends(get_
     raise HTTPException(401, "Missing or invalid API key")
 
 
-async def require_customer(key: ApiKey | None = Depends(require_scope("customer"))) -> int:
+async def require_customer(key: ApiKey | None = Depends(require_scope("customer"))) -> CustomerId:
     """Customer portal routes: returns the logged-in customer's id. Staff/local/integration
     keys carry no customer_id and are refused — the portal is always scoped to one customer."""
     if key is None or key.customer_id is None:
