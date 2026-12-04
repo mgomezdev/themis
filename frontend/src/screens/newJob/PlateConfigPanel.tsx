@@ -10,7 +10,7 @@ import { OverridePanel } from '../../components/OverridePanel';
 import { SliceOverridesEditor } from '../../components/SliceOverridesEditor';
 import { GcodeWarning } from '../../components/GcodeWarning';
 import { SettingTranslationsNotice } from '../../components/SettingTranslationsNotice';
-import type { SettingTranslation } from '../../api/laminus';
+import type { SettingTranslation } from '../../api/queue';
 import { Plate, PlateConfig } from './model';
 import { ProjectPicker, QueueToggle, StepNum } from './widgets';
 import type { FileId, ProjectId } from '../../api/ids';

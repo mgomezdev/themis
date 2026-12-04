@@ -30766,6 +30766,12 @@
           },
           "action": {
             "type": "string",
+            "enum": [
+              "rename",
+              "map",
+              "clamp",
+              "drop"
+            ],
             "title": "Action"
           },
           "from": {

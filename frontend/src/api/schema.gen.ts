@@ -9548,8 +9548,11 @@ export interface components {
         SettingTranslationOut: {
             /** Key */
             key: string;
-            /** Action */
-            action: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "rename" | "map" | "clamp" | "drop";
             /** From */
             from: string;
             /** To Key */

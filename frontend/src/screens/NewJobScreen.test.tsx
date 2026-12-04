@@ -235,7 +235,7 @@ describe('Filament ask — with an inventory', () => {
 
 describe('NewJobScreen — setting translations (BIZ-385)', () => {
   it("lists what the slicing provider rewrites among the file's own settings", async () => {
-    const base = mockFetch.getMockImplementation()!;
+    const base = mockFetch.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
     mockFetch.mockImplementation((url: string, init?: RequestInit) => (
       url === `/api/v1/files/${MOCK_UPLOADED_FILE.id}/setting-translations`
         ? Promise.resolve(jsonResponse([

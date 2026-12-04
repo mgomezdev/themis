@@ -152,7 +152,10 @@ export async function getEmbeddedSettings(fileId: FileId): Promise<EmbeddedSetti
 }
 
 /** BIZ-385: what the slicing provider will rename / remap / clamp / drop among the file's own settings. */
-export async function getSettingTranslations(fileId: FileId): Promise<Schemas['SettingTranslationOut'][]> {
+/** A setting of the uploaded file the slicing provider rewrites before slicing (BIZ-385). */
+export type SettingTranslation = Schemas['SettingTranslationOut'];
+
+export async function getSettingTranslations(fileId: FileId): Promise<SettingTranslation[]> {
   return request(api.GET('/api/v1/files/{file_id}/setting-translations', { params: { path: { file_id: fileId } } }));
 }
 

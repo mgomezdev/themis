@@ -72,6 +72,17 @@ def clean_url(value: str | None) -> str | None:
     return (value or "").strip().rstrip("/") or None
 
 
+def rules_digest(rules) -> str:
+    """sha256 of the rules as slicing sees them (notes left out)."""
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps([r.model_dump(exclude={"note"}) for r in rules], sort_keys=True).encode()).hexdigest()
+
+
+# `rules_digest` of the shipped defaults as of BIZ-385 (tests/services/test_laminus_translation.py pins defaults.toml to it).
+BASELINE_RULES_DIGEST = "4b7d90ecd5ccdeb746dc66edc2d43f70f9ed24fcecb43625755edbdbb271403b"
+
+
 class LaminusConnection:
     """The plugin instance: holds validated settings and answers `test_connection` (also used for unsaved drafts)."""
 
@@ -83,19 +94,12 @@ class LaminusConnection:
         self.translation_rules: tuple[TranslationRule, ...] = tuple(settings.translation_rules or ())
 
     def cache_salt(self) -> str:
-        """What of this plugin's settings changes slice output beyond the request: the translation rules (BIZ-385). Empty while
-        they are the shipped defaults (which only mirror the service's own -1 clamp), so existing cache keys stay valid."""
-        import hashlib
-        import json
-        from ....plugins.defaults import defaults_of
-        try:
-            shipped = tuple(TranslationRule.model_validate(r) for r in defaults_of("laminus").settings.get("translation_rules") or ())
-        except ValueError:
-            shipped = ()
-        if self.translation_rules == shipped:
-            return ""
-        payload = json.dumps([r.model_dump(exclude={"note"}) for r in self.translation_rules], sort_keys=True)
-        return "rules:" + hashlib.sha256(payload.encode()).hexdigest()[:16]
+        """What of this plugin's settings changes slice output beyond the request: the translation rules (BIZ-385). Empty only
+        while they are exactly the BIZ-385 baseline (which mirrors the service's own -1 clamp), so cache keys made before the
+        rules existed stay valid. Anything else — customized rules, or a later release changing the shipped defaults — salts
+        the key, so no slice cached under other rules is reused. Notes never change output, so they are left out."""
+        digest = rules_digest(self.translation_rules)
+        return "" if digest == BASELINE_RULES_DIGEST else "rules:" + digest[:16]
 
     def slicing_provider(self, url: str | None = None):
         """The adapter for `url` (default: the configured one) carrying this plugin's options; None while unconfigured."""
