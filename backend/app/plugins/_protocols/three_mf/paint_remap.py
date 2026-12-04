@@ -132,7 +132,7 @@ def _serialize_node(node: Any, bits: list[int]) -> None:
             _serialize_node(child, bits)
 
 
-def _remap_node(node: Any, mapping: dict) -> Any:
+def _remap_node(node: Any, mapping: dict[int, int]) -> Any:
     """Return a (possibly new) node with filament states remapped.
 
     *mapping* maps 1-based filament numbers to 0-based tool indices.
@@ -201,7 +201,7 @@ def encode_nodes(node: Any) -> str:
     return _bitstream_to_hex(bits)
 
 
-def remap_paint_color(hex_str: str, mapping: dict) -> str:
+def remap_paint_color(hex_str: str, mapping: dict[int, int]) -> str:
     """Remap filament indices in a paint_color hex string.
 
     Deserializes the TriangleSelector tree, swaps every filament leaf state
