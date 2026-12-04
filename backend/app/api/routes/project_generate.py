@@ -15,7 +15,7 @@ import tempfile
 import uuid as _uuid
 from pathlib import Path
 from collections.abc import Awaitable, Callable, Iterable
-from typing import Any, Literal, Optional, cast
+from typing import Any, Literal, Optional
 from fastapi import Depends, Header, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
@@ -134,8 +134,10 @@ def _plate_item_quantities(manifest: PlateManifest | None, wanted: list[tuple[st
     return out
 
 
-def _stored_manifest(store: ArtifactStore, key: str, constructor: ProjectConstructor) -> PlateManifest | None:
-    """The constructor's manifest for a stored pack (the reader needs a path, so the artifact is materialized)."""
+def _stored_manifest(store: ArtifactStore, key: str, constructor: ProjectConstructor | None) -> PlateManifest | None:
+    """The constructor's manifest for a stored pack (the reader needs a path, so the artifact is materialized); None without one."""
+    if constructor is None:
+        return None
     try:
         with store.materialize(key) as local:
             return constructor.plate_manifest(Path(local))
@@ -166,12 +168,15 @@ def _construct_stored_models(store: ArtifactStore, constructor: ProjectConstruct
         return constructor.construct(ConstructRequest(inputs, target), out_dir, cancel=cancel).path.read_bytes()
 
 
-async def _require_ready(constructor: ProjectConstructor) -> None:
+async def _require_ready(constructor: ProjectConstructor | None) -> ProjectConstructor:
     """The readiness half of `resolve_construct`: probed only when a group actually has to be built (a reused pack needs no
-    provider), at most once per request."""
+    provider), at most once per request. Returns the constructor, narrowed (a caller with no provider gets a 503)."""
+    if constructor is None:
+        raise HTTPException(503, "The project builder is unavailable: no provider is configured")
     status = await asyncio.to_thread(constructor.status)
     if resolve_construct(constructor, status).action is Action.BLOCKED:
         raise HTTPException(503, f"The project builder is unavailable: {status.detail or status.state.value}")
+    return constructor
 
 
 async def _construct_in_thread(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[_Wanted],
@@ -452,7 +457,7 @@ async def _move_pack_best_effort(session: AsyncSession, pack_store: ArtifactStor
         set_committed_value(new_file, attr, value)
 
 
-async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor, *, allow_cached: bool,
+async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor | None, *, allow_cached: bool,
                       save_slice: bool, artifact_cleanup: list[str] | None = None,
                       on_pack_jobs: print_results.PackJobsHook | None = None) -> tuple[list[dict], list[dict]]:
     """Build (or reuse) each planned pack, store it, and queue one job per plate with the pack's printer configs and model
@@ -478,11 +483,11 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
         raise
 
 
-async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor, *, allow_cached: bool,
+async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor | None, *, allow_cached: bool,
                                  save_slice: bool, artifact_cleanup: list[str] | None, on_pack_jobs: print_results.PackJobsHook | None,
                                  staged: list) -> tuple[list[dict], list[dict]]:
     library = _projects.get_library_store()
-    checked_ready = False
+    ready: ProjectConstructor | None = None     # the constructor once `_require_ready` has passed (at most one probe per request)
     # Pack output is staged under a throwaway folder and moved to its job-ID folder once the IDs are known; this store
     # prunes the emptied staging folder (the library store keeps folders, which are user-visible objects).
     pack_store = _projects.get_library_store(prune_empty=True)
@@ -513,12 +518,11 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
                 slice_cache.log_event("pack_reused", project_id=proj.id, recipe_hash=recipe_hash, pack_file_id=reused.id,
                                       pack_content_hash=reused.content_hash)
             else:
-                if not checked_ready:
-                    await _require_ready(constructor)
-                    checked_ready = True
+                if ready is None:
+                    ready = await _require_ready(constructor)
                 try:
                     # Geometry-only, whatever presets the project carries: slicing profiles are applied at dispatch time.
-                    packed_bytes = await _construct_in_thread(library, constructor, stl_wanted, target)
+                    packed_bytes = await _construct_in_thread(library, ready, stl_wanted, target)
                 except ArtifactError as exc:   # an STL vanished or became unreadable between the check and the pack
                     raise HTTPException(422, f"Could not read a model file for generation: {exc}") from exc
                 except ProviderError as exc:
@@ -789,7 +793,7 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
         proj.result_file_id = None
         await session.commit()
 
-    jobs_out, files_out = await _queue_packs(session, proj, packs, cast("ProjectConstructor", constructor), on_pack_jobs=on_pack_jobs,
+    jobs_out, files_out = await _queue_packs(session, proj, packs, constructor, on_pack_jobs=on_pack_jobs,
                                              allow_cached=body.allow_cached, save_slice=body.save_slice)
     packed_groups = [g for g in groups_out if not g.get("pool")]
 

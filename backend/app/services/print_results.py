@@ -8,7 +8,6 @@ import contextlib
 import json
 import logging
 from datetime import datetime, timezone
-from typing import cast
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -18,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ..database import rows_affected
 from ..models import Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, UploadedFile
 from . import project_groups
-from .providers.contract import ProjectConstructor
 from ..enums import JobStatus
 from ..ids import JobId
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -310,7 +308,7 @@ async def requeue_parts(session: AsyncSession, source_job: Job, parts: dict[int,
         group = await session.get(ProjectGroup, group_id) or default
         group_packs, _, _ = await _plan_group_packs(session, group, items, targets, library)
         packs.extend(group_packs)
-    jobs, _ = await _queue_packs(session, proj, packs, cast("ProjectConstructor", constructor), allow_cached=False, save_slice=bool(source_job.save_slice),
+    jobs, _ = await _queue_packs(session, proj, packs, constructor, allow_cached=False, save_slice=bool(source_job.save_slice),
                                  on_pack_jobs=on_pack_jobs)
     return [j["id"] for j in jobs]
 

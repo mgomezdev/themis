@@ -28,7 +28,6 @@ from .project_groups import GroupPatch, patch_group
 from . import projects as project_routes
 from ...enums import EstimateStatus, JobStatus
 from ...ids import JobId, ProjectId
-from ...services.providers.contract import ProjectConstructor
 from ..schemas.jobs import SlicerSendOut
 
 router = APIRouter(prefix="/api/v1/slicer-sends", tags=["slicer-sends"],
@@ -241,7 +240,7 @@ async def _send(body: Any,request: Request,response: Response,session: Any,clean
             constructor = project_routes.get_project_constructor()
             if any(not pack.get("fixed") for pack in packs) and constructor is None:
                 raise HTTPException(422,"Configure the project builder before updating generated geometry")
-            jobs,_ = await _queue_packs(atomic,project,packs,cast("ProjectConstructor",constructor),allow_cached=False,save_slice=False,artifact_cleanup=cleanup)
+            jobs,_ = await _queue_packs(atomic,project,packs,constructor,allow_cached=False,save_slice=False,artifact_cleanup=cleanup)
             result["job_ids"] = [j["id"] for j in jobs]
     record.request_hash,record.result = fingerprint,result
     estimate_ids = []
