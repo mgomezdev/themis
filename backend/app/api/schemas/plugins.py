@@ -12,7 +12,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, OpenModel
-from .literals import CapabilityMode, CapabilityState, NavPlacement, UiMode, DormantDefaultReason, InstallSource, InstallStatus, PendingChange, ProviderState, Renderer
+from .literals import CapabilityMode, CapabilityState, ConnectionState, NavPlacement, UiMode, DormantDefaultReason, InstallSource, InstallStatus, PendingChange, ProviderState, Renderer
 
 
 class PluginUiTabOut(ApiModel):
@@ -136,11 +136,11 @@ class PluginTabSchemaOut(OpenModel):
 
 
 class PluginTestOut(ApiModel):
-    """`message` only on a failure; `version` only on success; `state` when the plugin names one. A plugin owns `version` and `state`."""
+    """`message` only on a failure; `version` only on success; `state` when the plugin names one (a value outside the closed set is mapped where the route builds it). A plugin owns `version`."""
     ok: bool
     message: str | None = None
     version: JsonValue = None
-    state: JsonValue = None
+    state: ConnectionState | None = None
 
 
 # --- install / upgrade / rollback / uninstall / restart ---------------------------------------------------------------------------

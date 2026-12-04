@@ -244,6 +244,11 @@ the caller commits (a failed commit can leave a stale file; the flag on the job 
 - `config.py`: `get_data_dir`, `get_ffmpeg_executable`.
   Env vars `THEMIS_DATA_DIR`/`FFMPEG_EXECUTABLE` override.
 
+## Upgrading the pinned FastAPI
+
+`fastapi==` is pinned exactly in `backend/pyproject.toml`: a release can change `openapi.json`. To upgrade: bump the pin, `pip install -e ".[dev]"`,
+`python scripts/export_openapi.py` (repo root), `npm run gen:api` (`frontend/`), run backend + frontend suites, commit all together.
+
 ## Tests
 
 `backend/tests/` (pytest-asyncio). `conftest.py` `client` fixture = httpx + a per-test SQLite file (same connect pragmas as production: FKs on,

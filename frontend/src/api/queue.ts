@@ -141,7 +141,7 @@ export async function getModelFilaments(fileId: FileId): Promise<ModelFilament[]
 export type EmbeddedSetting = Schemas['EmbeddedSettingOut'];
 
 /** A slicer setting a job or printer may override. Precedence when slicing: job > the 3MF's own changes > printer. */
-export type OverrideSetting = Refine<Schemas['OverrideSettingOut'], { kind: 'bool' | 'enum' | 'text' }>;
+export type OverrideSetting = Schemas['OverrideSettingOut'];
 
 export async function getOverrideSettings(): Promise<OverrideSetting[]> {
   return request(api.GET('/api/v1/jobs/override-settings'));

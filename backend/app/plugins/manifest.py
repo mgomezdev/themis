@@ -21,9 +21,11 @@ ID_RE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
 Renderer = Literal["default", "schema", "component"]
 UiMode = Literal["section", "page"]
 NavPlacement = Literal["settings", "main"]
+ConnectionState = Literal["unconfigured", "unavailable", "healthy"]       # a plugin's connection-test `state`
 RENDERERS: tuple[str, ...] = get_args(Renderer)
 UI_MODES: tuple[str, ...] = get_args(UiMode)
 NAV_PLACEMENTS: tuple[str, ...] = get_args(NavPlacement)
+CONNECTION_STATES: tuple[str, ...] = get_args(ConnectionState)
 
 
 class PluginError(Exception):

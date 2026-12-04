@@ -102,7 +102,7 @@ export type CreatePrinterBody = Refine<RequestSchemas['PrinterCreate'], PrinterB
 
 export type UpdatePrinterBody = Refine<RequestSchemas['PrinterUpdate'], PrinterBodyFields>;
 
-export type MachinePreset = Refine<Schemas['OrcaMachineOut'], { source: 'system' | 'user' }>;
+export type MachinePreset = Schemas['OrcaMachineOut'];
 
 export function fetchMachineCatalog(providerId?: string): Promise<MachinePreset[]> {
   return request(api.GET('/api/v1/printers/orca-machine-catalog', { params: { query: providerId ? { provider_plugin_id: providerId } : {} } }));

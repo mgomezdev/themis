@@ -339,9 +339,9 @@ Track T is independent of B, R and F, and could move earlier if the user prefers
 because they share one branch.
 
 ## Deferred
-- ruff `ANN` rules: pyright `standard` with inference covers most of the value. Revisit after B4.
-- pyright `strict` per directory, starting with `services/queue/`: revisit after E1.
-- Branded IDs on the frontend, generated from `NewType` through OpenAPI `format` hints.
+- ruff `ANN` rules: pyright `standard` with inference covers most of the value. Now tracked under BIZ-410 (Track Z).
+- pyright `strict` per directory: Y4 completed it for `services/queue/`; wider strict is now tracked under BIZ-410.
+- Branded IDs on the frontend: Y5 completed them; the remaining IDs and WebSocket payload typing are now tracked under BIZ-410.
 - Typed-lint rules from `recommendedTypeChecked` not enabled in T3 (counts non-test / test, 2026-11-30). Enabled instead:
   `no-floating-promises`, `await-thenable`, `no-misused-promises` (X2 later turned `checksVoidReturn.attributes` on; no carve-outs remain).
   - Y2 (2026-12-03) enabled `no-unnecessary-type-assertion`, `require-await`, `no-base-to-string`, `restrict-template-expressions`,
@@ -413,3 +413,14 @@ after another to avoid conflicts.
   provider result). Unknown plugin/provider values are logged and mapped to a safe default rather than crashing. Then type the
   response fields as `Literal` and drop the frontend `Refine` overrides. May change behaviour for bad inputs → PR without
   auto-merge, with a decision note.
+
+## Track Z: BIZ-410 follow-ups (2026-12-04)
+Checklist items still open after Tracks X and Y; the Deferred items above move here.
+- Ruff `ANN` rules.
+- Pyright `strict` beyond `services/queue/`.
+- Remaining branded IDs (frontend and backend) and typing for WebSocket payloads.
+- Plugin detail `settings.events` rendered `null` for a `default_factory` field: fixed (`FieldInfo.get_default(call_default_factory=True)`).
+- Remaining plugin/provider-supplied open-set strings validated where they enter (`closed_values.coerce_closed`): plugin
+  connection-test `state`, `CuratedSetting.kind` (served as `OverrideSettingOut.kind`) and `MachinePreset.source`; response fields typed
+  `Literal`, frontend `Refine` overrides dropped.
+- Document the FastAPI pin upgrade steps (CLAUDE.md, `docs/agent/backend.md`).
