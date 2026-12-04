@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from .definition import CapabilityDef, RoutedCapability
 
@@ -66,7 +66,7 @@ class SourceDownload:
 
 @runtime_checkable
 class LibrarySource(Protocol):
-    async def test_connection(self) -> dict: ...
+    async def test_connection(self) -> dict[str, Any]: ...
 
     async def list_catalog(self, cursor: str | None = None, changed_since: str | None = None) -> CatalogPage: ...
 

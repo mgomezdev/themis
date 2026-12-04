@@ -8,7 +8,7 @@ on the plugin page calls it). `ChannelMessage.message_id` is stable for a given 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Generic, Protocol, TypeVar, runtime_checkable
+from typing import Any, Generic, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, Field
 
@@ -47,7 +47,7 @@ class ChannelResult:
 class NotificationChannel(Protocol):
     async def deliver(self, message: ChannelMessage) -> ChannelResult: ...
 
-    async def test_connection(self) -> dict | None: ...
+    async def test_connection(self) -> dict[str, Any] | None: ...
 
 
 def events_field() -> object:
@@ -84,7 +84,7 @@ class FilteredChannel(Generic[S]):
             return ChannelResult(False, error=redact_error(exc, secrets=self.secrets))
         return ChannelResult(True)
 
-    async def test_connection(self) -> dict | None:
+    async def test_connection(self) -> dict[str, Any] | None:
         if not self.configured():
             raise RuntimeError("This channel is not fully configured yet")
         try:
