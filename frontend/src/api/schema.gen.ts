@@ -9163,8 +9163,6 @@ export interface components {
         PublicProjectOut: {
             /** Name */
             name: string;
-            /** Customer */
-            customer: string;
             /** Due Date */
             due_date: string | null;
             /** On Hold */

@@ -56,7 +56,7 @@ export function WebhookPage() {
         title="Webhooks"
         sub="Receive an HMAC-signed POST when a job changes state."
       />
-      <FieldRow label="Endpoint URL" hint="POST requests are sent here for enabled events.">
+      <FieldRow label="Endpoint URL" hint="POST requests are sent here for enabled events. Query values and credentials are shown as *** - save without editing to keep the stored URL.">
         <input
           className="input"
           placeholder="https://example.com/webhook"

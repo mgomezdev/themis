@@ -26,7 +26,7 @@ _ORDER = {"id": 1, "order_type": "internal", "customer": "", "title": "T", "due_
           "progress": 0.0, "job_count": 0, "created_at": "t", "updated_at": "t"}
 _PORTAL = {"id": 1, "name": "P", "notes": None, "stage": "draft", "due_date": None, "created_at": "t", "updated_at": "t",
            "items": [], "jobs": [], "jobs_total": 0, "jobs_complete": 0, "quote": None}
-_PUBLIC = {"name": "P", "customer": "", "due_date": None, "on_hold": False, "items": [], "parts": [], "links": [], "jobs_total": 0,
+_PUBLIC = {"name": "P", "due_date": None, "on_hold": False, "items": [], "parts": [], "links": [], "jobs_total": 0,
            "jobs_complete": 0, "estimate_seconds_remaining": None, "updated_at": "t"}
 
 

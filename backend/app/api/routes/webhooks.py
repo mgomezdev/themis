@@ -1,5 +1,5 @@
 """Outbound webhook destinations (BIZ-172; docs/companion-apps.md). Each destination has its own URL, secret, event filter and enabled
-flag. Scopes `settings:read` / `settings:write`. The secret is write-only (`has_secret` tells whether one is set)."""
+flag. Scopes `settings:read` / `settings:write`. The secret is write-only (`has_secret` tells whether one is set); the URL is returned masked (query values / userinfo -> `***`)."""
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -76,7 +76,7 @@ class DestinationPatch(BaseModel):
 
 
 def _out(d: WebhookDestination) -> dict:
-    return {"id": d.id, "name": d.name, "url": d.url, "has_secret": d.secret is not None, "events": list(d.events or []),
+    return {"id": d.id, "name": d.name, "url": webhook_service.mask_url(d.url), "has_secret": d.secret is not None, "events": list(d.events or []),
             "enabled": bool(d.enabled), "created_at": d.created_at, "updated_at": d.updated_at, "last_attempt_at": d.last_attempt_at,
             "last_success_at": d.last_success_at, "last_status": d.last_status, "last_error": d.last_error}
 
@@ -124,7 +124,7 @@ async def patch_destination(destination_id: int, body: DestinationPatch, session
     fields = body.model_fields_set
     if "name" in fields and body.name is not None:
         row.name = body.name
-    if "url" in fields:
+    if "url" in fields and not webhook_service.url_unchanged(row.url, body.url):   # the masked URL echoed back keeps the stored one
         row.url = body.url
     if "secret" in fields and body.secret is not None:
         row.secret = body.secret or None

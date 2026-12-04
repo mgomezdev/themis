@@ -197,6 +197,27 @@ async def dispatch(session: AsyncSession, event: str, job_id: int | None = None,
     return len(destinations)
 
 
+MASK = "***"
+
+
+def mask_url(url: str | None) -> str | None:
+    """Read-side view of a destination URL: scheme/host/port/path kept; userinfo -> `***@`, each query value -> `***`, fragment dropped.
+    The stored URL is never changed; a client echoing this back unchanged keeps the stored one (`url_unchanged`)."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = f"{MASK}@{netloc.rpartition('@')[2]}"
+    query = "&".join((f"{seg.partition('=')[0]}={MASK}" if "=" in seg else MASK) for seg in parts.query.split("&")) if parts.query else ""
+    return urlunsplit((parts.scheme, netloc, parts.path, query, ""))
+
+
+def url_unchanged(stored: str | None, sent: str | None) -> bool:
+    """True when a client's `url` is just the masked read of the stored one (so it must not overwrite the stored URL)."""
+    return bool(stored) and sent == mask_url(stored)
+
+
 @overload
 async def default_destination(session: AsyncSession, *, create: Literal[True]) -> WebhookDestination: ...
 @overload

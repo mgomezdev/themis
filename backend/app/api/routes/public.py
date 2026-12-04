@@ -39,7 +39,6 @@ async def get_public_project(token: str, session: AsyncSession = Depends(get_ses
 
     return {
         "name": proj.name,
-        "customer": proj.customer,
         "due_date": proj.due_date,
         "on_hold": proj.on_hold,
         "items": [
