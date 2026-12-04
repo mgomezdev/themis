@@ -3145,7 +3145,7 @@
           "printers"
         ],
         "summary": "Copy a file from the printer into the file library",
-        "description": "Download a stored .3mf / .stl from the printer and add it to the library (folder `/From Printers`,\ndeduplicated by content like any upload). Sliced output (.gcode, .gcode.3mf) is refused: this adds models.",
+        "description": "Download a stored file from the printer and add it to the library (folder `/From Printers`, deduplicated by content like\nany upload). Models (.3mf / .stl) and the printer's past sliced output (.gcode / .gcode.3mf, BIZ-392) are accepted; a sliced\nfile is made eligible for this printer's model and its equivalents (added to a known eligibility). Other types \u2192 422.",
         "operationId": "copy_stored_file_to_library_api_v1_printers__printer_id__files_to_library_post",
         "parameters": [
           {

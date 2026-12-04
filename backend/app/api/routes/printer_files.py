@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
-from ...models import Job, Printer
+from ...models import Job, Printer, UploadedFile
 from ...services import print_start
 from ...services.library_scanner import is_presliced_name
 from ...services.printer_topology import check_device, lock_for
@@ -121,6 +121,9 @@ async def upload_to_printer(
     return {"ok": True, "filename": name, "started": True}
 
 
+_LIBRARY_EXTENSIONS = (".3mf", ".stl", ".gcode")      # .gcode.3mf ends in .3mf; the library accepts exactly these
+
+
 class FileRef(BaseModel):
     file_id: str = Field(..., min_length=1, max_length=1024)
 
@@ -211,14 +214,15 @@ async def delete_stored_file(printer_id: PrinterId, file_id: str, session: Async
 async def copy_stored_file_to_library(
     printer_id: PrinterId, body: FileRef, session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Download a stored .3mf / .stl from the printer and add it to the library (folder `/From Printers`,
-    deduplicated by content like any upload). Sliced output (.gcode, .gcode.3mf) is refused: this adds models."""
-    await _get_or_404(printer_id, session)
+    """Download a stored file from the printer and add it to the library (folder `/From Printers`, deduplicated by content like
+    any upload). Models (.3mf / .stl) and the printer's past sliced output (.gcode / .gcode.3mf, BIZ-392) are accepted; a sliced
+    file is made eligible for this printer's model and its equivalents (added to a known eligibility). Other types → 422."""
+    printer = await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "file_download", "downloading files")
     name = os.path.basename(body.file_id)
-    if not name.lower().endswith((".3mf", ".stl")) or is_presliced_name(name):
-        raise HTTPException(422, "Only .3mf and .stl models can be added to the library (not sliced gcode)")
+    if not name.lower().endswith(_LIBRARY_EXTENSIONS):
+        raise HTTPException(422, "Only .3mf, .stl, .gcode and .gcode.3mf files can be added to the library")
     from ...services.abstract_printer_client import FileTooLargeError
     try:
         data = await asyncio.to_thread(client.download_file, body.file_id, _printers._MAX_DIRECT_UPLOAD_BYTES)
@@ -228,4 +232,31 @@ async def copy_stored_file_to_library(
         raise HTTPException(502, "The printer would not hand over the file")
     from io import BytesIO
     from .files import upload_file as library_upload
-    return await library_upload(UploadFile(file=BytesIO(data), filename=name), "/From Printers", session)
+    rec = await library_upload(UploadFile(file=BytesIO(data), filename=name), "/From Printers", session)
+    if is_presliced_name(name) and printer.model_uuid:
+        await _add_printer_eligibility(session, rec["id"], printer.model_uuid)
+        from .files import _cache_for, _tags_for, _to_dict
+        f = await session.get(UploadedFile, rec["id"])
+        assert f is not None
+        rec = _to_dict(f, (await _tags_for(session, [f.id])).get(f.id, []), await _cache_for(session, [f.id]))
+    return rec
+
+
+async def _add_printer_eligibility(session: AsyncSession, file_id: int, model_uuid: str) -> None:
+    """Sliced output found on a printer was sliced for its model: make the file eligible for that model and its registry
+    equivalents. Adds to a known eligibility (the same file may sit on printers of several models, or was set by hand);
+    a file with unknown eligibility gets exactly the target set."""
+    from ...services import gcode_eligibility
+    from ...services.queue_engine import queue_engine
+    f = await session.get(UploadedFile, file_id)
+    if f is None:
+        return
+    if not f.eligibility_known:
+        await gcode_eligibility.record_slice_target(session, f, model_uuid)
+    else:
+        current = (await gcode_eligibility.eligibility_for_files(session, [file_id])).get(file_id, [])
+        added = {model_uuid} | await gcode_eligibility.equivalents_of(session, model_uuid)
+        if added - set(current):
+            await gcode_eligibility.set_eligibility(session, f, [*current, *sorted(added - set(current))], source="target")
+    await session.commit()
+    queue_engine.wake()
