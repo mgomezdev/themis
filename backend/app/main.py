@@ -3,6 +3,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from collections.abc import AsyncIterator, Awaitable, Callable
+from starlette.responses import Response
 
 # The app had no logging configuration, so service-level logger.info/warning
 # calls (printer connect attempts, MQTT errors) went nowhere. Configure a root
@@ -70,7 +72,7 @@ STATIC_DIR = Path(os.environ.get("THEMIS_STATIC_DIR", str(_default_static)))
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_db()
     try:
         from .plugins import loader as _loader, migrations as _plugin_migrations
@@ -272,7 +274,7 @@ for _manifest in registered_plugins():
 
 
 @app.middleware("http")
-async def _cap_plugin_upload(request: Request, call_next):
+async def _cap_plugin_upload(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     """The multipart body of a plugin upload is parsed before authentication runs, so refuse an oversized or length-less one
     up front (the installer enforces the exact cap again while streaming)."""
     if request.method == "POST" and request.url.path == "/api/v1/plugins/install":
@@ -322,7 +324,7 @@ def register_spa(target: FastAPI, static_dir: Path) -> None:
     target.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
 
     @target.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(_: Request, full_path: str):
+    async def serve_spa(_: Request, full_path: str) -> FileResponse:
         if full_path:
             file = _resolve_within(static_dir, full_path)
             if file is not None and file.is_file():

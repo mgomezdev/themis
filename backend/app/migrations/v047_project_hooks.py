@@ -4,12 +4,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 47
 name = "project_hooks"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(projects)"))).fetchall()}
     if "external_ref" not in cols:
         await conn.execute(text("ALTER TABLE projects ADD COLUMN external_ref VARCHAR(255)"))
@@ -54,7 +55,7 @@ async def up(conn) -> None:
             {"url": legacy[0], "secret": legacy[1], "events": legacy[2] if isinstance(legacy[2], str) else "[]", "now": now})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # Note: destinations edited after the upgrade are lost; the old `webhook_config` row is whatever it was before v047.
     await conn.execute(text("DROP TABLE IF EXISTS webhook_destinations"))
     await conn.execute(text("DROP TABLE IF EXISTS idempotency_keys"))

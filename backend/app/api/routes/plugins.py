@@ -18,8 +18,9 @@ from ...models import InstalledPlugin, PluginSchemaVersion
 from ...plugins import PluginError, capability_catalog, get_plugin, registered_plugins, ui_report
 from ...plugins.ui_schema import SCHEMA_VERSION
 from ...plugins.host import plugin_host
-from ...plugins.manifest import CONNECTION_STATES, HOST_API, PluginManifest
+from ...plugins.manifest import CONNECTION_STATES, HOST_API, PluginManifest, Requirement
 from ..schemas.plugins import PluginDetailOut, PluginsOut, PluginTabSchemaOut, PluginTestOut
+from collections.abc import Iterable
 
 router = APIRouter(prefix="/api/v1", tags=["plugins"])
 
@@ -63,7 +64,7 @@ def _provides(m: PluginManifest) -> list[dict]:
     return out
 
 
-def _refs(reqs) -> list[dict]:
+def _refs(reqs: Iterable[Requirement]) -> list[dict]:
     return [{"capability": r.capability, "min_version": r.min_version} for r in reqs]
 
 
@@ -134,7 +135,7 @@ def _get_or_404(plugin_id: str) -> PluginManifest:
 @router.get("/plugins", summary="List plugins (manifests, UI contributions, capabilities, enabled/active)",
             response_model=PluginsOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:read"))])
-async def list_plugins(session: AsyncSession = Depends(get_session)):
+async def list_plugins(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     rows = {r.plugin_id: r for r in (await session.execute(select(InstalledPlugin))).scalars()}
     loaded = registered_plugins()
     plugins = [_summary(m, rows.get(m.id)) for m in loaded]
@@ -157,7 +158,7 @@ async def list_plugins(session: AsyncSession = Depends(get_session)):
 @router.get("/plugins/{plugin_id}", summary="One plugin: settings (secrets as set/unset), schema and state",
             response_model=PluginDetailOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:read"))])
-async def get_plugin_detail(plugin_id: str, session: AsyncSession = Depends(get_session)):
+async def get_plugin_detail(plugin_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     m = _get_or_404(plugin_id)
     return _detail(m, await _data_info(m, session))
 
@@ -166,7 +167,7 @@ async def get_plugin_detail(plugin_id: str, session: AsyncSession = Depends(get_
             responses={404: {"description": "Unknown plugin, or the tab is not a schema tab"}},
             response_model=PluginTabSchemaOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:read"))])
-async def get_tab_schema(plugin_id: str, tab_id: str):
+async def get_tab_schema(plugin_id: str, tab_id: str) -> dict[str, Any]:
     m = _get_or_404(plugin_id)
     if not any(t.id == tab_id and t.renderer == "schema" for t in m.ui.tabs):
         raise HTTPException(status_code=404, detail=f"{plugin_id!r} has no schema tab {tab_id!r}")
@@ -185,7 +186,7 @@ class PluginUpdate(BaseModel):
 @router.put("/plugins/{plugin_id}", summary="Update a plugin's settings / enabled flag",
             response_model=PluginDetailOut, response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("settings:write"))])
-async def update_plugin(plugin_id: str, body: PluginUpdate, session: AsyncSession = Depends(get_session)):
+async def update_plugin(plugin_id: str, body: PluginUpdate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     m = _get_or_404(plugin_id)
     try:
         await plugin_host.update_config(plugin_id, enabled=body.enabled, settings=body.settings, secrets=body.secrets)
@@ -207,7 +208,7 @@ class PluginTest(BaseModel):
 @router.post("/plugins/{plugin_id}/test", summary="Test a connection with the saved or the supplied (unsaved) settings",
              response_model=PluginTestOut, response_model_exclude_unset=True,
              dependencies=[Depends(require_scope("settings:write"))])
-async def test_plugin(plugin_id: str, body: PluginTest):
+async def test_plugin(plugin_id: str, body: PluginTest) -> dict[str, Any] | dict[str, Any]:
     if not _can_test_connection(_get_or_404(plugin_id)):
         raise HTTPException(status_code=422, detail=f"{plugin_id} has no connection to test (its printers each have their own)")
     try:

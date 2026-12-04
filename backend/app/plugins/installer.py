@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import IO, AsyncIterator
+from typing import IO, AsyncIterator, Any
 from urllib.parse import quote
 
 import httpx
@@ -377,7 +377,7 @@ def validate_package(root: Path) -> PluginToml:
     return t
 
 
-async def _stage(archive: Path, token: str, sha256: str, **source) -> Staged:
+async def _stage(archive: Path, token: str, sha256: str, **source: Any) -> Staged:
     tdir = staging_dir() / token
     try:
         extracted = tdir / "extracted"

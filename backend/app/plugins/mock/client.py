@@ -9,10 +9,15 @@ Usage — register via the Themis API:
     {"name": "Mock Printer", "printer_type": "mock", "connection_config": {}}
 """
 from __future__ import annotations
+from typing import TYPE_CHECKING
 
 from .._protocols.gcode_controls import GcodeControls
 
 from ...services.abstract_printer_client import AbstractPrinterClient, PrinterCapabilities, StartPrintOptions
+import asyncio
+
+if TYPE_CHECKING:
+    from ..printer_topology import PrinterTopology
 
 
 class MockPrinterClient(GcodeControls, AbstractPrinterClient):
@@ -20,10 +25,10 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
     raw_gcode_supported = True
     printer_type = "mock"
 
-    def __init__(self, **_ignored):
+    def __init__(self, **_ignored: object) -> None:
         self._printing = False
 
-    def refresh_topology(self, configuration: dict):
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ..printer_topology import PrinterTopology
         declared = configuration.get('topology') or {
             'tools': [{'id': 'T0', 'nozzle_mm': .4}],
@@ -43,7 +48,7 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
     def connected(self) -> bool:
         return True
 
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         pass
 
     def disconnect(self, timeout: int = 0) -> None:

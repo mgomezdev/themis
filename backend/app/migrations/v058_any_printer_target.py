@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 58
 name = "any_printer_target"
@@ -14,11 +15,11 @@ reshapes_schema = True    # relaxes a constraint: rollback_last generic checks (
 _NOT_NULL = re.compile(r"(\bmodel_uuid\s+VARCHAR\(36\))\s+NOT NULL", re.I)
 
 
-async def _ddl(conn) -> str | None:
+async def _ddl(conn: AsyncConnection) -> str | None:
     return (await conn.execute(text("SELECT sql FROM sqlite_master WHERE type='table' AND name='job_model_targets'"))).scalar()
 
 
-async def _rebuild(conn, ddl: str) -> None:
+async def _rebuild(conn: AsyncConnection, ddl: str) -> None:
     cols = ", ".join(r[1] for r in (await conn.execute(text("PRAGMA table_info(job_model_targets)"))).fetchall())
     await conn.execute(text("ALTER TABLE job_model_targets RENAME TO job_model_targets_old"))
     await conn.execute(text(ddl))
@@ -28,14 +29,14 @@ async def _rebuild(conn, ddl: str) -> None:
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_job_model_targets_model_uuid ON job_model_targets (model_uuid)"))
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     ddl = await _ddl(conn)
     if ddl is None or not _NOT_NULL.search(ddl):
         return
     await _rebuild(conn, _NOT_NULL.sub(r"\1", ddl, count=1))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     ddl = await _ddl(conn)
     if ddl is None or _NOT_NULL.search(ddl):
         return

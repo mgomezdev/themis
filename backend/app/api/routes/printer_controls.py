@@ -33,6 +33,7 @@ from .printers import (  # noqa: I001
 from ...enums import JobStatus
 from ..schemas.printer_controls import OkOut
 from ...ids import PrinterId
+from ...services.abstract_printer_client import AbstractPrinterClient
 
 
 @router.post(
@@ -247,19 +248,19 @@ async def set_bed_temp(
     return {"ok": True}
 
 
-def _require_capability(client, name: str, what: str) -> None:
+def _require_capability(client: AbstractPrinterClient, name: str, what: str) -> None:
     if not getattr(client.get_capabilities(), name, False):
         raise HTTPException(409, f"This printer does not support {what}")
 
 
-def _require_not_printing(client) -> None:
+def _require_not_printing(client: AbstractPrinterClient) -> None:
     """Motion and nozzle changes need a printer that is positively idle (the queue's own notion), not merely
     "not printing": states like Bambu's PREPARE (heating/levelling) are neither."""
     if client.is_printing or not client.is_idle:
         raise HTTPException(409, "Printer is busy; wait for it to be idle (or stop the print) first")
 
 
-def _ok_or_502(result) -> dict:
+def _ok_or_502(result: object) -> dict:
     if not result:
         raise HTTPException(502, "Printer rejected the command")
     return {"ok": True}

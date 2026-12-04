@@ -4,6 +4,7 @@ from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
 
 if TYPE_CHECKING:
     from ..models import Printer
@@ -14,7 +15,7 @@ class OverrideFields(BaseModel):
 
     @field_validator("overrides")
     @classmethod
-    def valid_overrides(cls, value):
+    def valid_overrides(cls, value: dict[str, Any] | None) -> dict[str, str] | None:
         from .providers.slicing import get_format_provider
         if not value:
             return None
@@ -34,7 +35,7 @@ class PrinterPreference(BaseModel):
 
     @field_validator("entries")
     @classmethod
-    def valid_entries(cls, entries):
+    def valid_entries(cls, entries: list[int | str]) -> list[int | str]:
         if len(set(entries)) != len(entries) or any((isinstance(e,int) and e < 1) or (isinstance(e,str) and not e.strip()) for e in entries):
             raise ValueError("Preference entries must be distinct printer IDs or model UUIDs")
         return entries
@@ -45,7 +46,7 @@ def rank(preference: Mapping[str, Any] | None, printer: "Printer") -> int:
     return next((i for i,e in enumerate(entries) if e == printer.id or e == printer.model_uuid), len(entries))
 
 
-async def validate_preference(session, preference):
+async def validate_preference(session: AsyncSession, preference: PrinterPreference | None) -> None:
     from ..models import Printer, PrinterModelRecord
     from fastapi import HTTPException
     if preference:

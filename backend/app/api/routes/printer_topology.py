@@ -8,6 +8,7 @@ from ..schemas.printers import TopologyRefreshOut
 from ...services.printer_topology import refresh_device, TopologyRefreshError
 from .printers import router, _get_or_404, _get_connected_client
 from ...ids import PrinterId
+from typing import Any
 
 
 class RefreshBody(BaseModel):
@@ -15,7 +16,7 @@ class RefreshBody(BaseModel):
 
 
 @router.post('/{printer_id}/topology/refresh', response_model=TopologyRefreshOut, dependencies=[Depends(require_scope('printers:control'))])
-async def refresh_topology(printer_id: PrinterId, body: RefreshBody, session: AsyncSession = Depends(get_session)):
+async def refresh_topology(printer_id: PrinterId, body: RefreshBody, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     await _get_or_404(printer_id, session)
     _get_connected_client(printer_id)
     try:

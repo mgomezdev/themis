@@ -11,11 +11,12 @@ from ...database import get_session
 from ...models import AdminAccount, ApiKey
 from ...services import admin_account as admin_svc
 from ..schemas.admin_account import AdminAccountOut
+from collections.abc import Awaitable, Callable
 
 router = APIRouter(prefix="/api/v1/admin-account", tags=["admin-account"])
 
 
-def _admin_only(scope: str):
+def _admin_only(scope: str) -> Callable[..., Awaitable[ApiKey | None]]:
     """Only the admin — a local-network admin, THEMIS_BOOTSTRAP_KEY (both keyless, id None) or an
     admin login session — manages the admin account; a scoped staff/integration key can't."""
     async def _dep(key: ApiKey | None = Depends(require_scope(scope))) -> ApiKey | None:

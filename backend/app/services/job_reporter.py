@@ -20,6 +20,7 @@ from . import job_details
 from .filament_usage import UsageReport
 from ..enums import JobStatus
 from ..ids import JobId, PrinterId
+from sqlalchemy.ext.asyncio import AsyncSession
 
 KINDS = ("started", "complete", "failed", "blocked")
 REPORT_FIELD = "filament_usage_report"     # the plugin's latest usage report for the current attempt (BIZ-366 v2)
@@ -30,7 +31,7 @@ class JobReportError(Exception):
     """The report cannot be accepted: unknown job or kind, a job on another plugin's printer, a disabled plugin, a wrong state."""
 
 
-async def _in_cancel_grace(session, job_id: JobId, printer_id: PrinterId, context, attempt_id: str) -> bool:
+async def _in_cancel_grace(session: AsyncSession, job_id: JobId, printer_id: PrinterId, context: dict, attempt_id: str) -> bool:
     """A cancelled print's attempt still takes reports until it is settled (its `job.attempt_ended` is delivered after a grace period,
     so the plugin's final summary, sent once the printer stopped, still counts)."""
     from ..models import EventOutbox

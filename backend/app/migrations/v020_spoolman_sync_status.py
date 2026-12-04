@@ -2,12 +2,13 @@
 so the status indicator and the Spoolman settings page can show real sync health."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 20
 name = "spoolman_sync_status"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(spoolman_config)"))).fetchall()}
     if "sync_interval_minutes" not in cols:
         await conn.execute(text(
@@ -23,7 +24,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE spoolman_config ADD COLUMN last_sync_error_code TEXT"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE spoolman_config DROP COLUMN last_sync_error_code"))
     await conn.execute(text("ALTER TABLE spoolman_config DROP COLUMN last_sync_error"))
     await conn.execute(text("ALTER TABLE spoolman_config DROP COLUMN last_attempt_at"))

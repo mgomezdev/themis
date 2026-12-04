@@ -1,5 +1,6 @@
 """Record the producing plugin for saved slices."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .v051_slice_cache_provider_keys import PROVIDER, _key
 
@@ -7,12 +8,12 @@ version = 78
 name = "sliced_version_provider"
 
 
-async def _has_column(conn) -> bool:
+async def _has_column(conn: AsyncConnection) -> bool:
     return any(row[1] == "provider_plugin_id"
                for row in (await conn.execute(text("PRAGMA table_info(sliced_versions)"))).fetchall())
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     if not await _has_column(conn):
         await conn.execute(text("ALTER TABLE sliced_versions ADD COLUMN provider_plugin_id VARCHAR(80)"))
     # Attribute old slices to Laminus only when the provider-bearing key confirms it.
@@ -25,6 +26,6 @@ async def up(conn) -> None:
         await conn.execute(text("UPDATE sliced_versions SET provider_plugin_id = :provider WHERE id = :id"), known)
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     if await _has_column(conn):
         await conn.execute(text("ALTER TABLE sliced_versions DROP COLUMN provider_plugin_id"))

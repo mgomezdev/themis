@@ -20,9 +20,11 @@ from .printers import (  # noqa: I001
     router,
 )
 from ...ids import PrinterId
+from collections.abc import AsyncIterator
+from typing import Any
 
 
-async def _activate_camera(client) -> None:
+async def _activate_camera(client: Any) -> None:
     """Enable the camera stream; runs the blocking call off the event loop."""
     if hasattr(client, "start_video_stream"):
         loop = asyncio.get_running_loop()
@@ -62,7 +64,7 @@ async def stream_camera(
     if not camera_hub.hub.has_stream(printer_id):
         await _activate_camera(client)                 # before the response starts, so a failure is a real 5xx
 
-    async def upstream():
+    async def upstream() -> AsyncIterator[bytes]:
         async for chunk in client.camera_stream():       # the client (its plugin) produces the feed; core fans it out
             yield chunk
 
@@ -72,7 +74,7 @@ async def stream_camera(
     if camera_hub.hub.is_full_for(printer_id):
         raise HTTPException(429, "Too many camera streams open")
 
-    async def _stream():
+    async def _stream() -> AsyncIterator[bytes]:
         frames = camera_hub.hub.subscribe(printer_id, upstream, ping)
         try:
             async for part in frames:
@@ -110,7 +112,7 @@ async def snapshot_camera(
     if not caps.camera:
         raise HTTPException(404, "This printer has no camera")
 
-    async def grab():
+    async def grab() -> bytes | None:
         await _activate_camera(client)           # only when a real grab happens, not on a cache/live-frame hit
         return await client.camera_snapshot()
 
