@@ -91,9 +91,10 @@ ignore = ["E702", "E731", "E741", "ANN401"]
 [tool.pyright]
 include = ["app"]
 typeCheckingMode = "standard"
-# The queue package is held to strict mode (no Unknown types); the rest stays standard.
+# These paths are held to strict mode (no Unknown types); the rest stays standard. Grow the list one folder at a time (BIZ-410).
 strict = ["app/services/queue", "app/plugins/capabilities", "app/plugins/_protocols/three_mf", "app/eventing",
-          "app/services/providers/contract.py", "app/services/providers/format_provider.py", "app/services/providers/slicing.py"]
+          "app/services/providers/contract.py", "app/services/providers/format_provider.py", "app/services/providers/slicing.py",
+          "app/plugins/mock", "app/plugins/notify_ntfy", "app/plugins/laminus"]
 pythonVersion = "3.11"
 venvPath = "."
 venv = ".venv"

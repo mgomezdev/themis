@@ -428,7 +428,7 @@ class PluginHost:
         cfg = self._configs.get(plugin_id)
         return dict(cfg.state) if cfg else {}
 
-    def settings(self, plugin_id: str) -> dict:
+    def settings(self, plugin_id: str) -> dict[str, Any]:
         """The plugin's stored non-secret settings (no model defaults applied)."""
         cfg = self._configs.get(plugin_id)
         return dict(cfg.settings) if cfg else {}
