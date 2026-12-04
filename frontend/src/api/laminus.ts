@@ -1,5 +1,6 @@
 import { api, makeRequest } from './client';
 import type { Refine, Schemas } from './schemaTypes';
+import { typedPluginRequest, updatePlugin } from './plugins';
 
 export type SyncOk = Schemas['CatalogSyncedOut'];
 
@@ -52,4 +53,19 @@ export async function rescanCatalog(): Promise<SyncResponse> {
 
 export async function confirmRemap(syncId: string, resolutions: Resolutions): Promise<ConfirmResult> {
   return confirmRequest(api.POST('/api/v1/laminus/catalog/confirm-remap', { body: { sync_id: syncId, resolutions } }));
+}
+
+/** BIZ-385: how the Laminus plugin rewrites a setting an uploaded 3MF carries (e.g. a Bambu value Orca rejects). */
+export type TranslationRule = Schemas['TranslationRule'];
+export type TranslationRules = Schemas['TranslationRulesOut'];
+/** One rewrite the provider will make to a file's own settings (`GET /files/{id}/setting-translations`). */
+export type SettingTranslation = Schemas['SettingTranslationOut'];
+
+export async function fetchTranslationRules(): Promise<TranslationRules> {
+  return typedPluginRequest(api.GET('/api/v1/plugins/laminus/translation-rules'));
+}
+
+/** Save the whole list (it replaces the shipped defaults); `null` goes back to the defaults. */
+export async function saveTranslationRules(rules: TranslationRule[] | null): Promise<void> {
+  await updatePlugin('laminus', { settings: { translation_rules: rules } });
 }

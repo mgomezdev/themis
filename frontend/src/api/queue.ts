@@ -149,6 +149,11 @@ export async function getEmbeddedSettings(fileId: number): Promise<EmbeddedSetti
   return request(api.GET('/api/v1/files/{file_id}/embedded-settings', { params: { path: { file_id: fileId } } }));
 }
 
+/** BIZ-385: what the slicing provider will rename / remap / clamp / drop among the file's own settings. */
+export async function getSettingTranslations(fileId: number): Promise<Schemas['SettingTranslationOut'][]> {
+  return request(api.GET('/api/v1/files/{file_id}/setting-translations', { params: { path: { file_id: fileId } } }));
+}
+
 export async function getPrinterProfiles(printerId: number, fileId?: number | null): Promise<PrinterProfiles> {
   return request(api.GET('/api/v1/printers/{printer_id}/profiles', { params: { path: { printer_id: printerId }, query: fileId == null ? {} : { file_id: fileId } } }));
 }

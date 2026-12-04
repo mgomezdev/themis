@@ -9,6 +9,8 @@ import { PrinterTargetPicker } from '../../components/PrinterTargetPicker';
 import { OverridePanel } from '../../components/OverridePanel';
 import { SliceOverridesEditor } from '../../components/SliceOverridesEditor';
 import { GcodeWarning } from '../../components/GcodeWarning';
+import { SettingTranslationsNotice } from '../../components/SettingTranslationsNotice';
+import type { SettingTranslation } from '../../api/laminus';
 import { Plate, PlateConfig } from './model';
 import { ProjectPicker, QueueToggle, StepNum } from './widgets';
 
@@ -49,7 +51,7 @@ function PlateThumbnail({
 // PlateConfigPanel
 // ============================================================
 
-export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers, modelFilaments, embeddedSettings, onSetField, onTogglePrinter, onSetPerPrinter, onSetProject, onToggleQueued, onSetOverrides }: {
+export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers, modelFilaments, embeddedSettings, settingTranslations = [], onSetField, onTogglePrinter, onSetPerPrinter, onSetProject, onToggleQueued, onSetOverrides }: {
   plate: Plate;
   config: PlateConfig;
   isMultiPlate: boolean;
@@ -57,6 +59,8 @@ export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers,
   printers: ApiPrinter[];
   modelFilaments: ModelFilament[];
   embeddedSettings: EmbeddedSetting[];
+  /** BIZ-385: what the slicing provider rewrites among the file's own settings before slicing. */
+  settingTranslations?: SettingTranslation[];
   onSetField: (patch: Partial<PlateConfig>) => void;
   onTogglePrinter: (id: string) => void;
   onSetPerPrinter: (printerId: string, patch: Partial<PerPrinterCfg>) => void;
@@ -171,6 +175,8 @@ export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers,
               />
             </div>
           </div>
+
+          {!gcode && settingTranslations.length > 0 && <SettingTranslationsNotice translations={settingTranslations} />}
 
           {embeddedSettings.length > 0 && (
             <>

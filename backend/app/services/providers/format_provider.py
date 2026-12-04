@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from .contract import CuratedSetting, OverrideInspection, PlateEstimate
+from .contract import CuratedSetting, OverrideInspection, PlateEstimate, SettingTranslation
 
 
 class FormatProvider(ABC):
@@ -35,6 +35,11 @@ class FormatProvider(ABC):
         (values exactly as the file stores them). Slicing re-applies them onto whichever preset the routed printer
         slices with. {} when the file records none (or the provider can't tell). Default: none."""
         return {}
+
+    def setting_translations(self, source_project: str) -> tuple[SettingTranslation, ...]:
+        """What the provider rewrites or drops among `embedded_overrides` before slicing (BIZ-385: e.g. a Bambu value
+        Orca doesn't accept). Printer-independent. Default: nothing."""
+        return ()
 
     def curated_keys(self) -> tuple[str, ...]:
         return tuple(s.key for s in self.curated_settings())

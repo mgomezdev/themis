@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..slicing import SlicingProviderError
 from .sidecar_client import DEFAULT_POLL_TIMEOUT_S, DEFAULT_REQUEST_TIMEOUT_S
+from .translation import TranslationRule, parse_rules  # noqa: F401  (parse_rules: re-exported for the plugin's route)
 
 DEFAULT_HEALTH_TIMEOUT_S = 5.0
 PLUGIN_VERSION = "1.0.0"      # keep equal to the manifest version (tests pin it)
@@ -36,6 +37,12 @@ class LaminusSettings(BaseModel):
     poll_timeout_s: float | None = Field(
         default=DEFAULT_POLL_TIMEOUT_S, gt=0, le=7200, title="Slice wait ceiling (s)",
         description="How long Themis waits for a slice job to finish before giving up on it.")
+
+    # BIZ-385: rewrites of the settings carried from an uploaded 3MF (rename / map / clamp / drop). None = the shipped list in
+    # the plugin's defaults.toml; a saved list replaces it whole. Edited on the "Setting translations" tab.
+    translation_rules: list[TranslationRule] | None = Field(
+        default=None, title="Setting translations",
+        description="Edited on the Setting translations tab.", json_schema_extra={"x-themis-tab": "translations"})
 
     @field_validator("url")
     @classmethod
@@ -73,6 +80,22 @@ class LaminusConnection:
         self.health_timeout_s = settings.health_timeout_s or DEFAULT_HEALTH_TIMEOUT_S
         self.request_timeout_s = settings.request_timeout_s or DEFAULT_REQUEST_TIMEOUT_S
         self.poll_timeout_s = settings.poll_timeout_s or DEFAULT_POLL_TIMEOUT_S
+        self.translation_rules: tuple[TranslationRule, ...] = tuple(settings.translation_rules or ())
+
+    def cache_salt(self) -> str:
+        """What of this plugin's settings changes slice output beyond the request: the translation rules (BIZ-385). Empty while
+        they are the shipped defaults (which only mirror the service's own -1 clamp), so existing cache keys stay valid."""
+        import hashlib
+        import json
+        from ....plugins.defaults import defaults_of
+        try:
+            shipped = tuple(TranslationRule.model_validate(r) for r in defaults_of("laminus").settings.get("translation_rules") or ())
+        except ValueError:
+            shipped = ()
+        if self.translation_rules == shipped:
+            return ""
+        payload = json.dumps([r.model_dump(exclude={"note"}) for r in self.translation_rules], sort_keys=True)
+        return "rules:" + hashlib.sha256(payload.encode()).hexdigest()[:16]
 
     def slicing_provider(self, url: str | None = None):
         """The adapter for `url` (default: the configured one) carrying this plugin's options; None while unconfigured."""
@@ -88,7 +111,7 @@ class LaminusConnection:
         if slicing is None:
             return None
         from .producer import LaminusGcodeProducer
-        return LaminusGcodeProducer(slicing, version=PLUGIN_VERSION)
+        return LaminusGcodeProducer(slicing, version=PLUGIN_VERSION, translation_rules=self.translation_rules)
 
     def project_constructor(self, url: str | None = None):
         """The neutral `ProjectConstructor` (`3mf.construct`, BIZ-296) for `url` (default: the configured one); None while unconfigured."""

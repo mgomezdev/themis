@@ -179,12 +179,23 @@ class SlotWarningOut(ApiModel):
     printer_slots: int
 
 
+class SettingTranslationOut(ApiModel):
+    """A setting from the uploaded file the slicing provider rewrites before slicing (BIZ-385): `action` rename / map / clamp /
+    drop; a drop has null `to_key` / `to`."""
+    key: str
+    action: str
+    from_: str = Field(alias="from")
+    to_key: str | None
+    to: str | None
+
+
 class OverrideCheckOut(ApiModel):
     """`error` is absent unless the check could not run (serve with `response_model_exclude_unset=True`)."""
     has_embedded_settings: bool
     has_findings: bool
     setting_changes: list[SettingChangeOut]
     slot_warning: SlotWarningOut | None
+    translations: list[SettingTranslationOut] = []   # absent when nothing was rewritten
     error: str | None = None
 
 

@@ -2,8 +2,36 @@
 Slice settings stay Themis-owned (docs/architecture/laminus-contract.md); this plugin is connection/engine config only."""
 from __future__ import annotations
 
-from ...services.providers.laminus.connection import PLUGIN_VERSION, LaminusConnection, LaminusSettings
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from ...auth import require_scope
+from ...services.providers.laminus.connection import (PLUGIN_VERSION, LaminusConnection, LaminusSettings, TranslationRule,
+                                                      parse_rules)
+from ..defaults import defaults_of
+from ..host import plugin_host
 from ..manifest import HOST_API, PluginManifest, Provide, UiContribution, UiTab
+
+# BIZ-385: the setting-translation rules for the "Setting translations" tab, mounted under /api/v1/plugins/laminus. Saving uses
+# the generic `PUT /api/v1/plugins/laminus` (`settings.translation_rules`; null = the shipped defaults).
+router = APIRouter(tags=["laminus"])
+
+
+
+class TranslationRulesOut(BaseModel):
+    rules: list[TranslationRule]          # what slicing uses now
+    defaults: list[TranslationRule]       # the plugin's shipped list (defaults.toml)
+    customized: bool                      # a saved list replaces the defaults
+
+
+@router.get("/translation-rules", summary="Setting translations for settings carried from uploaded 3MFs",
+            response_model=TranslationRulesOut, dependencies=[Depends(require_scope("settings:read"))])
+async def get_translation_rules() -> dict:
+    shipped = list(parse_rules(defaults_of("laminus").settings.get("translation_rules")))
+    saved = plugin_host.settings("laminus").get("translation_rules")
+    rules = list(parse_rules(saved)) if saved is not None else shipped
+    return {"rules": rules, "defaults": shipped, "customized": saved is not None}
+
 
 MANIFEST = PluginManifest(
     id="laminus",
@@ -13,8 +41,10 @@ MANIFEST = PluginManifest(
     settings_model=LaminusSettings,
     factory=LaminusConnection,
     provides={"gcode.produce": Provide(version=1), "3mf.construct": Provide(version=1)},
+    routers=(router,),
     default_enabled=True,
     ui=UiContribution(mode="page", nav_label="Laminus", nav_placement="settings", connection_status=True,
-                      tabs=(UiTab("connection", "Connection", "default"),)),
-    description="The Laminus slicing service Themis slices and builds projects with: its URL and connection test.",
+                      tabs=(UiTab("connection", "Connection", "default"),
+                            UiTab("translations", "Setting translations", "component", component="laminus-translations"))),
+    description="The Laminus slicing service Themis slices and builds projects with: its URL, connection test and the translation of settings carried from uploaded 3MFs (e.g. Bambu Studio) into OrcaSlicer's vocabulary.",
 )

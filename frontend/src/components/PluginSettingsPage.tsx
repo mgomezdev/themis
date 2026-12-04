@@ -76,7 +76,7 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
   const fields = useMemo(() => {
     if (!plugin || !schemaSupported) return [];
     const props = plugin.settings_schema?.properties ?? {};
-    return Object.entries(props).filter(([k]) => !(plugin.secret_fields ?? []).includes(k));
+    return Object.entries(props).filter(([k, p]) => !(plugin.secret_fields ?? []).includes(k) && !p['x-themis-tab']);   // edited on its own tab
   }, [plugin, schemaSupported]);
 
   if (loadError) return <div role="alert" style={{ color: 'var(--err)' }}>{loadError}</div>;

@@ -39,13 +39,17 @@ logger = logging.getLogger(__name__)
 
 def _inspection_json(i: OverrideInspection) -> dict:
     """The check-overrides response body for an `OverrideInspection` DTO (keys unchanged: `from`/`to`, ...)."""
-    return {
+    out = {
         "has_embedded_settings": i.has_embedded_settings,
         "setting_changes": [{"key": c.key, "from": c.from_value, "to": c.to_value} for c in i.setting_changes],
         "slot_warning": ({"used_slots": i.slot_warning.used_slots, "printer_slots": i.slot_warning.printer_slots}
                          if i.slot_warning else None),
         "has_findings": i.has_findings,
     }
+    if i.translations:    # BIZ-385: absent when the provider rewrote nothing (the response omits unset fields)
+        out["translations"] = [{"key": t.key, "action": t.action, "from": t.from_value, "to_key": t.to_key, "to": t.to_value}
+                               for t in i.translations]
+    return out
 
 
 def _clean_overrides(o: dict | None) -> dict | None:

@@ -12,3 +12,25 @@ poll_timeout_s = 620.0      # how long to wait for a slice job to finish
 [legacy_env]
 # Deprecated: pre-plugin deployments set LAMINUS_SIDECAR_URL. Core still honours it (with a warning) over the default above.
 url = "LAMINUS_SIDECAR_URL"
+
+# Setting translations (BIZ-385): rules applied to the process settings Themis carries from an uploaded 3MF (often made in
+# Bambu Studio) before they reach OrcaSlicer. Actions: rename (to_key), map (values = {from = to}), clamp (min / max), drop.
+# Edit per install in Settings -> Laminus -> Setting translations; saved rules replace this whole list ("Reset to defaults"
+# goes back to it).
+[[settings.translation_rules]]
+key = "raft_first_layer_expansion"
+action = "clamp"
+min = 0
+note = "Bambu writes -1 (auto); OrcaSlicer rejects negatives (BIZ-352)"
+
+[[settings.translation_rules]]
+key = "tree_support_wall_count"
+action = "clamp"
+min = 0
+note = "Bambu writes -1 (auto); OrcaSlicer rejects negatives (BIZ-352)"
+
+[[settings.translation_rules]]
+key = "ensure_vertical_shell_thickness"
+action = "map"
+values = { enabled = "ensure_all" }
+note = "Bambu's on/off value; OrcaSlicer substitutes ensure_all itself (laminus docs/experiments/orca-unknown-settings.md)"
