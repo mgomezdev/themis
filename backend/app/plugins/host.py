@@ -211,7 +211,7 @@ class PluginHost:
         shipped = defaults_of(m.id).enabled
         return m.default_enabled if shipped is None else shipped
 
-    def effective_settings(self, plugin_id: str, saved: dict | None = None) -> dict:
+    def effective_settings(self, plugin_id: str, saved: dict[str, Any] | None = None) -> dict[str, Any]:
         """The non-secret settings the plugin runs with: saved (non-blank) > core override inputs > defaults.toml. Resolved here
         so a plugin sees one merged dict and never the environment."""
         saved = self._configs[plugin_id].settings if saved is None and plugin_id in self._configs else (saved or {})
@@ -445,7 +445,7 @@ class PluginHost:
         messages built from a CallResult.exception or a failed connection test."""
         return self._redact(plugin_id, text, tuple(x for x in extra if x))
 
-    def build_candidate(self, plugin_id: str, settings: dict | None = None, secrets: dict | None = None) -> Any:
+    def build_candidate(self, plugin_id: str, settings: dict[str, Any] | None = None, secrets: dict[str, Any] | None = None) -> Any:
         """A throw-away provider instance for `plugin_id` built from the saved config overlaid with the given values
         (nothing is persisted; saved secrets never leave the host). Used to "test connection" before saving. Raises
         `PluginError` for an unknown plugin / invalid settings, and whatever the factory raises."""
