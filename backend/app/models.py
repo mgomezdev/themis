@@ -1147,3 +1147,19 @@ class LibraryCatalogSchedule(Base):
     __tablename__ = 'library_catalog_schedules'
     provider_plugin_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     next_due_at: Mapped[float] = mapped_column(Float)
+
+
+class Timeblock(Base):
+    """A recurring priority window (BIZ-402), fleet-wide: on each listed weekday (0 = Monday) from `start_time` to `end_time`
+    ("HH:MM", server-local clock like quiet hours; end <= start wraps past midnight into the next day) the queue claims jobs
+    estimated at `long_job_minutes` or more ahead of queue order. Short jobs are deprioritized, never blocked."""
+    __tablename__ = "timeblocks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    days: Mapped[list[Any]] = mapped_column(JSON)
+    start_time: Mapped[str] = mapped_column(String(5))
+    end_time: Mapped[str] = mapped_column(String(5))
+    long_job_minutes: Mapped[int] = mapped_column(Integer, default=240, server_default="240")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    created_at: Mapped[str] = mapped_column(String(32))

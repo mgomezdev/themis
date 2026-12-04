@@ -7,6 +7,7 @@ import { useQueue, useFilePlates, cancelJob, unblockJob, reorderJob } from '../a
 import { useFleetData } from '../api/fleet';
 import { useProjects } from '../api/projects';
 import { QueuePools } from '../components/QueuePools';
+import { ActiveTimeblockBanner } from './queue/ActiveTimeblockBanner';
 import { apiFetch } from '../api/client';
 import { DisplayJob } from './queue/model';
 import { FilterChip, SummaryStat } from './queue/widgets';
@@ -211,6 +212,7 @@ export function QueueScreen() {
         <QueuePools refreshKey={rawJobs} onPools={ps => setPoolNames(new Map(ps.map(p => [p.group_id, p.name])))} />
 
         {/* Laminus health banner */}
+        <ActiveTimeblockBanner />
         {laminusDown && (
           <div className="tone-warn tint" style={{ padding: '10px 14px', marginBottom: 14, borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ color: 'var(--warn)', fontSize: 15 }}>⚠</span>

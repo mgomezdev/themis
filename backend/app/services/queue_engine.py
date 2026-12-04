@@ -36,7 +36,7 @@ from .providers.contract import CancelToken, NothingFits
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
-from . import filament_matching, pools, scheduling, bed_requirement
+from . import filament_matching, pools, scheduling, bed_requirement, timeblocks
 from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
@@ -532,8 +532,14 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # background) and the printer waits for it; any pool problem is a skip, never a block.
         pools_left = [] if only_job is not None or slice_only else [     # an offline printer never reserves pool parts
             g for g in await pools.active_pools(session) if await pools.eligible_on(session, g, printer)]
-        for cand_job, cand_config in candidates:
-            while pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):  # pyright: ignore[reportOperatorIssue] -- queue_position is nullable only for rows outside the queue; every queued job and active pool has one
+        # BIZ-402: inside an active priority timeblock, long jobs are tried first (in queue order); the regular pass below then
+        # walks everything else in queue order, pools included. Short jobs are deprioritized, never blocked.
+        block = None if only_job is not None else await timeblocks.current(session)
+        boosted = [(j, c) for j, c in candidates if j is not None and block is not None and await timeblocks.is_long(session, j, block)]
+        boosted_ids = {j.id for j, _ in boosted}
+        ordered = [(j, c, True) for j, c in boosted] + [(j, c, False) for j, c in candidates if j is None or j.id not in boosted_ids]
+        for cand_job, cand_config, is_boosted in ordered:
+            while not is_boosted and pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):  # pyright: ignore[reportOperatorIssue] -- queue_position is nullable only for rows outside the queue; every queued job and active pool has one
                 if await self._pool_turn(session, pools_left.pop(0), printer, conflicts):
                     return
             if cand_job is None or cand_config is None:

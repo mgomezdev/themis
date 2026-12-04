@@ -4396,6 +4396,65 @@ export interface paths {
         patch: operations["update_tag_api_v1_tags__tag_id__patch"];
         trace?: never;
     };
+    "/api/v1/timeblocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List priority timeblocks
+         * @description Every timeblock, with `active` marking the one the queue applies now.
+         */
+        get: operations["list_timeblocks_api_v1_timeblocks_get"];
+        put?: never;
+        /** Create a priority timeblock */
+        post: operations["create_timeblock_api_v1_timeblocks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timeblocks/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The timeblock the queue applies now
+         * @description The active block with the lowest long-job threshold, or null (the queue view shows it).
+         */
+        get: operations["active_timeblock_api_v1_timeblocks_active_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timeblocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a priority timeblock */
+        delete: operations["delete_timeblock_api_v1_timeblocks__block_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update a priority timeblock */
+        patch: operations["update_timeblock_api_v1_timeblocks__block_id__patch"];
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -10063,6 +10122,77 @@ export interface components {
         TestPrintOut: {
             /** Job Id */
             job_id: JobId;
+        };
+        /** TimeblockIn */
+        TimeblockIn: {
+            /** Name */
+            name: string;
+            /**
+             * Days
+             * @description Weekdays the block starts on, 0 = Monday … 6 = Sunday
+             */
+            days: number[];
+            /**
+             * Start Time
+             * @description HH:MM, server-local clock
+             */
+            start_time: string;
+            /**
+             * End Time
+             * @description HH:MM; at or before start_time runs past midnight
+             */
+            end_time: string;
+            /**
+             * Long Job Minutes
+             * @default 240
+             */
+            long_job_minutes: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** TimeblockOut */
+        TimeblockOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Days */
+            days: number[];
+            /** Start Time */
+            start_time: string;
+            /** End Time */
+            end_time: string;
+            /** Long Job Minutes */
+            long_job_minutes: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Active */
+            active: boolean;
+        };
+        /** TimeblockPatch */
+        TimeblockPatch: {
+            /** Name */
+            name?: string | null;
+            /** Days */
+            days?: number[] | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Long Job Minutes */
+            long_job_minutes?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+        };
+        /**
+         * TimeblockStatusOut
+         * @description The block the queue applies now (the active one with the lowest threshold), or null.
+         */
+        TimeblockStatusOut: {
+            active: components["schemas"]["TimeblockOut"] | null;
         };
         /** TopologyRefreshOut */
         TopologyRefreshOut: {
@@ -20310,6 +20440,145 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_timeblocks_api_v1_timeblocks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeblockOut"][];
+                };
+            };
+        };
+    };
+    create_timeblock_api_v1_timeblocks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeblockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeblockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    active_timeblock_api_v1_timeblocks_active_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeblockStatusOut"];
+                };
+            };
+        };
+    };
+    delete_timeblock_api_v1_timeblocks__block_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_timeblock_api_v1_timeblocks__block_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeblockPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeblockOut"];
+                };
             };
             /** @description Validation Error */
             422: {
