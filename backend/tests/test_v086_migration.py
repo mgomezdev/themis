@@ -1,11 +1,11 @@
-"""v085: stored out-of-set severity / order_type / trigger unit are normalised, members are untouched, and a second run changes nothing."""
+"""v086: stored out-of-set severity / order_type / trigger unit are normalised, members are untouched, and a second run changes nothing."""
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.migrations import v085_normalize_open_strings as migration
+from app.migrations import v086_normalize_open_strings as migration
 
 
-async def test_v085_normalises_unknown_values_keeps_members_and_is_idempotent(tmp_path):
+async def test_v086_normalises_unknown_values_keeps_members_and_is_idempotent(tmp_path):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'old.db'}")
     try:
         async with engine.begin() as conn:
@@ -35,7 +35,7 @@ async def test_v085_normalises_unknown_values_keeps_members_and_is_idempotent(tm
         await engine.dispose()
 
 
-async def test_v085_skips_tables_an_old_install_does_not_have(tmp_path):
+async def test_v086_skips_tables_an_old_install_does_not_have(tmp_path):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bare.db'}")
     try:
         async with engine.begin() as conn:
@@ -47,7 +47,7 @@ async def test_v085_skips_tables_an_old_install_does_not_have(tmp_path):
 
 
 async def test_a_stored_out_of_set_row_is_served_normalised_after_the_migration_runs(session_factory, client, create_printer):
-    """The full path: an old install holds an out-of-set alarm severity; after v085 the list route serves a closed value."""
+    """The full path: an old install holds an out-of-set alarm severity; after v086 the list route serves a closed value."""
     from sqlalchemy import update
     from app.models import PrinterAlarm
     from app.services import alarms as alarm_service
@@ -64,7 +64,7 @@ async def test_a_stored_out_of_set_row_is_served_normalised_after_the_migration_
     assert [a["severity"] for a in (await client.get("/api/v1/alarms")).json()] == ["fatal"]
 
 
-def test_v085_is_registered_with_the_runner():
+def test_v086_is_registered_with_the_runner():
     from app.migrations import runner
-    assert (migration.version, migration.name) == (85, "normalize_open_strings")
-    assert runner.v085_normalize_open_strings is migration
+    assert (migration.version, migration.name) == (86, "normalize_open_strings")
+    assert runner.v086_normalize_open_strings is migration

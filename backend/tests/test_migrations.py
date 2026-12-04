@@ -734,3 +734,28 @@ async def test_v084_adds_and_drops_the_idempotency_claim_token():
         await v84.down(conn)
         assert "claim_token" not in {r[1] for r in (await conn.execute(text("PRAGMA table_info(idempotency_keys)"))).fetchall()}
     await engine.dispose()
+
+
+async def test_v085_adds_and_drops_the_plate_closeout_columns():
+    """BIZ-404: existing failure rows record nothing as "did not print"; down removes every added column."""
+    from app.migrations import v085_plate_closeout as v85
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE gcode_files (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("CREATE TABLE jobs (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("CREATE TABLE job_item_failures (id INTEGER PRIMARY KEY, quantity_failed INTEGER)"))
+        await conn.execute(text("INSERT INTO jobs VALUES (1)"))
+        await conn.execute(text("INSERT INTO job_item_failures VALUES (1, 2)"))
+        await v85.up(conn)
+        await v85.up(conn)
+        assert (await conn.execute(text(
+            "SELECT id, plate_objects, skipped_objects, plate_closeout FROM jobs"))).one() == (1, None, None, None)
+        assert (await conn.execute(text(
+            "SELECT id, quantity_failed, quantity_not_printed FROM job_item_failures"))).one() == (1, 2, 0)
+        assert "plate_objects" in {r[1] for r in (await conn.execute(text("PRAGMA table_info(gcode_files)"))).fetchall()}
+        await v85.down(conn)
+        await v85.down(conn)
+        for table, col in (("gcode_files", "plate_objects"), ("jobs", "plate_objects"), ("jobs", "skipped_objects"),
+                           ("jobs", "plate_closeout"), ("job_item_failures", "quantity_not_printed")):
+            assert col not in {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
+    await engine.dispose()

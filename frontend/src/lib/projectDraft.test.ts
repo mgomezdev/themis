@@ -120,7 +120,7 @@ const LOADED: LoadedProject = {
   name: 'Gridfinity', customer: 'typed name', order_type: 'internal', on_hold: true, due_date: '2026-12-01',
   notes: 'rush', price: 40, customer_id: null, customer_name: null,
   items: [{
-    id: 50, project_id: 7, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
+    id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
     filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000', sort_order: 3,
     kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
   } as LoadedProject['items'][number]],

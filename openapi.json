@@ -2124,8 +2124,8 @@
         "tags": [
           "printers"
         ],
-        "summary": "The project job whose print results are still to report on this plate (BIZ-364)",
-        "description": "The latest finished project job on this printer with no reported results yet, and its parts (name \u00d7 quantity on the\nplate), so the plate-clear dialog can ask what printed. `job_id` null = nothing to report: a plain clear.",
+        "summary": "The finished job whose plate is to be closed out on this printer (BIZ-364, BIZ-404)",
+        "description": "The latest finished project job on this printer with no reported results yet: its parts (name \u00d7 quantity on the\nplate) and its plate (bed + labelled objects, for the plate map), so the plate-clear dialog can ask what didn't succeed.\nWith none, the printer's latest finished job when it is outside project processing, has a plate map and no closeout\nyet (marks only, no parts). `job_id` null = nothing to report: a plain clear.",
         "operationId": "plate_results_api_v1_printers__printer_id__plate_results_get",
         "parameters": [
           {
@@ -3186,7 +3186,7 @@
           "printers"
         ],
         "summary": "Copy a file from the printer into the file library",
-        "description": "Download a stored .3mf / .stl from the printer and add it to the library (folder `/From Printers`,\ndeduplicated by content like any upload). Sliced output (.gcode, .gcode.3mf) is refused: this adds models.",
+        "description": "Download a stored file from the printer and add it to the library (folder `/From Printers`, deduplicated by content like\nany upload). Models (.3mf / .stl) and the printer's past sliced output (.gcode / .gcode.3mf, BIZ-392) are accepted; a sliced\nfile is made eligible for this printer's model and its equivalents (added to a known eligibility). Other types \u2192 422.",
         "operationId": "copy_stored_file_to_library_api_v1_printers__printer_id__files_to_library_post",
         "parameters": [
           {
@@ -6232,6 +6232,98 @@
           },
           "422": {
             "description": "A listed project item is not on this plate"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/plate-results": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "What the closeout dialog needs about a finished job: its parts and its plate map (BIZ-404)",
+        "description": "The same shape as the printer's `GET /printers/{id}/plate-results`, for a report given later (History).",
+        "operationId": "job_plate_results_api_v1_jobs__job_id__plate_results_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlateResultsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "409": {
+            "description": "Job has not finished"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/closeout/snapshot": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "The plate snapshot saved when this job's closeout recorded a failure (BIZ-404)",
+        "operationId": "job_closeout_snapshot_api_v1_jobs__job_id__closeout_snapshot_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An SVG of the plate, coloured by closeout state",
+            "content": {
+              "image/svg+xml": {}
+            }
+          },
+          "404": {
+            "description": "Job not found, or no snapshot was saved for it"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -13369,6 +13461,29 @@
         "title": "AssumedPlate",
         "description": "A plate cleared without a report; `requeued_job_ids`/`held`/`requeue_errors` appear only when the repack produced them."
       },
+      "BedOut": {
+        "properties": {
+          "width": {
+            "type": "number",
+            "title": "Width"
+          },
+          "depth": {
+            "type": "number",
+            "title": "Depth"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/OriginOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "width",
+          "depth",
+          "origin"
+        ],
+        "title": "BedOut",
+        "description": "Printable bed in mm; `origin`: where the slicer's (0,0) sits, in mm from the bed's front-left corner."
+      },
       "BedTempBody": {
         "properties": {
           "celsius": {
@@ -13386,6 +13501,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -13400,6 +13516,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -13414,6 +13531,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -13441,6 +13559,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -13455,6 +13574,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -15914,6 +16034,10 @@
               }
             ],
             "title": "Resolution"
+          },
+          "snapshot": {
+            "type": "boolean",
+            "title": "Snapshot"
           }
         },
         "type": "object",
@@ -15926,7 +16050,8 @@
           "printer_name",
           "quantity_failed",
           "created_at",
-          "resolution"
+          "resolution",
+          "snapshot"
         ],
         "title": "FailureOut"
       },
@@ -16863,6 +16988,25 @@
           "path"
         ],
         "title": "FolderPathOut"
+      },
+      "FootprintOut": {
+        "properties": {
+          "polygon": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Polygon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "polygon"
+        ],
+        "title": "FootprintOut"
       },
       "GenerateFileOut": {
         "properties": {
@@ -18971,6 +19115,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "plate_closeout": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Closeout"
+          },
           "block_reason": {
             "anyOf": [
               {
@@ -19099,6 +19257,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "plate_closeout",
           "block_reason",
           "unmatched_filaments",
           "file",
@@ -19556,6 +19715,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "plate_closeout": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Closeout"
+          },
           "file_name": {
             "anyOf": [
               {
@@ -19627,6 +19800,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "plate_closeout",
           "file_name",
           "printer_name",
           "project_name"
@@ -20010,6 +20184,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "plate_closeout": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Closeout"
+          },
           "materials": {
             "items": {
               "type": "string"
@@ -20069,6 +20257,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "plate_closeout",
           "materials",
           "eligible_printers",
           "model_targets"
@@ -20451,6 +20640,20 @@
               }
             ],
             "title": "Slice Cache Info"
+          },
+          "plate_closeout": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Closeout"
           }
         },
         "type": "object",
@@ -20489,7 +20692,8 @@
           "save_slice_name",
           "allow_cached_slice",
           "sliced_version_id",
-          "slice_cache_info"
+          "slice_cache_info",
+          "plate_closeout"
         ],
         "title": "JobOut",
         "description": "A job as `jobs._to_dict` returns it: every key is always present, a value may be null."
@@ -20870,6 +21074,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "plate_closeout": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Closeout"
+          },
           "failures": {
             "items": {
               "$ref": "#/components/schemas/OutcomeFailureOut"
@@ -20915,6 +21133,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "plate_closeout",
           "failures"
         ],
         "title": "JobOutcomeOut"
@@ -21164,11 +21383,25 @@
             "type": "array",
             "title": "Results",
             "default": []
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectMark"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Objects",
+            "default": []
+          },
+          "whole_plate_failed": {
+            "type": "boolean",
+            "title": "Whole Plate Failed",
+            "default": false
           }
         },
         "type": "object",
         "title": "JobResultsBody",
-        "description": "Per part, how many failed; parts not listed all succeeded."
+        "description": "The plate-map closeout (BIZ-404): `objects` that didn't succeed, or `whole_plate_failed`; or per part how many\nfailed (`results`, kept for API callers). Anything not marked succeeded."
       },
       "JobResultsOut": {
         "properties": {
@@ -22785,6 +23018,42 @@
         ],
         "title": "NozzleVariantOut"
       },
+      "ObjectMark": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "not_printed"
+            ],
+            "title": "State"
+          },
+          "project_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "state"
+        ],
+        "title": "ObjectMark",
+        "description": "One object that did not succeed. Objects not listed succeeded."
+      },
       "OkOut": {
         "properties": {
           "ok": {
@@ -23312,6 +23581,24 @@
         },
         "type": "object",
         "title": "OrderPatch"
+      },
+      "OriginOut": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "OriginOut"
       },
       "OutcomeBody": {
         "properties": {
@@ -24171,6 +24458,45 @@
         "title": "PlateClearedOut",
         "description": "Serve with `response_model_exclude_unset=True`: each outcome key is present only when that step produced it."
       },
+      "PlateObjectOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootprintOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed",
+              "not_printed"
+            ],
+            "title": "State"
+          },
+          "skipped": {
+            "type": "boolean",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "footprint",
+          "state",
+          "skipped"
+        ],
+        "title": "PlateObjectOut"
+      },
       "PlateOut": {
         "properties": {
           "plate_number": {
@@ -24268,6 +24594,20 @@
             "title": "Results",
             "default": []
           },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectMark"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Objects",
+            "default": []
+          },
+          "whole_plate_failed": {
+            "type": "boolean",
+            "title": "Whole Plate Failed",
+            "default": false
+          },
           "clear_waiver": {
             "type": "boolean",
             "title": "Clear Waiver",
@@ -24276,7 +24616,7 @@
         },
         "type": "object",
         "title": "PlateResults",
-        "description": "What printed on the plate being cleared (BIZ-364). Parts not listed all succeeded."
+        "description": "What printed on the plate being cleared. Either the plate-map closeout (BIZ-404): `objects` that didn't succeed\n(each with the part it was, on a project job) or `whole_plate_failed`; or per-part counts in `results` (BIZ-364, kept for\nAPI callers). Anything not marked succeeded."
       },
       "PlateResultsOut": {
         "properties": {
@@ -24325,6 +24665,27 @@
           "print_failed": {
             "type": "boolean",
             "title": "Print Failed"
+          },
+          "project_job": {
+            "type": "boolean",
+            "title": "Project Job"
+          },
+          "bed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/PlateObjectOut"
+            },
+            "type": "array",
+            "title": "Objects"
           }
         },
         "type": "object",
@@ -24333,9 +24694,13 @@
           "project_id",
           "parts",
           "test_print_waiver_id",
-          "print_failed"
+          "print_failed",
+          "project_job",
+          "bed",
+          "objects"
         ],
-        "title": "PlateResultsOut"
+        "title": "PlateResultsOut",
+        "description": "The finished job whose plate is to be closed out. `job_id` null = nothing to report: a plain clear."
       },
       "PlateThumbnailOut": {
         "properties": {

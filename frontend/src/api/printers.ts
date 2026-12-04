@@ -250,10 +250,16 @@ export function markPlateCleared(id: string | number, results?: PlateResultsIn):
   return request(api.POST('/api/v1/printers/{printer_id}/plate-cleared', { params: { path: { printer_id: asPrinterId(Number(id)) } }, ...(results ? { body: results } : {}) }));
 }
 
-/** What printed on the plate being cleared (BIZ-364): parts not listed all succeeded. */
-export interface PlateResultsIn {
+/** One object on the plate that didn't succeed (BIZ-404): red = failed, yellow = did not print. */
+export interface ObjectMark { label: string; state: 'failed' | 'not_printed'; project_item_id?: number | null }
+
+/** A plate-map closeout: the objects that didn't succeed, or the whole plate failed. Everything else succeeded. */
+export interface Closeout { objects: ObjectMark[]; whole_plate_failed: boolean }
+
+/** What printed on the plate being cleared: a plate-map closeout (BIZ-404), or per-part failed counts (BIZ-364, API callers). */
+export interface PlateResultsIn extends Partial<Closeout> {
   job_id: JobId;
-  results: { project_item_id: number; quantity_failed: number }[];
+  results?: { project_item_id: number; quantity_failed: number }[];
   clear_waiver?: boolean;          // BIZ-365: a test print that came out fine clears its printer's waiver
 }
 
@@ -263,7 +269,11 @@ export type PlateClearedOut = Refine<Schemas['PlateClearedOut'], {
 }>;
 
 /** The project job whose results are still to report on this printer's plate; `job_id` null = nothing to ask. */
-export type PlateResults = Schemas['PlateResultsOut'];
+/** The finished job whose plate is to be closed out: its parts and its plate map (BIZ-404). A footprint is a polygon of
+ *  [x, y] points in bed mm (the plate map's `Footprint`). */
+export type PlateResults = Refine<Schemas['PlateResultsOut'], {
+  objects: (Omit<Schemas['PlateObjectOut'], 'footprint'> & { footprint: { polygon: [number, number][] } | null })[];
+}>;
 
 /** A part this printer keeps failing and no longer gets (BIZ-365). */
 export type PartWaiver = Schemas['WaiverOut'];

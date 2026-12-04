@@ -6,10 +6,9 @@ import {
 import { draftSnapshot, type LocalItem, type LocalLink, type LocalPart } from './projectDraft';
 import type { Project } from '../api/projects';
 import { asCustomerId, asFileId, asProjectId } from '../api/ids';
-import type { FileId } from '../api/ids';
 
-const item = (localId: string, file_id: FileId, extra: Partial<LocalItem> = {}): LocalItem => ({
-  localId, file_id, file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
+const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
+  localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
   kind: 'stl', source_ref: null, pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, ...extra,
 });
@@ -26,9 +25,9 @@ function savedState(): BuilderState {
     draft: {
       ...s.draft, name: 'Shelf',
       items: [
-        item('i1', asFileId(1), { serverId: 50 }),
-        item('i2', asFileId(2), { serverId: 51, sort_order: 1, kind: '3mf_plate', source_ref: '1', group_id: 2 }),
-        item('i3', asFileId(3), { serverId: 52, sort_order: 2 }),
+        item('i1', 1, { serverId: 50 }),
+        item('i2', 2, { serverId: 51, sort_order: 1, kind: '3mf_plate', source_ref: '1', group_id: 2 }),
+        item('i3', 3, { serverId: 52, sort_order: 2 }),
       ],
       links: [link('l1', { serverId: 70, url: 'https://x.test', label: 'Spec' })],
       parts: [part('p1', { serverId: 80, name: 'magnet' })],

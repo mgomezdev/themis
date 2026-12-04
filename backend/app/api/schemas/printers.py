@@ -6,7 +6,7 @@ from pydantic import JsonValue
 from ...services.providers.contract import ArtifactKind
 from .common import ApiModel, JsonObject, Number
 from .literals import AssumedResult
-from ...ids import JobId, PrinterId, ProjectId
+from ...ids import JobId, PrinterId
 
 
 class PrinterOut(ApiModel):
@@ -183,14 +183,6 @@ class PlatePart(ApiModel):
     project_item_id: int
     file_name: str
     quantity: int
-
-
-class PlateResultsOut(ApiModel):
-    job_id: JobId | None
-    project_id: ProjectId | None
-    parts: list[PlatePart]
-    test_print_waiver_id: int | None
-    print_failed: bool
 
 
 class HeldPart(ApiModel):

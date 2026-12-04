@@ -252,15 +252,69 @@ async def test_to_library_downloads_into_the_library_and_dedupes(client, pid, li
     assert [f["id"] for f in (await client.get("/api/v1/files")).json()] == [rec["id"]]
 
 
-async def test_to_library_refuses_gcode_and_reports_download_failures(client, pid, library):
+async def test_to_library_refuses_non_library_types_and_reports_download_failures(client, pid, library):
     printer_manager._clients[pid] = mock = _client(**FULL)
-    assert (await _to_library(client, pid, "b.gcode")).status_code == 422
-    assert (await _to_library(client, pid, "b.gcode.3mf")).status_code == 422   # sliced archive: not a model (BIZ-196)
+    assert (await _to_library(client, pid, "b.bgcode")).status_code == 422
+    assert (await _to_library(client, pid, "readme.txt")).status_code == 422
     mock.download_file.assert_not_called()
     mock.download_file.return_value = None
     assert (await _to_library(client, pid)).status_code == 502
     printer_manager._clients[pid] = _client(file_browser=True, file_delete=True)
     assert (await _to_library(client, pid)).status_code == 409                 # no file_download capability
+
+
+@pytest.mark.parametrize("name", ["b.gcode", "plate_1.gcode.3mf"])
+async def test_to_library_adds_past_sliced_output_eligible_for_this_printers_model(client, pid, library, session_factory, name):
+    """BIZ-392: a printer's past prints (sliced output) can be added to the library; they were sliced for this printer's model."""
+    async with session_factory() as s:
+        from app.models import Printer
+        model_uuid = (await s.get(Printer, pid)).model_uuid
+    assert model_uuid                                                          # the fixture printer resolves to a registry model
+    mock = _client(**FULL)
+    mock.download_file.return_value = b"G28\nG1 X10\n"
+    printer_manager._clients[pid] = mock
+
+    resp = await _to_library(client, pid, f"sub/{name}")
+
+    assert resp.status_code == 200, resp.text
+    rec = resp.json()
+    assert rec["original_filename"] == name and rec["folder"] == "/From Printers"
+    assert rec["eligibility"] == {"known": True, "model_uuids": [model_uuid]}
+    assert (library / "From Printers" / name).read_bytes() == b"G28\nG1 X10\n"
+    listed = (await client.get("/api/v1/files", params={"kind": "sliced", "eligible_model": model_uuid})).json()
+    assert [f["id"] for f in listed] == [rec["id"]]
+
+
+async def test_to_library_adds_this_model_to_a_known_eligibility_instead_of_replacing_it(client, pid, library, session_factory):
+    """The same sliced file copied again (from another printer, or after eligibility was set by hand) keeps what it had."""
+    from sqlalchemy import select
+    from app.models import Printer, PrinterModelRecord
+    async with session_factory() as s:
+        model_uuid = (await s.get(Printer, pid)).model_uuid
+        other = (await s.execute(select(PrinterModelRecord.id).where(PrinterModelRecord.id != model_uuid).limit(1))).scalar_one()
+    mock = _client(**FULL)
+    mock.download_file.return_value = b"G28\n"
+    printer_manager._clients[pid] = mock
+    rec = (await _to_library(client, pid, "b.gcode")).json()
+    assert (await client.put(f"/api/v1/files/{rec['id']}/eligibility", json={"model_uuids": [other]})).status_code == 200
+
+    again = (await _to_library(client, pid, "b.gcode")).json()
+
+    assert again["id"] == rec["id"]
+    assert again["eligibility"]["known"] is True
+    assert set(again["eligibility"]["model_uuids"]) >= {other, model_uuid}
+
+
+async def test_to_library_leaves_eligibility_unknown_for_a_printer_without_a_registry_model(client, pid, library, session_factory):
+    from app.models import Printer
+    async with session_factory() as s:
+        (await s.get(Printer, pid)).model_uuid = None
+        await s.commit()
+    mock = _client(**FULL)
+    mock.download_file.return_value = b"G28\n"
+    printer_manager._clients[pid] = mock
+    rec = (await _to_library(client, pid, "b.gcode")).json()
+    assert rec["eligibility"] == {"known": False, "model_uuids": []}
 
 
 async def test_to_library_passes_the_cap_to_the_download_and_maps_an_abort_to_413(client, pid, library):

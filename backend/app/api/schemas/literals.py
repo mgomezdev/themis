@@ -36,7 +36,7 @@ ModelDormantReason = Literal["plugin_removed", "plugin_disabled", "model_removed
 # --- projects / orders / customers / payments
 ProjectStage = Literal["draft", "planning", "queued"]
 OrderType = Literal["customer", "internal"]
-"""`projects.order_type` / `orders.order_type`: validated on the request bodies, and normalised to `internal` for an out-of-set stored value (v085)."""
+"""`projects.order_type` / `orders.order_type`: validated on the request bodies, and normalised to `internal` for an out-of-set stored value (v086)."""
 PaymentStatus = Literal["unpaid", "partial", "paid"]
 PaymentMethod = Literal["cash", "card", "bank_transfer", "check", "other"]
 ItemKind = Literal["stl", "3mf_object", "3mf_plate", "gcode"]

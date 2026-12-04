@@ -1,6 +1,6 @@
 import { api, makeRequest } from './client';
 import type { Refine, Schemas } from './schemaTypes';
-import type { PrinterId } from './ids';
+import type { FileId, PrinterId } from './ids';
 
 export interface PrinterFileMeta {
   estimated_seconds?: number;
@@ -38,6 +38,6 @@ export function deleteStoredFile(printerId: PrinterId, fileId: string): Promise<
   return request(api.DELETE('/api/v1/printers/{printer_id}/files', { params: { path: { printer_id: printerId }, query: { file_id: fileId } } }));
 }
 
-export function copyStoredFileToLibrary(printerId: PrinterId, fileId: string): Promise<{ id: number; original_filename: string }> {
+export function copyStoredFileToLibrary(printerId: PrinterId, fileId: string): Promise<{ id: FileId; original_filename: string }> {
   return request(api.POST('/api/v1/printers/{printer_id}/files/to-library', { params: { path: { printer_id: printerId } }, body: { file_id: fileId } }));
 }

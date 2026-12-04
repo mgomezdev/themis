@@ -10,7 +10,7 @@
 Data only; irreversible by design (the original out-of-set text is not kept), so `down` is a no-op."""
 from sqlalchemy import text
 
-version = 85
+version = 86
 name = "normalize_open_strings"
 data_only = True        # changes rows, not schema (tests/test_migrations.py skips such a migration when it looks for a schema rollback)
 
