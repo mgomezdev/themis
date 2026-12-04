@@ -232,3 +232,30 @@ describe('Filament ask — with an inventory', () => {
     expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject({ filament_type: 'PLA', filament_subtype: 'any' });
   });
 });
+
+describe('NewJobScreen — setting translations (BIZ-385)', () => {
+  it("lists what the slicing provider rewrites among the file's own settings", async () => {
+    const base = mockFetch.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => (
+      url === `/api/v1/files/${MOCK_UPLOADED_FILE.id}/setting-translations`
+        ? Promise.resolve(jsonResponse([
+          { key: 'raft_first_layer_expansion', action: 'clamp', from: '-1', to_key: 'raft_first_layer_expansion', to: '0' },
+          { key: 'bambu_only', action: 'drop', from: 'x', to_key: null, to: null },
+        ]))
+        : base(url, init)));
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+
+    const note = await screen.findByRole('note', { name: 'Setting translations' });
+    expect(note.textContent).toContain('raft_first_layer_expansion clamped: “-1” → “0”');
+    expect(note.textContent).toContain('bambu_only dropped: “x” is not sent to the slicer');
+  });
+
+  it('shows no notice when nothing is rewritten', async () => {
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+    expect(screen.queryByRole('note', { name: 'Setting translations' })).toBeNull();
+  });
+});

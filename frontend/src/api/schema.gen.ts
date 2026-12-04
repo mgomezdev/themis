@@ -1701,6 +1701,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{file_id}/setting-translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the slicing provider's translations of a 3MF's settings
+         * @description BIZ-385: which of the settings the 3MF's author changed the slicing provider renames, remaps, clamps or drops before
+         *     slicing (e.g. a Bambu Studio value OrcaSlicer doesn't accept). Printer-independent; [] for G-code or none.
+         */
+        get: operations["get_setting_translations_api_v1_files__file_id__setting_translations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}/thumbnails/{filename}": {
         parameters: {
             query?: never;
@@ -4058,6 +4079,23 @@ export interface paths {
          * @description One signed `webhook.test` POST (no retries), whatever the destination's filter or enabled flag. Returns what the receiver said.
          */
         post: operations["test_destination_api_v1_webhooks__destination_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/laminus/translation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Setting translations for settings carried from uploaded 3MFs */
+        get: operations["get_translation_rules_api_v1_plugins_laminus_translation_rules_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7533,6 +7571,11 @@ export interface components {
             /** Setting Changes */
             setting_changes: components["schemas"]["SettingChangeOut"][];
             slot_warning: components["schemas"]["SlotWarningOut"] | null;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["SettingTranslationOut"][];
             /** Error */
             error?: string | null;
         };
@@ -9504,6 +9547,26 @@ export interface components {
             /** To */
             to: string;
         };
+        /**
+         * SettingTranslationOut
+         * @description A setting from the uploaded file the slicing provider rewrites before slicing (BIZ-385): `action` rename / map / clamp /
+         *     drop; a drop has null `to_key` / `to`.
+         */
+        SettingTranslationOut: {
+            /** Key */
+            key: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "rename" | "map" | "clamp" | "drop";
+            /** From */
+            from: string;
+            /** To Key */
+            to_key: string | null;
+            /** To */
+            to: string | null;
+        };
         /** SettingsIn */
         SettingsIn: {
             /** Deduct On Complete */
@@ -9980,6 +10043,37 @@ export interface components {
             provider: string | null;
             /** Items */
             items: components["schemas"]["SuspendedSpoolOut"][];
+        };
+        /** TranslationRule */
+        TranslationRule: {
+            /** Key */
+            key: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "rename" | "map" | "clamp" | "drop";
+            /** To Key */
+            to_key?: string | null;
+            /** Values */
+            values?: {
+                [key: string]: string;
+            } | null;
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** TranslationRulesOut */
+        TranslationRulesOut: {
+            /** Rules */
+            rules: components["schemas"]["TranslationRule"][];
+            /** Defaults */
+            defaults: components["schemas"]["TranslationRule"][];
+            /** Customized */
+            customized: boolean;
         };
         /** TriggerIn */
         TriggerIn: {
@@ -14032,6 +14126,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmbeddedSettingOut"][];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_setting_translations_api_v1_files__file_id__setting_translations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingTranslationOut"][];
                 };
             };
             /** @description File not found */
@@ -19517,6 +19649,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_translation_rules_api_v1_plugins_laminus_translation_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationRulesOut"];
+                };
             };
         };
     };

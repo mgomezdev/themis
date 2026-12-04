@@ -2,6 +2,8 @@
 job_fields.py, slicer_sends.py). The job dict is built by `jobs._to_dict`; the list, history, queue and detail shapes extend it."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, JsonValue
 
 from ...enums import EstimateStatus, JobStatus
@@ -184,12 +186,23 @@ class SlotWarningOut(ApiModel):
     printer_slots: int
 
 
+class SettingTranslationOut(ApiModel):
+    """A setting from the uploaded file the slicing provider rewrites before slicing (BIZ-385): `action` rename / map / clamp /
+    drop; a drop has null `to_key` / `to`."""
+    key: str
+    action: Literal["rename", "map", "clamp", "drop"]
+    from_: str = Field(alias="from")
+    to_key: str | None
+    to: str | None
+
+
 class OverrideCheckOut(ApiModel):
     """`error` is absent unless the check could not run (serve with `response_model_exclude_unset=True`)."""
     has_embedded_settings: bool
     has_findings: bool
     setting_changes: list[SettingChangeOut]
     slot_warning: SlotWarningOut | None
+    translations: list[SettingTranslationOut] = []   # absent when nothing was rewritten
     error: str | None = None
 
 

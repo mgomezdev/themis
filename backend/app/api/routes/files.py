@@ -36,6 +36,7 @@ from ...services.print_artifacts import sliced_kind
 from ...services.queue_engine import queue_engine
 from ...services.providers.slicing import slicing_provider_for
 from ...ids import FileId
+from ..schemas.jobs import SettingTranslationOut
 from ..schemas.files import (
     EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
     FolderPathOut, LibraryFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
@@ -848,6 +849,23 @@ async def get_embedded_settings(file_id: FileId, session: AsyncSession = Depends
     if record is None:
         raise HTTPException(404, f"File {file_id} not found")
     return await asyncio.to_thread(with_local_path, get_library_store(), record.relative_path, parse_embedded_settings, [])
+
+
+@router.get(
+    "/{file_id}/setting-translations",
+    response_model=list[SettingTranslationOut],
+    summary="Get the slicing provider's translations of a 3MF's settings",
+    responses={404: {"description": "File not found"}},
+    dependencies=[Depends(require_scope("files:read"))],
+)
+async def get_setting_translations(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """BIZ-385: which of the settings the 3MF's author changed the slicing provider renames, remaps, clamps or drops before
+    slicing (e.g. a Bambu Studio value OrcaSlicer doesn't accept). Printer-independent; [] for G-code or none."""
+    from ...services.slice_overrides import translations_for
+    record = await session.get(UploadedFile, file_id)
+    if record is None:
+        raise HTTPException(404, f"File {file_id} not found")
+    return await translations_for(record)
 
 
 @router.get(

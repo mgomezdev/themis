@@ -436,6 +436,23 @@ describe('PluginSettingsPage', () => {
     expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)).toEqual(['url']);   // never sent
   });
 
+  it('leaves out a setting another plugin tab edits (x-themis-tab), and never sends it', async () => {
+    const d = detail({
+      settings: { url: 'http://demo.test', rules: [{ key: 'k' }] },
+      settings_schema: { properties: { url: { type: 'string', title: 'Url' },
+                                       rules: { type: 'array', title: 'Rules', 'x-themis-tab': 'rules' } } },
+    });
+    const api = stubFetch(routes(d, { 'PUT /api/v1/plugins/demo_inv': (c: { body: unknown }) => ({ ...d, ...c.body as object }) }));
+    render(<PluginSettingsPage pluginId="demo_inv" />);
+
+    await screen.findByLabelText('Url');
+    expect(screen.queryByText('Rules')).toBeNull();
+    expect(screen.queryByTestId('unsupported-rules')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('status');
+    expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)).toEqual(['url']);
+  });
+
   it('does not render a settings form whose schema version it does not know, but the plugin can still be switched', async () => {
     const d = detail({ settings_schema_version: 2 });
     stubFetch(routes(d));

@@ -63,6 +63,8 @@ export interface JsonSchemaProperty {
   maxLength?: number;
   /** `array` settings: a fixed set of choices renders as checkboxes, anything else as a comma-separated list. */
   items?: JsonSchemaProperty;
+  /** The setting is edited on this plugin tab (a `component` tab), so the default settings form leaves it out. */
+  'x-themis-tab'?: string;
 }
 export interface JsonSchema { properties?: Record<string, JsonSchemaProperty>; required?: string[]; $defs?: Record<string, JsonSchemaProperty> }
 

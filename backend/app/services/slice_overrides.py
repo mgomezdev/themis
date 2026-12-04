@@ -59,3 +59,17 @@ async def embedded_for(uploaded_file) -> dict:
         logger.warning("could not read the project file's own settings from %s", uploaded_file.relative_path, exc_info=True)
         return {}
     return {} if found is _MISSING else dict(cast("Mapping[str, Any] | None", found) or {})
+
+
+async def translations_for(uploaded_file) -> list[dict]:
+    """What the slicing provider rewrites among the file's own changes before slicing (BIZ-385), as the
+    `SettingTranslationOut` JSON; [] for G-code, a missing file, none recorded or a read error (logged)."""
+    if uploaded_file is None or not uploaded_file.relative_path or is_presliced_file(uploaded_file):
+        return []
+    try:
+        notes = await asyncio.to_thread(with_local_path, get_library_store(), uploaded_file.relative_path,
+                                        lambda path: get_format_provider().setting_translations(path), ())
+    except Exception:
+        logger.warning("could not read the project file's own settings from %s", uploaded_file.relative_path, exc_info=True)
+        return []
+    return [{"key": t.key, "action": t.action, "from": t.from_value, "to_key": t.to_key, "to": t.to_value} for t in notes]
