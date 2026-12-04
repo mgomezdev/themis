@@ -326,7 +326,7 @@ async def failure_log(session: AsyncSession, project_id: int) -> list[dict]:
     return [{
         "id": jif.id, "project_item_id": pi.id, "file_name": files.get(pi.file_id), "job_id": job.id,
         "printer_id": jif.printer_id, "printer_name": names.get(jif.printer_id), "quantity_failed": jif.quantity_failed,
-        "created_at": jif.created_at, "resolution": jif.resolution,
+        "created_at": jif.created_at, "resolution": jif.resolution, "moved_to_project_id": jif.moved_to_project_id,
         "snapshot": bool((job.plate_closeout or {}).get("snapshot")),
     } for jif, pi, job in rows]
 
