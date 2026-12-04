@@ -3,16 +3,17 @@ from __future__ import annotations
 import json
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 21
 name = "customer_accounts"
 
 
-async def _cols(conn, table: str) -> set[str]:
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {row[1] for row in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS customers (
             id INTEGER PRIMARY KEY,
@@ -52,7 +53,7 @@ async def up(conn) -> None:
                                    {"s": json.dumps(scopes + added), "id": key_id})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE api_keys DROP COLUMN customer_id"))
     await conn.execute(text("ALTER TABLE projects DROP COLUMN customer_id"))
     await conn.execute(text("ALTER TABLE projects DROP COLUMN stage"))

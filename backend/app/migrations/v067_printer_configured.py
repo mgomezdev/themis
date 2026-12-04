@@ -4,16 +4,17 @@ working fleet stays in the queue on upgrade. Idempotent."""
 from __future__ import annotations
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 67
 name = "printer_configured"
 
 
-async def _cols(conn, table):
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = await _cols(conn, "printers")
     if "configured" not in cols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN configured BOOLEAN NOT NULL DEFAULT 0"))
@@ -22,7 +23,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN config_error TEXT"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     cols = await _cols(conn, "printers")
     if "config_error" in cols:
         await conn.execute(text("ALTER TABLE printers DROP COLUMN config_error"))

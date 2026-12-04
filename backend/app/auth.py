@@ -11,6 +11,7 @@ from .ids import CustomerId
 from .database import get_session
 from .models import AdminAccount, ApiKey
 from .services.api_key_service import hash_key
+from collections.abc import Awaitable, Callable
 
 SCOPES: set[str] = {
     "files:read", "files:write",
@@ -127,7 +128,7 @@ async def _resolve_key(request: Request, session: AsyncSession) -> ApiKey | None
     return await _resolve_raw_key(raw, session)
 
 
-def require_scope(scope: str):
+def require_scope(scope: str) -> Callable[..., Awaitable[ApiKey | None]]:
     if scope not in SCOPES:
         raise ValueError(f"unknown scope {scope!r}")
 
@@ -163,7 +164,7 @@ async def require_customer(key: ApiKey | None = Depends(require_scope("customer"
     return key.customer_id
 
 
-def require_admin_session(scope: str):
+def require_admin_session(scope: str) -> Callable[..., Awaitable[ApiKey | None]]:
     """Instance-level actions (installing code, restarting): the scope AND an interactive admin — the keyless local admin,
     the bootstrap key, or an admin login session. A scoped API key is refused even with the scope, so a leaked
     automation key cannot install code (plugin spec D17)."""

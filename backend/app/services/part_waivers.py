@@ -16,7 +16,7 @@ from ..enums import JobStatus
 DEFAULT_WAIVE_AFTER = 2
 
 
-def part_key(item, file: UploadedFile | None) -> str:
+def part_key(item: ProjectItem, file: UploadedFile | None) -> str:
     content = (file.content_hash if file is not None else None) or f"file:{item.file_id}"
     return f"{content}:{getattr(item, 'kind', None) or 'stl'}:{getattr(item, 'source_ref', None) or ''}"
 

@@ -1,12 +1,13 @@
 """Merge order fields into projects; replace OrcaSlicer filament profile with type/color/id spec."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 5
 name = "project_order_merge"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     for sql in [
         "ALTER TABLE projects ADD COLUMN customer TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE projects ADD COLUMN order_type TEXT NOT NULL DEFAULT 'internal'",
@@ -22,7 +23,7 @@ async def up(conn) -> None:
             pass  # column already exists
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # SQLite doesn't support DROP COLUMN — recreate without the new columns
     await conn.execute(text("""
         CREATE TABLE projects_tmp AS

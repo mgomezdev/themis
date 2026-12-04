@@ -2,12 +2,13 @@
 project holding all of its items. Idempotent."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 59
 name = "project_groups"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS project_groups (
             id INTEGER PRIMARY KEY,
@@ -48,7 +49,7 @@ async def up(conn) -> None:
         "AND g.is_default = 1) WHERE group_id IS NULL"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP INDEX IF EXISTS ix_project_items_group_id"))
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(project_items)"))).fetchall()}
     if "group_id" in cols:

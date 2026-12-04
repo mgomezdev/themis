@@ -1,11 +1,17 @@
 from __future__ import annotations
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Awaitable
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal, get_args
+from typing import TYPE_CHECKING, Any, ClassVar, get_args, Literal
 
 from ..closed_values import coerce_closed
+import asyncio
+
+if TYPE_CHECKING:
+    from .filament_matching import SlotUse
+    from ..plugins.printer_topology import PrinterTopology
+    from .discovery_net import Network
 
 
 @dataclass
@@ -147,11 +153,11 @@ class AbstractPrinterClient(ABC):
     _on_filament_change: Callable[..., Any] | None
 
     @classmethod
-    def slice_tool_for_position(cls, pinned_position, plan, loaded, multicolor=False):
+    def slice_tool_for_position(cls, pinned_position: int | None, plan: list[SlotUse], loaded: list[dict[str, Any]], multicolor: bool = False) -> int | None:
         """Optional plugin translation from neutral selected positions to a slicer tool."""
         return None
 
-    def subscribe_topology(self, callback) -> None:
+    def subscribe_topology(self, callback: Callable[[], Awaitable[None]]) -> None:
         self._topology_callback = callback
 
     def notify_topology_changed(self) -> None:
@@ -161,7 +167,7 @@ class AbstractPrinterClient(ABC):
             import asyncio
             asyncio.run_coroutine_threadsafe(callback(), loop)
 
-    def refresh_topology(self, configuration: dict):
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
         """Return the plugin's complete current topology without reconnecting. No core defaults."""
         raise NotImplementedError("This printer plugin does not implement topology refresh")
 
@@ -172,7 +178,7 @@ class AbstractPrinterClient(ABC):
     def connected(self) -> bool: ...
 
     @abstractmethod
-    def connect(self, loop=None) -> None: ...
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None: ...
 
     @abstractmethod
     def disconnect(self, timeout: int = 0) -> None: ...
@@ -268,7 +274,7 @@ class AbstractPrinterClient(ABC):
     # --- Network discovery (classmethods; BIZ-153) ---
 
     @classmethod
-    async def discover_host(cls, net, ip: str) -> DiscoveredPrinter | None:
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """Probe ONE address for this vendor's printer using its documented discovery signature. `net` is a
         `discovery_net.Network`. Default: this vendor can't be discovered."""
         return None

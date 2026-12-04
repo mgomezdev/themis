@@ -1,19 +1,20 @@
 """Atomic ownership guards, preserving old rows for explicit user reconciliation."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 81
 name = "printer_ownership"
 
 
-def _host(row):
+def _host(row: str) -> str:
     return f"lower(rtrim(trim(coalesce(nullif(json_extract({row}.connection_config, '$.ip_address'), ''), json_extract({row}.connection_config, '$.host'), '')), '.'))"
 
 
-def _serial(row):
+def _serial(row: str) -> str:
     return f"lower(trim(coalesce(json_extract({row}.connection_config, '$.serial_number'), '')))"
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     for action, suffix in (("INSERT", "insert"), ("UPDATE OF connection_config, plugin_id", "update")):
         # Metadata-only updates remain possible for pre-existing conflicting rows.
         changed = "" if suffix == "insert" else "AND (NEW.connection_config IS NOT OLD.connection_config OR NEW.plugin_id IS NOT OLD.plugin_id)"
@@ -30,6 +31,6 @@ async def up(conn):
         """))
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     for suffix in ("insert", "update"):
         await conn.execute(text(f"DROP TRIGGER IF EXISTS printer_ownership_{suffix}"))

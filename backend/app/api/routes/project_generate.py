@@ -14,8 +14,8 @@ import json
 import tempfile
 import uuid as _uuid
 from pathlib import Path
-from collections.abc import Awaitable, Callable
-from typing import Any, Literal, Optional
+from collections.abc import Awaitable, Callable, Iterable
+from typing import Any, Literal, Optional, cast
 from fastapi import Depends, Header, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
@@ -51,6 +51,8 @@ from .projects import (  # noqa: I001
 )
 from ...enums import EstimateStatus, JobStatus
 from ...ids import ProjectId
+from ...services.project_groups import ResolvedTargets
+from ...services.providers.contract import PlateManifest
 
 
 # ---------------------------------------------------------------------------
@@ -86,13 +88,13 @@ async def _stored(store: ArtifactStore, key: str) -> bool:
         return False
 
 
-def _round_robin_quantities(group_items, num_plates: int) -> list[dict[str, int]]:
+def _round_robin_quantities(group_items: Iterable[ProjectItem], num_plates: int) -> list[dict[str, int]]:
     """The pre-manifest guess: each item's quantity spread evenly over the plates, the remainder on the first ones."""
     return [{str(item.id): item.quantity // num_plates + (1 if i < item.quantity % num_plates else 0) for item in group_items}
             for i in range(num_plates)]
 
 
-def _plate_item_quantities(manifest, wanted: list[tuple[str, int, str]], group_items, plate_nums: list[int]) -> list[dict[str, int]] | None:
+def _plate_item_quantities(manifest: PlateManifest | None, wanted: list[tuple[str, int, str]], group_items: Iterable[ProjectItem], plate_nums: list[int]) -> list[dict[str, int]] | None:
     """Per plate (in `plate_nums` order), how many of each project item it holds, from the constructor's `PlateManifest`
     (BIZ-359). `wanted[i]` is pack input i = (key, total qty, file id); items sharing a file are filled in item order. None when
     there is no manifest or it disagrees with the request (plates, input indexes or per-input totals): never half-trusted."""
@@ -132,7 +134,7 @@ def _plate_item_quantities(manifest, wanted: list[tuple[str, int, str]], group_i
     return out
 
 
-def _stored_manifest(store: ArtifactStore, key: str, constructor: ProjectConstructor):
+def _stored_manifest(store: ArtifactStore, key: str, constructor: ProjectConstructor) -> PlateManifest | None:
     """The constructor's manifest for a stored pack (the reader needs a path, so the artifact is materialized)."""
     try:
         with store.materialize(key) as local:
@@ -331,7 +333,7 @@ async def resolve_held_parts(project_id: ProjectId, item_id: int, body: HeldActi
     return out
 
 
-async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved):
+async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved: ResolvedTargets) -> ResolvedTargets:
     """A gcode item's eligibility within its group: only printers that take the file as is (format + machine eligibility,
     BIZ-188/263), as job creation enforces; model targets are re-checked per printer when they materialize. 422 (409 when only
     unknown eligibility stands in the way) when no printer of the group could print it."""
@@ -358,7 +360,7 @@ async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved):
 
 
 async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_items: list, targets: list[tuple[str, str]],
-                            library) -> tuple[list[dict], dict, list[Printer]]:
+                            library: ArtifactStore) -> tuple[list[dict], dict, list[Printer]]:
     """The packs one print group needs for `pg_items` (one per filament ask), its response entry, and the explicit printers its
     targets resolve to. `pg_items` are project items, or stand-ins carrying a smaller `quantity` (a requeue of failed parts)."""
     packs: list[dict] = []
@@ -422,7 +424,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
     return packs, out, [p for p, _ in resolved.printers]
 
 
-async def _move_pack_best_effort(session: AsyncSession, pack_store, new_file: UploadedFile, tmp_key: str, final_key: str,
+async def _move_pack_best_effort(session: AsyncSession, pack_store: ArtifactStore, new_file: UploadedFile, tmp_key: str, final_key: str,
                                  folder: str, project_id: ProjectId) -> None:
     """Move a committed pack from its staging key to its job-ID folder (GH #261). The jobs are already committed and the file
     is valid where it is, so a failure is logged, never raised: the pack's remaining steps still run. The row is updated in
@@ -450,9 +452,9 @@ async def _move_pack_best_effort(session: AsyncSession, pack_store, new_file: Up
         set_committed_value(new_file, attr, value)
 
 
-async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], constructor, *, allow_cached: bool,
+async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor, *, allow_cached: bool,
                       save_slice: bool, artifact_cleanup: list[str] | None = None,
-                      on_pack_jobs=None) -> tuple[list[dict], list[dict]]:
+                      on_pack_jobs: print_results.PackJobsHook | None = None) -> tuple[list[dict], list[dict]]:
     """Build (or reuse) each planned pack, store it, and queue one job per plate with the pack's printer configs and model
     targets, in `packs` order. Returns (jobs, files) for the response. `on_pack_jobs(session, {project_item_id: quantity})`,
     if given, runs inside the transaction that commits each pack's jobs (GH #227: a repack records its progress atomically).
@@ -476,8 +478,8 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
         raise
 
 
-async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: list[dict], constructor, *, allow_cached: bool,
-                                 save_slice: bool, artifact_cleanup: list[str] | None, on_pack_jobs,
+async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor, *, allow_cached: bool,
+                                 save_slice: bool, artifact_cleanup: list[str] | None, on_pack_jobs: print_results.PackJobsHook | None,
                                  staged: list) -> tuple[list[dict], list[dict]]:
     library = _projects.get_library_store()
     checked_ready = False
@@ -694,7 +696,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
     return jobs_out, files_out
 
 
-async def _generate_project(project_id: ProjectId, body: GenerateRequest, session: AsyncSession, *, on_pack_jobs=None) -> dict:
+async def _generate_project(project_id: ProjectId, body: GenerateRequest, session: AsyncSession, *, on_pack_jobs: print_results.PackJobsHook | None = None) -> dict:
     proj = await _get_project_or_404(project_id, session)
     if proj.stage == "draft":
         raise HTTPException(409, "Promote the project to planning before creating jobs")
@@ -787,7 +789,7 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
         proj.result_file_id = None
         await session.commit()
 
-    jobs_out, files_out = await _queue_packs(session, proj, packs, constructor, on_pack_jobs=on_pack_jobs,
+    jobs_out, files_out = await _queue_packs(session, proj, packs, cast("ProjectConstructor", constructor), on_pack_jobs=on_pack_jobs,
                                              allow_cached=body.allow_cached, save_slice=body.save_slice)
     packed_groups = [g for g in groups_out if not g.get("pool")]
 

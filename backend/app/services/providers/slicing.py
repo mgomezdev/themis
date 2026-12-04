@@ -10,7 +10,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, ClassVar, Literal, get_args
+from typing import Callable, ClassVar, Literal, get_args, Any
 
 from ...closed_values import coerce_closed
 
@@ -221,7 +221,7 @@ def configured_server_url() -> str | None:
     return provider_url(default_provider_id())
 
 
-def _plugin_part(plugin_id: str, what: str):
+def _plugin_part(plugin_id: str, what: str) -> Any:
     """Ask an enabled slicing plugin for its adapter. The plugin decides which settings it needs."""
     from ...plugins import PluginError, get_plugin
     from ...plugins.host import plugin_host
@@ -249,7 +249,7 @@ def slicing_provider_for(plugin_id: str | None) -> SlicingProvider | None:
     return _plugin_part(plugin_id, "slicing_provider") if plugin_id else None
 
 
-def gcode_producer_for(plugin_id: str | None):
+def gcode_producer_for(plugin_id: str | None) -> Any:
     """The neutral `GcodeProducer` of one specific plugin, or None while it is unconfigured/unavailable."""
     return _plugin_part(plugin_id, "gcode_producer") if plugin_id else None
 

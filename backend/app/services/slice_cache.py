@@ -24,6 +24,7 @@ from typing import Any
 
 from .providers.slicing import SlicingProvider, default_provider_id
 from .slicer_service import SliceRequest
+from ..models import Printer, SlicedVersion
 
 logger = logging.getLogger("app.services.slice_cache")
 
@@ -87,7 +88,7 @@ class CacheKeyInputs:
         return d
 
 
-def nozzle_compatibility_reason(version, printer) -> str | None:
+def nozzle_compatibility_reason(version: SlicedVersion, printer: Printer) -> str | None:
     """Saved toolpaths require the same ordered physical nozzle-size vector."""
     saved = version.nozzle_sizes_mm
     if not saved:

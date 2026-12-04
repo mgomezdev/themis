@@ -16,7 +16,7 @@ from ...services import printer_ownership
 from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
 from ...auth import require_scope
 from ...database import get_session
-from ...models import BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig
+from ...models import BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
 from ...services import printer_setup, slicer_profiles, webhook_service
 from ...services import printer_model_registry as model_registry
 from ...services import catalog_service
@@ -163,7 +163,7 @@ class CostConfigModel(BaseModel):
 
 @router.get("/costs", response_model=CostConfigModel, summary="Get the shop cost model",
             dependencies=[Depends(require_scope("settings:read"))])
-async def get_cost_config(session: AsyncSession = Depends(get_session)):
+async def get_cost_config(session: AsyncSession = Depends(get_session)) -> CostConfigModel:
     row = await session.get(CostConfig, 1)
     return CostConfigModel(machine_rate_per_hour=row.machine_rate_per_hour if row else 0.0,
                            labour_rate_per_hour=row.labour_rate_per_hour if row else 0.0)
@@ -171,7 +171,7 @@ async def get_cost_config(session: AsyncSession = Depends(get_session)):
 
 @router.put("/costs", response_model=CostConfigModel, summary="Set the shop cost model",
             dependencies=[Depends(require_scope("settings:write"))])
-async def put_cost_config(body: CostConfigModel, session: AsyncSession = Depends(get_session)):
+async def put_cost_config(body: CostConfigModel, session: AsyncSession = Depends(get_session)) -> CostConfigModel:
     """Re-prices every project's machine and labour expenses immediately — past jobs included."""
     row = await session.get(CostConfig, 1)
     if row is None:
@@ -198,7 +198,7 @@ async def _get_or_create_queue(session: AsyncSession) -> QueueConfig:
 
 @router.get("/queue", response_model=QueueConfigOut, summary="Get queue config",
            dependencies=[Depends(require_scope("settings:read"))])
-async def get_queue_config(session: AsyncSession = Depends(get_session)):
+async def get_queue_config(session: AsyncSession = Depends(get_session)) -> QueueConfig:
     """Queue engine settings: poll interval, operator name, snapshot interval, background estimates, and the slicing
     cache's stale-version policy."""
     return await _get_or_create_queue(session)
@@ -209,7 +209,7 @@ async def get_queue_config(session: AsyncSession = Depends(get_session)):
 async def update_queue_config(
     body: QueueConfigIn,
     session: AsyncSession = Depends(get_session),
-):
+) -> QueueConfig:
     """Update one or more queue engine settings. Omitted fields are left unchanged."""
     row = await _get_or_create_queue(session)
     if body.check_interval_minutes is not None:
@@ -266,14 +266,14 @@ class WebhookConfigIn(BaseModel):
     events: list[str] | None = None
 
 
-def _webhook_out(row) -> WebhookConfigOut:
+def _webhook_out(row: WebhookDestination | None) -> WebhookConfigOut:
     return WebhookConfigOut(url=row.url if row else None, has_secret=bool(row and row.secret is not None),
                             events=list(row.events or []) if row else [])
 
 
 @router.get("/webhook", response_model=WebhookConfigOut, summary="Get webhook config",
            dependencies=[Depends(require_scope("settings:read"))])
-async def get_webhook_config(session: AsyncSession = Depends(get_session)):
+async def get_webhook_config(session: AsyncSession = Depends(get_session)) -> WebhookConfigOut:
     """The `default` outbound webhook (see `/api/v1/webhooks` for any number of destinations): endpoint URL, whether an HMAC secret is
     set, and subscribed event types. The secret itself never round-trips - omit `secret` on PUT to leave it unchanged."""
     return _webhook_out(await webhook_service.default_destination(session))
@@ -284,7 +284,7 @@ async def get_webhook_config(session: AsyncSession = Depends(get_session)):
 async def update_webhook_config(
     body: WebhookConfigIn,
     session: AsyncSession = Depends(get_session),
-):
+) -> WebhookConfigOut:
     """Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
     empty string for `secret` clears it."""
     row = await webhook_service.default_destination(session, create=True)

@@ -8,18 +8,25 @@ import contextlib
 import json
 import logging
 from datetime import datetime, timezone
+from typing import cast
 from types import SimpleNamespace
 
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..database import rows_affected
 from ..models import Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, UploadedFile
 from . import project_groups
+from .providers.contract import ProjectConstructor
 from ..enums import JobStatus
+from ..ids import JobId
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 DEFAULT_RETRY_LIMIT = 2
+# `(session, {project_item_id: quantity})`, awaited inside each pack's commit (idempotency progress notes).
+PackJobsHook = Callable[[AsyncSession, dict], Awaitable[None]]
+
 logger = logging.getLogger(__name__)
 
 # jobs.outcome: who said what came off the plate. A person ("reviewed") always wins; a plate cleared without results gets the
@@ -135,7 +142,7 @@ _requeue_locks: dict[int, tuple[asyncio.Lock, int]] = {}     # job id -> (lock, 
 
 
 @contextlib.asynccontextmanager
-async def _job_requeue_lock(job_id: int):
+async def _job_requeue_lock(job_id: int) -> AsyncIterator[None]:
     """One repack per job at a time; the entry is dropped once nobody holds or awaits it (GH #249: it never shrank)."""
     lock, users = _requeue_locks.get(job_id, (asyncio.Lock(), 0))
     _requeue_locks[job_id] = (lock, users + 1)
@@ -247,7 +254,7 @@ async def resume_pending_for_printer(session: AsyncSession, printer_id: int) -> 
     return out
 
 
-async def resume_pending(session_factory) -> list[int]:
+async def resume_pending(session_factory: async_sessionmaker[AsyncSession]) -> list[JobId]:
     """Startup recovery (GH #227): repack every failed part left pending by an interruption. Returns the job ids it tried;
     parts it could not repack yet (the project builder still starting) stay pending, so calling it again retries them."""
     async with session_factory() as session:
@@ -269,7 +276,7 @@ def _targets_of_job(configs: list[JobPrinterConfig], model_targets: list[JobMode
     return out
 
 
-async def requeue_parts(session: AsyncSession, source_job: Job, parts: dict[int, int], *, on_pack_jobs=None) -> list[int]:
+async def requeue_parts(session: AsyncSession, source_job: Job, parts: dict[int, int], *, on_pack_jobs: PackJobsHook | None = None) -> list[int]:
     """Pack `parts` ({project_item_id: quantity}) anew in their print group and queue the jobs, eligible on what `source_job` was.
     Returns the new job ids. Caller commits (the pack step commits as it goes, like generation)."""
     # Reached through the projects route module on purpose: requeueing repacks exactly as generation does, and the tests
@@ -303,7 +310,7 @@ async def requeue_parts(session: AsyncSession, source_job: Job, parts: dict[int,
         group = await session.get(ProjectGroup, group_id) or default
         group_packs, _, _ = await _plan_group_packs(session, group, items, targets, library)
         packs.extend(group_packs)
-    jobs, _ = await _queue_packs(session, proj, packs, constructor, allow_cached=False, save_slice=bool(source_job.save_slice),
+    jobs, _ = await _queue_packs(session, proj, packs, cast("ProjectConstructor", constructor), allow_cached=False, save_slice=bool(source_job.save_slice),
                                  on_pack_jobs=on_pack_jobs)
     return [j["id"] for j in jobs]
 
@@ -388,7 +395,7 @@ async def apply_clear_defaults(session: AsyncSession, printer: Printer) -> list[
     return applied
 
 
-async def resume_pending_with_retries(session_factory, *, attempts: int = 20, delay_s: float = 30.0, on_resumed=None) -> None:
+async def resume_pending_with_retries(session_factory: async_sessionmaker[AsyncSession], *, attempts: int = 20, delay_s: float = 30.0, on_resumed: Callable[[], None] | None = None) -> None:
     """The startup sweep (GH #227/#249): `resume_pending` until nothing is left, at most `attempts` passes `delay_s` apart
     (the project builder may still be starting). A pass that fails (e.g. a database error) is logged and retried, never
     the end of the sweep."""

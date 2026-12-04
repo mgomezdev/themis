@@ -2,6 +2,7 @@
 — what a plate cleared WITHOUT results is taken to mean — and pause_after_failed_prints (3; 0 = off), plate_clear_since (the upgrade time: older plates never get a default): a printer's queue is
 switched off after that many failed prints in a row, with printers.queue_paused_reason saying why. Idempotent."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 74
 name = "plate_clear_defaults"
@@ -15,11 +16,11 @@ _COLUMNS = (
 )
 
 
-async def _cols(conn, table):
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     fresh = "plate_clear_since" not in await _cols(conn, "queue_config")
     for table, col, ddl in _COLUMNS:
         if col not in await _cols(conn, table):
@@ -32,7 +33,7 @@ async def up(conn) -> None:
                            {"now": datetime.now(timezone.utc).isoformat()})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     for table, col, _ in _COLUMNS:
         if col in await _cols(conn, table):
             await conn.execute(text(f"ALTER TABLE {table} DROP COLUMN {col}"))

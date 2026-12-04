@@ -9,14 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from .provider import is_ref
+from typing import Any
 
 router = APIRouter(tags=["local_inventory"])
 
 
-@router.get("/weight-log", summary="Audit log of spool weight changes (newest first)",
+@router.get("/weight-log", summary="Audit log of spool weight changes (newest first)", response_model=None,
             dependencies=[Depends(require_scope("inventory:read"))])
 async def weight_log(spool_ref: str | None = None, limit: int = Query(default=100, ge=1, le=1000),
-                     session: AsyncSession = Depends(get_session)):
+                     session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
     if spool_ref is not None and not is_ref(spool_ref):
         return []
     where = "WHERE spool_id = :s" if spool_ref is not None else ""

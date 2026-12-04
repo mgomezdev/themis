@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ...models import InventorySpoolStatus, Job
+from ...models import InventorySpoolStatus, Job, JobPrinterConfig
 from ...plugins.capabilities.filament_inventory import TRACKS_WEIGHT, WRITE_WEIGHT
 from .. import filament_matching
 from . import events, outbox, provider, refs, snapshots, tasks
@@ -84,7 +84,7 @@ async def plan_completion(session: AsyncSession, *, job: Job, printer_id: int | 
     return Plan("enqueued", pid, spool_ref, job.id, printer_id, grams, source, attempt_id)
 
 
-def completion_uses(config, loaded: list | None, grams: float, breakdown: list | None, *,
+def completion_uses(config: JobPrinterConfig, loaded: list | None, grams: float, breakdown: list | None, *,
                     usage_by_slot: dict[int, float] | None = None) -> tuple[list[dict], list[str]]:
     """The spool deductions of one finished print and the notes for what could not be tracked: `([{"spool_ref", "grams"}], [note])`.
 
@@ -120,7 +120,7 @@ def completion_uses(config, loaded: list | None, grams: float, breakdown: list |
     return [{"spool_ref": r, "grams": g} for r, g in merged.items()], notes
 
 
-def snapshot_refs(config, loaded: list | None) -> list[str]:
+def snapshot_refs(config: JobPrinterConfig, loaded: list | None) -> list[str]:
     """The spool refs to snapshot at print start: those bound to the planned slots (DB only)."""
     out = []
     for u in filament_matching.plan_for(config, loaded):

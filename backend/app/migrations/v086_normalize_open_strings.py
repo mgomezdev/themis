@@ -9,17 +9,18 @@
 
 Data only; irreversible by design (the original out-of-set text is not kept), so `down` is a no-op."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 86
 name = "normalize_open_strings"
 data_only = True        # changes rows, not schema (tests/test_migrations.py skips such a migration when it looks for a schema rollback)
 
 
-async def _has(conn, table: str, column: str) -> bool:
+async def _has(conn: AsyncConnection, table: str, column: str) -> bool:
     return column in {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     if await _has(conn, "printer_alarms", "severity"):
         from ..services.abstract_printer_client import normalize_severity
         stored = [r[0] for r in (await conn.execute(text("SELECT DISTINCT severity FROM printer_alarms"))).fetchall()]
@@ -41,5 +42,5 @@ async def up(conn):
         await conn.execute(text(f"UPDATE maintenance_triggers SET unit = NULL WHERE trigger_type != 'calendar' AND {bad}"))
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     return None

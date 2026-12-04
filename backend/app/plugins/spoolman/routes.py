@@ -17,9 +17,10 @@ from ...models import InventoryConfig
 from ...services import catalog_service
 from ...services.inventory import config as inventory_config, provider as inventory_provider
 from ...services.inventory import sync as inventory_sync
-from ..host import plugin_host
+from ..host import plugin_host, CallResult
 from ..manifest import PluginError
 from ..capabilities.filament_inventory import CAPABILITY, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, InventoryProviderError
+from typing import Any
 
 router = APIRouter(prefix="/api/v1/spoolman", tags=["spoolman"])
 settings_router = APIRouter(prefix="/api/v1/settings/spoolman", tags=["settings"])
@@ -36,7 +37,7 @@ def _require_spoolman() -> None:
         raise HTTPException(status_code=409, detail="Spoolman is not the active inventory provider; use /api/v1/inventory")
 
 
-def _unavailable(result) -> HTTPException:
+def _unavailable(result: CallResult) -> HTTPException:
     return HTTPException(status_code=503, detail=inventory_provider.describe_failure(result)[1])
 
 
@@ -45,8 +46,9 @@ def _unavailable(result) -> HTTPException:
     summary="List Spoolman filaments",
     responses={503: {"description": "Spoolman not configured, disabled, or unreachable"}},
     dependencies=[Depends(require_scope("spoolman:read"))],
+    response_model=None,  # unmodelled passthrough: keeps the schema `{}` now that the return is annotated
 )
-async def get_filaments():
+async def get_filaments() -> list[Any]:
     """Fetch all filament definitions from the configured Spoolman instance."""
     _require_spoolman()
     result = await inventory_provider.call("list_materials")
@@ -60,8 +62,9 @@ async def get_filaments():
     summary="List Spoolman spools",
     responses={503: {"description": "Spoolman not configured, disabled, or unreachable"}},
     dependencies=[Depends(require_scope("spoolman:read"))],
+    response_model=None,  # unmodelled passthrough: keeps the schema `{}` now that the return is annotated
 )
-async def get_spools():
+async def get_spools() -> list[Any]:
     """Fetch all spool inventory from the configured Spoolman instance."""
     _require_spoolman()
     result = await inventory_provider.call("list_spools")
@@ -80,8 +83,9 @@ class SyncNowResponse(BaseModel):
     summary="Manually sync filaments and spools from Spoolman",
     responses={503: {"description": "Spoolman not configured, disabled, or unreachable"}},
     dependencies=[Depends(require_scope("spoolman:read"))],
+    response_model=None,  # unmodelled (allowlisted): keeps the schema `{}` now that the return is annotated
 )
-async def sync_now(session: AsyncSession = Depends(get_session)):
+async def sync_now(session: AsyncSession = Depends(get_session)) -> SyncNowResponse:
     """Re-fetch filaments and spools from Spoolman, confirming the connection.
     Records the outcome (success clears any previously shown error) so the
     status indicator and Spoolman settings page reflect this attempt too."""
@@ -108,7 +112,7 @@ class SyncStatusResponse(BaseModel):
     response_model=SyncStatusResponse,
     dependencies=[Depends(require_scope("spoolman:read"))],
 )
-async def get_sync_status():
+async def get_sync_status() -> SyncStatusResponse:
     """Never 503s, even when Spoolman is disabled/unconfigured — callers use
     `enabled` to decide whether to show anything at all."""
     return SyncStatusResponse(**inventory_sync.status(PLUGIN_ID))
@@ -123,8 +127,9 @@ class FilamentPatchBody(BaseModel):
     summary="Update filament OrcaSlicer profiles",
     responses={503: {"description": "Spoolman not configured, disabled, or unreachable"}},
     dependencies=[Depends(require_scope("spoolman:write"))],
+    response_model=None,  # unmodelled passthrough: keeps the schema `{}` now that the return is annotated
 )
-async def patch_filament(filament_id: int, body: FilamentPatchBody):
+async def patch_filament(filament_id: int, body: FilamentPatchBody) -> dict[str, Any]:
     """Write OrcaSlicer profile assignments back to a Spoolman filament's extra fields."""
     _require_spoolman()
     if not inventory_provider.has(PROFILE_LINKS_WRITE):
@@ -163,13 +168,13 @@ def _low_stock_out(row: InventoryConfig | None) -> LowStockConfig:
 
 @router.get("/low-stock", summary="Low-inventory alert thresholds", response_model=LowStockConfig,
             dependencies=[Depends(require_scope("spoolman:read"))])
-async def get_low_stock(session: AsyncSession = Depends(get_session)):
+async def get_low_stock(session: AsyncSession = Depends(get_session)) -> LowStockConfig:
     return _low_stock_out(await session.get(InventoryConfig, 1))
 
 
 @router.put("/low-stock", summary="Set low-inventory alert thresholds", response_model=LowStockConfig,
             dependencies=[Depends(require_scope("spoolman:write"))])
-async def put_low_stock(body: LowStockConfig, session: AsyncSession = Depends(get_session)):
+async def put_low_stock(body: LowStockConfig, session: AsyncSession = Depends(get_session)) -> LowStockConfig:
     """Takes effect at the next Spoolman sync. Raising a threshold alerts spools now below it; lowering one
     re-arms spools that are no longer below it."""
     row = await inventory_config.get_config(session)
@@ -206,7 +211,7 @@ def _spoolman_out() -> SpoolmanConfigOut:
 
 @settings_router.get("", response_model=SpoolmanConfigOut, summary="Get Spoolman config",
            dependencies=[Depends(require_scope("settings:read"))])
-async def get_spoolman_config():
+async def get_spoolman_config() -> SpoolmanConfigOut:
     """Spoolman integration settings: enabled flag, base URL, and whether an API key is set.
     The key itself never round-trips - omit `api_key` on PUT to leave it unchanged."""
     return _spoolman_out()
@@ -214,7 +219,7 @@ async def get_spoolman_config():
 
 @settings_router.put("", response_model=SpoolmanConfigOut, summary="Update Spoolman config",
            dependencies=[Depends(require_scope("settings:write"))])
-async def update_spoolman_config(body: SpoolmanConfigIn):
+async def update_spoolman_config(body: SpoolmanConfigIn) -> SpoolmanConfigOut:
     """Update Spoolman integration settings. Omitted fields (including `api_key`) are left
     unchanged; an empty string for `api_key` clears it. Enabling Spoolman makes it the active inventory provider."""
     settings: dict = {}
@@ -233,9 +238,9 @@ async def update_spoolman_config(body: SpoolmanConfigIn):
     return _spoolman_out()
 
 
-@settings_router.post("/test", summary="Test Spoolman connection",
+@settings_router.post("/test", summary="Test Spoolman connection", response_model=None,
             dependencies=[Depends(require_scope("settings:write"))])
-async def test_spoolman_connection(body: SpoolmanConfigIn):
+async def test_spoolman_connection(body: SpoolmanConfigIn) -> dict[str, Any]:
     """Verify connectivity to Spoolman. Uses the supplied URL/key if provided,
     falling back to the saved config. Returns `{ok, version}` or `{ok, message}`.
     If the catalog is warm and stale UUIDs are detected in Spoolman filaments,

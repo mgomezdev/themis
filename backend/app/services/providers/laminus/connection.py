@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..slicing import SlicingProviderError
 from .sidecar_client import DEFAULT_POLL_TIMEOUT_S, DEFAULT_REQUEST_TIMEOUT_S
+from .adapter import LaminusSlicingProvider
+from .constructor import LaminusProjectConstructor
+from .producer import LaminusGcodeProducer
 
 DEFAULT_HEALTH_TIMEOUT_S = 5.0
 PLUGIN_VERSION = "1.0.0"      # keep equal to the manifest version (tests pin it)
@@ -74,7 +77,7 @@ class LaminusConnection:
         self.request_timeout_s = settings.request_timeout_s or DEFAULT_REQUEST_TIMEOUT_S
         self.poll_timeout_s = settings.poll_timeout_s or DEFAULT_POLL_TIMEOUT_S
 
-    def slicing_provider(self, url: str | None = None):
+    def slicing_provider(self, url: str | None = None) -> LaminusSlicingProvider | None:
         """The adapter for `url` (default: the configured one) carrying this plugin's options; None while unconfigured."""
         url = url or self.url
         if not url:
@@ -82,7 +85,7 @@ class LaminusConnection:
         from .adapter import LaminusSlicingProvider
         return LaminusSlicingProvider(url, request_timeout_s=self.request_timeout_s, poll_timeout_s=self.poll_timeout_s)
 
-    def gcode_producer(self, url: str | None = None):
+    def gcode_producer(self, url: str | None = None) -> LaminusGcodeProducer | None:
         """The neutral `GcodeProducer` (BIZ-291) over this plugin's adapter; None while unconfigured."""
         slicing = self.slicing_provider(url)
         if slicing is None:
@@ -90,7 +93,7 @@ class LaminusConnection:
         from .producer import LaminusGcodeProducer
         return LaminusGcodeProducer(slicing, version=PLUGIN_VERSION)
 
-    def project_constructor(self, url: str | None = None):
+    def project_constructor(self, url: str | None = None) -> LaminusProjectConstructor | None:
         """The neutral `ProjectConstructor` (`3mf.construct`, BIZ-296) for `url` (default: the configured one); None while unconfigured."""
         url = url or self.url
         if not url:

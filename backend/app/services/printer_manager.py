@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Any, Callable
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from .abstract_printer_client import AbstractPrinterClient
 from .events import event_bus
@@ -107,7 +107,7 @@ class PrinterManager:
     def is_configured(self, printer_id: PrinterId) -> bool:
         return printer_id not in self._unconfigured
 
-    async def mark_configured(self, printer_id: PrinterId, session_factory=None, *, broadcast: bool = True,
+    async def mark_configured(self, printer_id: PrinterId, session_factory: async_sessionmaker[AsyncSession] | None = None, *, broadcast: bool = True,
                               still_current: Callable[[object], bool] | None = None) -> bool:
         """A connection succeeded: persist `configured`, clear the last error, and tell the UI. `still_current(printer)` is
         checked against the committed row under the write lock; when it says the success is stale, nothing changes (False)."""
@@ -147,7 +147,7 @@ class PrinterManager:
                 logger.exception("Broadcasting that printer %s is configured failed", printer_id)
         return True
 
-    async def connect_all_enabled_printers(self, session_factory) -> None:
+    async def connect_all_enabled_printers(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         if not session_factory:
             return
         from . import printer_setup, printer_ownership
@@ -307,7 +307,7 @@ class PrinterManager:
         state["awaiting_plate_clear"] = self.is_awaiting_plate_clear(printer_id)
         return state
 
-    async def on_state_change(self, printer_id: PrinterId, vendor_state) -> None:
+    async def on_state_change(self, printer_id: PrinterId, vendor_state: object) -> None:
         edge, was_dead = self.sample_connectivity(printer_id)
         if edge == "online" and self._on_connectivity is not None:
             try:
@@ -347,7 +347,7 @@ class PrinterManager:
         except Exception:
             logger.exception("Alarm update failed for printer %s", printer_id)
 
-    async def on_print_complete(self, printer_id: PrinterId, vendor_state) -> None:
+    async def on_print_complete(self, printer_id: PrinterId, vendor_state: object) -> None:
         self.set_awaiting_plate_clear(printer_id, True)
         if self._session_factory:
             async with self._session_factory() as session:
@@ -423,13 +423,13 @@ class PrinterManager:
         if loop is None:
             logger.warning("connect_printer called before set_loop — callbacks will be disabled")
 
-        async def _on_state(state):
+        async def _on_state(state: object) -> None:
             await event_bus.publish(PrinterStateChanged(printer_id=printer_id, state=state))
 
-        async def _on_complete(state):
+        async def _on_complete(state: object) -> None:
             await event_bus.publish(PrintCompleted(printer_id=printer_id, state=state))
 
-        async def _on_filaments(trays):
+        async def _on_filaments(trays: list[dict[str, Any]]) -> None:
             await event_bus.publish(FilamentsChanged(printer_id=printer_id, slots=trays))
 
         # Assign async functions directly — clients call run_coroutine_threadsafe on them
@@ -437,7 +437,7 @@ class PrinterManager:
         client._on_print_complete = _on_complete
         if hasattr(client, "_on_filament_change"):
             client._on_filament_change = _on_filaments
-        async def _on_topology():
+        async def _on_topology() -> None:
             await self.on_topology_change(printer_id)
         client.subscribe_topology(_on_topology)
         client.connect(loop=loop)

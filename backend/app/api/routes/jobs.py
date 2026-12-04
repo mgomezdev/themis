@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -34,6 +34,7 @@ from ..schemas.jobs import (
     JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
 )
 from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -620,7 +621,7 @@ async def check_overrides(
     return _inspection_json(inspection)
 
 
-async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[int | None, str]:
+async def _names_by_id(session: AsyncSession, model: type[Any], ids: Iterable[int | None], column: Any = None) -> dict[int | None, str]:
     """`{id: name}` for the rows of `model` among `ids` (None/absent ids are skipped), in one query."""
     wanted = {i for i in ids if i is not None}
     if not wanted:
