@@ -22,8 +22,8 @@ class FleetPrinterOut(OpenModel):
     config_error: str | None
     awaiting_plate_clear: bool
     no_snapshots_while_idle: bool
-    quiet_start: str | None
-    quiet_end: str | None
+    schedule_id: int | None        # BIZ-403: the availability schedule switching its queue on/off (None = always available)
+    schedule_paused: bool          # a person switched the queue off: schedule events are ignored until resumed
     loaded_filaments: list[JsonValue]
     topology: JsonObject | None
     topology_revision: int

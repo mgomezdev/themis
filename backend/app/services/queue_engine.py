@@ -18,6 +18,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import (
+    AvailabilitySchedule,
     GcodeFile,
     Job,
     JobPrinterConfig,
@@ -36,7 +37,7 @@ from .providers.contract import CancelToken, NothingFits
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
-from . import filament_matching, pools, scheduling, bed_requirement, timeblocks
+from . import filament_matching, pools, bed_requirement, schedules, timeblocks
 from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
@@ -413,7 +414,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             # Wake on an explicit event (new job, print complete, ...) OR after the
             # configurable check interval, whichever comes first.
             interval = await self._check_interval_seconds()
-            interval = min(interval, await self._seconds_until_next_schedule())
+            interval = min(interval, await self._seconds_until_next_schedule(), await self._seconds_until_next_availability_event())
             dead_wait = self._mgr.seconds_until_next_dead(await self._dead_after_minutes())
             if isinstance(dead_wait, (int, float)):
                 interval = min(interval, dead_wait)           # a printer crossing its offline cutoff is acted on when it happens
@@ -438,6 +439,44 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             logger.exception("Failed to read next scheduled start")
         return float("inf")
 
+    async def _scheduled_printers(self, session: AsyncSession) -> list[tuple[Printer, AvailabilitySchedule]]:
+        rows = await session.execute(
+            select(Printer, AvailabilitySchedule).join(AvailabilitySchedule, AvailabilitySchedule.id == Printer.schedule_id)
+            .where(Printer.schedule_paused.is_(False)))
+        return [(p, s) for p, s in rows.all()]
+
+    async def _availability_pass(self) -> None:
+        """BIZ-403: fire each scheduled printer's due availability event (switch its queue on/off), catching up events missed
+        while Themis was down: only the latest one since the last applied event matters (they alternate)."""
+        now = schedules.utcnow()
+        async with self._factory() as session:
+            tz = await schedules.themis_zone(session)
+            for printer, schedule in await self._scheduled_printers(session):
+                if printer.schedule_last_event_at is None:          # never attached through the API: start from now
+                    printer.schedule_last_event_at = now.isoformat()
+                    continue
+                event = schedules.latest_event(schedule, tz, datetime.fromisoformat(printer.schedule_last_event_at), now)
+                if event is None:
+                    continue
+                printer.schedule_last_event_at = event.at.isoformat()
+                if schedules.apply_state(printer, schedule, event.queue_on):
+                    logger.info("Printer %s queue %s by schedule %r", printer.id, "on" if event.queue_on else "off", schedule.name)
+            await session.commit()
+
+    async def _seconds_until_next_availability_event(self) -> float:
+        """Seconds until the next schedule event of any scheduled, unpaused printer, so it fires on time (floor 1s)."""
+        try:
+            async with self._factory() as session:
+                tz = await schedules.themis_zone(session)
+                now = schedules.utcnow()
+                pairs = await self._scheduled_printers(session)
+                if pairs:
+                    nxt = min(schedules.next_event(s, tz, now).at for _, s in pairs)
+                    return max(1.0, (nxt - now).total_seconds())
+        except Exception:
+            logger.exception("Failed to read the next availability event")
+        return float("inf")
+
     async def _check_interval_seconds(self) -> float:
         minutes = _DEFAULT_CHECK_MINUTES
         try:
@@ -450,6 +489,10 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         return max(1, minutes) * 60.0
 
     async def _process_queue(self) -> None:
+        try:
+            await self._availability_pass()
+        except Exception:
+            logger.exception("Queue engine error applying availability schedules")
         await self._liveness_pass()
         await self._reconcile_printing_jobs()
         all_ids = sorted(self._mgr.get_all_printer_ids())
@@ -461,8 +504,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             try:
                 async with self._factory() as session:
                     printer = await session.get(Printer, printer_id)
-                    if (printer is None or not printer.queue_on or printer.awaiting_plate_clear
-                            or scheduling.in_quiet_hours(printer.quiet_start, printer.quiet_end)):
+                    if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
                         continue
                     if not await self._try_resume_sliced_job(session, printer_id):
                         await self._try_claim_for_printer(session, printer_id)

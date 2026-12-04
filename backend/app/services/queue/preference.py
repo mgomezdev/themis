@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import Job, JobPrinterConfig, Printer, ProjectGroup, UploadedFile
-from .. import filament_matching, gcode_eligibility, scheduling, slicer_intent
+from .. import filament_matching, gcode_eligibility, slicer_intent
 from ..library_scanner import is_presliced_file
 from ...enums import JobStatus
 
@@ -30,7 +30,7 @@ async def defer(engine: QueueEngine, session: AsyncSession, job: Job, printer: P
     if current == 0:
         return False
     # A busy preferred printer never delays an idle fallback. Readiness alone is not
-    # enough: filament, default process, bed, quiet hours and file compatibility count too.
+    # enough: filament, default process, bed and file compatibility count too.
     import app.services.queue_engine as qe
     rows = (await session.execute(select(JobPrinterConfig,Printer).join(Printer,Printer.id == JobPrinterConfig.printer_id)
         .where(JobPrinterConfig.job_id == job.id))).all()
@@ -42,8 +42,6 @@ async def defer(engine: QueueEngine, session: AsyncSession, job: Job, printer: P
         if not candidate.enabled or not candidate.queue_on or not candidate.configured or config.slice_failed:
             continue
         if not engine._mgr.is_printer_ready(candidate.id) or candidate.id in engine._pool_busy.values():
-            continue
-        if scheduling.in_quiet_hours(candidate.quiet_start,candidate.quiet_end):
             continue
         if (await session.execute(select(Job.id).where(Job.assigned_printer_id == candidate.id,
             Job.status.in_([JobStatus.SLICING,JobStatus.SLICED,JobStatus.UPLOADING,JobStatus.PRINTING,JobStatus.PAUSED])).limit(1))).first():
@@ -86,7 +84,7 @@ async def defer_pool(engine: QueueEngine, session: AsyncSession, group: ProjectG
             continue
         if not candidate.enabled or not candidate.queue_on or not candidate.configured or not engine._mgr.is_printer_ready(candidate.id):
             continue
-        if candidate.id in engine._pool_busy.values() or scheduling.in_quiet_hours(candidate.quiet_start,candidate.quiet_end):
+        if candidate.id in engine._pool_busy.values():
             continue
         # A printer taken out of the queue by its waivers packs nothing: nobody waits for it.
         waived = await qe.part_waivers.waived_keys(session,candidate.id)

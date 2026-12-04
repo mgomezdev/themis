@@ -43,8 +43,8 @@ class PrinterOut(ApiModel):
     bed_x_mm: Number
     bed_y_mm: Number
     bed_z_mm: Number | None
-    quiet_start: str | None
-    quiet_end: str | None
+    schedule_id: int | None        # BIZ-403: the availability schedule switching its queue on/off (None = always available)
+    schedule_paused: bool          # a person switched the queue off: schedule events are ignored until resumed
     machine_rate_per_hour: Number | None
     preferred_slicer_plugin_id: str | None
     slice_overrides: JsonObject

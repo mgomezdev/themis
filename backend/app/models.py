@@ -50,9 +50,12 @@ class Printer(Base):
     bed_y_mm: Mapped[float] = mapped_column(Float, default=256.0)
     # BIZ-363: build height for the Review fit check; NULL = the machine profile's printable height, else unknown.
     bed_z_mm: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    # Server-local 'HH:MM' window in which this printer won't start new jobs (wraps midnight); both or neither.
-    quiet_start: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
-    quiet_end: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
+    # BIZ-403: the availability schedule whose start/end events switch this printer's queue on/off (services/schedules.py);
+    # `schedule_paused` = a person switched the queue off, so events are ignored until they resume it; the last event applied
+    # (UTC ISO) is how missed events are caught up after a restart.
+    schedule_id: Mapped[Optional[int]] = mapped_column(ForeignKey("availability_schedules.id", ondelete="SET NULL"), nullable=True)
+    schedule_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    schedule_last_event_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     lifetime_job_count: Mapped[int] = mapped_column(Integer, default=0)
     lifetime_print_seconds: Mapped[int] = mapped_column(Integer, default=0)
     # Per-printer override of the shop-wide machine rate ($ per hour of print time); null = use the shop rate.
@@ -451,6 +454,8 @@ class QueueConfig(Base):
     # Slicing cache (BIZ-191): True = automatic reuse reslices a cached version whose presets/slicer changed since it
     # was sliced; False = it is still printed (flagged stale), pinning a known-good print across profile updates.
     slice_cache_use_latest_settings: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # BIZ-403: IANA timezone for availability schedules and priority timeblocks (was the server-local clock).
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
 
 
 class CostConfig(Base):
@@ -1162,4 +1167,16 @@ class Timeblock(Base):
     end_time: Mapped[str] = mapped_column(String(5))
     long_job_minutes: Mapped[int] = mapped_column(Integer, default=240, server_default="240")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    created_at: Mapped[str] = mapped_column(String(32))
+
+
+class AvailabilitySchedule(Base):
+    """A daily window (Themis timezone; end < start wraps midnight) in which assigned printers take queue work (BIZ-403). Its
+    start/end are events that switch each assigned printer's queue processing on/off once (services/schedules.py)."""
+    __tablename__ = "availability_schedules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    start_time: Mapped[str] = mapped_column(String(5))
+    end_time: Mapped[str] = mapped_column(String(5))
     created_at: Mapped[str] = mapped_column(String(32))
