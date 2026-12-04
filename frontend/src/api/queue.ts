@@ -1,6 +1,7 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam, parseFrame } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
+import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
 import type { Closeout, PlateResults } from './printers';
 import type { FileId, JobId, OrderId, PrinterId, ProjectId, ProjectItemId } from './ids';
@@ -338,16 +339,16 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
     // After a reconnect, refetch: frames sent while the socket was down are gone.
     return openLiveSocket((e) => {
       try {
-        const msg = parseFrame(e) as { type: string; data: unknown };
+        const msg = parseWsMessage(e);
         if (msg.type === 'queue_update' && Array.isArray(msg.data)) {
           // Merge status/position updates so enriched fields (materials, eligible_printers) survive
-          const updates = msg.data as Array<{ id: JobId; status: ApiJob['status']; queue_position: number | null }>;
+          const updates = msg.data;
           setJobs(prev => {
             const prevMap = new Map(prev.map(j => [j.id, j]));
             return updates.map(u => ({ ...(prevMap.get(u.id) ?? {} as ApiJob), ...u }));
           });
         } else if (msg.type === 'job_update') {
-          const update = msg.data as ApiJob;
+          const update = msg.data as ApiJob;   // a partial job (id, status, printer, position, project): merged over the row, or added as sent if new
           setJobs(prev => {
             const idx = prev.findIndex(j => j.id === update.id);
             if (update.status === 'cancelled' || update.status === 'complete') {

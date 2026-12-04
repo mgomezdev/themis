@@ -32926,6 +32926,648 @@
           "machine_presets"
         ],
         "title": "RescanOut"
+      },
+      "WsAlarmsChangedMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "alarms_changed",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsPrinterRef"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsAlarmsChangedMessage",
+        "type": "object"
+      },
+      "WsJobRef": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer",
+            "x-id-kind": "job"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "WsJobRef",
+        "type": "object"
+      },
+      "WsJobUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "assigned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Printer Id"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "project"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "assigned_printer_id",
+          "queue_position",
+          "project_id"
+        ],
+        "title": "WsJobUpdate",
+        "type": "object"
+      },
+      "WsJobUpdateMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "job_update",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsJobUpdate"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsJobUpdateMessage",
+        "type": "object"
+      },
+      "WsJobUpdatedMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "job_updated",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsJobRef"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsJobUpdatedMessage",
+        "type": "object"
+      },
+      "WsPlateClearRequiredMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "plate_clear_required",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsPrinterRef"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsPlateClearRequiredMessage",
+        "type": "object"
+      },
+      "WsPrinterConfigured": {
+        "additionalProperties": false,
+        "properties": {
+          "printer_id": {
+            "title": "Printer Id",
+            "type": "integer",
+            "x-id-kind": "printer"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "config_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Error"
+          }
+        },
+        "required": [
+          "printer_id",
+          "configured",
+          "config_error"
+        ],
+        "title": "WsPrinterConfigured",
+        "type": "object"
+      },
+      "WsPrinterConfiguredMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "printer_configured",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsPrinterConfigured"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsPrinterConfiguredMessage",
+        "type": "object"
+      },
+      "WsPrinterRef": {
+        "additionalProperties": false,
+        "properties": {
+          "printer_id": {
+            "title": "Printer Id",
+            "type": "integer",
+            "x-id-kind": "printer"
+          }
+        },
+        "required": [
+          "printer_id"
+        ],
+        "title": "WsPrinterRef",
+        "type": "object"
+      },
+      "WsPrinterState": {
+        "additionalProperties": true,
+        "description": "A printer's live telemetry (the client's normalized state): only `id` is guaranteed. A vendor adds keys of its own, which\npass through. The frontend merges it into the fleet row it already holds.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer",
+            "x-id-kind": "printer"
+          },
+          "printer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Printer Type"
+          },
+          "connected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Connected"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "State"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Progress"
+          },
+          "remaining_time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Remaining Time"
+          },
+          "layer_num": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Layer Num"
+          },
+          "total_layers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total Layers"
+          },
+          "temperatures": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Temperatures"
+          },
+          "capabilities": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capabilities"
+          },
+          "current_print": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Current Print"
+          },
+          "fan_model": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fan Model"
+          },
+          "fan_aux": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fan Aux"
+          },
+          "fan_box": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fan Box"
+          },
+          "speed_factor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Speed Factor"
+          },
+          "klippy_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Klippy State"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cover Url"
+          },
+          "awaiting_plate_clear": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Awaiting Plate Clear"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "WsPrinterState",
+        "type": "object"
+      },
+      "WsPrinterStateMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "printer_state",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsPrinterState"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsPrinterStateMessage",
+        "type": "object"
+      },
+      "WsPrinterTopology": {
+        "additionalProperties": false,
+        "description": "A topology refresh finished: `topology` + `revision` on success, `error` + `revision` when it failed.",
+        "properties": {
+          "printer_id": {
+            "title": "Printer Id",
+            "type": "integer",
+            "x-id-kind": "printer"
+          },
+          "topology": {
+            "$ref": "#/components/schemas/JsonValue",
+            "default": null
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "printer_id",
+          "revision"
+        ],
+        "title": "WsPrinterTopology",
+        "type": "object"
+      },
+      "WsPrinterTopologyMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "printer_topology",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WsPrinterTopology"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsPrinterTopologyMessage",
+        "type": "object"
+      },
+      "WsQueueEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "queue_position"
+        ],
+        "title": "WsQueueEntry",
+        "type": "object"
+      },
+      "WsQueueUpdateMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "queue_update",
+            "title": "Type",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WsQueueEntry"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "WsQueueUpdateMessage",
+        "type": "object"
+      },
+      "WsMessage": {
+        "title": "WsMessage",
+        "description": "A frame of the live /ws feed.",
+        "discriminator": {
+          "mapping": {
+            "alarms_changed": "#/components/schemas/WsAlarmsChangedMessage",
+            "job_update": "#/components/schemas/WsJobUpdateMessage",
+            "job_updated": "#/components/schemas/WsJobUpdatedMessage",
+            "plate_clear_required": "#/components/schemas/WsPlateClearRequiredMessage",
+            "printer_configured": "#/components/schemas/WsPrinterConfiguredMessage",
+            "printer_state": "#/components/schemas/WsPrinterStateMessage",
+            "printer_topology": "#/components/schemas/WsPrinterTopologyMessage",
+            "queue_update": "#/components/schemas/WsQueueUpdateMessage"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WsPrinterStateMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsPlateClearRequiredMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsPrinterConfiguredMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsPrinterTopologyMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsAlarmsChangedMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsJobUpdatedMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsJobUpdateMessage"
+          },
+          {
+            "$ref": "#/components/schemas/WsQueueUpdateMessage"
+          }
+        ]
       }
     },
     "securitySchemes": {

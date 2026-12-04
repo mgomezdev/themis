@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 from ..database import get_session
+from .schemas.ws import ws_payload
 
 logger = logging.getLogger("app.websocket")
 
@@ -38,7 +39,7 @@ class ConnectionManager:
         ]
 
     async def broadcast(self, event_type: str, data: Any) -> None:
-        payload = {"type": event_type, "data": data}
+        payload = ws_payload(event_type, data)
         required_scope = EVENT_SCOPE_MAP.get(event_type)
         dead = []
         for ws, scopes in self.active_connections:

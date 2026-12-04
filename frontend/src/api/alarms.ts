@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText, parseFrame } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { parseWsMessage } from './wsMessages';
 import type { Schemas } from './schemaTypes';
 import type { PrinterId } from './ids';
 
@@ -54,7 +55,7 @@ export function useAlarmFeed<T>(load: () => Promise<T>, initial: T): [T, () => v
 
   useEffect(() => openLiveSocket((e) => {
     try {
-      if ((parseFrame(e) as { type?: string }).type === 'alarms_changed') refetch();
+      if (parseWsMessage(e).type === 'alarms_changed') refetch();
     } catch { /* ignore malformed frames */ }
   }, refetch), [refetch]);
 
