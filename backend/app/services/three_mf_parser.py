@@ -6,6 +6,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
+from collections.abc import Iterable
 
 _RELS_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 _START_PART_TYPE = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
@@ -76,7 +77,7 @@ _PLATE_PNG_RE = re.compile(r"Metadata/plate_(\d+)\.png$")
 _GLOBAL_THUMBNAILS = ("Metadata/thumbnail.png", "Metadata/preview.png")
 
 
-def plate_thumbnail_member(names, plate_number: int) -> str | None:
+def plate_thumbnail_member(names: Iterable[str], plate_number: int) -> str | None:
     """Zip member holding a plate's thumbnail: its own `Metadata/plate_N.png`, else the file-wide
     `Metadata/thumbnail.png`, else `Metadata/preview.png` (PrusaSlicer / eufyMake carry only a global one). None if absent."""
     own = f"Metadata/plate_{plate_number}.png"

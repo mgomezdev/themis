@@ -8,7 +8,7 @@ class GcodeControls:
             ...
 
     @property
-    def gcode_supported(self):
+    def gcode_supported(self) -> bool:
         return True
 
     def home(self) -> bool:

@@ -17,6 +17,7 @@ Recombining partial "together" bundles across sets is not done (deferred in the 
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import inspect as sa_inspect, select, update
@@ -33,15 +34,15 @@ _GROUP_SKIP = {"id", "project_id", "name", "sort_order", "is_default", "queue_po
 _TARGET_SKIP = {"id", "group_id"}
 
 
-def _columns(model) -> list[str]:
+def _columns(model: type) -> list[str]:
     return [c.key for c in sa_inspect(model).mapper.column_attrs]
 
 
-def _copy(src, model, skip: set[str]) -> dict:
+def _copy(src: object, model: type, skip: set[str]) -> dict[str, Any]:
     return {k: getattr(src, k) for k in _columns(model) if k not in skip}
 
 
-def _shared(values: list):
+def _shared(values: list[Any]) -> Any:
     """The one value every source has, else None."""
     return values[0] if values and all(v == values[0] for v in values) else None
 

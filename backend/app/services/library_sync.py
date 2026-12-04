@@ -10,17 +10,21 @@ from datetime import datetime, timezone
 from sqlalchemy import update
 from sqlalchemy.dialects.sqlite import insert
 
+from ..database import rows_affected
 from ..models import LibraryCatalogSchedule
 from ..plugins import providers_of
 from ..plugins.capabilities.library_source import CAPABILITY
 from .library_catalog import CatalogSyncBusy, CatalogSyncError, sync_catalog
+from typing import Any
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from ..plugins.host import PluginHost
 
 POLL_SECONDS = 60
 DEFAULT_INTERVAL_MINUTES = 60
 logger = logging.getLogger("app")
 
 
-def interval_seconds(host, provider):
+def interval_seconds(host: PluginHost, provider: str) -> int:
     minutes = host.settings(provider).get(
         "sync_interval_minutes", DEFAULT_INTERVAL_MINUTES
     )
@@ -33,7 +37,7 @@ def interval_seconds(host, provider):
     return minutes * 60
 
 
-async def _defer(factory, provider, due):
+async def _defer(factory: async_sessionmaker[AsyncSession], provider: str, due: float) -> None:
     async with factory() as session:
         await session.execute(
             insert(LibraryCatalogSchedule)
@@ -45,7 +49,7 @@ async def _defer(factory, provider, due):
         await session.commit()
 
 
-async def synchronize(factory, host, provider):
+async def synchronize(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str) -> dict[str, Any]:
     """One health-recording path for manual and scheduled sync; no source writes."""
     try:
         result = await sync_catalog(factory, host, provider)
@@ -65,7 +69,7 @@ async def synchronize(factory, host, provider):
     return result
 
 
-async def sync_due(factory, host, provider):
+async def sync_due(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str) -> bool:
     interval = interval_seconds(host, provider)
     if interval == 0 or host.active_for(CAPABILITY, provider) is None:
         return False
@@ -86,7 +90,7 @@ async def sync_due(factory, host, provider):
             .values(next_due_at=claimed_due)
         )
         await session.commit()
-        if claim.rowcount != 1:
+        if rows_affected(claim) != 1:
             return False
     try:
         await synchronize(factory, host, provider)
@@ -110,22 +114,22 @@ async def sync_due(factory, host, provider):
 
 
 class LibrarySyncLoop:
-    def __init__(self):
+    def __init__(self) -> None:
         self._task = None
 
-    async def start(self, factory, host):
+    async def start(self, factory: async_sessionmaker[AsyncSession], host: PluginHost) -> None:
         if self._task is None:
             self._task = asyncio.create_task(
                 self._loop(factory, host), name="library-catalog-sync"
             )
 
-    async def stop(self):
+    async def stop(self) -> None:
         if self._task is not None:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             self._task = None
 
-    async def _run_source(self, factory, host, provider):
+    async def _run_source(self, factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str) -> None:
         try:
             await sync_due(factory, host, provider)
         except asyncio.CancelledError:
@@ -133,7 +137,7 @@ class LibrarySyncLoop:
         except Exception:
             logger.exception("Library catalog scheduled sync failed for %s", provider)
 
-    async def _loop(self, factory, host):
+    async def _loop(self, factory: async_sessionmaker[AsyncSession], host: PluginHost) -> None:
         workers = {}
         try:
             while True:

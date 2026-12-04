@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+from collections.abc import Callable
+from typing import Any
 from dataclasses import dataclass, field
 
 from .abstract_printer_client import DiscoveredPrinter
@@ -145,6 +147,6 @@ async def scan(
     return result
 
 
-def _base_discover():
+def _base_discover() -> Callable[..., Any]:
     from .abstract_printer_client import AbstractPrinterClient
     return AbstractPrinterClient.discover_host.__func__            # type: ignore[attr-defined]

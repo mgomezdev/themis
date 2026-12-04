@@ -32,7 +32,7 @@ from .print_artifacts import required_output
 from .printer_manager import PrinterManager
 from .providers.slicing import effective_provider_id, get_format_provider, slicing_provider_for
 from .slice_resolution import PrinterView, resolve_slicing
-from .providers.contract import CancelToken, NothingFits
+from .providers.contract import CancelToken, NothingFits, ProjectConstructor
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
@@ -52,6 +52,7 @@ from .queue.events import EventsMixin
 from .queue import preference
 from ..enums import JobStatus
 from ..ids import JobId, PrinterId
+from ..models import ProjectGroup
 
 # Collaborators the mixins call as `_qe.<name>` rather than importing themselves: tests swap them out on THIS module
 # (`patch("app.services.queue_engine.notify")`), so this is the one place they are looked up.
@@ -666,7 +667,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         )
         await self._broadcast_job(job_id)
 
-    async def _pool_turn(self, session: AsyncSession, group, printer: Printer, conflicts) -> bool:
+    async def _pool_turn(self, session: AsyncSession, group: ProjectGroup, printer: Printer, conflicts: AbstractSet[int]) -> bool:
         """Start packing `printer`'s next plate from pool `group`, unless it is busy, backing off, has nothing this printer can
         take, or already found nothing fits this printer's bed for the same parts. True = started (the claim stops here)."""
         gid = group.id
@@ -719,7 +720,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:                              # noqa: BLE001 - bookkeeping never breaks the caller's failure handling
             logger.warning("pool plate %s: could not note the drop", job_id, exc_info=True)
 
-    async def _pack_pool_plate(self, gid: int, printer_id: PrinterId, constructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
+    async def _pack_pool_plate(self, gid: int, printer_id: PrinterId, constructor: ProjectConstructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
         job_id = None
         try:
             job_id = await pools.pack_plate(self._factory, gid, printer_id, constructor, skip_items=skip)

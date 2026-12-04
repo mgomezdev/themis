@@ -63,7 +63,7 @@ def _http(exc: CatalogUnavailable) -> HTTPException:
     },
     dependencies=[Depends(require_scope("laminus:read"))],
 )
-async def get_laminus_catalog():
+async def get_laminus_catalog() -> Response:
     """Return the full machine/process/filament catalog as JSON (served from the
     Themis-side cache; the sidecar is only contacted if the cache is cold)."""
     cached = catalog_service.cached_bytes()

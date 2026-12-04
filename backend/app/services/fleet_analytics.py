@@ -60,7 +60,7 @@ class _Bucket:
     cost: float = 0.0
     cost_jobs: int = 0
 
-    def add(self, job) -> None:
+    def add(self, job: Job) -> None:
         if job.status == JobStatus.COMPLETE:
             self.completed += 1
             self.seconds += job.actual_seconds or 0
@@ -74,7 +74,7 @@ class _Bucket:
             self.cancelled += 1
 
 
-def _job_material_grams(job, config) -> list[tuple[str, float]]:
+def _job_material_grams(job: Job, config: JobPrinterConfig | None) -> list[tuple[str, float]]:
     """(material, grams) pairs for one completed job."""
     config_material = None
     if config is not None:

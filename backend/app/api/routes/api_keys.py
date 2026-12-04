@@ -10,6 +10,7 @@ from ...database import get_session
 from ...models import ApiKey
 from ...services.api_key_service import generate_key, hash_key
 from ..schemas.api_keys import ApiKeyCreatedOut, ApiKeyDeletedOut, ApiKeyOut
+from typing import Any
 
 router = APIRouter(prefix="/api/v1/api-keys", tags=["api-keys"])
 
@@ -50,7 +51,7 @@ class ApiKeyCreate(BaseModel):
 
 
 @router.get("", response_model=list[ApiKeyOut], dependencies=[Depends(require_scope("apikeys:read"))])
-async def list_keys(session: AsyncSession = Depends(get_session)):
+async def list_keys(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
     rows = (await session.execute(
         select(ApiKey).where(ApiKey.customer_id.is_(None), ApiKey.admin_session.is_(False)).order_by(ApiKey.created_at.desc())
     )).scalars().all()
@@ -58,12 +59,12 @@ async def list_keys(session: AsyncSession = Depends(get_session)):
 
 
 @router.get("/scopes", response_model=list[str], dependencies=[Depends(require_scope("apikeys:read"))])
-async def get_scopes():
+async def get_scopes() -> list[str]:
     return sorted(SCOPES)
 
 
 @router.post("", response_model=ApiKeyCreatedOut, dependencies=[Depends(require_scope("apikeys:write"))])
-async def create_key(body: ApiKeyCreate, session: AsyncSession = Depends(get_session)):
+async def create_key(body: ApiKeyCreate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     scopes = body.scopes
     if not scopes:
         raise HTTPException(400, "At least one scope is required")
@@ -83,7 +84,7 @@ async def create_key(body: ApiKeyCreate, session: AsyncSession = Depends(get_ses
 
 
 @router.post("/{key_id}/revoke", response_model=ApiKeyOut)
-async def revoke_key(key_id: int, session: AsyncSession = Depends(get_session), current_key: ApiKey | None = Depends(require_scope("apikeys:write"))):
+async def revoke_key(key_id: int, session: AsyncSession = Depends(get_session), current_key: ApiKey | None = Depends(require_scope("apikeys:write"))) -> dict[str, Any]:
     if current_key and current_key.id == key_id:
         raise HTTPException(400, "Cannot revoke your own API key")
     row = await _get_or_404(session, key_id)
@@ -96,7 +97,7 @@ async def revoke_key(key_id: int, session: AsyncSession = Depends(get_session), 
 
 
 @router.delete("/{key_id}", response_model=ApiKeyDeletedOut)
-async def delete_key(key_id: int, session: AsyncSession = Depends(get_session), current_key: ApiKey | None = Depends(require_scope("apikeys:write"))):
+async def delete_key(key_id: int, session: AsyncSession = Depends(get_session), current_key: ApiKey | None = Depends(require_scope("apikeys:write"))) -> dict[str, bool]:
     if current_key and current_key.id == key_id:
         raise HTTPException(400, "Cannot delete your own API key")
     row = await _get_or_404(session, key_id)

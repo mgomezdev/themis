@@ -123,7 +123,7 @@ class CameraHub:
                 self._close(stream)
 
     @staticmethod
-    def _offer(q: asyncio.Queue, item) -> None:
+    def _offer(q: asyncio.Queue[bytes | None], item: bytes | None) -> None:
         while True:
             try:
                 q.put_nowait(item)
@@ -140,7 +140,7 @@ class CameraHub:
         if stream.task and not stream.task.done():
             stream.task.cancel()
 
-    async def _pump(self, stream: _Stream, source: Source, on_keepalive) -> None:
+    async def _pump(self, stream: _Stream, source: Source, on_keepalive: Callable[[], None] | None) -> None:
         splitter = FrameSplitter()
         ka = asyncio.create_task(self._keepalive(on_keepalive)) if on_keepalive else None
         try:

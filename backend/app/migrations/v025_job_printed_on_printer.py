@@ -6,12 +6,13 @@ failures to a printer. This column is set when the job is committed to a printer
 cannot DROP COLUMN a column carrying a foreign key, which would break down()."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 25
 name = "job_printed_on_printer"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(jobs)"))).fetchall()}
     if "printed_on_printer_id" not in cols:
         await conn.execute(text(
@@ -24,5 +25,5 @@ async def up(conn) -> None:
         ))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE jobs DROP COLUMN printed_on_printer_id"))

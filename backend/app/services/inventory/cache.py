@@ -20,7 +20,7 @@ logger = logging.getLogger("app")
 SPOOLS, MATERIALS = "spools", "materials"
 
 
-def _dump(item) -> dict:
+def _dump(item: InvMaterial | InvSpool) -> dict:
     d = asdict(item)
     d.pop("raw", None)
     return d

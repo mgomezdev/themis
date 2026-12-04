@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 from hashlib import sha256
 import json
-from typing import Literal, cast
+from typing import Literal, cast, Any, Self
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -27,7 +27,7 @@ from .project_children import add_item
 from .project_groups import GroupPatch, patch_group
 from . import projects as project_routes
 from ...enums import EstimateStatus, JobStatus
-from ...ids import ProjectId
+from ...ids import JobId, ProjectId
 from ..schemas.jobs import SlicerSendOut
 
 router = APIRouter(prefix="/api/v1/slicer-sends", tags=["slicer-sends"],
@@ -47,7 +47,7 @@ class SlicerSendInput(BaseModel):
     items: list[ProjectItemCreate] = Field(default_factory=list,max_length=500)
 
     @model_validator(mode="after")
-    def valid_destination(self):
+    def valid_destination(self) -> Self:
         if self.kind == "job":
             if not self.job or self.items or self.group or self.project_id or self.project_name:
                 raise ValueError("A job send requires job settings only")
@@ -58,17 +58,17 @@ class SlicerSendInput(BaseModel):
 
 class AtomicSession:
     """Existing creation helpers flush normally; the enclosing send owns the single commit."""
-    def __init__(self, session):
+    def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         return getattr(self.session,name)
 
-    async def commit(self):
+    async def commit(self) -> None:
         await self.session.flush()
 
 
-async def _can_update(session, result):
+async def _can_update(session: AsyncSession, result: dict[str, Any]) -> bool:
     if result.get("job_id"):
         job = await session.get(Job,result["job_id"])
         return job is not None and job.status in (JobStatus.QUEUED,JobStatus.BLOCKED) and job.printed_on_printer_id is None
@@ -88,13 +88,13 @@ async def _can_update(session, result):
     return True
 
 
-async def _item_jobs(session,result):
+async def _item_jobs(session: AsyncSession,result: dict[str, Any]) -> list[Any]:
     ids = set(result.get("item_ids",[]))
     jobs = (await session.execute(select(Job).where(Job.project_id == result["project_id"],Job.status != JobStatus.CANCELLED))).scalars()
     return [job for job in jobs if ids & {int(k) for k in json.loads(job.project_item_quantities or "{}")}]
 
 
-async def _reply(session, record):
+async def _reply(session: AsyncSession, record: SlicerSend) -> dict[str, Any]:
     result = dict(record.result or {})
     status = None
     if result.get("job_id"):
@@ -106,7 +106,7 @@ async def _reply(session, record):
 
 @router.get("/{send_id}",summary="Look up a slicer send and whether it can still be updated",response_model=SlicerSendOut,
             response_model_exclude_unset=True)
-async def get_send(send_id: UUID, request: Request, session: AsyncSession = Depends(get_session)):
+async def get_send(send_id: UUID, request: Request, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     # Require authentication before revealing whether a UUID exists.
     await require_scope("jobs:read")(request,session)
     record = await session.get(SlicerSend,str(send_id))
@@ -117,7 +117,7 @@ async def get_send(send_id: UUID, request: Request, session: AsyncSession = Depe
     return await _reply(session,record)
 
 
-async def _replace_job(session, old, fresh):
+async def _replace_job(session: AsyncSession, old: Job, fresh: Job) -> JobId:
     old_id, new_id = old.id, fresh.id
     await session.execute(delete(JobPrinterConfig).where(JobPrinterConfig.job_id == old_id))
     await session.execute(delete(JobModelTarget).where(JobModelTarget.job_id == old_id))
@@ -143,7 +143,7 @@ async def _replace_job(session, old, fresh):
 @router.post("",status_code=201,summary="Create, retry or update an atomic slicer send",response_model=SlicerSendOut,
              response_model_exclude_unset=True,
              responses={409:{"description":"Different payload or work already generated/started"}})
-async def send(body: SlicerSendInput, request: Request, response: Response, session: AsyncSession = Depends(get_session)):
+async def send(body: SlicerSendInput, request: Request, response: Response, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     cleanup = []
     try:
         return await _send(body,request,response,session,cleanup)
@@ -156,7 +156,9 @@ async def send(body: SlicerSendInput, request: Request, response: Response, sess
         raise
 
 
-async def _send(body,request,response,session,cleanup):
+# `body` (a SlicerSendInput) and `session` (an AsyncSession) are `Any` on purpose: the body relies on invariants pyright cannot see
+# (`body.job`/`group`/`items` are set per `body.kind`, checked by `valid_destination`; `session.get` rows exist after the ledger insert).
+async def _send(body: Any,request: Request,response: Response,session: Any,cleanup: list[str]) -> dict[str, Any]:
     await require_scope("jobs:write" if body.kind == "job" else "projects:write")(request,session)
     normalized = body.model_dump(mode="json",exclude={"update"})
     fingerprint = sha256(json.dumps(normalized,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()

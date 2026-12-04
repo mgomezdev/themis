@@ -2,12 +2,13 @@
 so future profit/loss reporting can compare cost against what a customer paid."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 19
 name = "cost_payment_tracking"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     jobs_cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(jobs)"))).fetchall()}
     if "filament_cost" not in jobs_cols:
         await conn.execute(text("ALTER TABLE jobs ADD COLUMN filament_cost REAL"))
@@ -29,7 +30,7 @@ async def up(conn) -> None:
         ))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE projects DROP COLUMN payment_status"))
     await conn.execute(text("ALTER TABLE projects DROP COLUMN amount_paid"))
     await conn.execute(text("ALTER TABLE orders DROP COLUMN payment_status"))

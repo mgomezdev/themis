@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 49
 data_only = True        # changes rows, not schema (tests/test_migrations.py skips such a migration when it looks for a schema rollback)
@@ -17,7 +18,7 @@ def _key(file_id: int, path: str) -> str:
     return f"{file_id}/thumbnails/{path.replace(chr(92), '/').rsplit('/', 1)[-1]}"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     rows = (await conn.execute(text("SELECT id, plates FROM uploaded_files WHERE plates IS NOT NULL"))).fetchall()
     for file_id, raw in rows:
         try:
@@ -37,5 +38,5 @@ async def up(conn) -> None:
                                {"p": json.dumps(plates), "i": file_id})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     return None

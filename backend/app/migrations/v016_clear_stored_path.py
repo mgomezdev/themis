@@ -9,16 +9,17 @@ rows (relative_path == '') so migrate_legacy_uploads() can still locate them.
 """
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 16
 name = "clear_stored_path"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text(
         "UPDATE uploaded_files SET stored_path = '' WHERE relative_path != ''"
     ))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     pass  # stored_path values were absolute paths from a possibly different host/container; not recoverable.

@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..slicing import SlicingProviderError
 from .sidecar_client import DEFAULT_POLL_TIMEOUT_S, DEFAULT_REQUEST_TIMEOUT_S
+from .adapter import LaminusSlicingProvider
+from .constructor import LaminusProjectConstructor
+from .producer import LaminusGcodeProducer
 from .translation import TranslationRule, parse_rules  # noqa: F401  (parse_rules: re-exported for the plugin's route)
 
 DEFAULT_HEALTH_TIMEOUT_S = 5.0
@@ -72,7 +75,7 @@ def clean_url(value: str | None) -> str | None:
     return (value or "").strip().rstrip("/") or None
 
 
-def rules_digest(rules) -> str:
+def rules_digest(rules: tuple[TranslationRule, ...]) -> str:
     """sha256 of the rules as slicing sees them (notes left out)."""
     import hashlib
     import json
@@ -101,7 +104,7 @@ class LaminusConnection:
         digest = rules_digest(self.translation_rules)
         return "" if digest == BASELINE_RULES_DIGEST else "rules:" + digest[:16]
 
-    def slicing_provider(self, url: str | None = None):
+    def slicing_provider(self, url: str | None = None) -> LaminusSlicingProvider | None:
         """The adapter for `url` (default: the configured one) carrying this plugin's options; None while unconfigured."""
         url = url or self.url
         if not url:
@@ -109,7 +112,7 @@ class LaminusConnection:
         from .adapter import LaminusSlicingProvider
         return LaminusSlicingProvider(url, request_timeout_s=self.request_timeout_s, poll_timeout_s=self.poll_timeout_s)
 
-    def gcode_producer(self, url: str | None = None):
+    def gcode_producer(self, url: str | None = None) -> LaminusGcodeProducer | None:
         """The neutral `GcodeProducer` (BIZ-291) over this plugin's adapter; None while unconfigured."""
         slicing = self.slicing_provider(url)
         if slicing is None:
@@ -117,7 +120,7 @@ class LaminusConnection:
         from .producer import LaminusGcodeProducer
         return LaminusGcodeProducer(slicing, version=PLUGIN_VERSION, translation_rules=self.translation_rules)
 
-    def project_constructor(self, url: str | None = None):
+    def project_constructor(self, url: str | None = None) -> LaminusProjectConstructor | None:
         """The neutral `ProjectConstructor` (`3mf.construct`, BIZ-296) for `url` (default: the configured one); None while unconfigured."""
         url = url or self.url
         if not url:

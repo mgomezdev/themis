@@ -5,7 +5,7 @@
 `PluginManifest.job_fields` or, when its hardware cannot provide it, in `unsupported_job_fields`."""
 from __future__ import annotations
 
-from .manifest import JobFieldDef
+from .manifest import JobFieldDef, PluginManifest
 
 PRINTER_MIN_JOB_FIELDS: tuple[str, ...] = ("print_start_time", "print_end_time", "result")
 
@@ -20,7 +20,7 @@ PRINTER_JOB_FIELDS: tuple[JobFieldDef, ...] = (
 )
 
 
-def missing_min_fields(manifest) -> list[str]:
+def missing_min_fields(manifest: PluginManifest) -> list[str]:
     """Minimum fields the manifest neither declares nor marks unsupported."""
     known = {f.name for f in manifest.job_fields} | set(manifest.unsupported_job_fields)
     return [f for f in PRINTER_MIN_JOB_FIELDS if f not in known]

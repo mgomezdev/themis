@@ -1,7 +1,7 @@
 """Print groups of a project (BIZ-360): list, create, configure (name, envelope, colour rule, eligibility targets), reorder, delete."""
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
@@ -29,7 +29,7 @@ class GroupTargetIn(OverrideFields):
 
     @field_validator("filament_map")
     @classmethod
-    def valid_filaments(cls,value):
+    def valid_filaments(cls,value: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
         from .jobs import ModelTargetInput
         return ModelTargetInput(model_uuid=None,filament_map=value).filament_map
 
@@ -51,7 +51,7 @@ class GroupPatch(BaseModel):
 
     @field_validator("overrides")
     @classmethod
-    def valid_overrides(cls, value):
+    def valid_overrides(cls, value: dict[str, Any] | None) -> dict[str, str] | None:
         if not value:
             return None
         allowed = {setting.key for setting in get_format_provider().curated_settings()}

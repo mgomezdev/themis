@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 from copy import deepcopy
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,12 +34,15 @@ from .inventory import subscribers as inventory_subscribers
 from ..enums import JobStatus
 from ..ids import JobId, PrinterId
 
+if TYPE_CHECKING:
+    from .queue_engine import QueueEngine
+
 logger = logging.getLogger("app")
 
 _engine = None            # the QueueEngine whose broadcast/webhook/notification senders `job_complete.notices` uses
 
 
-def bind_engine(engine) -> None:
+def bind_engine(engine: QueueEngine) -> None:
     global _engine
     _engine = engine
 
@@ -138,7 +141,9 @@ async def notify_consumers(envelope: EventEnvelope) -> None:
     if queue_engine is None:
         logger.warning("Completion notices for job %s dropped: no queue engine is bound", envelope.entities.get("job_id"))
         return
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    # entity ids are loosely typed on the envelope (`int | str`); for a queue completion they are the job / printer row ids
+    job_id = cast(JobId, envelope.entities["job_id"])
+    printer_id = cast("PrinterId | None", envelope.entities.get("printer_id"))
     for name, send in (("broadcast", lambda: queue_engine._broadcast_job(job_id)),
                        ("webhooks", lambda: queue_engine._fire_webhooks(job_id, EVENT, event_id=envelope.id)),
                        ("notifications", lambda: queue_engine._fire_notifications(job_id, EVENT, printer_id=printer_id,
