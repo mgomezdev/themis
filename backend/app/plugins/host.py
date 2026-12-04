@@ -470,7 +470,7 @@ class PluginHost:
             raise PluginError(self._describe(e)) from None
         return self._construct(manifest, model)
 
-    async def record_state(self, plugin_id: str, **patch) -> None:
+    async def record_state(self, plugin_id: str, **patch: object) -> None:
         """Merge keys into the plugin's persisted state (sync health, connection status...)."""
         await self._record(plugin_id, **patch)
 
@@ -570,7 +570,7 @@ class PluginHost:
 
     # --- containment -------------------------------------------------------------------------------------------
 
-    async def call(self, cap: str, method: str, *args, timeout: float = DEFAULT_TIMEOUT_S, **kwargs) -> CallResult:
+    async def call(self, cap: str, method: str, *args: Any, timeout: float = DEFAULT_TIMEOUT_S, **kwargs: Any) -> CallResult:
         """Call `method` on the part of the active provider of `cap` that serves it. Never raises (except cancellation)."""
         active = self.active(cap)
         if active is None:
@@ -626,7 +626,7 @@ class PluginHost:
             await self._record(plugin_id, last_error=message, last_error_at=_now())
         return CallResult(False, error=message, reason=reason, exception=exc)  # type: ignore[arg-type]
 
-    async def _record(self, plugin_id: str, **patch) -> None:
+    async def _record(self, plugin_id: str, **patch: object) -> None:
         """Persist state changes (DB first, then memory, under a lock so they cannot drift). Only writes when
         something changed: a healthy poll costs no DB write beyond the first success after an error."""
         async with self._state_lock:

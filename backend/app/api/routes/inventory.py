@@ -4,7 +4,7 @@ plugin host and the neutral DTOs; a route that needs a capability the provider l
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any, Literal, cast
+from typing import Any, Literal, Protocol, cast, Self
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -27,6 +27,7 @@ from ...services.inventory import (
     cache as inventory_cache, config as inventory_config, deduction as inventory_deduction, outbox as inventory_outbox,
     provider as inventory_provider, read as inventory_read, sync as inventory_sync,
 )
+from ...plugins.host import CallResult
 
 router = APIRouter(prefix="/api/v1/inventory", tags=["inventory"])
 
@@ -45,11 +46,15 @@ def spool_out(s: InvSpool, url: str | None = None) -> dict:
     return d
 
 
-def _unavailable(result) -> HTTPException:
+def _unavailable(result: CallResult) -> HTTPException:
     return HTTPException(status_code=503, detail=inventory_provider.describe_failure(result)[1])
 
 
-def _ref_order(item) -> tuple[int, str]:
+class _HasRef(Protocol):
+    ref: str
+
+
+def _ref_order(item: _HasRef) -> tuple[int, str]:
     """Natural ref order (numeric refs 2 < 10): the API order is deterministic whatever order a provider lists in."""
     return (len(item.ref), item.ref)
 
@@ -60,7 +65,7 @@ def _envelope(pid: str, items: list, reading: "inventory_read.Reading") -> dict:
     return {"provider": pid, "stale": reading.stale, "as_of": reading.as_of, "items": items}
 
 
-def _serve(reading: "inventory_read.Reading | None"):
+def _serve(reading: "inventory_read.Reading | None") -> "inventory_read.Reading":
     if reading is None:
         raise inventory_provider.CapabilityUnavailable()
     if not reading.ok:
@@ -71,7 +76,7 @@ def _serve(reading: "inventory_read.Reading | None"):
 @router.get("/materials", response_model=MaterialsOut, response_model_exclude_unset=True, summary="List materials of the active inventory provider (last-known data when it is unreachable)",
             responses={409: {"description": "No inventory provider is active"}, 503: {"description": "Provider unreachable and nothing cached"}},
             dependencies=[Depends(require_scope("inventory:read"))])
-async def list_materials(include_archived: bool = False):
+async def list_materials(include_archived: bool = False) -> dict[str, Any]:
     pid = inventory_provider.require()
     reading = _serve(await inventory_read.materials_reading())
     return _envelope(pid, [material_out(m) for m in sorted(reading.items, key=_ref_order) if include_archived or not m.archived], reading)
@@ -82,7 +87,7 @@ async def list_materials(include_archived: bool = False):
                         "reported, and `unsynced` says so.",
             responses={409: {"description": "No inventory provider is active"}, 503: {"description": "Provider unreachable and nothing cached"}},
             dependencies=[Depends(require_scope("inventory:read"))])
-async def list_spools(include_archived: bool = False):
+async def list_spools(include_archived: bool = False) -> dict[str, Any]:
     pid = inventory_provider.require()
     reading = _serve(await inventory_read.spools_reading())
     pending = await inventory_read.pending_targets(pid)
@@ -99,7 +104,7 @@ async def list_spools(include_archived: bool = False):
 @router.post("/sync-now", response_model=SyncNowOut, summary="Refresh from the provider now",
              responses={409: {"description": "No provider, or it is not a remote one"}, 503: {"description": "Provider unreachable"}},
              dependencies=[Depends(require_scope("inventory:write"))])         # it records sync state and can fire alerts
-async def sync_now(session: AsyncSession = Depends(get_session)):
+async def sync_now(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     inventory_provider.require(REMOTE)
     try:
         return await inventory_sync.record_sync(session)
@@ -109,7 +114,7 @@ async def sync_now(session: AsyncSession = Depends(get_session)):
 
 @router.get("/sync-status", response_model=SyncStatusOut, summary="Provider health and sync status (never fails)",
             dependencies=[Depends(require_scope("inventory:read"))])
-async def sync_status(session: AsyncSession = Depends(get_session)):
+async def sync_status(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     pid = inventory_provider.provider_id()
     provider = inventory_provider.active_provider()
     caps = sorted(provider.capabilities) if provider else []
@@ -128,7 +133,7 @@ class _Clean(BaseModel):
 
     @field_validator("*", mode="before")
     @classmethod
-    def _strip(cls, v):
+    def _strip(cls, v: object) -> object:
         if isinstance(v, str):
             v = v.strip()
             return v or None
@@ -164,7 +169,7 @@ class SpoolIn(_Clean):
     remaining_g: float | None = Field(default=None, ge=0, le=100_000)
 
     @model_validator(mode="after")
-    def _remaining_within_initial(self):
+    def _remaining_within_initial(self) -> Self:
         if self.initial_g is not None and self.remaining_g is not None and self.remaining_g > self.initial_g:
             raise ValueError("remaining_g cannot exceed initial_g")
         return self
@@ -200,7 +205,7 @@ def _patch(body: BaseModel) -> dict:
     return changes
 
 
-async def _write(method: str, *args) -> Any:
+async def _write(method: str, *args: object) -> Any:
     """A contained provider write; maps NotSupported -> 409 and the provider's own status (404/422) through."""
     result = await inventory_provider.call(method, *args)
     if result.ok:
@@ -222,7 +227,7 @@ _LIBRARY_RESPONSES: dict[int | str, dict[str, Any]] = {409: {"description": "The
 
 @router.post("/materials", response_model=InvMaterialOut, response_model_exclude_unset=True, status_code=201, summary="Create a material", responses=_LIBRARY_RESPONSES,
              dependencies=[Depends(require_scope("inventory:write"))])
-async def create_material(body: MaterialIn):
+async def create_material(body: MaterialIn) -> dict[str, Any]:
     inventory_provider.require(MANAGE_MATERIALS)
     draft = MaterialDraft(**{**body.model_dump(), "color_hex": _hex(body.color_hex)})
     return material_out(await _write("create_material", draft))
@@ -230,35 +235,35 @@ async def create_material(body: MaterialIn):
 
 @router.patch("/materials/{ref}", response_model=InvMaterialOut, response_model_exclude_unset=True, summary="Update a material", responses=_LIBRARY_RESPONSES,
               dependencies=[Depends(require_scope("inventory:write"))])
-async def update_material(ref: str, body: MaterialPatch):
+async def update_material(ref: str, body: MaterialPatch) -> dict[str, Any]:
     inventory_provider.require(MANAGE_MATERIALS)
     return material_out(await _write("update_material", ref, _patch(body)))
 
 
 @router.post("/materials/{ref}/archive", response_model=InvMaterialOut, response_model_exclude_unset=True, summary="Archive (or restore) a material", responses=_LIBRARY_RESPONSES,
              dependencies=[Depends(require_scope("inventory:write"))])
-async def archive_material(ref: str, body: ArchiveBody | None = None):
+async def archive_material(ref: str, body: ArchiveBody | None = None) -> dict[str, Any]:
     inventory_provider.require(MANAGE_MATERIALS)
     return material_out(await _write("archive_material", ref, (body or ArchiveBody()).archived))
 
 
 @router.post("/spools", response_model=InvSpoolOut, response_model_exclude_unset=True, status_code=201, summary="Create a spool", responses=_LIBRARY_RESPONSES,
              dependencies=[Depends(require_scope("inventory:write"))])
-async def create_spool(body: SpoolIn):
+async def create_spool(body: SpoolIn) -> dict[str, Any]:
     inventory_provider.require(MANAGE_SPOOLS)
     return spool_out(await _write("create_spool", SpoolDraft(**body.model_dump())))
 
 
 @router.patch("/spools/{ref}", response_model=InvSpoolOut, response_model_exclude_unset=True, summary="Update a spool's label / storage location", responses=_LIBRARY_RESPONSES,
               dependencies=[Depends(require_scope("inventory:write"))])
-async def update_spool(ref: str, body: SpoolPatch):
+async def update_spool(ref: str, body: SpoolPatch) -> dict[str, Any]:
     inventory_provider.require(MANAGE_SPOOLS)
     return spool_out(await _write("update_spool", ref, _patch(body)))
 
 
 @router.post("/spools/{ref}/archive", response_model=InvSpoolOut, response_model_exclude_unset=True, summary="Archive (or restore) a spool", responses=_LIBRARY_RESPONSES,
              dependencies=[Depends(require_scope("inventory:write"))])
-async def archive_spool(ref: str, body: ArchiveBody | None = None):
+async def archive_spool(ref: str, body: ArchiveBody | None = None) -> dict[str, Any]:
     inventory_provider.require(MANAGE_SPOOLS)
     return spool_out(await _write("archive_spool", ref, (body or ArchiveBody()).archived))
 
@@ -277,7 +282,7 @@ async def _weight_corrected(session: AsyncSession, ref: str) -> bool:
 
 @router.put("/spools/{ref}/remaining", response_model=InvSpoolOut, response_model_exclude_unset=True, summary="Set a spool's remaining weight (absolute grams)", responses=_LIBRARY_RESPONSES,
             dependencies=[Depends(require_scope("inventory:write"))])
-async def set_remaining(ref: str, body: RemainingBody, session: AsyncSession = Depends(get_session)):
+async def set_remaining(ref: str, body: RemainingBody, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     inventory_provider.require(WRITE_WEIGHT)
     async with inventory_outbox.flush_lock():            # no queued write may land after this one
         await _write("set_remaining", ref, body.remaining_g)
@@ -297,7 +302,7 @@ class ResumeBody(BaseModel):
                          "weight is confirmed as correct. Clears the suspension and queued writes for the spool.",
              responses={404: {"description": "Tracking is not suspended for this spool"}, **_LIBRARY_RESPONSES},
              dependencies=[Depends(require_scope("inventory:write"))])
-async def resume_tracking(ref: str, body: ResumeBody | None = None, session: AsyncSession = Depends(get_session)):
+async def resume_tracking(ref: str, body: ResumeBody | None = None, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
     pid = inventory_provider.require()
     if not await inventory_deduction.is_suspended(session, pid, ref):
         raise HTTPException(status_code=404, detail="Tracking is not suspended for this spool")
@@ -312,7 +317,7 @@ async def resume_tracking(ref: str, body: ResumeBody | None = None, session: Asy
 
 @router.get("/tracking", response_model=TrackingOut, summary="Spools whose usage tracking is suspended",
             dependencies=[Depends(require_scope("inventory:read"))])
-async def tracking(session: AsyncSession = Depends(get_session)):
+async def tracking(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     pid = inventory_provider.provider_id()
     rows = await inventory_deduction.suspended(session, pid) if pid else []
     return {"provider": pid, "items": [{"spool_ref": r.spool_ref, "reason": r.reason, "since": r.since, "job_id": r.job_id}
@@ -328,7 +333,7 @@ def _write_out(r: InventoryPendingWrite) -> dict:
 
 @router.get("/pending-writes", response_model=PendingWritesOut, summary="Weight updates not yet applied to the provider (status `pending`, or `conflict` = held)",
             dependencies=[Depends(require_scope("inventory:read"))])
-async def pending_writes(session: AsyncSession = Depends(get_session)):
+async def pending_writes(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     rows = (await session.execute(select(InventoryPendingWrite).where(InventoryPendingWrite.status.in_(("pending", "conflict")))
                                   .order_by(InventoryPendingWrite.id))).scalars().all()
     return {"provider": inventory_provider.provider_id(), "items": [_write_out(r) for r in rows]}
@@ -343,7 +348,7 @@ async def _pending_or_404(session: AsyncSession, write_id: int) -> InventoryPend
 
 @router.post("/pending-writes/flush", response_model=FlushedOut, summary="Send pending weight updates now",
              dependencies=[Depends(require_scope("inventory:write"))])
-async def flush_pending_writes(session: AsyncSession = Depends(get_session)):
+async def flush_pending_writes(session: AsyncSession = Depends(get_session)) -> dict[str, int]:
     inventory_provider.require(WRITE_WEIGHT)
     applied = await inventory_outbox.flush(inventory_deduction.factory_for(session))
     return {"applied": applied}
@@ -352,7 +357,7 @@ async def flush_pending_writes(session: AsyncSession = Depends(get_session)):
 @router.post("/pending-writes/{write_id}/discard", response_model=PendingWriteOut, summary="Drop a pending weight update",
              responses={404: {"description": "No such pending write"}},
              dependencies=[Depends(require_scope("inventory:write"))])
-async def discard_pending_write(write_id: int, session: AsyncSession = Depends(get_session)):
+async def discard_pending_write(write_id: int, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     async with inventory_outbox.flush_lock():            # not while a send of this row is in flight
         row = await _pending_or_404(session, write_id)
         row.status = "discarded"
@@ -367,7 +372,7 @@ class ResolveBody(BaseModel):
 @router.post("/pending-writes/{write_id}/resolve", response_model=PendingWriteOut, summary="Retry a pending weight update, optionally with a corrected target",
              responses={404: {"description": "No such pending write"}},
              dependencies=[Depends(require_scope("inventory:write"))])
-async def resolve_pending_write(write_id: int, body: ResolveBody | None = None, session: AsyncSession = Depends(get_session)):
+async def resolve_pending_write(write_id: int, body: ResolveBody | None = None, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     inventory_provider.require(WRITE_WEIGHT)
     async with inventory_outbox.flush_lock():
         row = await _pending_or_404(session, write_id)
@@ -388,7 +393,7 @@ class ConflictChoice(BaseModel):
 @router.post("/pending-writes/{write_id}/resolve-conflict", response_model=PendingWriteOut, summary="Resolve a held weight update (the provider's weight changed during the print)",
              responses={404: {"description": "No such held write"}, **_LIBRARY_RESPONSES},
              dependencies=[Depends(require_scope("inventory:write"))])
-async def resolve_conflict(write_id: int, body: ConflictChoice, session: AsyncSession = Depends(get_session)):
+async def resolve_conflict(write_id: int, body: ConflictChoice, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     inventory_provider.require(WRITE_WEIGHT)
     async with inventory_outbox.flush_lock():
         row = await session.get(InventoryPendingWrite, write_id)
@@ -423,7 +428,7 @@ class LabelBody(BaseModel):
 @router.post("/resolve-label", response_model=ResolvedLabelOut, summary="Resolve scanned label text to a spool",
              responses={409: {"description": "The provider cannot scan labels"}},
              dependencies=[Depends(require_scope("inventory:read"))])
-async def resolve_label(body: LabelBody):
+async def resolve_label(body: LabelBody) -> dict[str, str | None]:
     inventory_provider.require(LABEL_SCAN)
     provider = inventory_provider.active_provider()
     if provider is None:                 # the provider went away since `require`
@@ -442,7 +447,7 @@ class LinksBody(BaseModel):
 @router.patch("/materials/{ref}/profile-links", response_model=InvMaterialOut, response_model_exclude_unset=True, summary="Set a material's Orca preset links",
               responses={409: {"description": "The provider cannot store profile links"}, 503: {"description": "Provider unreachable"}},
               dependencies=[Depends(require_scope("inventory:write"))])
-async def set_profile_links(ref: str, body: LinksBody):
+async def set_profile_links(ref: str, body: LinksBody) -> dict[str, Any]:
     inventory_provider.require(PROFILE_LINKS_WRITE)
     result = await inventory_provider.call("set_profile_links", ref, body.links)
     if not result.ok:
@@ -470,7 +475,7 @@ async def _settings_out(session: AsyncSession) -> dict:
 
 @router.get("/settings", response_model=InventorySettingsOut, summary="Inventory settings (deduct on completion, low-stock thresholds)",
             dependencies=[Depends(require_scope("inventory:read"))])
-async def get_settings(session: AsyncSession = Depends(get_session)):
+async def get_settings(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     out = await _settings_out(session)
     await session.commit()
     return out
@@ -479,7 +484,7 @@ async def get_settings(session: AsyncSession = Depends(get_session)):
 @router.put("/settings", response_model=InventorySettingsOut, summary="Update inventory settings; omitted fields are unchanged",
             responses={409: {"description": "Low-stock thresholds need a provider that tracks weight"}},
             dependencies=[Depends(require_scope("inventory:write"))])
-async def put_settings(body: SettingsIn, session: AsyncSession = Depends(get_session)):
+async def put_settings(body: SettingsIn, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     row = await inventory_config.get_config(session)
     if body.low_stock is not None:
         pid = inventory_provider.require(TRACKS_WEIGHT)

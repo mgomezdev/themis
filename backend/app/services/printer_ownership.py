@@ -7,6 +7,7 @@ at a changed address; DNS aliases without a shared serial cannot be inferred.
 from sqlalchemy import select
 
 from ..models import Printer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 ERROR = "printer ownership conflict"
 
@@ -24,7 +25,7 @@ def overlaps(a: dict | None, b: dict | None) -> bool:
     return bool((ah and ah == bh) or (az and az == bz))
 
 
-async def conflict(session, cfg: dict, exclude_id: int | None = None) -> Printer | None:
+async def conflict(session: AsyncSession, cfg: dict, exclude_id: int | None = None) -> Printer | None:
     for other in (await session.execute(select(Printer).order_by(Printer.id))).scalars():
         if other.id != exclude_id and overlaps(cfg, other.connection_config):
             return other

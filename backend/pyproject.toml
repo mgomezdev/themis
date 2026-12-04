@@ -73,13 +73,17 @@ target-version = "py311"
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "RUF006", "B017", "B011"]
-# Style-only rules the codebase never followed; correctness rules (F, E9) stay on.
-ignore = ["E702", "E731", "E741"]
+select = ["E4", "E7", "E9", "F", "RUF006", "B017", "B011", "ANN"]
+# Style-only rules the codebase never followed; correctness rules (F, E9) stay on. ANN401 (explicit `Any`) is ignored: it is kept where
+# a value is genuinely dynamic (JSON / plugin / pydantic passthrough), and the rule would only push those to `object` + casts.
+ignore = ["E702", "E731", "E741", "ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
+# Annotations are required in app/ only (BIZ-410): tests, the manual protocol-verification suite and scripts/ stay untyped.
 # Fixtures are imported then taken as same-named test args (F811); tests set up sys.path/env before importing the app (E402).
-"tests/**" = ["F811", "E402"]
+"tests/**" = ["ANN", "F811", "E402"]
+"protocol_verification/**" = ["ANN"]
+"scripts/**" = ["ANN"]
 # Env/logging setup deliberately precedes the app imports.
 "app/main.py" = ["E402"]
 

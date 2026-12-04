@@ -48,12 +48,12 @@ class DestinationIn(BaseModel):
 
     @field_validator("url")
     @classmethod
-    def _valid_url(cls, v):
+    def _valid_url(cls, v: str | None) -> str | None:
         return _check_url(v)
 
     @field_validator("events")
     @classmethod
-    def _valid_events(cls, v):
+    def _valid_events(cls, v: list[str] | None) -> list[str]:
         return _check_events(v) or []
 
 
@@ -66,12 +66,12 @@ class DestinationPatch(BaseModel):
 
     @field_validator("url")
     @classmethod
-    def _valid_url(cls, v):
+    def _valid_url(cls, v: str | None) -> str | None:
         return _check_url(v)
 
     @field_validator("events")
     @classmethod
-    def _valid_events(cls, v):
+    def _valid_events(cls, v: list[str] | None) -> list[str] | None:
         return _check_events(v)
 
 

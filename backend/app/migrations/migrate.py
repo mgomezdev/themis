@@ -5,7 +5,7 @@ from sqlalchemy import text
 from ..database import engine
 from .runner import run_migrations, rollback_last
 
-async def main():
+async def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else None
     async with engine.begin() as conn:
         await conn.execute(text("PRAGMA journal_mode=WAL"))

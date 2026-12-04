@@ -383,7 +383,7 @@ class LaminusSidecarClient:
         consumed = json.loads(r.headers.get("X-Consumed") or "[]")
         return r.content, [int(n) for n in consumed]
 
-    def measure(self, path, selection: list[dict] | None) -> list:
+    def measure(self, path: Path, selection: list[dict] | None) -> list:
         """POST /api/v1/projects/measure (BIZ-363) -> one `size_mm` [x, y, z] (or null) per selection entry; `selection` None
         measures the whole file (an STL, or a single-plate 3MF) and returns one entry."""
         from pathlib import Path as _P
@@ -402,7 +402,7 @@ class LaminusSidecarClient:
             raise SidecarError(f"measure returned {r.status_code}: {_detail(r)}")
         return [it.get("size_mm") for it in r.json().get("items", [])]
 
-    def inspect_objects(self, model_3mf) -> list[dict]:
+    def inspect_objects(self, model_3mf: Path) -> list[dict]:
         """POST /api/v1/projects/inspect -> the 3MF's objects (id, name, instances, ...)."""
         from pathlib import Path as _P
         path = _P(model_3mf)

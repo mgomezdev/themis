@@ -1,12 +1,13 @@
 """Add bed_x_mm / bed_y_mm to printers for packing area selection."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 7
 name = "printer_bed_size"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
     if "bed_x_mm" not in cols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN bed_x_mm REAL NOT NULL DEFAULT 256.0"))
@@ -14,7 +15,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN bed_y_mm REAL NOT NULL DEFAULT 256.0"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # SQLite doesn't support DROP COLUMN before 3.35; recreate table
     await conn.execute(text("""
         CREATE TABLE printers_new AS

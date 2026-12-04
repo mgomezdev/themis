@@ -8,6 +8,7 @@ import json
 from datetime import datetime, timezone
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 48
 name = "notify_channel_plugins"
@@ -16,7 +17,7 @@ data_only = True        # changes rows, not schema (tests/test_migrations.py ski
 PLUGINS = ("notify_ntfy", "notify_discord", "notify_email")
 
 
-def _events(raw) -> list:
+def _events(raw: object) -> list:
     if isinstance(raw, str):
         try:
             raw = json.loads(raw)
@@ -25,7 +26,7 @@ def _events(raw) -> list:
     return list(raw) if isinstance(raw, list) else []
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     exists = (await conn.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notification_config'"))).first()
     if not exists:
         return
@@ -37,7 +38,7 @@ async def up(conn) -> None:
     def clean(d: dict) -> dict:
         return {k: v for k, v in d.items() if v is not None}
 
-    def in_range(value, lo: int, hi: int):
+    def in_range(value: object, lo: int, hi: int) -> int | None:
         """The old API never bounds-checked these; a value the new settings model would reject is dropped rather than copied (it
         would put the whole channel into a build error)."""
         return value if isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi else None
@@ -64,6 +65,6 @@ async def up(conn) -> None:
             {"p": plugin_id, "e": 1 if enabled else 0, "s": json.dumps(settings), "x": json.dumps(secrets), "now": now})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     for plugin_id in PLUGINS:
         await conn.execute(text("DELETE FROM plugin_configs WHERE plugin_id = :p"), {"p": plugin_id})

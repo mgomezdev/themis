@@ -13,6 +13,8 @@ from sqlalchemy import Integer
 from sqlalchemy.orm import DeclarativeBase
 
 from .ids import CustomerId, FileId, JobId, OrderId, PrinterId, ProjectId
+from sqlalchemy.engine.interfaces import DBAPIConnection
+from sqlalchemy.pool import ConnectionPoolEntry
 
 # Docker sets THEMIS_DATA_DIR=/data; locally fall back to <repo-root>/data
 _default_data_dir = Path(__file__).resolve().parent.parent.parent / "data"
@@ -25,7 +27,7 @@ SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=
 
 
 @event.listens_for(engine.sync_engine, "connect")
-def _set_sqlite_pragmas(dbapi_conn, _):
+def _set_sqlite_pragmas(dbapi_conn: DBAPIConnection, _: ConnectionPoolEntry) -> None:
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     # Without this, a writer that finds the DB locked (e.g. the queue loop and a

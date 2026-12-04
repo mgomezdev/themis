@@ -90,7 +90,7 @@ class LaminusProjectConstructor(ProjectConstructor):
             return None
 
     def next_plate(self, request: ConstructRequest, output_dir: Path, *, max_parts: int | None = None,
-                   timeout: float = DEFAULT_PRODUCE_TIMEOUT_S, cancel: CancelToken | None = None):
+                   timeout: float = DEFAULT_PRODUCE_TIMEOUT_S, cancel: CancelToken | None = None) -> tuple[Artifact, dict[int, int]]:
         """/pack/next for the target's machine profile (resolved to its catalog uuid)."""
         from ...catalog_service import cached_catalog
         from .sidecar_client import SidecarNothingFits

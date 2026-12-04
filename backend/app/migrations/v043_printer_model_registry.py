@@ -6,16 +6,17 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 43
 name = "printer_model_registry"
 
 
-async def _columns(conn, table: str) -> set[str]:
+async def _columns(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS printer_models (
             id VARCHAR(36) PRIMARY KEY,
@@ -50,7 +51,7 @@ async def up(conn) -> None:
             {"i": uid, "p": plugin_id, "m": manufacturer_id, "d": model_id})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     if "model_uuid" in await _columns(conn, "printers"):
         await conn.execute(text("ALTER TABLE printers DROP COLUMN model_uuid"))
     await conn.execute(text("DROP TABLE IF EXISTS printer_models"))

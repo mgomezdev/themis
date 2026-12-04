@@ -15,7 +15,7 @@ corner. View coordinates are millimetres with the front at the bottom.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Sequence
 from xml.sax.saxutils import escape
 
 PATTERNS = ("solid", "diagonal", "dots", "cross", "horizontal", "checker")
@@ -204,7 +204,7 @@ def compute_layout(plate: dict) -> dict:
     ox, oy = origin["x"], origin["y"]
     max_y = (bed["depth"] if bed else 0) - oy
 
-    def to_view(p):
+    def to_view(p: Sequence[float]) -> list[float]:
         return [p[0] + ox, max_y - p[1]]
 
     state_index = {s["id"]: i for i, s in enumerate(plate["states"])}
