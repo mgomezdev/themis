@@ -535,54 +535,6 @@ describe('FleetScreen — edit printer machine rate', () => {
   });
 });
 
-describe('FleetScreen — edit printer quiet hours', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
-
-  async function openEdit(apiPrinter: object) {
-    const calls: Array<[string, RequestInit | undefined]> = [];
-    vi.stubGlobal('WebSocket', MockWS);
-    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-      calls.push([url, init]);
-      if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
-      if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve(jsonResponse(apiPrinter));
-      return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
-    }));
-    render(<FleetScreen />);
-    fireEvent.click(await screen.findByText('Atlas'));
-    fireEvent.click(await screen.findByTitle('Edit printer'));
-    return calls;
-  }
-  const patchBody = (calls: Array<[string, RequestInit | undefined]>) =>
-    jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
-
-  it('loads the stored window and saves an edited one', async () => {
-    const calls = await openEdit({ ...MOCK_API_PRINTER, quiet_start: '22:00', quiet_end: '06:00' });
-    const start = await screen.findByLabelText<HTMLInputElement>('Quiet hours start');
-    await waitFor(() => expect(start.value).toBe('22:00'));
-    expect((screen.getByLabelText<HTMLInputElement>('Quiet hours end')).value).toBe('06:00');
-
-    fireEvent.change(start, { target: { value: '23:30' } });
-    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
-
-    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
-    const body = patchBody(calls);
-    expect([body.quiet_start, body.quiet_end]).toEqual(['23:30', '06:00']);
-  });
-
-  it('Clear removes the window, and a half-filled one is saved as none', async () => {
-    const calls = await openEdit({ ...MOCK_API_PRINTER, quiet_start: '22:00', quiet_end: '06:00' });
-    await waitFor(() => expect((screen.getByLabelText<HTMLInputElement>('Quiet hours start')).value).toBe('22:00'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    fireEvent.change(screen.getByLabelText('Quiet hours start'), { target: { value: '21:00' } });   // only one side
-    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
-
-    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
-    const body = patchBody(calls);
-    expect([body.quiet_start, body.quiet_end]).toEqual([null, null]);
-  });
-});
-
 // ── Ready-for-work gate + reconnect (fetch-level: asserts the real request and the resulting UI) ───
 describe('FleetScreen — ready-for-work gate and reconnect', () => {
   const AWAITING: FleetPrinter = { ...PRINTER_1, state: 'IDLE', progress: 0, remaining_time: 0, current_print: null, awaiting_plate_clear: true };
@@ -805,7 +757,7 @@ describe('FleetScreen — edit printer slicer preference (BIZ-291)', () => {
 
   it('hides the choice while only one slicer is enabled and never sends the field', async () => {
     const calls = await openEdit({ ...MOCK_API_PRINTER }, [plugin('laminus', 'Laminus')]);
-    await screen.findByLabelText('Quiet hours start');
+    await screen.findByText(/set by an availability schedule/);
     expect(screen.queryByLabelText(/slice jobs for this printer with/i)).toBeNull();
     await save();
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
@@ -931,5 +883,46 @@ describe('FleetScreen — edit printer nozzle variant', () => {
     await openEdit({ ...MOCK_API_PRINTER, ...SLICING, model_uuid: null, model_label: null });
     expect(await screen.findByText(/no registered model/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Nozzle fitted')).toBeNull();
+  });
+});
+
+describe('FleetScreen — availability schedule (BIZ-403)', () => {
+  const SCHED = { id: 2, name: 'Day shift', start_time: '08:00', end_time: '18:00', printer_ids: [1], available_now: false,
+    next_event: { kind: 'start', at: '2099-01-01T08:00:00Z' } };
+  beforeEach(() => { MockWS.instances = []; vi.stubGlobal('WebSocket', MockWS); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function boot(printer: () => FleetPrinter) {
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method, body: typeof init?.body === 'string' ? init.body : undefined });
+      if (url === '/api/v1/schedules') return Promise.resolve(jsonResponse([SCHED]));
+      if (url === '/api/v1/maintenance/status') return Promise.resolve(jsonResponse([]));
+      if (method === 'PATCH') return Promise.resolve(jsonResponse({}));
+      return Promise.resolve(jsonResponse([printer()]));
+    }));
+    return calls;
+  }
+
+  it('shows the schedule and explains a manual switch-on outside its window', async () => {
+    const idleOff: FleetPrinter = { ...PRINTER_1, state: 'IDLE', progress: 0, remaining_time: 0, current_print: null, queue_on: false,
+      schedule_id: 2, schedule_paused: false };
+    const calls = boot(() => idleOff);
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByText('Forge'));
+    expect(await screen.findByText('On schedule: Day shift')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /queue off/i }));
+    expect((await screen.findByText(/^Outside "Day shift"/)).textContent).toContain('stays on until the schedule');
+    expect(JSON.parse(calls.find(c => c.method === 'PATCH')!.body!)).toEqual({ queue_on: true });
+  });
+
+  it('shows no schedule badge for an unscheduled printer and never fetches schedules', async () => {
+    const calls = boot(() => ({ ...PRINTER_1, schedule_id: null, schedule_paused: false }));
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByText('Forge'));
+    await screen.findByText(/capable:/i);
+    expect(screen.queryByText(/On schedule/)).toBeNull();
+    expect(calls.some(c => c.url === '/api/v1/schedules')).toBe(false);
   });
 });

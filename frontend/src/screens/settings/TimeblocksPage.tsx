@@ -39,7 +39,7 @@ function Editor({ initial, onSave, onCancel, busy }: {
         </label>
       </div>
       <div className="tiny muted">
-        An end before the start runs past midnight into the next day; the same start and end means all day. Times use the Themis server's clock.
+        An end before the start runs past midnight into the next day; the same start and end means all day. Times use the Themis timezone (Settings → Print defaults).
       </div>
       <div className="row gap-2">
         <button className="btn primary sm" disabled={busy || !valid}

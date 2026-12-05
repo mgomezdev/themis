@@ -487,3 +487,22 @@ describe('Print defaults - plate cleared without results', () => {
     expect(alertText()).toContain("Couldn't save");
   });
 });
+
+describe('Print defaults - timezone (BIZ-403)', () => {
+  const zone = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Timezone' });
+
+  it('shows the stored zone (UTC when the server omits it) and saves a change', async () => {
+    const api = open({ 'GET /api/v1/settings/queue': { ...CONFIG, timezone: 'Europe/Berlin' } });
+    await waitFor(() => expect(zone().value).toBe('Europe/Berlin'));
+    fireEvent.change(zone(), { target: { value: 'UTC' } });
+    await waitFor(() => expect(puts(api)).toEqual([{ timezone: 'UTC' }]));
+  });
+
+  it('defaults to UTC and puts the zone back when the save is refused', async () => {
+    open({ [QUEUE]: new Reply(422, { detail: 'Unknown timezone' }) });
+    await waitFor(() => expect(zone().value).toBe('UTC'));
+    fireEvent.change(zone(), { target: { value: 'Asia/Tokyo' } });
+    await waitFor(() => expect(alertText()).toContain("Couldn't save the timezone"));
+    expect(zone().value).toBe('UTC');
+  });
+});

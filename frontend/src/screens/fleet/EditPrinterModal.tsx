@@ -29,8 +29,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const [slicing, setSlicing] = useState<PrinterSlicerDraft>({});
   const [apiPrinter, setApiPrinter] = useState<ApiPrinter | null>(null);
   const [noSnapshotsWhileIdle, setNoSnapshotsWhileIdle] = useState(false);
-  const [quietStart, setQuietStart] = useState('');   // '' = no quiet hours
-  const [quietEnd, setQuietEnd] = useState('');
   const [machineRate, setMachineRate] = useState('');   // '' = use the shop rate
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);   // Save stays off until the printer's real values are in the form
@@ -57,8 +55,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           machine_profile_override: api.machine_profile_override ?? null,
         });
         setNoSnapshotsWhileIdle(api.no_snapshots_while_idle ?? false);
-        setQuietStart(api.quiet_start ?? '');
-        setQuietEnd(api.quiet_end ?? '');
         setMachineRate(api.machine_rate_per_hour != null ? String(api.machine_rate_per_hour) : '');
         setLoaded(true);
       })
@@ -92,8 +88,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         no_snapshots_while_idle: noSnapshotsWhileIdle,
         machine_rate_per_hour: machineRate.trim() === '' ? null : Number(machineRate),
         // Both or neither: a half-filled window is treated as none.
-        quiet_start: quietStart && quietEnd ? quietStart : null,
-        quiet_end: quietStart && quietEnd ? quietEnd : null,
       });
       onSaved();
     } catch (e) {
@@ -221,18 +215,8 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           </div>
 
           <div className="col gap-2">
-            <div className="tag-key">Quiet hours</div>
-            <div className="row gap-2">
-              <input type="time" className="input" aria-label="Quiet hours start" style={{ maxWidth: 130 }}
-                     value={quietStart} onChange={e => setQuietStart(e.target.value)} />
-              <span className="small muted">to</span>
-              <input type="time" className="input" aria-label="Quiet hours end" style={{ maxWidth: 130 }}
-                     value={quietEnd} onChange={e => setQuietEnd(e.target.value)} />
-              {(quietStart || quietEnd) && (
-                <button type="button" className="btn ghost sm" onClick={() => { setQuietStart(''); setQuietEnd(''); }}>Clear</button>
-              )}
-            </div>
-            <span className="tiny muted">This printer won&apos;t start new jobs in this window (server clock, UTC in Docker by default; may wrap midnight). A running print is never interrupted.</span>
+            <div className="tag-key">Availability</div>
+            <span className="tiny muted">When this printer takes queue work is set by an availability schedule (Settings → Schedules).</span>
           </div>
 
           <div className="col gap-2">

@@ -1,6 +1,7 @@
 // Settings → Print defaults: queue behaviour, slicing cache and the slicer catalog controls.
 import { useState, useEffect, useRef } from 'react';
 import { getQueueConfig, saveQueueConfig, type QueueConfig } from '../../api/queue';
+import { timeZoneOptions } from '../../api/timeZones';
 import { rescanProfiles } from '../../api/printers';
 import { getOrcaCatalogStatus, type OrcaCatalogStatus } from '../../api/orca';
 import {
@@ -21,8 +22,8 @@ export function PrintDefaultsPage() {
   const saved = useRef<{
     check: number; dead: number; retry: number; waive: number; flagAt: number; stopAt: number; strategy: 'pool' | 'fixed';
     clearComplete: QueueConfig['plate_clear_complete']; clearFailed: QueueConfig['plate_clear_failed'];
-    pauseAfter: number; snapshot: number; name: string; estimates: boolean; useLatest: boolean;
-  }>({ check: 5, dead: 30, retry: 2, waive: 2, flagAt: 0, stopAt: 0, strategy: 'pool', clearComplete: 'assume_good', clearFailed: 'assume_failed', pauseAfter: 3, snapshot: 2, name: '', estimates: false, useLatest: true });
+    pauseAfter: number; snapshot: number; name: string; estimates: boolean; useLatest: boolean; zone: string;
+  }>({ check: 5, dead: 30, retry: 2, waive: 2, flagAt: 0, stopAt: 0, strategy: 'pool', clearComplete: 'assume_good', clearFailed: 'assume_failed', pauseAfter: 3, snapshot: 2, name: '', estimates: false, useLatest: true, zone: 'UTC' });
   const [saveError, setSaveError] = useState<string | null>(null);
   async function persist(
     label: string, patch: Partial<QueueConfig>, revert: () => void, onSaved: () => void, setBusy?: (b: boolean) => void,
@@ -189,6 +190,17 @@ export function PrintDefaultsPage() {
     const v = name.trim();
     await persist('the display name', { operator_name: v },
       () => setOperatorName(saved.current.name), () => { saved.current.name = v; }, setSavingName);
+  }
+
+  // Themis timezone (BIZ-403): availability schedules and priority timeblocks run on it
+  const [zone, setZone] = useState<string>('UTC');
+  const [savingZone, setSavingZone] = useState(false);
+  useEffect(() => {
+    getQueueConfig().then(c => { const z = c.timezone ?? 'UTC'; saved.current.zone = z; setZone(z); }).catch(console.error);
+  }, []);
+  async function commitZone(v: string) {
+    setZone(v);
+    await persist('the timezone', { timezone: v }, () => setZone(saved.current.zone), () => { saved.current.zone = v; }, setSavingZone);
   }
 
   // Estimate generation toggle
@@ -447,6 +459,13 @@ export function PrintDefaultsPage() {
                onBlur={e => void commitOperatorName(e.target.value)}
                placeholder="e.g. Workshop Lead" style={{ width: '100%' }} />
         {savingName && <span className="muted small">saving…</span>}
+      </FieldRow>
+
+      <FieldRow label="Timezone" hint="Availability schedules and priority timeblocks use this clock. Changing it restarts every schedule from now.">
+        <select className="input" aria-label="Timezone" value={zone} disabled={savingZone} onChange={e => void commitZone(e.target.value)}>
+          {timeZoneOptions(zone).map(z => <option key={z} value={z}>{z}</option>)}
+        </select>
+        {savingZone && <span className="muted small">saving…</span>}
       </FieldRow>
 
       <FieldRow label="Enable estimate generation"
