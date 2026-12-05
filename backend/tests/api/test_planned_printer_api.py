@@ -73,3 +73,15 @@ async def test_the_forecast_lists_a_lane_per_printer_with_the_queued_job(client,
     assert r.status_code == 200, r.text
     (lane,) = [ln for ln in r.json()["lanes"] if ln["printer_id"] == p1]
     assert [i["job_id"] for i in lane["items"]] == [job] and lane["items"][0]["estimated"] is True
+
+
+async def test_planning_broadcasts_the_job_so_open_timelines_refresh(client, create_printer, create_job, monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.api.routes import jobs as jobs_routes
+    p1 = await create_printer()
+    job = await create_job(printer_id=p1)
+    sent = AsyncMock()
+    monkeypatch.setattr(jobs_routes.queue_engine, "_broadcast_cb", object(), raising=False)
+    monkeypatch.setattr(jobs_routes.queue_engine, "_broadcast_job", sent)
+    assert (await client.put(f"/api/v1/jobs/{job}/planned-printer", json={"printer_id": p1})).status_code == 200
+    sent.assert_awaited_once_with(job)

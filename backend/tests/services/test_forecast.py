@@ -1,7 +1,7 @@
 """Fleet timeline forecast (BIZ-397): lanes, placement, unavailable time."""
 from datetime import datetime, timedelta, timezone
 
-from app.models import AvailabilitySchedule, Job, Printer
+from app.models import AvailabilitySchedule, Job, Printer, Project
 from app.services import forecast
 from tests.services.test_queue_ordering import seed
 
@@ -99,3 +99,34 @@ async def test_not_before_and_slice_failed_are_respected(session_factory):
 async def test_offline_printers_are_flagged(session_factory):
     await seed(session_factory, {1: {}}, [])
     assert _lane(await _build(session_factory, lambda pid: None), 1)["online"] is False
+
+
+async def test_a_sliced_job_goes_first_on_its_printer_and_cannot_be_dragged(session_factory):
+    a, b = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, b, status="sliced", assigned_printer_id=1)
+    items = _lane(await _build(session_factory), 1)["items"]
+    assert [(i["job_id"], i["draggable"]) for i in items] == [(b, False), (a, True)]
+
+
+async def test_jobs_of_a_project_still_being_planned_are_left_out(session_factory):
+    a, b = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    async with session_factory() as s:
+        s.add(Project(id=1, name="Draft", stage="planning", created_at="t", updated_at="t"))
+        await s.commit()
+    await _edit(session_factory, Job, a, project_id=1)
+    out = await _build(session_factory)
+    assert [i["job_id"] for i in _lane(out, 1)["items"]] == [b]
+
+
+async def test_a_running_job_without_live_time_uses_its_estimate_and_is_not_marked_estimated(session_factory):
+    (p,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Job, p, status="printing", assigned_printer_id=1, queue_position=None, estimate_seconds=1800)
+    (item,) = _lane(await _build(session_factory), 1)["items"]
+    assert (item["end"], item["estimated"]) == (_t("07:30"), False)
+
+
+async def test_a_blocked_job_is_placed_and_movable(session_factory):
+    (a,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Job, a, status="blocked")
+    (item,) = _lane(await _build(session_factory), 1)["items"]
+    assert (item["job_id"], item["draggable"]) == (a, True)

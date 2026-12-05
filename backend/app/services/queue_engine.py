@@ -608,6 +608,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         job: Job | None = None
         config: JobPrinterConfig | None = None
         fit = None
+        plan_memo: dict[Any, Any] = {}       # BIZ-397: planned_printer.holds' per-printer checks, for this pass
         # The inner join means every row has both; the trailing (None, None) is the sentinel that lets pools queued after the last job run.
         candidates: list[tuple[Job | None, JobPrinterConfig | None]] = [(j, c) for j, c in (await session.execute(stmt)).all()]
         candidates.append((None, None))
@@ -636,10 +637,14 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                 continue
             if await bed_requirement.reason(session, cand_job.min_bed_mm, printer):
                 continue
-            if cand_job.planned_printer_id is not None and cand_job.planned_printer_id != printer_id:
-                if await planned_printer.holds(session, cand_job, lambda pid: self._mgr.is_dead(PrinterId(pid))):
-                    continue                 # BIZ-397: planned for another printer that can still take it
-            elif cand_job.planned_printer_id is None and await preference.defer(self,session,cand_job,printer):
+            planned = cand_job.planned_printer_id
+            if planned is not None and planned != printer_id \
+                    and await planned_printer.holds(session, cand_job, lambda pid: self._mgr.is_dead(PrinterId(pid)), plan_memo):
+                continue                     # BIZ-397: planned for another printer that can still take it
+            if planned == printer_id:
+                if not preference.allowed(cand_job.printer_preference, printer):
+                    continue                 # a plan never overrides a strict preference
+            elif await preference.defer(self,session,cand_job,printer):
                 continue
             if waived and cand_job.id != only_job and await part_waivers.keys_of_job(session, cand_job) & waived:
                 continue

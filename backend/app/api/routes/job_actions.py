@@ -660,6 +660,8 @@ async def set_job_planned_printer(
     await session.commit()
     await session.refresh(job)
     _jobs.queue_engine.wake()
+    if getattr(_jobs.queue_engine, "_broadcast_cb", None):
+        await _jobs.queue_engine._broadcast_job(job.id)      # open timelines refetch
     return _to_dict(job)
 
 
