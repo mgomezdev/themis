@@ -12,8 +12,9 @@ import { ScanSpoolModal } from '../components/ScanSpoolModal';
 import { useFleetVendorModels, type FleetVendorModel } from '../api/maintenance';
 import { PrinterExpandedCard } from './fleet/PrinterExpandedCard';
 import { AddPrinterCard, PrinterRow, PrinterTile } from './fleet/PrinterTile';
+import { FleetTimeline } from './fleet/FleetTimeline';
 
-type Layout = 'cards' | 'rows';
+type Layout = 'cards' | 'rows' | 'timeline';
 type Media = 'camera' | 'image';
 const MEDIA_KEY = 'themis.fleet.media';
 
@@ -54,6 +55,7 @@ function LayoutToggle({ value, onChange }: { value: Layout; onChange: (v: Layout
   const opts: { id: Layout; label: string; icon: React.ReactElement }[] = [
     { id: 'cards', label: 'Cards', icon: Icons.fleet },
     { id: 'rows',  label: 'Rows',  icon: Icons.layers },
+    { id: 'timeline', label: 'Timeline', icon: Icons.clock },
   ];
   return (
     <div className="row layout-toggle" style={{ gap: 0, padding: 2, borderRadius: 7, background: 'var(--bg-1)', border: '1px solid var(--border-1)' }}>
@@ -218,6 +220,7 @@ export function FleetScreen() {
       {(layout === 'cards' || narrow) && (
         <FleetGrid media={media} printers={printers} expandedId={expandedId} onToggle={toggle} onAdd={() => setAdding(true)} printerTypes={printerTypes} refetchFleet={refetchFleet} snapshotIntervalMs={snapshotIntervalMs} dueRowsByPrinter={dueRowsByPrinter} refetchMaintenance={refetchMaintenance} fleetModels={fleetModels} />
       )}
+      {layout === 'timeline' && !narrow && <FleetTimeline />}
       {layout === 'rows' && !narrow && (
         <FleetRows printers={printers} expandedId={expandedId} onToggle={toggle} onAdd={() => setAdding(true)} printerTypes={printerTypes} refetchFleet={refetchFleet} snapshotIntervalMs={snapshotIntervalMs} dueRowsByPrinter={dueRowsByPrinter} refetchMaintenance={refetchMaintenance} fleetModels={fleetModels} />
       )}
