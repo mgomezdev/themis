@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import type { ReactNode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,17 +8,41 @@ import { SettingsScreen } from './SettingsScreen';
 
 const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>;
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-    if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-    if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-    return new Response('{}', { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+    if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 200 }));
   }));
 });
 
 describe('SettingsScreen', () => {
+  it('uses a compact phone selector that includes plugin settings pages', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: query === '(max-width: 600px)', media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    })));
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [{
+        id: 'spool-sync', name: 'Spool Sync', version: '1', description: '', docs_url: null, source: 'bundled',
+        provides: [], requires: [], optional: [], defines: [], enabled: true, active: true, error: null,
+        ui: { mode: 'page', nav_label: 'Spool Sync', nav_placement: 'settings', nav_icon: null, tabs: [] },
+      }], selections: {} }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }));
+
+    const { container } = render(<SettingsScreen />, { wrapper });
+    const picker = await screen.findByRole('combobox', { name: /settings section/i });
+    expect(screen.getByRole('option', { name: 'Spool Sync' })).toHaveValue('/plugins/spool-sync');
+    expect(container.querySelector('.settings-tabs')).toBeNull();
+    expect(picker).toHaveValue('/settings/tags');
+  });
+
   it('shows only the wired nav items (no General / Data & backup)', () => {
     render(<SettingsScreen />, { wrapper });
     expect(screen.getAllByText('Tags').length).toBeGreaterThan(0);
@@ -40,21 +65,21 @@ describe('SettingsScreen', () => {
   it('Print defaults Display name field loads, saves on blur, and clears when blanked', async () => {
     const user = userEvent.setup();
     const putBodies: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/queue') && init?.method === 'PUT') {
         putBodies.push(JSON.parse(init.body as string));
-        return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
       }
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: 'Workshop Lead' }), { status: 200 });
-      return new Response('{}', { status: 200 });
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: 'Workshop Lead' }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /print defaults/i }));
 
-    const input = await screen.findByPlaceholderText('e.g. Workshop Lead') as HTMLInputElement;
+    const input = await screen.findByPlaceholderText<HTMLInputElement>('e.g. Workshop Lead');
     await waitFor(() => expect(input.value).toBe('Workshop Lead'));
 
     await user.clear(input);
@@ -74,14 +99,14 @@ describe('SettingsScreen', () => {
 
   it('About page shows the short commit sha of the running server', async () => {
     const user = userEvent.setup();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url === '/api/v1/health') {
-        return new Response(JSON.stringify({ status: 'ok', version: '0.1.0', git_sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok', version: '0.1.0', git_sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' }), { status: 200 }));
       }
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      return new Response('{}', { status: 200 });
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /about/i }));
@@ -103,16 +128,16 @@ describe('SettingsScreen', () => {
 
   it('renders estimates_enabled toggle in queue settings', async () => {
     const user = userEvent.setup();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({
         check_interval_minutes: 5,
         operator_name: null,
         snapshot_interval_seconds: 2,
         estimates_enabled: false,
-      }), { status: 200 });
-      return new Response('{}', { status: 200 });
+      }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
@@ -128,16 +153,16 @@ describe('SettingsScreen', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     let revokeCalled = false;
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && url.includes('revoke')) {
         revokeCalled = true;
-        return new Response('{}', { status: 200 });
+        return Promise.resolve(new Response('{}', { status: 200 }));
       }
       if (url.includes('/api/v1/api-keys')) {
-        return new Response(JSON.stringify([{
+        return Promise.resolve(new Response(JSON.stringify([{
           id: 1,
           name: 'Test Key',
           key_prefix: 'test_',
@@ -145,9 +170,9 @@ describe('SettingsScreen', () => {
           created_at: '2026-01-01T00:00:00Z',
           last_used_at: null,
           enabled: true,
-        }]), { status: 200 });
+        }]), { status: 200 }));
       }
-      return new Response('{}', { status: 200 });
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
@@ -166,12 +191,12 @@ describe('SettingsScreen', () => {
 
   it('ApiKeysPage: Create key button disabled until scopes selected', async () => {
     const user = userEvent.setup();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response('{}', { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
@@ -179,10 +204,10 @@ describe('SettingsScreen', () => {
 
     // Click the Create key button in the header
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     // Fill in the name field
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Ordinus/i) as HTMLInputElement;
+    const nameInput = screen.getByPlaceholderText<HTMLInputElement>(/e\.g\. Ordinus/i);
     await user.type(nameInput, 'Test Key');
 
     // Get the modal Create button (should still be disabled - no scopes)
@@ -192,7 +217,7 @@ describe('SettingsScreen', () => {
 
     // Select a scope to enable the button
     const firstCheckbox = screen.getAllByRole('checkbox')[0];
-    await user.click(firstCheckbox);
+    await user.click(firstCheckbox!);
 
     // Button should now be enabled
     expect(modalCreateButton.disabled).toBe(false);
@@ -201,19 +226,19 @@ describe('SettingsScreen', () => {
   it('ApiKeysPage: "All scopes" preset enables Create button', async () => {
     const user = userEvent.setup();
     const allScopes = ['files:read', 'files:write', 'jobs:read', 'jobs:write', 'printers:read', 'printers:write', 'printers:control', 'queue:read', 'queue:write', 'fleet:read'];
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys/scopes')) return new Response(JSON.stringify(allScopes), { status: 200 });
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response('{}', { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
 
     const allScopesButton = screen.getByRole('button', { name: /all scopes/i });
@@ -227,19 +252,19 @@ describe('SettingsScreen', () => {
   it('ApiKeysPage: "Read-only" preset enables Create button with subset of scopes', async () => {
     const user = userEvent.setup();
     const allScopes = ['files:read', 'files:write', 'jobs:read', 'jobs:write', 'printers:read', 'printers:write', 'printers:control', 'queue:read', 'queue:write', 'fleet:read'];
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys/scopes')) return new Response(JSON.stringify(allScopes), { status: 200 });
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response('{}', { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
 
     const readOnlyButton = screen.getByRole('button', { name: /read-only/i });
@@ -256,45 +281,45 @@ describe('SettingsScreen', () => {
     let createCalled = false;
     let createArgs: { name: string; scopes: string[] } | null = null;
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys/scopes')) return new Response(JSON.stringify(allScopes), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && init?.method === 'POST') {
         createCalled = true;
-        createArgs = JSON.parse(init.body as string);
-        return new Response(JSON.stringify({
+        createArgs = jsonBodyOf<{ name: string; scopes: string[] }>(init);
+        return Promise.resolve(new Response(JSON.stringify({
           id: 1,
           name: 'Test Key',
           key: 'thms_secret_key_12345',
           key_prefix: 'thms_',
           scopes: ['files:read', 'jobs:read'],
           created_at: '2026-01-01T00:00:00Z',
-        }), { status: 201 });
+        }), { status: 201 }));
       }
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify({}), { status: 200 });
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
-    const nameInput = screen.getByPlaceholderText(/e\.g\. Ordinus/i) as HTMLInputElement;
+    const nameInput = screen.getByPlaceholderText<HTMLInputElement>(/e\.g\. Ordinus/i);
     await user.type(nameInput, 'Test Key');
 
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]); // Select first scope
-    await user.click(checkboxes[1]); // Select second scope
+    await user.click(checkboxes[0]!); // Select first scope
+    await user.click(checkboxes[1]!); // Select second scope
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(createCalled).toBe(true));
-    expect(createArgs).toEqual({ name: 'Test Key', scopes: expect.any(Array) });
+    expect(createArgs).toEqual({ name: 'Test Key', scopes: expect.any(Array) as string[] });
     await waitFor(() => expect(screen.getByText(/Key created/)).toBeInTheDocument());
   });
 
@@ -303,41 +328,41 @@ describe('SettingsScreen', () => {
     const allScopes = ['files:read', 'jobs:read'];
     const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys/scopes')) return new Response(JSON.stringify(allScopes), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && init?.method === 'POST') {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           id: 1,
           name: 'Test Key',
           key: 'thms_secret_key_12345',
           key_prefix: 'thms_',
           scopes: ['files:read', 'jobs:read'],
           created_at: '2026-01-01T00:00:00Z',
-        }), { status: 201 });
+        }), { status: 201 }));
       }
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify({}), { status: 200 });
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]);
+    await user.click(checkboxes[0]!);
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(screen.getByText(/Key created/)).toBeInTheDocument());
 
-    const keyField = screen.getByDisplayValue('thms_secret_key_12345') as HTMLInputElement;
+    const keyField = screen.getByDisplayValue<HTMLInputElement>('thms_secret_key_12345');
     expect(keyField).toBeInTheDocument();
     expect(keyField.readOnly).toBe(true);
 
@@ -353,37 +378,37 @@ describe('SettingsScreen', () => {
     const user = userEvent.setup();
     const allScopes = ['files:read', 'jobs:read'];
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys/scopes')) return new Response(JSON.stringify(allScopes), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && init?.method === 'POST') {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           id: 1,
           name: 'Test Key',
           key: 'thms_secret_key_12345',
           key_prefix: 'thms_',
           scopes: ['files:read', 'jobs:read'],
           created_at: '2026-01-01T00:00:00Z',
-        }), { status: 201 });
+        }), { status: 201 }));
       }
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify({}), { status: 200 });
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]);
+    await user.click(checkboxes[0]!);
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(screen.getByText(/Key created/)).toBeInTheDocument());
 
@@ -398,16 +423,16 @@ describe('SettingsScreen', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let revokeCalled = false;
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && url.includes('revoke') && init?.method === 'POST') {
         revokeCalled = true;
-        return new Response('{}', { status: 200 });
+        return Promise.resolve(new Response('{}', { status: 200 }));
       }
       if (url.includes('/api/v1/api-keys')) {
-        return new Response(JSON.stringify([{
+        return Promise.resolve(new Response(JSON.stringify([{
           id: 1,
           name: 'Test Key',
           key_prefix: 'test_',
@@ -415,9 +440,9 @@ describe('SettingsScreen', () => {
           created_at: '2026-01-01T00:00:00Z',
           last_used_at: null,
           enabled: revokeCalled ? false : true,
-        }]), { status: 200 });
+        }]), { status: 200 }));
       }
-      return new Response(JSON.stringify({}), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
@@ -442,30 +467,30 @@ describe('SettingsScreen', () => {
     const user = userEvent.setup();
     const allScopes = ['files:read', 'jobs:read'];
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-      if (url.includes('/api/v1/api-keys/scopes')) return new Response(JSON.stringify(allScopes), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/api/v1/api-keys/scopes')) return Promise.resolve(new Response(JSON.stringify(allScopes), { status: 200 }));
       if (url.includes('/api/v1/api-keys') && init?.method === 'POST') {
-        return new Response(JSON.stringify({ detail: 'Duplicate key name' }), { status: 400 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'Duplicate key name' }), { status: 400 }));
       }
-      if (url.includes('/api/v1/api-keys')) return new Response('[]', { status: 200 });
-      return new Response(JSON.stringify({}), { status: 200 });
+      if (url.includes('/api/v1/api-keys')) return Promise.resolve(new Response('[]', { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
     await user.click(screen.getByRole('button', { name: /api keys/i }));
     const headerCreateButtons = screen.getAllByRole('button', { name: /create key/i });
-    await user.click(headerCreateButtons[0]);
+    await user.click(headerCreateButtons[0]!);
 
     await user.type(screen.getByPlaceholderText(/e\.g\. Ordinus/i), 'Test Key');
     const checkboxes = screen.getAllByRole('checkbox');
-    await user.click(checkboxes[0]);
+    await user.click(checkboxes[0]!);
 
     const allCreateButtons = screen.getAllByRole('button', { name: /create key/i });
     const modalCreateButton = allCreateButtons[allCreateButtons.length - 1];
-    await user.click(modalCreateButton);
+    await user.click(modalCreateButton!);
 
     await waitFor(() => expect(screen.getByText(/Duplicate key name/i)).toBeInTheDocument());
   });
@@ -474,18 +499,18 @@ describe('SettingsScreen', () => {
     const user = userEvent.setup();
     let putBody: Record<string, unknown> | null = null;
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
-          putBody = JSON.parse(String(init.body ?? '{}'));
-          return new Response(JSON.stringify({ url: putBody!.url, has_secret: true, events: putBody!.events }), { status: 200 });
+          putBody = jsonBodyOf(init);
+          return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: true, events: putBody!.events }), { status: 200 }));
         }
-        return new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));
       }
-      return new Response(JSON.stringify({}), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
@@ -502,18 +527,18 @@ describe('SettingsScreen', () => {
     const user = userEvent.setup();
     let putBody: Record<string, unknown> | null = null;
 
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/tags')) return new Response('[]', { status: 200 });
-      if (url.includes('/settings/queue')) return new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 });
-      if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
-          putBody = JSON.parse(String(init.body ?? '{}'));
-          return new Response(JSON.stringify({ url: putBody!.url, has_secret: false, events: putBody!.events }), { status: 200 });
+          putBody = jsonBodyOf(init);
+          return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: false, events: putBody!.events }), { status: 200 }));
         }
-        return new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));
       }
-      return new Response(JSON.stringify({}), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
 
     render(<SettingsScreen />, { wrapper });
@@ -527,5 +552,61 @@ describe('SettingsScreen', () => {
 
     await waitFor(() => expect(putBody).not.toBeNull());
     expect(putBody!.secret).toBe('');
+  });
+
+  it('WebhookPage: saving without editing the (masked) URL omits url so the stored one is kept', async () => {
+    const user = userEvent.setup();
+    let putBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/settings/webhook')) {
+        if (init?.method === 'PUT') {
+          putBody = jsonBodyOf(init);
+          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    }));
+
+    render(<SettingsScreen />, { wrapper });
+    await user.click(screen.getByRole('button', { name: /webhooks/i }));
+    await screen.findByDisplayValue('https://example.com/hook?token=***');
+
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(putBody).not.toHaveProperty('url');
+  });
+
+  it('WebhookPage: clearing the URL field sends an empty string, not null', async () => {
+    const user = userEvent.setup();
+    let putBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/settings/webhook')) {
+        if (init?.method === 'PUT') {
+          putBody = jsonBodyOf(init);
+          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    }));
+
+    render(<SettingsScreen />, { wrapper });
+    await user.click(screen.getByRole('button', { name: /webhooks/i }));
+    const input = await screen.findByDisplayValue('https://example.com/hook?token=***');
+    await user.clear(input);
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(putBody!.url).toBe('');
   });
 });

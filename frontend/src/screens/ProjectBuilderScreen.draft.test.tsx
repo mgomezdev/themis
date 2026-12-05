@@ -62,7 +62,7 @@ function open(path: string, over: Record<string, unknown> = {}) {
 const writes = (api: ReturnType<typeof stubFetch>) =>
   api.calls.filter(c => c.method !== 'GET').map(c => `${c.method} ${c.url}`);
 const toTab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
-const saveBtn = () => screen.getByRole('button', { name: /^(Save draft|Saving…)$/ }) as HTMLButtonElement;
+const saveBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Save draft|Saving…)$/ });
 const dirty = () => !saveBtn().disabled;
 async function save() {
   await userEvent.click(saveBtn());
@@ -72,7 +72,7 @@ async function save() {
 const itemRows = () => screen.queryAllByText(/\.(stl|3mf|gcode)$/i, { selector: 'span[title]' }).map(e => e.textContent);
 /** Label of every file button in the model picker, in order. */
 const pickerFiles = () => screen.queryAllByTitle(/^Add /).map(e => e.getAttribute('title')!.slice(4));
-const rowOf = (fileName: string) => screen.getByLabelText(`Quantity of ${fileName}`).parentElement!;
+const rowOf = (fileName: string) => screen.getByLabelText(`Quantity of ${fileName}`).closest<HTMLElement>('.builder-item-grid')!;
 
 /** An existing project, loaded, on its Details tab. */
 async function loadedDetails() {
@@ -99,7 +99,7 @@ describe('ProjectBuilderScreen - dirty tracking (edit mode)', () => {
     await userEvent.type(notes, 'rush');
     await save();
     expect(dirty()).toBe(false);
-    expect(api.to('PATCH', '/api/v1/projects/7')[0].body).toMatchObject({ notes: 'rush' });
+    expect(api.to('PATCH', '/api/v1/projects/7')[0]!.body).toMatchObject({ notes: 'rush' });
   });
 
   it('hides the Saved toast after 2 seconds', async () => {
@@ -253,7 +253,7 @@ describe('ProjectBuilderScreen - after a save', () => {
     expect(dirty()).toBe(true);
     await userEvent.click(saveBtn());
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/links')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/projects/7/links')[0].body).toEqual({ url: 'https://example.test/spec', label: 'Spec' });
+    expect(api.to('POST', '/api/v1/projects/7/links')[0]!.body).toEqual({ url: 'https://example.test/spec', label: 'Spec' });
     expect(api.to('PUT', '/api/v1/projects/7/links/70')).toEqual([]);
   });
 
@@ -267,7 +267,7 @@ describe('ProjectBuilderScreen - after a save', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await userEvent.click(saveBtn());
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/items')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/projects/7/items')[0].body).toMatchObject({ file_id: 2 });
+    expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toMatchObject({ file_id: 2 });
     expect(api.to('PUT', '/api/v1/projects/7/items/51')).toEqual([]);
   });
 
@@ -323,8 +323,8 @@ describe('ProjectBuilderScreen - loading a linked customer project', () => {
   const openLinked = () => open('/projects/7/edit', {
     'GET /api/v1/projects/7': LINKED, 'PATCH /api/v1/projects/7': LINKED, 'GET /api/v1/customers': CUSTOMERS,
   });
-  const customerSelect = () => screen.getByRole('combobox', { name: 'Customer' }) as HTMLSelectElement;
-  const typeSelect = () => screen.getByDisplayValue(/^(Internal|Customer)$/) as HTMLSelectElement;
+  const customerSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Customer' });
+  const typeSelect = () => screen.getByDisplayValue<HTMLSelectElement>(/^(Internal|Customer)$/);
   async function loadedLinked() {
     await loadedDetails();
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'Acme Ltd' })).toHaveLength(2));
@@ -357,7 +357,7 @@ describe('ProjectBuilderScreen - loading a linked customer project', () => {
     await userEvent.selectOptions(customerSelect(), '4');
     expect(dirty()).toBe(true);
     await save();
-    expect(api.to('PATCH', '/api/v1/projects/7')[0].body).toMatchObject({ customer_id: 4, customer: 'Acme Ltd', order_type: 'customer' });
+    expect(api.to('PATCH', '/api/v1/projects/7')[0]!.body).toMatchObject({ customer_id: 4, customer: 'Acme Ltd', order_type: 'customer' });
   });
 
   it('treats unlinking to "Other" as a change even with the same name typed back', async () => {
@@ -367,7 +367,7 @@ describe('ProjectBuilderScreen - loading a linked customer project', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Customer name' }), 'Acme Ltd');
     expect(dirty()).toBe(true);
     await save();
-    expect(api.to('PATCH', '/api/v1/projects/7')[0].body).toMatchObject({ customer_id: null, customer: 'Acme Ltd' });
+    expect(api.to('PATCH', '/api/v1/projects/7')[0]!.body).toMatchObject({ customer_id: null, customer: 'Acme Ltd' });
   });
 
   it('is unsaved while switched to Internal, and clean again once switched back', async () => {
@@ -393,7 +393,7 @@ describe('ProjectBuilderScreen - model folder tree', () => {
     file(9, 'notes.txt', 'Toys'),
     file(10, 'Sliced.gcode', 'Toys', { kind: 'gcode' }),
   ];
-  const tree = () => screen.getByText('STL Files').parentElement!;
+  const tree = () => screen.getByText('File library').parentElement!;
   const folder = (name: string) => within(tree()).queryAllByRole('button').filter(b => b.textContent === name);
   const openTree = async () => {
     open('/projects/new', { 'GET /api/v1/files': TREE_FILES });
@@ -406,34 +406,34 @@ describe('ProjectBuilderScreen - model folder tree', () => {
     expect(pickerFiles().sort()).toEqual(
       ['Ball.stl', 'Car.stl', 'Deep.stl', 'LOUD.STL', 'Plate.3mf', 'Root.stl', 'Slash.stl', 'Sliced.gcode']);
 
-    await userEvent.click(folder('Toys')[0]);
+    await userEvent.click(folder('Toys')[0]!);
     expect(pickerFiles().sort()).toEqual(['Ball.stl', 'LOUD.STL', 'Plate.3mf', 'Sliced.gcode']);
 
-    await userEvent.click(folder('Cars')[0]);
+    await userEvent.click(folder('Cars')[0]!);
     expect(pickerFiles()).toEqual(['Car.stl']);
 
-    await userEvent.click(folder('All files')[0]);
+    await userEvent.click(folder('All files')[0]!);
     expect(pickerFiles()).toHaveLength(8);
   });
 
   it('selects a nested folder that repeats an ancestor\'s name by its own path', async () => {
     await openTree();
-    await userEvent.click(folder('a')[0]);
-    await userEvent.click(folder('x')[0]);
+    await userEvent.click(folder('a')[0]!);
+    await userEvent.click(folder('x')[0]!);
     const [, nested] = folder('a');
-    await userEvent.click(nested);
+    await userEvent.click(nested!);
     expect(pickerFiles()).toEqual(['Deep.stl']);
   });
 
   it('shows a file stored with a trailing slash in its folder', async () => {
     await openTree();
-    await userEvent.click(folder('Tools')[0]);
+    await userEvent.click(folder('Tools')[0]!);
     expect(pickerFiles()).toEqual(['Slash.stl']);
   });
 
   it('keeps the search and the selected folder when moving between tabs', async () => {
     await openTree();
-    await userEvent.click(folder('Toys')[0]);
+    await userEvent.click(folder('Toys')[0]!);
     await toTab(/^Details/);
     await toTab(/^Items/);
     expect(pickerFiles().sort()).toEqual(['Ball.stl', 'LOUD.STL', 'Plate.3mf', 'Sliced.gcode']);
@@ -446,7 +446,7 @@ describe('ProjectBuilderScreen - model folder tree', () => {
 
   it('returns to the selected folder once the search is cleared', async () => {
     await openTree();
-    await userEvent.click(folder('Toys')[0]);
+    await userEvent.click(folder('Toys')[0]!);
     await userEvent.type(screen.getByPlaceholderText('Search files…'), 'car');
     expect(pickerFiles()).toEqual(['Car.stl']);
     await userEvent.clear(screen.getByPlaceholderText('Search files…'));
@@ -457,6 +457,6 @@ describe('ProjectBuilderScreen - model folder tree', () => {
     await openTree();
     await userEvent.type(screen.getByPlaceholderText('Search files…'), 'zzz');
     expect(folder('All files')).toHaveLength(0);
-    expect(screen.getByText('No matching STL files')).toBeInTheDocument();
+    expect(screen.getByText('No matching files')).toBeInTheDocument();
   });
 });

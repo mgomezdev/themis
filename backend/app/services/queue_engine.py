@@ -9,12 +9,17 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Callable
+from collections.abc import Set as AbstractSet
+from collections.abc import Awaitable, Callable, Coroutine
+from typing import Any, cast
 
 from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ..database import rows_affected
 from ..models import (
+    AvailabilitySchedule,
     GcodeFile,
     Job,
     JobPrinterConfig,
@@ -29,11 +34,12 @@ from .print_artifacts import required_output
 from .printer_manager import PrinterManager
 from .providers.slicing import effective_provider_id, get_format_provider, slicing_provider_for
 from .slice_resolution import PrinterView, resolve_slicing
-from .providers.contract import CancelToken, NothingFits
+from .providers.contract import CancelToken, NothingFits, ProjectConstructor
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
-from . import completion_events
-from . import filament_matching, pools, scheduling, bed_requirement
+from . import completion_events, slice_cache
+from . import filament_matching, planned_printer, pools, bed_requirement, schedules, timeblocks
+from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
 from . import webhook_service
@@ -46,6 +52,9 @@ from .queue.slicing import SlicingMixin
 from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
 from .queue import preference
+from ..enums import JobStatus
+from ..ids import GroupId, JobId, PrinterId
+from ..models import ProjectGroup
 
 # Collaborators the mixins call as `_qe.<name>` rather than importing themselves: tests swap them out on THIS module
 # (`patch("app.services.queue_engine.notify")`), so this is the one place they are looked up.
@@ -64,7 +73,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _slot_for_config(config, loaded: list, conflicts=frozenset(), plan: list | None = None) -> dict | None:
+def _slot_for_config(config: Any, loaded: list[dict[str, Any]], conflicts: AbstractSet[int] = frozenset(), plan: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     """The loaded slot this config prints with (its first colour's): the stored claim-time `plan` when given, else the pinned
     tool slot or the first slot satisfying the ask (filament_matching). None when nothing qualifies."""
     if plan is None and isinstance(getattr(config, "slot_plan", None), list):
@@ -72,42 +81,22 @@ def _slot_for_config(config, loaded: list, conflicts=frozenset(), plan: list | N
     return filament_matching.slot_for_config(config, loaded, conflicts, plan)
 
 
-def _effective_tool_index(config, loaded: list, plan: list) -> int | None:
-    if config.filament_map:
-        return None
-    if config.tool_index is not None:
-        return config.tool_index
-    if len(loaded) >= 2 and plan and plan[0].slot > 0:      # T0 is where an unrouted model prints anyway
-        return plan[0].slot
-    return None
+def _effective_tool_index(config: JobPrinterConfig, loaded: list[dict[str, Any]], plan: list[SlotUse], printer_type: str | None = None) -> int | None:
+    from .printer_client_factory import client_class
+    cls = client_class(printer_type)
+    return cls.slice_tool_for_position(config.tool_index, plan, loaded, bool(config.filament_map)) if cls else None
 
 
-def _ams_mapping(plan: list, loaded: list) -> list[int] | None:
-    """Printer tray ids indexed by model filament (entry N-1 = filament N), never list indices or spool refs. A filament number the
-    plan doesn't use (a plate printing filaments 1 and 3 of a project) is -1, the documented "unused" value of `ams_mapping`."""
-    if not plan:
-        return None
-    if any(not 0 <= u.slot < len(loaded) for u in plan):
-        raise ValueError("A mapped filament slot was removed before printing")
-    by_filament: dict[int, int | None] = {}
-    for u in plan:
-        mf = 1 if u.model_filament is None else u.model_filament       # the single-filament ask is filament 1
-        if type(mf) is not int or not 1 <= mf <= filament_matching.MAX_MODEL_FILAMENTS or mf in by_filament:
-            raise ValueError(f"Filament {mf} is mapped more than once or is not a filament number")
-        by_filament[mf] = loaded[u.slot].get("ams_tray_id")
-    if all(t is None for t in by_filament.values()):
-        return None  # this printer does not use AMS tray identifiers
-    if any(type(t) is not int or t < 0 for t in by_filament.values()):
-        raise ValueError("Every mapped filament needs a valid AMS tray identifier")
-    return [by_filament.get(n, -1) for n in range(1, max(by_filament) + 1)]
+def _filament_selection(plan: list[SlotUse], loaded: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"slot_plan": filament_matching.plan_to_json(plan), "loaded_filaments": loaded}
 
 
-def effective_process_profile(config, printer) -> str:
+def effective_process_profile(config: Any, printer: Printer | None) -> str:
     """The process preset a config slices with: its own, else ("Printer default" = "") the printer's default (BIZ-358)."""
     return ((config.print_profile if config else "") or (printer.default_process_profile if printer else "") or "")
 
 
-def missing_process_reason(source_file, config, printer) -> str | None:
+def missing_process_reason(source_file: UploadedFile | None, config: Any, printer: Printer) -> str | None:
     """Why `config` can't be sliced on `printer` for want of a process profile, or None. Pre-sliced files need none."""
     if is_presliced_file(source_file) or effective_process_profile(config, printer):
         return None
@@ -115,7 +104,7 @@ def missing_process_reason(source_file, config, printer) -> str | None:
             "process profile for this job")
 
 
-def _slice_params(job, config, printer, uploaded_file, machine_preset: str | None = None, plan: list | None = None) -> dict:
+def _slice_params(job: Job | None, config: JobPrinterConfig | None, printer: Printer | None, uploaded_file: UploadedFile | None, machine_preset: str | None = None, plan: list[SlotUse] | None = None) -> dict[str, Any]:
     """What a slice of `job` on `printer` is built from, read off the ORM rows so it outlives the session. Dispatch and
     the claim-time cache check (BIZ-201) both build their SliceRequest from this, so they agree on the cache key."""
     loaded = (printer.loaded_filaments if printer else None) or []
@@ -124,6 +113,7 @@ def _slice_params(job, config, printer, uploaded_file, machine_preset: str | Non
     return {
         "source_key": uploaded_file.relative_path if uploaded_file else None,
         "original_filename": uploaded_file.original_filename if uploaded_file else None,
+        "nozzle_sizes_mm": tuple(t["nozzle_mm"] for t in (getattr(printer, "topology", None) or {}).get("tools", [])) if printer else (),
         "machine_preset": machine_preset if printer else None,   # resolved from the model mapping + nozzle variant (BIZ-294)
         "build_plate_type": printer.build_plate_type if printer else None,
         "loaded": loaded,
@@ -136,7 +126,7 @@ def _slice_params(job, config, printer, uploaded_file, machine_preset: str | Non
         "filament_profile": (config.filament_profile if config else None) or (slot or {}).get("filament_profile") or None,
         # A pinned tool, else (tool-changer printers, where the 3MF is routed at slice time) the one slot the ask matched, so what is
         # sliced, printed and deducted is the slot the claim chose.
-        "tool_index": _effective_tool_index(config, loaded, plan) if config else None,
+        "tool_index": _effective_tool_index(config, loaded, plan, printer.printer_type if printer else None) if config else None,
         # The slicer's routing: model colour -> slot, resolved at claim time (the asks that produced it stay out of the cache key).
         "filament_map": filament_matching.resolved_filament_map(config, plan) if config else None,
         "slot_plan": plan,
@@ -152,8 +142,8 @@ def _slice_params(job, config, printer, uploaded_file, machine_preset: str | Non
     }
 
 
-def build_slice_request(job_id: int, printer_id: int, plate_number: int,
-                   p: dict, client, provider_id: str | None = None) -> tuple[SliceRequest, list | None]:
+def build_slice_request(job_id: JobId, printer_id: PrinterId, plate_number: int,
+                   p: dict[str, Any], client: Any, provider_id: str | None = None) -> tuple[SliceRequest, list[dict[str, Any]] | None]:
     """The production SliceRequest for `p` (see `_slice_params`) plus the RESOLVED filament map (slot indices —
     part of the cache key)."""
     # Meaningful, unique artifact name; the printer decides its output format.
@@ -215,6 +205,7 @@ def build_slice_request(job_id: int, printer_id: int, plate_number: int,
         output_kind=output_kind,
         artifact_basename=file_base,
         model_uuid=p.get("model_uuid"),
+        nozzle_sizes_mm=tuple(p.get("nozzle_sizes_mm") or ()),
         extra_config=plate_config,
         printer_overrides=dict(p.get("printer_overrides") or {}),
         provider_id=provider_id,
@@ -226,7 +217,7 @@ def build_slice_request(job_id: int, printer_id: int, plate_number: int,
 
 
 def _notification_content(
-    event: str, job_id: int, file_name: str, printer_name: str | None, reason: str | None, origin: str | None = None
+    event: str, job_id: JobId, file_name: str, printer_name: str | None, reason: str | None, origin: str | None = None
 ) -> tuple[str, str]:
     """Build a plain, human-readable (title, message) pair for a job event.
     No templating engine, no config-driven customization — basic per-event
@@ -236,7 +227,7 @@ def _notification_content(
     return title, (f"{origin}: {message}" if origin and origin != "core" else message)
 
 
-def _notification_text(event: str, job_id: int, file_name: str, printer_name: str | None, reason: str | None) -> tuple[str, str]:
+def _notification_text(event: str, job_id: JobId, file_name: str, printer_name: str | None, reason: str | None) -> tuple[str, str]:
     if event == "job.complete":
         title = "Themis: job complete"
         if printer_name:
@@ -269,13 +260,15 @@ def _notification_text(event: str, job_id: int, file_name: str, printer_name: st
 NO_MATCH_PREFIX = "no eligible printer"
 
 
+_UNSET: Any = object()          # "not computed for this cycle"
+
 class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, EventsMixin):
     def __init__(
         self,
-        session_factory: async_sessionmaker,
+        session_factory: async_sessionmaker[AsyncSession],
         printer_manager: PrinterManager,
         slicer_service: SlicerService,
-        broadcast_cb: Callable | None = None,
+        broadcast_cb: Callable[..., Awaitable[Any]] | None = None,
     ) -> None:
         self._factory = session_factory
         self._mgr = printer_manager
@@ -284,25 +277,28 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         self._event = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="slicer")
-        self._slice_queue: asyncio.PriorityQueue = asyncio.PriorityQueue()
-        self._slice_seq: itertools.count = itertools.count()
+        self._slice_queue: asyncio.PriorityQueue[tuple[int, int, Coroutine[Any, Any, None]]] = asyncio.PriorityQueue()
+        self._slice_seq: itertools.count[int] = itertools.count()
         # In-flight production slices: job id -> (printer id, token). Job cancel and printer stop set the token (BIZ-295).
         self._slice_cancels: dict[int, tuple[int, CancelToken]] = {}
         self._slice_worker_task: asyncio.Task | None = None
-        self._estimate_tasks: set[asyncio.Task] = set()
+        self._estimate_tasks: set[asyncio.Task[None]] = set()
         # BIZ-362 pools: group id -> printer it is packing for (one pack per pool at a time), group id -> monotonic time its
         # error backoff ends, (group id, printer id) -> the parts that printer was offered when nothing fitted its bed.
         self._pool_busy: dict[int, int] = {}
+        # BIZ-402: the priority timeblock and the jobs found long, worked out once per `_process_queue` cycle (not per printer).
+        self._cycle_block: Any = _UNSET
+        self._cycle_long: dict[int, bool] = {}
         self._pool_backoff: dict[int, float] = {}
         self._pool_nofit: dict[tuple[int, int], tuple] = {}
         # (group id, printer id) -> (item ids of plates that could not be sliced / started there, monotonic time they may be tried again)
         self._pool_dropped: dict[tuple[int, int], tuple[frozenset, float]] = {}
         self._pool_tasks: set[asyncio.Task] = set()
         # Slice-and-print, upload-and-print and notification tasks in flight (see _spawn). stop() cancels and awaits them.
-        self._job_tasks: set[asyncio.Task] = set()
+        self._job_tasks: set[asyncio.Task[Any]] = set()
         completion_events.bind_engine(self)      # the `job_complete.notices` subscriber sends through the engine that was last built
 
-    def _spawn(self, coro, *, name: str | None = None) -> asyncio.Task:
+    def _spawn(self, coro: Coroutine[Any, Any, Any], *, name: str | None = None) -> asyncio.Task[Any]:
         """Start a fire-and-forget task and keep it referenced until it is done. The event loop holds tasks only weakly,
         so one nobody else references can be garbage-collected mid-run: a print that silently never starts."""
         task = asyncio.create_task(coro, name=name)
@@ -331,7 +327,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                 self._slice_queue.task_done()
 
 
-    def cancel_slice(self, *, job_id: int | None = None, printer_id: int | None = None) -> list[int]:
+    def cancel_slice(self, *, job_id: JobId | None = None, printer_id: PrinterId | None = None) -> list[int]:
         """Ask the in-flight production slice(s) of `job_id`, or running for `printer_id`, to stop (BIZ-295: job cancel and printer
         stop). The provider abandons the slice and the dispatch ends without failing the job. Returns the affected job ids."""
         hits = [jid for jid, (pid, _) in getattr(self, "_slice_cancels", {}).items()
@@ -354,11 +350,11 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # queued immediately so they re-enter the queue on this boot.
         async with self._factory() as session:
             result = await session.execute(
-                select(Job).where(Job.status.in_(["slicing", "uploading"]))
+                select(Job).where(Job.status.in_([JobStatus.SLICING, JobStatus.UPLOADING]))
             )
             orphans = result.scalars().all()
             for job in orphans:
-                job.status = "queued"
+                job.status = JobStatus.QUEUED
                 job.assigned_printer_id = None
             if orphans:
                 await session.commit()
@@ -372,12 +368,12 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             sliced_result = await session.execute(
                 select(Job, GcodeFile)
                 .join(GcodeFile, and_(GcodeFile.job_id == Job.id))
-                .where(Job.status == "sliced")
+                .where(Job.status == JobStatus.SLICED)
             )
             stale = [(j, g) for j, g in sliced_result.all() if not os.path.exists(g.path)]
             for job, gcode in stale:
                 await session.delete(gcode)
-                job.status = "queued"
+                job.status = JobStatus.QUEUED
                 job.assigned_printer_id = None
                 job.updated_at = _now()
             if stale:
@@ -425,7 +421,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             # Wake on an explicit event (new job, print complete, ...) OR after the
             # configurable check interval, whichever comes first.
             interval = await self._check_interval_seconds()
-            interval = min(interval, await self._seconds_until_next_schedule())
+            interval = min(interval, await self._seconds_until_next_schedule(), await self._seconds_until_next_availability_event())
             dead_wait = self._mgr.seconds_until_next_dead(await self._dead_after_minutes())
             if isinstance(dead_wait, (int, float)):
                 interval = min(interval, dead_wait)           # a printer crossing its offline cutoff is acted on when it happens
@@ -441,13 +437,61 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             async with self._factory() as session:
                 nxt = (await session.execute(
                     select(func.min(Job.not_before)).where(
-                        Job.status.in_(["queued", "blocked", "sliced"]), Job.not_before > _now())
+                        Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.SLICED]), Job.not_before > _now())
                 )).scalar()
             if nxt:
                 delta = (datetime.fromisoformat(nxt) - datetime.now(timezone.utc)).total_seconds()
                 return max(1.0, delta)
         except Exception:
             logger.exception("Failed to read next scheduled start")
+        return float("inf")
+
+    async def _scheduled_printers(self, session: AsyncSession) -> list[tuple[Printer, AvailabilitySchedule]]:
+        rows = await session.execute(
+            select(Printer, AvailabilitySchedule).join(AvailabilitySchedule, AvailabilitySchedule.id == Printer.schedule_id)
+            .where(Printer.schedule_paused.is_(False)))
+        return [(p, s) for p, s in rows.all()]
+
+    async def _availability_pass(self) -> None:
+        """BIZ-403: fire each scheduled printer's due availability event (switch its queue on/off), catching up events missed
+        while Themis was down: only the latest one since the last applied event matters (they alternate). Each write is
+        conditional on the row still being what was read, so a person pausing or re-assigning the printer meanwhile wins."""
+        now = schedules.utcnow()
+        async with self._factory() as session:
+            tz = await schedules.themis_zone(session)
+            for printer, schedule in await self._scheduled_printers(session):
+                seen = printer.schedule_last_event_at
+                values: dict[str, object] = {"schedule_last_event_at": now.isoformat()}
+                event = None
+                if seen is not None:                                 # None: never attached through the API, start from now
+                    event = schedules.latest_event(schedule, tz, datetime.fromisoformat(seen), now)
+                    if event is None:
+                        continue
+                    values = {"schedule_last_event_at": event.at.isoformat(),
+                              **(schedules.event_values(printer, schedule, event.queue_on) or {})}
+                where = [Printer.id == printer.id, Printer.schedule_id == schedule.id, Printer.schedule_paused.is_(False),
+                         Printer.schedule_last_event_at.is_(None) if seen is None else Printer.schedule_last_event_at == seen]
+                if "queue_on" in values:
+                    where.append(Printer.queue_on.is_(printer.queue_on))
+                    where.append(Printer.queue_paused_reason.is_(None) if printer.queue_paused_reason is None
+                                 else Printer.queue_paused_reason == printer.queue_paused_reason)
+                applied = rows_affected(await session.execute(update(Printer).where(*where).values(**values)))
+                if applied and event is not None and "queue_on" in values:
+                    logger.info("Printer %s queue %s by schedule %r", printer.id, "on" if event.queue_on else "off", schedule.name)
+            await session.commit()
+
+    async def _seconds_until_next_availability_event(self) -> float:
+        """Seconds until the next schedule event of any scheduled, unpaused printer, so it fires on time (floor 1s)."""
+        try:
+            async with self._factory() as session:
+                tz = await schedules.themis_zone(session)
+                now = schedules.utcnow()
+                pairs = await self._scheduled_printers(session)
+                if pairs:
+                    nxt = min(schedules.next_event(s, tz, now).at for _, s in pairs)
+                    return max(1.0, (nxt - now).total_seconds())
+        except Exception:
+            logger.exception("Failed to read the next availability event")
         return float("inf")
 
     async def _check_interval_seconds(self) -> float:
@@ -462,6 +506,27 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         return max(1, minutes) * 60.0
 
     async def _process_queue(self) -> None:
+        try:
+            await self._availability_pass()
+        except Exception:
+            logger.exception("Queue engine error applying availability schedules")
+        try:
+            async with self._factory() as session:
+                self._cycle_block, self._cycle_long = await timeblocks.current(session), {}
+        except Exception:
+            logger.exception("Failed to read priority timeblocks")
+            self._cycle_block, self._cycle_long = None, {}
+        try:
+            await self._process_queue_cycle()
+        finally:
+            self._cycle_block = _UNSET
+
+    async def _is_boosted(self, session: AsyncSession, job: Job, block: Any) -> bool:
+        if job.id not in self._cycle_long:
+            self._cycle_long[job.id] = await timeblocks.is_long(session, job, block)
+        return self._cycle_long[job.id]
+
+    async def _process_queue_cycle(self) -> None:
         await self._liveness_pass()
         await self._reconcile_printing_jobs()
         all_ids = sorted(self._mgr.get_all_printer_ids())
@@ -473,8 +538,14 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             try:
                 async with self._factory() as session:
                     printer = await session.get(Printer, printer_id)
-                    if printer is not None and scheduling.in_quiet_hours(printer.quiet_start, printer.quiet_end):
-                        continue  # quiet hours: don't start anything new on this printer
+                    if printer is not None and schedules.is_off_schedule(printer) and not printer.awaiting_plate_clear:
+                        # BIZ-403: outside its schedule a printer starts nothing, but slices its next job just before its start
+                        if await schedules.slice_ahead_due(session, printer) \
+                                and not await self._has_pending_sliced_job(session, printer_id):
+                            await self._try_claim_for_printer(session, printer_id, slice_only=True)
+                        continue
+                    if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
+                        continue
                     if not await self._try_resume_sliced_job(session, printer_id):
                         await self._try_claim_for_printer(session, printer_id)
             except Exception:
@@ -493,9 +564,10 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             logger.exception("Queue engine error sweeping unmatched jobs")
 
 
-    async def _try_claim_for_printer(self, session: AsyncSession, printer_id: int, slice_only: bool = False) -> None:
+    async def _try_claim_for_printer(self, session: AsyncSession, printer_id: PrinterId, slice_only: bool = False) -> None:
         printer = await session.get(Printer, printer_id)
-        if printer is None or not printer.queue_on or not printer.configured:
+        if printer is None or not (printer.queue_on or (slice_only and schedules.is_off_schedule(printer))) \
+                or not printer.configured or printer.topology is None or printer.topology_error:
             return                   # BIZ-369: only a printer a connection has confirmed takes work
         if printer_id in self._pool_busy.values():
             return                   # BIZ-362: its pool plate is being packed; it claims that plate next
@@ -516,7 +588,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             )
             # Jobs of a project only become claimable once the project is promoted to "queued".
             .outerjoin(Project, Project.id == Job.project_id)
-            .where(Job.status.in_(["queued", "blocked"]))
+            .where(Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
             .where(or_(Job.project_id.is_(None), Project.stage == "queued"))
             # A scheduled job that isn't due yet is skipped (not head-of-line): jobs behind it can still run.
             .where(or_(Job.not_before.is_(None), Job.not_before <= _now()))
@@ -533,23 +605,46 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         only_job = printer.test_print_job_id
         if only_job is None and part_waivers.stopped(printer, len(waived), await part_waivers.fleet_limits(session)):
             return
-        job = config = fit = None
-        rows = (await session.execute(stmt)).all()
+        job: Job | None = None
+        config: JobPrinterConfig | None = None
+        fit = None
+        plan_memo: dict[Any, Any] = {}       # BIZ-397: planned_printer.holds' per-printer checks, for this pass
+        # The inner join means every row has both; the trailing (None, None) is the sentinel that lets pools queued after the last job run.
+        candidates: list[tuple[Job | None, JobPrinterConfig | None]] = [(j, c) for j, c in (await session.execute(stmt)).all()]
+        candidates.append((None, None))
         # BIZ-362: pools take their place in the queue by position; a pool this printer can use packs its next plate (in the
         # background) and the printer waits for it; any pool problem is a skip, never a block.
         pools_left = [] if only_job is not None or slice_only else [     # an offline printer never reserves pool parts
             g for g in await pools.active_pools(session) if await pools.eligible_on(session, g, printer)]
-        for cand_job, cand_config in rows + [(None, None)]:
-            while pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):
+        # BIZ-402: inside an active priority timeblock, long jobs are tried first (in queue order); the regular pass below then
+        # walks everything else in queue order, pools included. Short jobs are deprioritized, never blocked.
+        # Only a job claimable here at its own place is boosted: a blocked one, or one whose slice already failed on this printer,
+        # stays where it is (head-of-line blocking then applies at its real queue position, not ahead of every short job).
+        block = None if only_job is not None else (
+            await timeblocks.current(session) if self._cycle_block is _UNSET else self._cycle_block)
+        boosted = [(j, c) for j, c in candidates
+                   if j is not None and c is not None and block is not None and j.status == JobStatus.QUEUED
+                   and not c.slice_failed and await self._is_boosted(session, j, block)]
+        boosted_ids = {j.id for j, _ in boosted}
+        ordered = [(j, c, True) for j, c in boosted] + [(j, c, False) for j, c in candidates if j is None or j.id not in boosted_ids]
+        for cand_job, cand_config, is_boosted in ordered:
+            while not is_boosted and pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):  # pyright: ignore[reportOperatorIssue] -- queue_position is nullable only for rows outside the queue; every queued job and active pool has one
                 if await self._pool_turn(session, pools_left.pop(0), printer, conflicts):
                     return
-            if cand_job is None:
+            if cand_job is None or cand_config is None:
                 break
             if only_job is not None and cand_job.id != only_job:
                 continue
             if await bed_requirement.reason(session, cand_job.min_bed_mm, printer):
                 continue
-            if await preference.defer(self,session,cand_job,printer):
+            planned = cand_job.planned_printer_id
+            if planned is not None and planned != printer_id \
+                    and await planned_printer.holds(session, cand_job, lambda pid: self._mgr.is_dead(PrinterId(pid)), plan_memo):
+                continue                     # BIZ-397: planned for another printer that can still take it
+            if planned == printer_id:
+                if not preference.allowed(cand_job.printer_preference, printer):
+                    continue                 # a plan never overrides a strict preference
+            elif await preference.defer(self,session,cand_job,printer):
                 continue
             if waived and cand_job.id != only_job and await part_waivers.keys_of_job(session, cand_job) & waived:
                 continue
@@ -565,7 +660,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     await session.get(UploadedFile, cand_job.uploaded_file_id), cand_config, printer):
                 job, config, fit = cand_job, cand_config, cand_fit
                 break
-        if job is None:
+        if job is None or config is None or fit is None:
             return
         job_id = job.id
 
@@ -592,6 +687,10 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     await self._block_job(session, job, f"{printer.name} is no longer a {version.machine_preset} — this "
                                                         "cached version was sliced for that")
                     return
+                nozzle_problem = slice_cache.nozzle_compatibility_reason(version, printer)
+                if nozzle_problem:
+                    await self._block_job(session, job, nozzle_problem)
+                    return
 
         # Pre-flight: resolve the slicing provider for THIS printer (its preferred `gcode.produce` plugin, else the capability
         # default) and make sure it is usable before claiming this job (BIZ-291). Block (not fail) so the job auto-retries when
@@ -607,23 +706,24 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             decision = await resolve_slicing(PrinterView.of(printer, resolution), source_file.original_filename if source_file else "")
             provider_id = decision.provider_id
             if decision.blocked:
-                if decision.recoverable and job.allow_cached_slice:
+                if decision.recoverable and job.allow_cached_slice and source_file is not None:
                     cache_only_version = await self._cached_version_for_claim(
                         session, job, config, printer, source_file, provider_id, fit.plan)
                 if cache_only_version is None:
-                    await self._block_job(session, job, decision.message)
+                    await self._block_job(session, job, decision.message or "slicing paused")
                     return
 
         # Claim → slice. Conditional UPDATE guards against a status change (e.g. a
         # user cancel) that committed while we awaited the Laminus health probe above.
         plate_number = job.plate_number
         # The slots this print uses (slicing and deduction follow it), with what each holds now: dispatch re-checks that.
+        config.topology_revision = printer.topology_revision
         config.slot_plan = filament_matching.plan_to_json(filament_matching.pin_identities(fit.plan, printer.loaded_filaments))
-        result = await session.execute(
+        result = cast("CursorResult[Any]", await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_(["queued", "blocked"]))
-            .values(status="slicing", assigned_printer_id=printer_id, block_reason=None, unmatched_filaments=None, updated_at=_now())
-        )
+            .where(Job.id == job_id, Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
+            .values(status=JobStatus.SLICING, assigned_printer_id=printer_id, block_reason=None, unmatched_filaments=None, updated_at=_now())
+        ))
         if result.rowcount == 0:
             return  # no longer claimable — bail without starting the slice/print
         await session.commit()
@@ -635,7 +735,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         )
         await self._broadcast_job(job_id)
 
-    async def _pool_turn(self, session: AsyncSession, group, printer: Printer, conflicts) -> bool:
+    async def _pool_turn(self, session: AsyncSession, group: ProjectGroup, printer: Printer, conflicts: AbstractSet[int]) -> bool:
         """Start packing `printer`'s next plate from pool `group`, unless it is busy, backing off, has nothing this printer can
         take, or already found nothing fits this printer's bed for the same parts. True = started (the claim stops here)."""
         gid = group.id
@@ -659,7 +759,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         task.add_done_callback(self._pool_tasks.discard)
         return True
 
-    def _pool_skip(self, gid: int, printer_id: int) -> frozenset:
+    def _pool_skip(self, gid: int, printer_id: PrinterId) -> frozenset[int]:
         """Item ids of pool `gid` that `printer_id` must not be packed again for now (a plate of them was just dropped there)."""
         items, until = self._pool_dropped.get((gid, printer_id), (frozenset(), 0.0))
         if until <= _monotonic():
@@ -667,7 +767,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             return frozenset()
         return items
 
-    async def _pool_plate_dropped(self, job_id: int, printer_id: int | None = None) -> None:
+    async def _pool_plate_dropped(self, job_id: JobId, printer_id: PrinterId | None = None) -> None:
         """A pool plate was cancelled before it printed (slicing failed, it was blocked, the upload or start failed). Its parts
         are back in the pool; without this the same printer would pack, slice and drop the same plate again every cycle — a new
         file, a cancelled job and a notification each time. The parts are kept from THAT printer for `POOL_RETRY_DROPPED_S`
@@ -688,7 +788,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:                              # noqa: BLE001 - bookkeeping never breaks the caller's failure handling
             logger.warning("pool plate %s: could not note the drop", job_id, exc_info=True)
 
-    async def _pack_pool_plate(self, gid: int, printer_id: int, constructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
+    async def _pack_pool_plate(self, gid: GroupId, printer_id: PrinterId, constructor: ProjectConstructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
         job_id = None
         try:
             job_id = await pools.pack_plate(self._factory, gid, printer_id, constructor, skip_items=skip)
@@ -717,18 +817,18 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
 
     async def _block_job(self, session: AsyncSession, job: Job, reason: str, *, notify: bool = False, unmatched_filaments: dict | None = None) -> None:
         job_id = job.id
-        already = job.status == "blocked" and job.block_reason == reason
+        already = job.status == JobStatus.BLOCKED and job.block_reason == reason
         # Conditional UPDATE, mirroring the claim guard above: some call sites reach
         # here after an await (the Laminus health probe), so a concurrent status
         # change (e.g. a user cancel) may have committed in the gap. Only overwrite
         # if the job is still in a blockable state.
-        result = await session.execute(
+        result = cast("CursorResult[Any]", await session.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status.in_(["queued", "blocked"]))
+            .where(Job.id == job_id, Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
             # BIZ-362: a pool plate is bound to one printer; it is cancelled instead, so its parts go back into the pool.
-            .values(status="cancelled" if job.pool_group_id is not None else "blocked", block_reason=reason,
+            .values(status=JobStatus.CANCELLED if job.pool_group_id is not None else JobStatus.BLOCKED, block_reason=reason,
                     unmatched_filaments=unmatched_filaments, assigned_printer_id=None, updated_at=_now())
-        )
+        ))
         if result.rowcount == 0:
             return  # no longer blockable — don't resurrect a cancelled job
         await session.commit()

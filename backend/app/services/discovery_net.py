@@ -16,12 +16,15 @@ class Network(Protocol):
 
     async def udp_request(self, ip: str, port: int, payload: bytes, timeout: float) -> bytes | None:
         """Send one datagram, return the first reply (None on silence)."""
+        ...
 
     async def http_get_json(self, url: str, timeout: float) -> tuple[int, dict | None]:
         """(status, parsed JSON body or None). Status 0 = no HTTP answer at all."""
+        ...
 
     async def ssdp_listen(self, ports: tuple[int, ...], timeout: float) -> list[tuple[str, bytes]]:
         """Passively collect multicast announcements: [(sender ip, datagram)]."""
+        ...
 
 
 class RealNetwork:
@@ -53,11 +56,11 @@ class RealNetwork:
         fut: asyncio.Future[bytes] = loop.create_future()
 
         class _Proto(asyncio.DatagramProtocol):
-            def datagram_received(self, data, addr):
+            def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 if not fut.done():
                     fut.set_result(data)
 
-            def error_received(self, exc):
+            def error_received(self, exc: Exception | None) -> None:
                 if not fut.done():
                     fut.set_result(b"")
 
@@ -98,7 +101,7 @@ class RealNetwork:
         transports = []
 
         class _Proto(asyncio.DatagramProtocol):
-            def datagram_received(self, data, addr):
+            def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 if len(found) < 512:                # bound memory against a flood during the listen window
                     found.append((addr[0], data))
 

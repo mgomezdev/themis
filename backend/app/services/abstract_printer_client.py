@@ -1,14 +1,21 @@
 from __future__ import annotations
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable, Awaitable
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, get_args, Literal
+
+from ..closed_values import coerce_closed
+import asyncio
+
+if TYPE_CHECKING:
+    from .filament_matching import SlotUse
+    from ..plugins.printer_topology import PrinterTopology
+    from .discovery_net import Network
 
 
 @dataclass
 class PrinterCapabilities:
-    ams: bool = False
     file_upload: bool = False
     bed_levelling: bool = False
     flow_calibration: bool = False
@@ -42,13 +49,8 @@ class PrinterCapabilities:
 @dataclass
 class StartPrintOptions:
     plate_id: int = 1
-    ams_mapping: list[int] | None = None
-    bed_levelling: bool = True
-    flow_cali: bool = False
-    vibration_cali: bool = True
-    layer_inspect: bool = False
-    timelapse: bool = False
-    use_ams: bool = True
+    slot_plan: list[dict] | None = None
+    loaded_filaments: list[dict] | None = None
     gcode_path: str | None = None
 
 
@@ -60,7 +62,29 @@ class FileTooLargeError(Exception):
     """A download was aborted because it would exceed the caller's size cap."""
 
 
-SEVERITIES = ("info", "warning", "error", "fatal")           # ascending
+Severity = Literal["info", "warning", "error", "fatal"]
+SEVERITIES: tuple[Severity, ...] = get_args(Severity)           # ascending
+
+
+_SEVERITY_SYNONYMS: dict[str, Severity] = {
+    "critical": "fatal", "err": "error", "failure": "fatal", "emergency": "fatal", "alert": "fatal",
+    "warn": "warning", "caution": "warning",
+    "notice": "info", "debug": "info", "informational": "info", "ok": "info",
+}
+
+
+def normalize_severity(value: object) -> Severity:
+    """A plugin-reported severity as a member of SEVERITIES. Case-insensitive; common synonyms map explicitly (`critical` -> `fatal`,
+    `warn` -> `warning`, `notice` -> `info`). Anything else FAILS SAFE to the highest severity, never `info`: a serious alarm in an
+    unknown vocabulary must not be demoted. The unknown case logs a one-time warning."""
+    key = value.strip().lower() if isinstance(value, str) else None
+    for known in SEVERITIES:
+        if key == known:
+            return known
+    if key is not None and key in _SEVERITY_SYNONYMS:
+        return _SEVERITY_SYNONYMS[key]
+    coerce_closed(value, (), SEVERITIES[-1], what="alarm severity")        # the one-time warning
+    return SEVERITIES[-1]
 
 
 @dataclass(frozen=True)
@@ -72,6 +96,12 @@ class Alarm:
     message: str
     source: str | None = None           # "hms" | "klipper" | "sdcp" …
     help_url: str | None = None
+
+    def __post_init__(self) -> None:
+        # A plugin reports its own severity and nothing downstream validates it: normalise it (synonyms mapped, an unknown one fails
+        # safe to the highest) here, at the single place every vendor's alarm is built, so the stored row and every response carry a
+        # member of SEVERITIES.
+        object.__setattr__(self, "severity", normalize_severity(self.severity))
 
 
 @dataclass
@@ -116,6 +146,30 @@ class AbstractPrinterClient(ABC):
     # True for tool-changer printers whose filament->tool routing is baked into the 3MF at slice time (Snapmaker U1).
     # The rewrite itself is the slicing provider's job (SlicingProvider.apply_tool_mapping); the vendor only declares the need.
     slice_tool_mapping: ClassVar[bool] = False
+    # Event callbacks the printer manager wires after construction (clients call them via run_coroutine_threadsafe). Annotations
+    # only: a client that never sets one simply lacks the attribute, as before.
+    _on_state_change: Callable[..., Any] | None
+    _on_print_complete: Callable[..., Any] | None
+    _on_filament_change: Callable[..., Any] | None
+
+    @classmethod
+    def slice_tool_for_position(cls, pinned_position: int | None, plan: list[SlotUse], loaded: list[dict[str, Any]], multicolor: bool = False) -> int | None:
+        """Optional plugin translation from neutral selected positions to a slicer tool."""
+        return None
+
+    def subscribe_topology(self, callback: Callable[[], Awaitable[None]]) -> None:
+        self._topology_callback = callback
+
+    def notify_topology_changed(self) -> None:
+        callback = getattr(self, '_topology_callback', None)
+        loop = getattr(self, '_loop', None)
+        if callback is not None and loop is not None:
+            import asyncio
+            asyncio.run_coroutine_threadsafe(callback(), loop)
+
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
+        """Return the plugin's complete current topology without reconnecting. No core defaults."""
+        raise NotImplementedError("This printer plugin does not implement topology refresh")
 
     # --- Connection lifecycle (must implement) ---
 
@@ -124,7 +178,7 @@ class AbstractPrinterClient(ABC):
     def connected(self) -> bool: ...
 
     @abstractmethod
-    def connect(self, loop=None) -> None: ...
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None: ...
 
     @abstractmethod
     def disconnect(self, timeout: int = 0) -> None: ...
@@ -152,31 +206,16 @@ class AbstractPrinterClient(ABC):
     def request_status_update(self) -> None: ...
 
     def home(self) -> bool:
-        return self.send_gcode("G28")
+        return False
 
     def jog(self, axis: str, distance_mm: float) -> bool:
-        """Relative move of one axis (X/Y/Z). Default: G-code; vendors with a native command override."""
-        axis = axis.upper()
-        if not self.send_gcode("G91"):
-            return False
-        try:
-            return bool(self.send_gcode(f"G1 {axis}{distance_mm}"))
-        finally:
-            self.send_gcode("G90")      # never leave the printer in relative mode
+        return False
 
     def home_axes(self, axes: str) -> bool:
-        """Home specific axes (e.g. 'X', 'XY'). Default: G28 with the listed axes."""
-        return self.send_gcode("G28 " + " ".join(axes.upper()))
+        return False
 
     def jog_z(self, distance_mm: float, force: bool = False) -> bool:
-        if force:
-            self.send_gcode("M211 S0")
-        self.send_gcode("G91")
-        self.send_gcode(f"G1 Z{distance_mm}")
-        self.send_gcode("G90")
-        if force:
-            self.send_gcode("M211 S1")
-        return True
+        return False
 
     def set_chamber_light(self, on: bool) -> bool:
         return False
@@ -188,28 +227,28 @@ class AbstractPrinterClient(ABC):
         return False
 
     def set_nozzle_temp(self, celsius: int) -> bool:
-        return self.send_gcode(f"M104 S{int(celsius)}") if self.gcode_supported else False
+        return False
 
     def set_chamber_temp(self, celsius: int) -> bool:
         return False
 
     @property
     def gcode_supported(self) -> bool:
-        return True
+        return False
 
     # --- Print artifact requirements (overridable per printer plugin) ---
 
-    print_artifact_kind = "gcode"    # preferred output when a model needs conversion
+    print_artifact_kind = None    # preferred output when a model needs conversion
 
     # Whether the printer can be handed a plain .gcode file (pre-sliced job, BIZ-188). Vendors that only ingest a
     # sliced archive (Bambu: .gcode.3mf) set this False until a raw-gcode start has been verified on hardware.
-    raw_gcode_supported: bool = True
+    raw_gcode_supported: bool = False
     # Whether the printer also accepts pre-generated .gcode.3mf files.
     sliced_archive_supported: bool = False
 
     # --- Capabilities and lifecycle hooks ---
 
-    def serialize_state(self, printer_id: int) -> dict:
+    def serialize_state(self, printer_id: int) -> dict[str, Any]:
         """The vendor's normalized status dict (see printers.md for the keys). The manager overlays `connected`,
         `capabilities` and `awaiting_plate_clear`. Default: identity only; vendors with telemetry override."""
         return {"id": printer_id, "printer_type": self.printer_type, "connected": self.connected}
@@ -235,7 +274,7 @@ class AbstractPrinterClient(ABC):
     # --- Network discovery (classmethods; BIZ-153) ---
 
     @classmethod
-    async def discover_host(cls, net, ip: str) -> DiscoveredPrinter | None:
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """Probe ONE address for this vendor's printer using its documented discovery signature. `net` is a
         `discovery_net.Network`. Default: this vendor can't be discovered."""
         return None

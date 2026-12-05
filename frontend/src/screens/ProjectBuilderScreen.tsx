@@ -7,6 +7,8 @@ import { NO_ASK } from '../lib/filamentAsk';
 import { askOf, parseGenerateError } from '../lib/projectDraft';
 import { currentSnapshot, type HeaderFields } from '../lib/projectBuilderState';
 import { useAutoDismiss } from '../components/useAutoDismiss';
+import { useMediaQuery } from '../components/useMediaQuery';
+import { initialSource, ItemSourcePicker } from '../components/ItemSourcePicker';
 import { useProjectDraft } from '../components/builder/useProjectDraft';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { GroupBanner, type BannerSelection } from '../components/builder/GroupBanner';
@@ -30,6 +32,8 @@ import {
   type ProjectGroup, type ProjectReview,
   pooledGroups, generateWarnings,
 } from '../api/projects';
+import { asCustomerId, asGroupId, asProjectId } from '../api/ids';
+import type { GroupId, ProjectId } from '../api/ids';
 
 // ---------------------------------------------------------------------------
 // ProjectBuilderScreen
@@ -39,8 +43,9 @@ export function ProjectBuilderScreen() {
   const { id } = useParams<{ id: string }>();
   // "New project" from a customer's page links here with ?customer=<id>; used on create only.
   const [searchParams] = useSearchParams();
-  const newForCustomerId = id ? null : Number(searchParams.get('customer')) || null;
-  const projectId = id ? parseInt(id) : null;
+  const newForCustomerIdRaw = id ? null : Number(searchParams.get('customer')) || null;
+  const newForCustomerId = newForCustomerIdRaw === null ? null : asCustomerId(newForCustomerIdRaw);
+  const projectId = id ? asProjectId(parseInt(id)) : null;
   const navigate = useNavigate();
 
   // Inventory catalog (materials), when a provider is active
@@ -65,7 +70,9 @@ export function ProjectBuilderScreen() {
   const [saveError, setSaveError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState('');
-  const [generateResult, setGenerateResult] = useState<{ jobCount: number; pools: number; warnings: string[] } | null>(null);
+  const [generateResult, setGenerateResult] = useState<{
+    jobCount: number; pools: number; poolParts?: number; warnings: string[]; snapshot: string; groupRevision: number;
+  } | null>(null);
   // Review (BIZ-363)
   const [review, setReview] = useState<ProjectReview | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -79,6 +86,13 @@ export function ProjectBuilderScreen() {
   // The model picker's folder and search live here: the Items tab unmounts it, and nothing is lost between tabs.
   const [selectedFolder, setSelectedFolder] = useState('');
   const [search, setSearch] = useState('');
+  const phone = useMediaQuery('(max-width: 640px)');
+  const compact = useMediaQuery('(max-width: 1100px)');
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [pendingFile, setPendingFile] = useState<{
+    file: LibraryFile; groupId: GroupId | null; source: ReturnType<typeof initialSource>;
+  } | null>(null);
+  const [focusItem, setFocusItem] = useState<string>();
 
   // Print groups of a saved project, in queue order (the Default Group is created lazily by the list).
   useEffect(() => {
@@ -99,13 +113,17 @@ export function ProjectBuilderScreen() {
   // The Groups tab has no "All": it always edits one group.
   useEffect(() => {
     if (tab === 'groups' && (bannerSel === 'all' || !groups.some(g => g.id === bannerSel)) && groups.length) {
-      setBannerSel(defaultGroupId ?? groups[0].id);
+      setBannerSel(defaultGroupId ?? groups[0]!.id);
     }
   }, [tab, bannerSel, groups, defaultGroupId]);
 
   /** New rows join the badge being shown (BIZ-363), else the Default Group. */
   const addFile = (file: LibraryFile) =>
     dispatch({ type: 'addFile', file, groupId: typeof bannerSel === 'number' ? bannerSel : null, defaultGroupId });
+  const chooseFile = (file: LibraryFile) => {
+    if (!compact) { addFile(file); return; }
+    setPendingFile({ file, groupId: typeof bannerSel === 'number' ? bannerSel : defaultGroupId, source: initialSource(file.kind) });
+  };
 
   async function newGroup(moveIds: string[] = []) {
     if (!projectId) return;
@@ -152,7 +170,7 @@ export function ProjectBuilderScreen() {
   }
 
   const [reviewedSnap, setReviewedSnap] = useState<string | null>(null);
-  const loadReview = useCallback(async (pid: number, snap: string) => {
+  const loadReview = useCallback(async (pid: ProjectId, snap: string) => {
     setReviewLoading(true);
     setReviewError(null);
     try {
@@ -173,8 +191,11 @@ export function ProjectBuilderScreen() {
       const pid = await save();
       setGenerating(true);
       const result = await generateProject(pid);
-      setGenerateResult({ jobCount: result.jobs.length, pools: pooledGroups(result), warnings: generateWarnings(result) });
-      loadReview(pid, currentSnap);
+      const queuedParts = result.groups?.flatMap(group => group.pool_parts == null ? [] : [group.pool_parts]) ?? [];
+      setGenerateResult({ jobCount: result.jobs.length, pools: pooledGroups(result), warnings: generateWarnings(result),
+                          poolParts: queuedParts.length ? queuedParts.reduce((total, count) => total + count, 0) : undefined,
+                          snapshot: currentSnap, groupRevision: groupsTick });
+      void loadReview(pid, currentSnap);
     } catch (e) {
       setGenerateError(parseGenerateError(e instanceof Error ? e.message : String(e)));
     } finally {
@@ -184,6 +205,7 @@ export function ProjectBuilderScreen() {
   }
 
   const currentSnap = currentSnapshot(state);
+  const receipt = generateResult?.snapshot === currentSnap && generateResult.groupRevision === groupsTick ? generateResult : null;
   const canSave = name.trim().length > 0 && !saving && !generating;
 
   // Entering Review saves what changed (the checks read the saved project), then runs the checks.
@@ -194,20 +216,20 @@ export function ProjectBuilderScreen() {
     if (reviewFor.current === key) return;
     reviewFor.current = key;
     const snap = currentSnap;
-    (async () => {
+    void (async () => {
       if (isDirty && canSave && (await handleSave()) === null) {
         setReview(null);                 // the checks would describe what isn't saved
         setReviewedSnap(null);
         return;
       }
-      loadReview(projectId, snap);
+      void loadReview(projectId, snap);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, projectId, currentSnap, groupsTick]);
 
   const ORDER: BuilderTab[] = ['details', 'items', 'groups', 'review'];
   const at = ORDER.indexOf(tab);
-  const counts = new Map<number | 'all', { items: number; parts: number }>([['all', { items: items.length, parts: 0 }]]);
+  const counts = new Map<GroupId | 'all', { items: number; parts: number }>([['all', { items: items.length, parts: 0 }]]);
   for (const it of items) {
     const g = it.group_id ?? defaultGroupId;
     if (g == null) continue;
@@ -217,19 +239,19 @@ export function ProjectBuilderScreen() {
   const banner = (showAll: boolean, editing: boolean) => (
     <GroupBanner groups={groups} counts={counts} selected={bannerSel} onSelect={setBannerSel} showAll={showAll}
                  onDropItems={editing ? undefined : (ids, target) => {
-                   if (target === 'new') newGroup(ids);
+                   if (target === 'new') void newGroup(ids);
                    else dispatch({ type: 'moveItems', localIds: ids, groupId: target });
                  }}
-                 onNewGroup={() => newGroup()}
-                 onReorder={editing && projectId ? async ids => {
+                 onNewGroup={() => void newGroup()}
+                 onReorder={editing && projectId ? ids => void (async () => {
                    try { setGroups(await orderProjectGroups(projectId, ids)); } catch { setGroupsTick(t => t + 1); }
-                 } : undefined}
+                 })() : undefined}
                  newGroupDisabled={projectId ? undefined : 'Save the draft first to add groups'} />
   );
   const needsSave = (what: string) => (
     <div className="card" style={{ padding: 20, textAlign: 'center' }}>
       <div className="small muted" style={{ marginBottom: 10 }}>Save the draft to {what}.</div>
-      <button className="btn primary sm" onClick={handleSave} disabled={!canSave}>Save draft</button>
+      <button className="btn primary sm" onClick={() => void handleSave()} disabled={!canSave}>Save draft</button>
     </div>
   );
 
@@ -250,7 +272,7 @@ export function ProjectBuilderScreen() {
           <div className="row gap-3" role="status" style={{ alignItems: 'center', padding: '10px 14px', borderRadius: 6,
                                                             border: '1px solid var(--border-1)', background: 'var(--bg-1)' }}>
             <span className="small grow">This is a draft (a customer request). Promote it to planning to queue it.</span>
-            <button className="btn sm" onClick={promote}>Promote to planning</button>
+            <button className="btn sm" onClick={() => void promote()}>Promote to planning</button>
           </div>
         )}
         <ProjectMetaFields fields={draft} projectId={projectId} onChange={setFields} />
@@ -260,10 +282,48 @@ export function ProjectBuilderScreen() {
   );
 
   const itemsTab = (
-    <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 16, alignItems: 'start' }}>
-      {/* Left: model file tree */}
-      <ModelPicker files={allFiles} onAdd={addFile} selectedFolder={selectedFolder} setSelectedFolder={setSelectedFolder}
-                   search={search} setSearch={setSearch} />
+    <div className="builder-items-layout">
+      <div className="col min-0 gap-2">
+        {phone && (
+          <button className="btn" aria-expanded={libraryOpen} aria-controls="builder-file-library"
+                  onClick={() => { setLibraryOpen(!libraryOpen); setPendingFile(null); }}>
+            {libraryOpen ? 'Close file library' : 'Add files'}
+          </button>
+        )}
+        {(!phone || libraryOpen) && (
+          <div id="builder-file-library">
+            {pendingFile ? (
+              <div className="card col gap-3 builder-file-selection">
+                <strong className="builder-item-name">{pendingFile.file.original_filename}</strong>
+                <ItemSourcePicker fileId={pendingFile.file.id} fileKind={pendingFile.file.kind}
+                  plateCount={pendingFile.file.plate_count ?? 1} kind={pendingFile.source.kind}
+                  sourceRef={pendingFile.source.source_ref} packRule={pendingFile.source.pack_rule}
+                  onChange={source => setPendingFile({ ...pendingFile, source })} />
+                <label className="col gap-1 small">
+                  Print group
+                  <select className="select" value={pendingFile.groupId ?? ''}
+                          onChange={e => setPendingFile({ ...pendingFile, groupId: Number(e.target.value) ? asGroupId(Number(e.target.value)) : null })}>
+                    {groups.length === 0 && <option value="">Default Group</option>}
+                    {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  </select>
+                </label>
+                <div className="row gap-2 wrap">
+                  <button className="btn primary" onClick={() => {
+                    dispatch({ type: 'addFile', ...pendingFile, defaultGroupId });
+                    setBannerSel(pendingFile.groupId ?? 'all');
+                    setPendingFile(null);
+                    setLibraryOpen(false);
+                  }}>Add to project</button>
+                  <button className="btn" onClick={() => setPendingFile(null)}>Back to files</button>
+                </div>
+              </div>
+            ) : (
+              <ModelPicker files={allFiles} onAdd={chooseFile} selectedFolder={selectedFolder} setSelectedFolder={setSelectedFolder}
+                           search={search} setSearch={setSearch} />
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="col gap-3 min-0">
         {banner(true, false)}
@@ -273,21 +333,21 @@ export function ProjectBuilderScreen() {
                             onChange={setBulkAsk} onCancel={() => setBulkAsk(null)}
                             onApply={() => { dispatch({ type: 'setItemsAsk', localIds: bulkAsk.ids, ask: bulkAsk.value }); setBulkAsk(null); }} />
         )}
-        <ItemSections items={items} groups={groups} filter={bannerSel} onBulk={onBulk}
+        <ItemSections items={items} groups={groups} filter={bannerSel} onBulk={onBulk} focusItem={focusItem}
           emptyHint={(
             <div style={{
               border: '1px dashed var(--border-1)', borderRadius: 6,
               padding: '24px 16px', textAlign: 'center',
               color: 'var(--text-4)', fontSize: 13,
             }}>
-              Click an STL file on the left to add parts
+              {phone ? 'Use Add files to add parts' : 'Choose a file from the library to add parts'}
             </div>
           )}
           renderRow={row => {
             const it = items.find(x => x.localId === row.localId)!;
             return (
               <ItemRow item={it} file={fileById.get(it.file_id)} serverItem={it.serverId ? serverItems.get(it.serverId) : undefined}
-                       materials={materials} catalogEnabled={catalogEnabled} canApplyToAll={items.length > 1} dispatch={dispatch} />
+                       materials={materials} catalogEnabled={catalogEnabled} canApplyToAll={items.length > 1} groups={groups} dispatch={dispatch} />
             );
           }} />
       </div>
@@ -307,14 +367,22 @@ export function ProjectBuilderScreen() {
 
   const reviewTab = !projectId ? needsSave('check and queue it') : (
     <div className="col gap-3">
-      <ReviewPanel review={review} loading={reviewLoading || saving} error={reviewError}
-                   onGo={(t, ch) => { if (ch.group_id != null) setBannerSel(ch.group_id); setTab(t); }} />
-      {generateResult && (
-        <QueueSuccess jobCount={generateResult.jobCount} pools={generateResult.pools} warnings={generateResult.warnings}
-                      onOpenQueue={() => navigate('/queue')} onOpenProject={() => navigate(`/projects/${projectId}`)} />
+      {receipt && (
+        <QueueSuccess jobCount={receipt.jobCount} pools={receipt.pools} poolParts={receipt.poolParts}
+                      warnings={receipt.warnings} onOpenProject={() => navigate(`/projects/${projectId}`)} />
       )}
+      <ReviewPanel review={review} loading={reviewLoading || saving} error={reviewError}
+                   onGo={(t, ch) => {
+                     const item = items.find(it => it.serverId != null && it.serverId === ch.item_id);
+                     if (t === 'items') {
+                       setFocusItem(item?.localId);
+                       setBannerSel(item?.group_id ?? ch.group_id ?? 'all');
+                       setLibraryOpen(false);
+                     } else if (ch.group_id != null) setBannerSel(ch.group_id);
+                     setTab(t);
+                   }} />
       {generateError && (
-        <QueueError message={generateError} busy={generating || saving} onRetry={handleQueue} />
+        <QueueError message={generateError} busy={generating || saving} onRetry={() => void handleQueue()} />
       )}
     </div>
   );
@@ -329,7 +397,7 @@ export function ProjectBuilderScreen() {
           <div style={{ fontSize: 18, fontWeight: 600 }}>{name || 'New project'}</div>
           <div className="row gap-2">
             {isDraft && <span className="pill idle">Draft</span>}
-            <button className="btn ghost sm" onClick={handleSave} disabled={!canSave || !isDirty}>
+            <button className="btn ghost sm" onClick={() => void handleSave()} disabled={!canSave || !isDirty}>
               {saving && !generating ? 'Saving…' : 'Save draft'}
             </button>
           </div>
@@ -337,7 +405,7 @@ export function ProjectBuilderScreen() {
         <BuilderTabs tab={tab} onTab={setTab} counts={{ items: items.length, groups: groups.length, toFix: open }} />
         {saveError && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>Save failed: {saveError}</div>}
 
-        <div className="card" style={{ padding: 20, overflow: 'auto', flex: 1 }}>
+        <div className="card builder-content" key={tab}>
           {tab === 'details' && detailsTab}
           {tab === 'items' && itemsTab}
           {tab === 'groups' && groupsTab}
@@ -345,18 +413,18 @@ export function ProjectBuilderScreen() {
         </div>
 
         {/* Back / Next */}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="builder-footer">
           <div className="row gap-2">
             <button className="btn sm" onClick={() => navigate(projectId ? `/projects/${projectId}` : '/projects')} disabled={saving || generating}>
               Cancel
             </button>
-            {at > 0 && <button className="btn ghost sm" onClick={() => setTab(ORDER[at - 1])}>← Back</button>}
+            {at > 0 && <button className="btn ghost sm" onClick={() => setTab(ORDER[at - 1]!)}>← Back</button>}
           </div>
           <span className="tiny muted">{tab === 'review' && open ? `Fix ${open} issue${open === 1 ? '' : 's'} to queue` : ''}</span>
           {tab !== 'review'
-            ? <button className="btn primary sm" onClick={() => setTab(ORDER[at + 1])}>Next →</button>
-            : (
-              <button className="btn primary sm" onClick={handleQueue} disabled={queueBlocked || !canSave}
+            ? <button className="btn primary sm" onClick={() => setTab(ORDER[at + 1]!)}>Next →</button>
+            : receipt ? <button className="btn primary sm" onClick={() => navigate('/queue')}>View queue</button> : (
+              <button className="btn primary sm" onClick={() => void handleQueue()} disabled={queueBlocked || !canSave}
                       title={isDraft ? 'Promote to planning before creating jobs' : undefined}>
                 {generating ? 'Queueing…' : 'Queue project'}
               </button>

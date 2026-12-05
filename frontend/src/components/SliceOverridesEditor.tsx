@@ -62,7 +62,7 @@ export function SliceOverridesEditor({ value, onChange, title, hint, testId = 's
       <div className="col gap-2">
         {chosen.map(key => {
           const s = byKey.get(key)!;
-          const v = value[key];
+          const v = value[key]!;
           return (
             <div key={key} className="row gap-2" style={{ alignItems: 'center' }}>
               <span className="small" style={{ flex: 1, minWidth: 0 }}>{s.label}</span>

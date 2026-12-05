@@ -1,42 +1,25 @@
-import { apiFetch } from './client';
+import { api, apiFetch, makeRequest, statusAndText, uploadForm } from './client';
+import type { RequestSchemas, Schemas } from './schemaTypes';
 
 const BASE = '/api/v1/settings';
 
-export interface WebhookConfig {
-  url: string | null;
-  has_secret: boolean;
-  events: string[];
-}
+const webhookRequest = makeRequest(e => new Error(`${e.status} ${e.statusText}`));
+
+export type WebhookConfig = Schemas['WebhookConfigOut'];
 
 // The secret never round-trips from the backend (see backend-review.md "Secrets").
 // Omit `secret` to leave it unchanged, "" to clear it, or a new value to set it.
-export interface WebhookConfigUpdate {
-  url?: string | null;
-  secret?: string | null;
-  events?: string[];
-}
+export type WebhookConfigUpdate = RequestSchemas['WebhookConfigIn'];
 
 export async function getWebhookConfig(): Promise<WebhookConfig> {
-  const resp = await apiFetch(`${BASE}/webhook`);
-  if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
-  return resp.json();
+  return webhookRequest(api.GET('/api/v1/settings/webhook'));
 }
 
 export async function saveWebhookConfig(cfg: WebhookConfigUpdate): Promise<WebhookConfig> {
-  const resp = await apiFetch(`${BASE}/webhook`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(cfg),
-  });
-  if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
-  return resp.json();
+  return webhookRequest(api.PUT('/api/v1/settings/webhook', { body: cfg }));
 }
 
-export interface FleetImportReport {
-  imported: number;
-  skipped: number;
-  warnings: string[];
-}
+export type FleetImportReport = Schemas['FleetImportReport'];
 
 export async function downloadFleetBackup(): Promise<void> {
   const resp = await apiFetch(`${BASE}/fleet-backup`);
@@ -58,10 +41,5 @@ export async function downloadFleetBackup(): Promise<void> {
 export async function importFleetBackup(file: File): Promise<FleetImportReport> {
   const form = new FormData();
   form.append('file', file);
-  const resp = await apiFetch(`${BASE}/fleet-import`, { method: 'POST', body: form });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
+  return uploadForm(`${BASE}/fleet-import`, form, statusAndText);
 }

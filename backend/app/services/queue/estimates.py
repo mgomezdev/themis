@@ -3,11 +3,15 @@
 Methods of `QueueEngine` (app/services/queue_engine.py), which inherits this mixin: `self` is the engine. Names that
 module defines, and the collaborators tests replace there, are read as `_qe.<name>` at call time. See README.md here.
 """
+# intra-package: the mixins read queue_engine's underscore names as `_qe._x` (tests patch them by name), so they are not renamed.
+# pyright: reportPrivateUsage=false
 from __future__ import annotations
 import asyncio
 import shutil
 from pathlib import Path
+from typing import Any, cast
 from sqlalchemy import select
+from sqlalchemy.engine import CursorResult
 from ...models import (
     Job,
     JobPrinterConfig,
@@ -20,11 +24,15 @@ from .. import slice_cache, slice_saver, slicer_profiles
 from .. import filament_matching
 
 import app.services.queue_engine as _qe
+from ._engine_api import EngineContract
+from ...enums import EstimateStatus, JobStatus
+from ...database import rows_affected
+from ...ids import JobId, PrinterId
 
 
-class EstimatesMixin:
+class EstimatesMixin(EngineContract):
     def spawn_save_slice(
-        self, job_id: int, printer_id: int, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
+        self, job_id: JobId, printer_id: PrinterId, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
     ) -> None:
         """Save a finished production slice to the library as a cached version (BIZ-192), in the background: the job
         carries on to upload/print meanwhile, and a failed save is logged and recorded, never raised into the job."""
@@ -37,7 +45,7 @@ class EstimatesMixin:
         self._estimate_tasks.add(task)
         task.add_done_callback(self._estimate_tasks.discard)
 
-    def spawn_estimate(self, job_id: int) -> None:
+    def spawn_estimate(self, job_id: JobId) -> None:
         """Create and track a background estimate task for job_id."""
         task = asyncio.create_task(
             self.run_estimate(job_id), name=f"estimate-{job_id}"
@@ -45,7 +53,7 @@ class EstimatesMixin:
         self._estimate_tasks.add(task)
         task.add_done_callback(self._estimate_tasks.discard)
 
-    async def run_estimate(self, job_id: int) -> None:
+    async def run_estimate(self, job_id: JobId) -> None:
         """Background test slice to populate estimate_* fields on the Job row.
 
         Wraps _do_run_estimate so an unexpected exception anywhere in the estimate
@@ -62,7 +70,7 @@ class EstimatesMixin:
                 token = job.estimate_token if job else None
             await self._fail_estimate(job_id, token, f"Unexpected error: {exc}")
 
-    async def _do_run_estimate(self, job_id: int) -> None:
+    async def _do_run_estimate(self, job_id: JobId) -> None:
         import json as _json
 
         # Step 1 — Load job and resolve config
@@ -74,15 +82,15 @@ class EstimatesMixin:
         filament_profiles: list[str] = []
         print_profile: str | None = None
         printer_name: str | None = None
-        preset_label: dict | None = None
-        estimate_extra: dict = {}
-        estimate_printer_overrides: dict = {}
+        preset_label: dict[str, Any] | None = None
+        estimate_extra: dict[str, Any] = {}
+        estimate_printer_overrides: dict[str, Any] = {}
 
         async with self._factory() as session:
             job = await session.get(Job, job_id)
-            if job is None or job.status in ("cancelled", "complete", "failed"):
+            if job is None or job.status in (JobStatus.CANCELLED, JobStatus.COMPLETE, JobStatus.FAILED):
                 return
-            if job.estimate_status != "pending":
+            if job.estimate_status != EstimateStatus.PENDING:
                 return
             token = job.estimate_token
 
@@ -152,7 +160,7 @@ class EstimatesMixin:
         if not machine_preset or not source_key or not filament_profiles:
             await self._fail_estimate(job_id, token, "missing machine preset, file, or filament profile")
             return
-        if provider_id is None:
+        if provider_id is None or printer is None:      # a provider is only resolved for a printer; this narrows `printer`
             await self._fail_estimate(job_id, token, "no slicing provider is configured")
             return
 
@@ -174,17 +182,17 @@ class EstimatesMixin:
             provider_id=provider_id,
         )
 
-        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        fut: asyncio.Future[str] = asyncio.get_running_loop().create_future()
 
-        async def _do_estimate_slice():
+        async def _do_estimate_slice() -> None:
             try:
                 async with self._factory() as s:
                     j = await s.get(Job, job_id)
-                    if j is None or j.status in ("cancelled", "complete", "failed"):
+                    if j is None or j.status in (JobStatus.CANCELLED, JobStatus.COMPLETE, JobStatus.FAILED):
                         if not fut.cancelled():
                             fut.cancel()
                         return
-                    if j.estimate_status != "pending":
+                    if j.estimate_status != EstimateStatus.PENDING:
                         if not fut.cancelled():
                             fut.cancel()
                         return
@@ -241,22 +249,22 @@ class EstimatesMixin:
                     "token": token,
                 }
             )
-            if result.rowcount == 0:
+            if rows_affected(result) == 0:
                 return  # cancelled or retriggered — discard
             await session.commit()
 
         await self._broadcast_job(job_id)
 
-    async def _fail_estimate(self, job_id: int, token: int, reason: str) -> None:
+    async def _fail_estimate(self, job_id: JobId, token: int | None, reason: str) -> None:
         from sqlalchemy import text as _text
         async with self._factory() as session:
-            result = await session.execute(
+            result = cast("CursorResult[Any]", await session.execute(
                 _text(
                     "UPDATE jobs SET estimate_status='failed', updated_at=:now "
                     "WHERE id=:id AND estimate_status='pending' AND estimate_token=:token"
                 ),
                 {"now": _qe._now(), "id": job_id, "token": token}
-            )
+            ))
             if result.rowcount > 0:
                 await session.commit()
         _qe.logger.warning("Estimate failed for job %s: %s", job_id, reason)
@@ -270,9 +278,9 @@ class EstimatesMixin:
         _do_upload_and_print also depends on for upload_file/start_print, so
         finished jobs could sit in "uploading" for minutes behind a verify-slice."""
         loop = asyncio.get_running_loop()
-        fut: asyncio.Future = loop.create_future()
+        fut: asyncio.Future[str] = loop.create_future()
 
-        async def _do_verify_slice():
+        async def _do_verify_slice() -> None:
             try:
                 result = await asyncio.to_thread(self._slicer.slice, req, output_dir)
                 if not fut.done():

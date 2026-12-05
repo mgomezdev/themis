@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from './client';
+import { api, makeRequest } from './client';
+import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 import { featuresOf, useCapabilityProvider, type PluginSummary } from './plugins';
 import { slotBinding, type LoadedFilament } from './printers';
 import { UNKNOWN_DOT_COLOR } from '../data/helpers';
@@ -13,150 +14,111 @@ export const CAP = {
   LABEL_SCAN: 'LABEL_SCAN', REMOTE: 'REMOTE', MANAGE_MATERIALS: 'MANAGE_MATERIALS', MANAGE_SPOOLS: 'MANAGE_SPOOLS',
 } as const;
 
-export interface InvMaterial {
-  ref: string;
+// Materials and spools are provider-owned (`extra="allow"`, most fields optional in the OpenAPI schema); the UI reads this normalised
+// subset, which every provider fills in (null when it has none). `material`: the BASE type only ("PLA"); the variant is `subtype`
+// ("standard", "plus", "silk", "cf"...; null only when `material` is null). `color_hex`: "#RRGGBB". `profile_links`:
+// `{orca printer preset: [orca filament presets]}`; null = the provider has none / cannot read them.
+export type InvMaterial = Refine<Schemas['InvMaterialOut'], {
   name: string;
-  material: string | null;           // the BASE type only ("PLA"); the variant is `subtype`
-  subtype: string | null;            // "standard" (plain), "plus", "silk", "cf"...; null only when `material` is null
-  color_hex: string | null;          // "#RRGGBB"
+  material: string | null;
+  subtype: string | null;
+  color_hex: string | null;
   vendor: string | null;
   density: number | null;
   diameter: number | null;
-  /** `{orca printer preset: [orca filament presets]}`; null = the provider has none / cannot read them. */
   profile_links: Record<string, string[]> | null;
-  archived: boolean;
-}
+}>;
 
-export interface InvSpool {
-  ref: string;
+// `remaining_g`: effective remaining (a queued, not yet synced, deduction already applied). `unsynced`: `remaining_g` is a queued value
+// the provider has not received yet (list reads only). `url`: deep link into the provider's own UI, when it has one.
+type InvSpoolFields = {
   material_ref: string | null;
   material: InvMaterial | null;
-  /** Effective remaining: a queued (not yet synced) deduction already applied. */
   remaining_g: number | null;
   initial_g: number | null;
   location: string | null;
   label: string;
-  archived: boolean;
-  /** `remaining_g` is a queued value the provider has not received yet. */
-  unsynced: boolean;
-  /** Deep link into the provider's own UI, when it has one. */
   url: string | null;
-}
+};
+export type InvSpool = Refine<Schemas['InvSpoolListItemOut'], InvSpoolFields>;
+/** A spool as a write returns it (no `unsynced`). */
+export type InvSpoolRow = Refine<Schemas['InvSpoolOut'], InvSpoolFields>;
 
 /** A list read: served from the last-known cache (`stale`, as of `as_of`) while the provider is unreachable. */
 export interface InventoryList<T> { provider: string; stale: boolean; as_of: string; items: T[] }
 
-export interface SyncStatus {
-  provider: string | null;
-  capabilities: string[];
-  enabled: boolean;
-  interval_minutes: number;
-  last_sync_at: string | null;
-  last_attempt_at: string | null;
-  last_error: string | null;
-  last_error_code: string | null;
-  disconnected_since: string | null;
-  max_disconnect_minutes: number | null;
-  disconnect_alerted: boolean;
-  pending_count: number;
-  cache_as_of: string | null;
-}
+export type SyncStatus = Refine<Schemas['SyncStatusOut'], { max_disconnect_minutes: number | null }>;
 
-export interface InventorySettings {
-  provider: string | null;
-  deduct_on_complete: boolean;
-  low_stock: LowStockConfig;
-}
+export type InventorySettings = Schemas['InventorySettingsOut'];
 
-export interface LowStockConfig {
-  /** Grams below which a spool raises a `spool.low` event; null = no default threshold. */
-  default_g: number | null;
-  /** Per-material thresholds keyed by material ref; win over the default. */
-  overrides: Record<string, number>;
-}
+/** `default_g`: grams below which a spool raises a `spool.low` event; null = no default threshold. `overrides`: per-material thresholds
+ *  keyed by material ref; win over the default. */
+export type LowStockConfig = Schemas['LowStockOut'];
 
-export interface PendingWrite {
-  id: number; provider: string; spool_ref: string; target_g: number; job_id: number | null; printer_id: number | null;
-  source: 'queue' | 'manual_complete'; created_at: string; attempts: number; last_attempt_at: string | null;
-  last_error: string | null; status: 'pending' | 'conflict' | 'applied' | 'superseded' | 'discarded';
-  /** The weight this target was computed from, and (status `conflict`) the weight found in the inventory instead. */
-  pre_weight_g: number | null; conflict_current_g: number | null;
-}
+/** `pre_weight_g`: the weight this target was computed from; `conflict_current_g` (status `conflict`): the weight found in the inventory instead. */
+export type PendingWrite = Schemas['PendingWriteOut'];
 export type ConflictChoice = 'themis' | 'provider' | 'subtract';
 
-export interface SuspendedSpool { spool_ref: string; reason: string; since: string; job_id: number | null }
+export type SuspendedSpool = Schemas['SuspendedSpoolOut'];
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const raw = await resp.text().catch(() => '');
-    let body: unknown = raw;
-    try { body = JSON.parse(raw); } catch { /* plain text */ }
-    const obj = (body && typeof body === 'object' ? body : {}) as { detail?: unknown; error?: unknown };
-    const detail = typeof obj.detail === 'string' ? obj.detail : typeof obj.error === 'string' ? obj.error : null;
-    throw new Error(detail ?? (typeof body === 'string' && body ? `${resp.status} ${body}` : `${resp.status}`));
-  }
-  return resp.json();
-}
-
-const json = (method: string, body?: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+const request = makeRequest(e => {
+  let body: unknown = e.text;
+  try { body = JSON.parse(e.text); } catch { /* plain text */ }
+  const obj = (body && typeof body === 'object' ? body : {}) as { detail?: unknown; error?: unknown };
+  const detail = typeof obj.detail === 'string' ? obj.detail : typeof obj.error === 'string' ? obj.error : null;
+  return new Error(detail ?? (typeof body === 'string' && body ? `${e.status} ${body}` : `${e.status}`));
 });
 
-const BASE = '/api/v1/inventory';
-
 export const fetchMaterialList = (includeArchived = false): Promise<InventoryList<InvMaterial>> =>
-  request(`${BASE}/materials${includeArchived ? '?include_archived=true' : ''}`);
+  request(api.GET('/api/v1/inventory/materials', { params: { query: includeArchived ? { include_archived: true } : {} } }));
 export const fetchSpoolList = (includeArchived = false): Promise<InventoryList<InvSpool>> =>
-  request(`${BASE}/spools${includeArchived ? '?include_archived=true' : ''}`);
+  request(api.GET('/api/v1/inventory/spools', { params: { query: includeArchived ? { include_archived: true } : {} } }));
 export const fetchMaterials = async (): Promise<InvMaterial[]> => (await fetchMaterialList()).items;
 export const fetchSpools = async (): Promise<InvSpool[]> => (await fetchSpoolList()).items;
 
-export const getSyncStatus = (): Promise<SyncStatus> => request(`${BASE}/sync-status`);
-export const syncNow = (): Promise<{ material_count: number; spool_count: number }> => request(`${BASE}/sync-now`, json('POST'));
+export const getSyncStatus = (): Promise<SyncStatus> => request(api.GET('/api/v1/inventory/sync-status'));
+export const syncNow = (): Promise<Schemas['SyncNowOut']> => request(api.POST('/api/v1/inventory/sync-now'));
 
-export const getInventorySettings = (): Promise<InventorySettings> => request(`${BASE}/settings`);
+export const getInventorySettings = (): Promise<InventorySettings> => request(api.GET('/api/v1/inventory/settings'));
 export const saveInventorySettings = (patch: { deduct_on_complete?: boolean; low_stock?: LowStockConfig }): Promise<InventorySettings> =>
-  request(`${BASE}/settings`, json('PUT', patch));
+  request(api.PUT('/api/v1/inventory/settings', { body: patch }));
 
 /** The spool ref a scanned/typed label code names (null = not a code of the active provider). */
 export async function resolveLabel(text: string): Promise<string | null> {
-  return (await request<{ spool_ref: string | null }>(`${BASE}/resolve-label`, json('POST', { text }))).spool_ref;
+  return (await request<Schemas['ResolvedLabelOut']>(api.POST('/api/v1/inventory/resolve-label', { body: { text } }))).spool_ref;
 }
 
 // ---- library management (providers that own their library: MANAGE_MATERIALS / MANAGE_SPOOLS / WRITE_WEIGHT) ----
 
-export interface MaterialInput {
-  name: string; material?: string | null; vendor?: string | null; color_hex?: string | null; density?: number | null; diameter?: number | null;
-}
-export interface SpoolInput { material_ref: string; label?: string | null; location?: string | null; initial_g?: number | null; remaining_g?: number | null }
+export type MaterialInput = RequestSchemas['MaterialIn'];
+export type SpoolInput = RequestSchemas['SpoolIn'];
 
-export const createMaterial = (body: MaterialInput): Promise<InvMaterial> => request(`${BASE}/materials`, json('POST', body));
+export const createMaterial = (body: MaterialInput): Promise<InvMaterial> => request(api.POST('/api/v1/inventory/materials', { body }));
 export const updateMaterial = (ref: string, patch: Partial<MaterialInput>): Promise<InvMaterial> =>
-  request(`${BASE}/materials/${encodeURIComponent(ref)}`, json('PATCH', patch));
+  request(api.PATCH('/api/v1/inventory/materials/{ref}', { params: { path: { ref } }, body: patch }));
 export const archiveMaterial = (ref: string, archived: boolean): Promise<InvMaterial> =>
-  request(`${BASE}/materials/${encodeURIComponent(ref)}/archive`, json('POST', { archived }));
-export const createSpool = (body: SpoolInput): Promise<InvSpool> => request(`${BASE}/spools`, json('POST', body));
-export const updateSpool = (ref: string, patch: { label?: string | null; location?: string | null }): Promise<InvSpool> =>
-  request(`${BASE}/spools/${encodeURIComponent(ref)}`, json('PATCH', patch));
-export const archiveSpool = (ref: string, archived: boolean): Promise<InvSpool> =>
-  request(`${BASE}/spools/${encodeURIComponent(ref)}/archive`, json('POST', { archived }));
-export const setSpoolWeight = (ref: string, remainingG: number): Promise<InvSpool> =>
-  request(`${BASE}/spools/${encodeURIComponent(ref)}/remaining`, json('PUT', { remaining_g: remainingG }));
+  request(api.POST('/api/v1/inventory/materials/{ref}/archive', { params: { path: { ref } }, body: { archived } }));
+export const createSpool = (body: SpoolInput): Promise<InvSpoolRow> => request(api.POST('/api/v1/inventory/spools', { body }));
+export const updateSpool = (ref: string, patch: { label?: string | null; location?: string | null }): Promise<InvSpoolRow> =>
+  request(api.PATCH('/api/v1/inventory/spools/{ref}', { params: { path: { ref } }, body: patch }));
+export const archiveSpool = (ref: string, archived: boolean): Promise<InvSpoolRow> =>
+  request(api.POST('/api/v1/inventory/spools/{ref}/archive', { params: { path: { ref } }, body: { archived } }));
+export const setSpoolWeight = (ref: string, remainingG: number): Promise<InvSpoolRow> =>
+  request(api.PUT('/api/v1/inventory/spools/{ref}/remaining', { params: { path: { ref } }, body: { remaining_g: remainingG } }));
 
 export const setProfileLinks = (materialRef: string, links: Record<string, string[]>): Promise<InvMaterial> =>
-  request(`${BASE}/materials/${encodeURIComponent(materialRef)}/profile-links`, json('PATCH', { links }));
+  request(api.PATCH('/api/v1/inventory/materials/{ref}/profile-links', { params: { path: { ref: materialRef } }, body: { links } }));
 
-export const listPendingWrites = (): Promise<{ provider: string | null; items: PendingWrite[] }> => request(`${BASE}/pending-writes`);
-export const flushPendingWrites = (): Promise<{ applied: number }> => request(`${BASE}/pending-writes/flush`, json('POST'));
-export const discardPendingWrite = (id: number): Promise<PendingWrite> => request(`${BASE}/pending-writes/${id}/discard`, json('POST'));
+export const listPendingWrites = (): Promise<Refine<Schemas['PendingWritesOut'], { items: PendingWrite[] }>> => request(api.GET('/api/v1/inventory/pending-writes'));
+export const flushPendingWrites = (): Promise<Schemas['FlushedOut']> => request(api.POST('/api/v1/inventory/pending-writes/flush'));
+export const discardPendingWrite = (id: number): Promise<PendingWrite> => request(api.POST('/api/v1/inventory/pending-writes/{write_id}/discard', { params: { path: { write_id: id } } }));
 export const resolveWeightConflict = (id: number, choice: ConflictChoice): Promise<PendingWrite> =>
-  request(`${BASE}/pending-writes/${id}/resolve-conflict`, json('POST', { choice }));
+  request(api.POST('/api/v1/inventory/pending-writes/{write_id}/resolve-conflict', { params: { path: { write_id: id } }, body: { choice } }));
 export const resolvePendingWrite = (id: number, targetG?: number): Promise<PendingWrite> =>
-  request(`${BASE}/pending-writes/${id}/resolve`, json('POST', targetG === undefined ? {} : { target_g: targetG }));
-export const listSuspended = (): Promise<{ provider: string | null; items: SuspendedSpool[] }> => request(`${BASE}/tracking`);
-export const resumeTracking = (spoolRef: string, remainingG?: number): Promise<{ tracking: string }> =>
-  request(`${BASE}/spools/${encodeURIComponent(spoolRef)}/resume-tracking`, json('POST', remainingG === undefined ? {} : { remaining_g: remainingG }));
+  request(api.POST('/api/v1/inventory/pending-writes/{write_id}/resolve', { params: { path: { write_id: id } }, body: targetG === undefined ? {} : { target_g: targetG } }));
+export const listSuspended = (): Promise<Schemas['TrackingOut']> => request(api.GET('/api/v1/inventory/tracking'));
+export const resumeTracking = (spoolRef: string, remainingG?: number): Promise<Schemas['ResumeTrackingOut']> =>
+  request(api.POST('/api/v1/inventory/spools/{ref}/resume-tracking', { params: { path: { ref: spoolRef } }, body: remainingG === undefined ? {} : { remaining_g: remainingG } }));
 
 // ---- naming / presentation (neutral: nothing here knows which provider is active) ----
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './client';
+import type { Refine, Schemas } from './schemaTypes';
 
 export interface OrcaMachine {
   uuid: string;
@@ -41,19 +42,10 @@ export const getOrcaCatalog = (): Promise<OrcaCatalog> =>
     return r.json();
   });
 
-export interface OrcaCatalogStatus {
-  cached: boolean;
-  cached_bytes: number;
-  fetched_at: number | null;
-  laminus_configured: boolean;
-  laminus: {
-    catalog_loaded: boolean;
-    catalog_building: boolean;
-    profile_count: number | null;
-  } | null;
-  catalog_counts: { machine: number; process: number; filament: number } | null;
-  status: 'online' | 'building' | 'offline' | 'unconfigured';
-}
+// The sidecar's health fields are free-form JSON in the OpenAPI schema, so they are narrowed here.
+export type OrcaCatalogStatus = Refine<Schemas['CatalogStatusOut'], {
+  laminus: { catalog_loaded: boolean; catalog_building: boolean; profile_count: number | null } | null;
+}>;
 
 export const getOrcaCatalogStatus = (): Promise<OrcaCatalogStatus> =>
   apiFetch('/api/v1/laminus/catalog/status').then(r => r.json());

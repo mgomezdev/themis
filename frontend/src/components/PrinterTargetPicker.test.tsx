@@ -10,7 +10,7 @@ const P = (id: number, name: string, model_uuid: string | null, model_label: str
   ({ id, name, model_uuid, model_label, printer_type: 'bambu' } as unknown as ApiPrinter);
 const PRINTERS = [P(1, 'Iris', 'm-p1s', 'Bambu Lab P1S'), P(2, 'Juno', 'm-p1s', 'Bambu Lab P1S'), P(3, 'Kepler', 'm-x1', 'Bambu Lab X1C')];
 
-function Harness({ initial = [] as string[], onToggle = vi.fn() }) {
+function Harness({ initial = [] as string[], onToggle = vi.fn<(key: string) => void>() }) {
   const [sel, setSel] = useState<string[]>(initial);
   return <PrinterTargetPicker printers={PRINTERS} selected={sel}
     onToggle={k => { onToggle(k); setSel(s => (s.includes(k) ? s.filter(x => x !== k) : [...s, k])); }} />;
@@ -26,7 +26,7 @@ describe('PrinterTargetPicker (BIZ-357)', () => {
   });
 
   it('adds a group badge (yellow) and a printer badge (blue), and × removes one', () => {
-    const onToggle = vi.fn();
+    const onToggle = vi.fn<(key: string) => void>();
     render(<Harness onToggle={onToggle} />);
     fireEvent.click(screen.getByRole('button', { name: '+ Printer' }));
     fireEvent.click(item(/^Any Bambu Lab X1C/));

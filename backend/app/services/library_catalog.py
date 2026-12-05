@@ -12,8 +12,13 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 
+from ..database import rows_affected
 from ..models import LibraryCatalogEntry, LibraryCatalogSyncLease
-from ..plugins.capabilities.library_source import LIBRARY_SOURCE, CatalogPage, SourceFile, SourceFileMissing
+from ..plugins.capabilities.library_source import LIBRARY_SOURCE, CatalogPage, SourceCreator, SourceFile, SourceFileMissing
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from ..plugins.host import PluginHost
+from collections.abc import AsyncIterator
+from ..plugins.host import CallResult
 
 LEASE_SECONDS = 120.0
 PAGE_TIMEOUT_SECONDS = 600.0
@@ -27,7 +32,7 @@ class CatalogSyncBusy(CatalogSyncError):
     pass
 
 
-def _validate(entry):
+def _validate(entry: object) -> None:
     if not isinstance(entry, SourceFile) or not all(isinstance(v, str) and v.strip() for v in
             (entry.source_file_id, entry.source_url, entry.name)):
         raise CatalogSyncError("Source returned an incomplete file descriptor")
@@ -43,8 +48,33 @@ def _validate(entry):
     if entry.size_bytes is not None and (not isinstance(entry.size_bytes, int) or isinstance(entry.size_bytes, bool) or entry.size_bytes < 0):
         raise CatalogSyncError("Source returned an invalid file size")
 
+    for field in (
+        "media_type",
+        "revision",
+        "license_code",
+        "license_url",
+        "preview_url",
+    ):
+        value = getattr(entry, field)
+        if value is not None and not isinstance(value, str):
+            raise CatalogSyncError(f"Source returned invalid {field} metadata")
+    if not isinstance(entry.collections, (tuple, list)) or not all(
+        isinstance(c, str) for c in entry.collections
+    ):
+        raise CatalogSyncError("Source returned invalid collection metadata")
+    creator = entry.creator
+    if creator is not None and (
+        not isinstance(creator, SourceCreator)
+        or not isinstance(creator.id, str)
+        or not creator.id.strip()
+        or not isinstance(creator.name, str)
+        or not isinstance(creator.links, (tuple, list))
+        or not all(isinstance(link, str) for link in creator.links)
+    ):
+        raise CatalogSyncError("Source returned invalid creator metadata")
 
-async def _upsert(factory, provider, entry, sweep):
+
+async def _upsert(factory: async_sessionmaker[AsyncSession], provider: str, entry: SourceFile, sweep: str) -> str:
     _validate(entry)
     async with factory() as session:
         await _renew(session, provider, sweep)
@@ -67,7 +97,7 @@ async def _upsert(factory, provider, entry, sweep):
 
 
 @asynccontextmanager
-async def _lease(factory, provider, owner):
+async def _lease(factory: async_sessionmaker[AsyncSession], provider: str, owner: str) -> AsyncIterator[None]:
     now = time.time()
     async with factory() as session:
         await session.execute(insert(LibraryCatalogSyncLease).values(
@@ -75,7 +105,7 @@ async def _lease(factory, provider, owner):
         result = await session.execute(update(LibraryCatalogSyncLease).where(
             LibraryCatalogSyncLease.provider_plugin_id == provider,
             LibraryCatalogSyncLease.expires_at <= now).values(owner=owner, expires_at=now + LEASE_SECONDS))
-        if result.rowcount != 1:
+        if rows_affected(result) != 1:
             raise CatalogSyncBusy("A catalog sync is already running for this provider")
         await session.commit()
     try:
@@ -87,16 +117,16 @@ async def _lease(factory, provider, owner):
             await session.commit()
 
 
-async def _renew(session, provider, owner):
+async def _renew(session: AsyncSession, provider: str, owner: str) -> None:
     now = time.time()
     result = await session.execute(update(LibraryCatalogSyncLease).where(
         LibraryCatalogSyncLease.provider_plugin_id == provider, LibraryCatalogSyncLease.owner == owner,
         LibraryCatalogSyncLease.expires_at > now).values(expires_at=now + LEASE_SECONDS))
-    if result.rowcount != 1:
+    if rows_affected(result) != 1:
         raise CatalogSyncError("Catalog sync lease expired; no missing entries were marked")
 
 
-async def _read_page(factory, host, provider, cursor, sweep):
+async def _read_page(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str, cursor: str | None, sweep: str) -> CallResult[CatalogPage]:
     # A source may need many detail reads to build one page. Keep its DB lease
     # alive without holding a SQL transaction during network I/O.
     task = asyncio.create_task(host.call_for(LIBRARY_SOURCE, provider,
@@ -115,7 +145,7 @@ async def _read_page(factory, host, provider, cursor, sweep):
             await asyncio.gather(task, return_exceptions=True)
 
 
-async def sync_catalog(factory, host, provider: str, *, max_pages: int = 10000) -> dict:
+async def sync_catalog(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str, *, max_pages: int = 10000) -> dict:
     """Upsert metadata page by page; mark missing ONLY after a fully successful full sweep.
 
     Prior catalog/cached bytes survive failed, canceled, partial and incremental
@@ -158,9 +188,9 @@ async def sync_catalog(factory, host, provider: str, *, max_pages: int = 10000) 
                             found = await host.call_for(LIBRARY_SOURCE, provider, lambda p: p.describe(source_id), record=False)
                             if found.ok:
                                 _validate(found.value)
-                                if found.value.source_file_id != source_id:
+                                if found.value.source_file_id != source_id:  # pyright: ignore[reportOptionalMemberAccess] -- `ok` implies a value
                                     raise CatalogSyncError("Source described a different file identity")
-                                ids.add(await _upsert(factory, provider, found.value, sweep))
+                                ids.add(await _upsert(factory, provider, found.value, sweep))  # pyright: ignore[reportArgumentType] -- `ok` implies a value
                             elif not isinstance(found.exception, SourceFileMissing):
                                 raise CatalogSyncError(found.error or "Could not confirm a missing source file")
                     async with factory() as session:

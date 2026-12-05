@@ -1,17 +1,24 @@
 from __future__ import annotations
+
+from .._protocols.gcode_controls import GcodeControls
 import ftplib
 import io
 import json
+import threading
+from copy import deepcopy
 import logging
 import ssl
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import Callable, ClassVar, Any
 
 import paho.mqtt.client as mqtt
 
 from . import camera, rfid
+from .status import BambuPrint, BambuReport
+from .._protocols.payload import PayloadWarnings, decode_payload, present
+from ...enums import PrinterState as NormState
 from ...services.filament_tuple import split_type
 
 from ...services.abstract_printer_client import (
@@ -24,6 +31,11 @@ from ...services.abstract_printer_client import (
     PrinterFile,
     StartPrintOptions,
 )
+import asyncio
+import socket
+from collections.abc import AsyncGenerator, Iterator
+from ...services.discovery_net import Network
+from ..printer_topology import PrinterTopology
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +133,7 @@ def parse_unix_list_line(line: str) -> tuple[str, int, bool, str | None] | None:
     return name, size, parts[0][0] == "d", modified
 
 
-def _as_bool(v) -> bool:
+def _as_bool(v: object) -> bool:
     """Coerce a config value (arrives as a string from the frontend) to bool."""
     if isinstance(v, bool):
         return v
@@ -133,16 +145,16 @@ class _ImplicitFTP_TLS(ftplib.FTP_TLS):
     990 (the control socket is TLS from the first byte). Wrap the socket in TLS as
     soon as it's set."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._sock = None
 
     @property
-    def sock(self):
+    def sock(self) -> socket.socket | None:
         return self._sock
 
     @sock.setter
-    def sock(self, value):
+    def sock(self, value: socket.socket | None) -> None:  # pyright: ignore[reportIncompatibleVariableOverride] -- deliberately replaces FTP's plain `sock` attribute (wrap on assign)
         if value is not None and not isinstance(value, ssl.SSLSocket):
             value = self.context.wrap_socket(value, server_hostname=None)
         self._sock = value
@@ -171,7 +183,7 @@ class PrinterState:
     ams_tray_now: int | None = None
 
 
-def serialize_bambu(state, printer_id: int) -> dict:
+def serialize_bambu(state: PrinterState, printer_id: int) -> dict:
     return {
         "printer_type": "bambu",
         "id": printer_id,
@@ -192,12 +204,17 @@ def serialize_bambu(state, printer_id: int) -> dict:
     }
 
 
-class BambuMQTTClient(AbstractPrinterClient):
+def _is_tray_id(loc: tuple) -> bool:
+    """A tray whose `id` is malformed is skipped whole (its slot is unknown, so it must not be filed under slot 0)."""
+    return len(loc) >= 3 and loc[-1] == "id" and loc[-3] == "tray"
+
+
+class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     printer_type: ClassVar[str] = "bambu"
     SSDP_PORTS: ClassVar[tuple[int, ...]] = SSDP_PORTS      # discovery listens for announcements on these
 
     @classmethod
-    async def discover_host(cls, net, ip: str):
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """A Bambu printer in LAN mode exposes MQTT (8883) and FTPS (990). Both open is the signature; a unicast
         SSDP M-SEARCH (works across VLANs, unlike multicast) adds serial / model / name when the printer answers."""
         import asyncio
@@ -212,7 +229,7 @@ class BambuMQTTClient(AbstractPrinterClient):
                                  note="Serial number not announced — read it from the printer's screen")
 
     @classmethod
-    def parse_announcement(cls, ip: str, datagram: bytes):
+    def parse_announcement(cls, ip: str, datagram: bytes) -> DiscoveredPrinter | None:
         return bambu_from_ssdp(ip, datagram)
 
     # `start_print` always sends `project_file` (a 3MF); starting plain gcode is not verified — see
@@ -229,7 +246,7 @@ class BambuMQTTClient(AbstractPrinterClient):
         on_state_change: Callable | None = None,
         on_print_start: Callable | None = None,
         on_print_complete: Callable | None = None,
-        on_ams_change: Callable | None = None,
+        on_filament_change: Callable | None = None,
         on_layer_change: Callable | None = None,
         bed_leveling: bool | str = True,
         flow_cali: bool | str = False,
@@ -242,13 +259,17 @@ class BambuMQTTClient(AbstractPrinterClient):
         self._on_state_change = on_state_change
         self._on_print_start = on_print_start
         self._on_print_complete = on_print_complete
-        self._on_ams_change = on_ams_change
+        self._on_filament_change = on_filament_change
         self._on_layer_change = on_layer_change
         # Per-printer print defaults (start_print uses them unless StartPrintOptions overrides).
         self._bed_leveling = _as_bool(bed_leveling)
         self._flow_cali = _as_bool(flow_cali)
         self._timelapse = _as_bool(timelapse)
         self._use_ams = _as_bool(use_ams)
+        self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
+        self._topology_report = {}
+        self._topology_received = threading.Event()
+        self._topology_lock = threading.Lock()
         self.state = PrinterState()
         self._client: mqtt.Client | None = None
         self._loop = None
@@ -274,7 +295,7 @@ class BambuMQTTClient(AbstractPrinterClient):
     def connected(self) -> bool:
         return self.state.connected
 
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
         client = mqtt.Client()
         client.username_pw_set("bblp", self._access_code)
@@ -300,7 +321,7 @@ class BambuMQTTClient(AbstractPrinterClient):
         return True
 
     @contextmanager
-    def _ftps(self):
+    def _ftps(self) -> Iterator[_ImplicitFTP_TLS]:
         """Logged-in implicit-FTPS session (port 990, user `bblp`, access code, self-signed TLS, encrypted data
         channel). Always closed on exit."""
         ctx = ssl.create_default_context()
@@ -396,7 +417,6 @@ class BambuMQTTClient(AbstractPrinterClient):
 
     def get_capabilities(self) -> PrinterCapabilities:
         return PrinterCapabilities(
-            ams=True,
             pause_resume=True,
             chamber_light=True,
             layer_inspect=True,
@@ -427,7 +447,7 @@ class BambuMQTTClient(AbstractPrinterClient):
             return "ffmpeg not available for RTSP streaming"
         return None
 
-    async def camera_stream(self):
+    async def camera_stream(self) -> AsyncGenerator[bytes, None]:
         url = self.camera_rtsp_url
         if not url:
             async for chunk in super().camera_stream():
@@ -444,15 +464,15 @@ class BambuMQTTClient(AbstractPrinterClient):
 
     @property
     def is_idle(self) -> bool:
-        if self.state.state == "IDLE":
+        if self.state.state == NormState.IDLE:
             return True
-        if self.state.state == "FINISH" and self.state.stg_cur == 255:
+        if self.state.state == NormState.FINISH and self.state.stg_cur == 255:
             return True
         return False
 
     @property
     def is_printing(self) -> bool:
-        return self.state.state in ("RUNNING", "PAUSE")
+        return self.state.state in (NormState.RUNNING, NormState.PAUSE)
 
     def get_alarms(self) -> list[Alarm]:
         from .alarms import hms_alarms
@@ -484,6 +504,7 @@ class BambuMQTTClient(AbstractPrinterClient):
             out.append({
                 "slot": global_id,
                 "ams_tray_id": global_id,
+                "position_id": str(global_id),
                 "ams_unit": unit_id,
                 "filament_id": tray.get("tray_info_idx") or None,
                 "name": (tray.get("tray_sub_brands") or ttype).strip(),
@@ -514,6 +535,28 @@ class BambuMQTTClient(AbstractPrinterClient):
     def get_loaded_filaments(self) -> list:
         return list(self.state.ams_trays)
 
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
+        from ..printer_topology import PrinterTopology
+        self._topology_received.clear()
+        self.request_status_update()
+        if not self._topology_received.wait(5):
+            raise ValueError("No complete topology report received")
+        with self._topology_lock:
+            report = deepcopy(self._topology_report)
+        sizes = configuration.get('nozzle_sizes_mm') or [report.get('nozzle_diameter')]
+        if len(sizes) != 1 or sizes[0] is None:
+            raise ValueError("Supply the installed nozzle size for this printer")
+        loaded = {str(f['slot']): f for f in self._parse_ams(report)}
+        positions = []
+        for unit in (report.get('ams') or {}).get('ams', []):
+            for tray in range(4):
+                key = str(int(unit['id']) * 4 + tray)
+                positions.append({'id': key, 'filament': loaded.get(key), 'reported': True})
+        if not positions:
+            positions = [{'id': '254', 'filament': loaded.get('254'), 'reported': True}]
+        return PrinterTopology.model_validate({'tools': [{'id': 'T0', 'nozzle_mm': sizes[0]}],
+                                              'positions': positions, 'swapping': len(positions) > 1})
+
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         opts = options or StartPrintOptions()
         payload: dict = {
@@ -527,14 +570,18 @@ class BambuMQTTClient(AbstractPrinterClient):
                 # the job only supplies the file, plate, and AMS mapping.
                 "bed_levelling": self._bed_leveling,
                 "flow_cali": self._flow_cali,
-                "vibration_cali": opts.vibration_cali,
-                "layer_inspect": opts.layer_inspect,
+                "vibration_cali": True,
+                "layer_inspect": False,
                 "timelapse": self._timelapse,
                 "use_ams": self._use_ams,
             }
         }
-        if opts.ams_mapping is not None:
-            payload["print"]["ams_mapping"] = opts.ams_mapping
+        if opts.slot_plan:
+            from .routing import ams_mapping
+            from ...services.filament_matching import SlotUse
+            mapping = ams_mapping([SlotUse(p.get('model_filament'), p['slot']) for p in opts.slot_plan], opts.loaded_filaments or [])
+            if mapping is not None:
+                payload["print"]["ams_mapping"] = mapping
         return self._publish(payload)
 
     def stop_print(self) -> bool:
@@ -562,7 +609,7 @@ class BambuMQTTClient(AbstractPrinterClient):
         )
         return True
 
-    def _on_connect(self, client, userdata, flags, rc) -> None:
+    def _on_connect(self, client: mqtt.Client, userdata: object, flags: dict[str, int], rc: int) -> None:
         if rc == 0:
             self.state.connected = True
             logger.info("Bambu %s: MQTT connected", self._ip)
@@ -580,7 +627,7 @@ class BambuMQTTClient(AbstractPrinterClient):
                 self._ip, rc, reason,
             )
 
-    def _on_disconnect(self, client, userdata, rc) -> None:
+    def _on_disconnect(self, client: mqtt.Client, userdata: object, rc: int) -> None:
         self.state.connected = False
         if rc != 0:
             logger.warning("Bambu %s: MQTT disconnected unexpectedly (rc=%s)", self._ip, rc)
@@ -588,57 +635,71 @@ class BambuMQTTClient(AbstractPrinterClient):
     def control_endpoint(self) -> tuple[str, int]:
         return (self._ip, MQTT_PORT)
 
-    def _on_message(self, client, userdata, msg) -> None:
+    def _on_message(self, client: mqtt.Client, userdata: object, msg: mqtt.MQTTMessage) -> None:
         try:
             data = json.loads(msg.payload)
         except Exception:
             return
         self._handle_message(data)
 
-    def _handle_message(self, data: dict) -> None:
-        if "print" not in data:
+    def _handle_message(self, raw_data: dict) -> None:
+        who = f"Bambu {self._ip}"
+        report, data = decode_payload(BambuReport, raw_data, printer=who, warnings=self._payload_warnings,
+                                       drop_item_on=_is_tray_id)
+        if report is None or report.print is None:
             return
-        p = data["print"]
+        pm: BambuPrint = report.print
+        p = data["print"]                                 # the cleaned dict: the fields that failed are gone
+        with self._topology_lock:
+            before = deepcopy(self._topology_report)
+            for key in ('nozzle_diameter', 'vt_tray'):
+                if key in p:
+                    self._topology_report[key] = p[key]
+            if isinstance(p.get('ams'), dict) and 'ams' in p['ams']:
+                self._topology_report['ams'] = p['ams']
+                self._topology_received.set()
+            changed = before != self._topology_report
+        if changed:
+            self.notify_topology_changed()
         prev_state = self.state.state
-        if "gcode_state" in p:
-            raw = p["gcode_state"]
+        if present(pm, "gcode_state"):
             self.state.state = {
-                "IDLE": "IDLE",
-                "RUNNING": "RUNNING",
-                "PAUSE": "PAUSE",
-                "FINISH": "FINISH",
-                "FAILED": "FAILED",
-            }.get(raw, "unknown")
-        if "hms" in p and isinstance(p["hms"], list):
-            self.state.hms_errors = p["hms"]          # present = the full current list (empty list = all cleared)
-        if "stg_cur" in p:
-            self.state.stg_cur = p["stg_cur"]
-        if "subtask_name" in p:
-            self.state.current_print = p["subtask_name"]
-        if "mc_percent" in p:
-            self.state.progress = float(p["mc_percent"])
-        if "mc_remaining_time" in p:
-            self.state.remaining_time = int(p["mc_remaining_time"])
-        if "layer_num" in p:
-            self.state.layer_num = int(p["layer_num"])
-        if "total_layer_num" in p:
-            self.state.total_layers = int(p["total_layer_num"])
+                "IDLE": NormState.IDLE,
+                "RUNNING": NormState.RUNNING,
+                "PAUSE": NormState.PAUSE,
+                "FINISH": NormState.FINISH,
+                "FAILED": NormState.FAILED,
+            }.get(pm.gcode_state, NormState.UNKNOWN)
+        if pm.hms is not None:
+            self.state.hms_errors = pm.hms            # present = the full current list (empty list = all cleared)
+        if present(pm, "stg_cur"):
+            self.state.stg_cur = pm.stg_cur
+        if present(pm, "subtask_name"):
+            self.state.current_print = pm.subtask_name
+        if present(pm, "mc_percent"):
+            self.state.progress = pm.mc_percent
+        if present(pm, "mc_remaining_time"):
+            self.state.remaining_time = pm.mc_remaining_time
+        if present(pm, "layer_num"):
+            self.state.layer_num = pm.layer_num
+        if present(pm, "total_layer_num"):
+            self.state.total_layers = pm.total_layer_num
         temps: dict = {}
-        if "nozzle_temper" in p:
-            temps["nozzle"] = float(p["nozzle_temper"])
-        if "bed_temper" in p:
-            temps["bed"] = float(p["bed_temper"])
-        if "chamber_temper" in p:
-            temps["chamber"] = float(p["chamber_temper"])
+        if present(pm, "nozzle_temper"):
+            temps["nozzle"] = pm.nozzle_temper
+        if present(pm, "bed_temper"):
+            temps["bed"] = pm.bed_temper
+        if present(pm, "chamber_temper"):
+            temps["chamber"] = pm.chamber_temper
         if temps:
             self.state.temperatures = temps
         # Fans report as 0–15 gears; scale to a 0–100 percentage.
-        if "cooling_fan_speed" in p:
-            self.state.fan_model = round(int(p["cooling_fan_speed"]) / 15 * 100)
-        if "big_fan1_speed" in p:
-            self.state.fan_aux = round(int(p["big_fan1_speed"]) / 15 * 100)
-        if "big_fan2_speed" in p:
-            self.state.fan_box = round(int(p["big_fan2_speed"]) / 15 * 100)
+        if present(pm, "cooling_fan_speed"):
+            self.state.fan_model = round(pm.cooling_fan_speed / 15 * 100)
+        if present(pm, "big_fan1_speed"):
+            self.state.fan_aux = round(pm.big_fan1_speed / 15 * 100)
+        if present(pm, "big_fan2_speed"):
+            self.state.fan_box = round(pm.big_fan2_speed / 15 * 100)
 
         # AMS: parse trays into loaded-filament dicts and notify on change.
         ams_changed = False
@@ -647,25 +708,25 @@ class BambuMQTTClient(AbstractPrinterClient):
             if new_trays != self.state.ams_trays:
                 self.state.ams_trays = new_trays
                 ams_changed = True
-            tray_now = (p.get("ams") or {}).get("tray_now")
+            tray_now = pm.ams.tray_now if pm.ams else None
             if tray_now not in (None, "", "255"):
                 try:
                     self.state.ams_tray_now = int(tray_now)
                 except (TypeError, ValueError):
                     pass
 
-        self.state.raw_data = data
-        if ams_changed and self._on_ams_change and self._loop:
+        self.state.raw_data = data                      # the cleaned message
+        if ams_changed and self._on_filament_change and self._loop:
             import asyncio
             asyncio.run_coroutine_threadsafe(
-                self._on_ams_change(self.state.ams_trays), self._loop
+                self._on_filament_change(self.state.ams_trays), self._loop
             )
         if self._on_state_change and self._loop:
             import asyncio
             asyncio.run_coroutine_threadsafe(
                 self._on_state_change(self.state), self._loop
             )
-        if self._on_print_complete and self._loop and self.state.state == "FINISH" and prev_state != "FINISH":
+        if self._on_print_complete and self._loop and self.state.state == NormState.FINISH and prev_state != NormState.FINISH:
             import asyncio
             asyncio.run_coroutine_threadsafe(
                 self._on_print_complete(self.state), self._loop

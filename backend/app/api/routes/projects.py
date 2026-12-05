@@ -5,15 +5,20 @@ import logging
 import re
 import secrets
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from collections.abc import Sequence
+from typing import Optional, TypeVar
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select, update
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ._filament_ask import AskFields, ask_out
+from ..schemas.common import DeletedOut
+from ..schemas.literals import ItemKind, OrderType, PackRule
+from ..schemas.projects import ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Customer, Job, PROJECT_STAGES, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
@@ -25,6 +30,8 @@ from ...services.queue_engine import queue_engine
 from ...services.providers.construction import get_project_constructor
 from ...services.library_store import get_library_store
 from ...services.library_scanner import is_presliced_name, refresh_content_hash
+from ...enums import JobStatus
+from ...ids import CustomerId, FileId, GroupId, ProjectId, ProjectItemId
 
 # Collaborators project_children.py / project_generate.py call as `_projects.<name>` rather than importing themselves:
 # tests swap them out on THIS module (`patch("app.api.routes.projects.get_project_constructor")`).
@@ -36,7 +43,10 @@ router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
 
 
-def _validate_payment_status(v: str | None) -> str | None:
+_PaymentStatus = TypeVar("_PaymentStatus", bound="str | None")
+
+
+def _validate_payment_status(v: _PaymentStatus) -> _PaymentStatus:
     if v is not None and v not in PAYMENT_STATUSES:
         raise ValueError(f"payment_status must be one of {sorted(PAYMENT_STATUSES)}")
     return v
@@ -58,7 +68,7 @@ def _slugify(name: str) -> str:
 class ProjectCreate(BaseModel):
     name: str
     customer: str = ""
-    order_type: str = "internal"   # "customer" | "internal"
+    order_type: OrderType = "internal"
     on_hold: bool = False
     due_date: Optional[str] = None
     notes: Optional[str] = None
@@ -74,7 +84,7 @@ class ProjectCreate(BaseModel):
     # Staff/API-created projects default to "queued" (unchanged behavior); customer drafts
     # are created via the customer portal.
     stage: str = "queued"
-    customer_id: Optional[int] = None
+    customer_id: Optional[CustomerId] = None
 
     @field_validator("payment_status")
     @classmethod
@@ -92,7 +102,7 @@ class ProjectCreate(BaseModel):
 class ProjectPatch(BaseModel):
     name: Optional[str] = None
     customer: Optional[str] = None
-    order_type: Optional[str] = None
+    order_type: Optional[OrderType] = None
     on_hold: Optional[bool] = None
     due_date: Optional[str] = None
     notes: Optional[str] = None
@@ -100,7 +110,7 @@ class ProjectPatch(BaseModel):
     price: Optional[float] = None  # send null to clear
     price_visible: Optional[bool] = None  # show the quote (price, paid, balance) in the customer portal
     payment_status: Optional[str] = None
-    customer_id: Optional[int] = None  # send null to unassign
+    customer_id: Optional[CustomerId] = None  # send null to unassign
 
     @field_validator("payment_status")
     @classmethod
@@ -114,8 +124,6 @@ class ProjectShareOut(BaseModel):
     created_at: Optional[str] = None
 
 
-ItemKind = Literal["stl", "3mf_object", "3mf_plate", "gcode"]
-PackRule = Literal["split", "together", "solo", "locked"]
 # Which packing rules each kind can use (BIZ-356); the first is the default. gcode prints as sliced.
 _RULES: dict[str, tuple[str, ...]] = {"stl": ("split", "solo"), "3mf_object": ("split", "solo"),
                                      "3mf_plate": ("split", "together", "solo", "locked"), "gcode": ("locked",)}
@@ -123,7 +131,7 @@ _RULES: dict[str, tuple[str, ...]] = {"stl": ("split", "solo"), "3mf_object": ("
 
 class ProjectItemCreate(AskFields):
     min_bed_mm: MinBed | None = None
-    file_id: int
+    file_id: FileId
     quantity: int = 1
     sort_order: int = 0
     # BIZ-356: what of the file this item is. Omitted = inferred from the file: an STL; a .gcode / .gcode.3mf (plate
@@ -131,7 +139,7 @@ class ProjectItemCreate(AskFields):
     kind: Optional[ItemKind] = None
     source_ref: Optional[str] = Field(default=None, max_length=64)
     pack_rule: Optional[PackRule] = None
-    group_id: Optional[int] = None          # BIZ-363: a print group of this project (default: the Default Group)
+    group_id: Optional[GroupId] = None          # BIZ-363: a print group of this project (default: the Default Group)
 
     @field_validator("quantity")
     @classmethod
@@ -150,7 +158,7 @@ class ProjectItemUpdate(BaseModel):
     filament_subtype: Optional[str] = None
     filament_color: Optional[str] = None
     sort_order: Optional[int] = None
-    group_id: Optional[int] = None          # move the item to another print group of the same project (BIZ-360)
+    group_id: Optional[GroupId] = None          # move the item to another print group of the same project (BIZ-360)
     pack_rule: Optional[PackRule] = None    # BIZ-356: must be one its kind allows
 
     @field_validator("quantity")
@@ -162,7 +170,7 @@ class ProjectItemUpdate(BaseModel):
 
 
 class ReorderEntry(BaseModel):
-    id: int
+    id: ProjectItemId
     sort_order: int
 
 
@@ -261,7 +269,7 @@ def _link_dict(link: ProjectLink) -> dict:
     }
 
 
-async def _load_links(session: AsyncSession, project_id: int) -> list[dict]:
+async def _load_links(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
             select(ProjectLink)
@@ -285,7 +293,7 @@ def _part_dict(part: ProjectPart) -> dict:
     }
 
 
-async def _load_parts(session: AsyncSession, project_id: int) -> list[dict]:
+async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
             select(ProjectPart)
@@ -296,7 +304,7 @@ async def _load_parts(session: AsyncSession, project_id: int) -> list[dict]:
     return [_part_dict(p) for p in rows]
 
 
-async def _load_items(session: AsyncSession, project_id: int) -> list[dict]:
+async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
             select(ProjectItem)
@@ -312,12 +320,12 @@ async def _load_items(session: AsyncSession, project_id: int) -> list[dict]:
     return result
 
 
-_TERMINAL = {"complete", "failed", "cancelled"}
+_TERMINAL = {JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED}
 
 
-def _project_progress(job_rows: list[Job]) -> dict:
+def _project_progress(job_rows: Sequence[Job]) -> dict:
     jobs_total = len(job_rows)
-    jobs_complete = sum(1 for j in job_rows if j.status == "complete")
+    jobs_complete = sum(1 for j in job_rows if j.status == JobStatus.COMPLETE)
 
     estimate_filament_grams_total = (
         sum(j.estimate_filament_grams for j in job_rows if j.estimate_filament_grams is not None) or None
@@ -403,13 +411,13 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
     }
 
 
-async def _valid_customer_id(customer_id: Optional[int], session: AsyncSession) -> Optional[int]:
+async def _valid_customer_id(customer_id: Optional[CustomerId], session: AsyncSession) -> Optional[CustomerId]:
     if customer_id is not None and await session.get(Customer, customer_id) is None:
         raise HTTPException(404, f"Customer {customer_id} not found")
     return customer_id
 
 
-async def _get_project_or_404(project_id: int, session: AsyncSession) -> Project:
+async def _get_project_or_404(project_id: ProjectId, session: AsyncSession) -> Project:
     proj = await session.get(Project, project_id)
     if proj is None:
         raise HTTPException(404, f"Project {project_id} not found")
@@ -420,7 +428,7 @@ async def _get_project_or_404(project_id: int, session: AsyncSession) -> Project
 # Project CRUD
 # ---------------------------------------------------------------------------
 
-@router.get("", summary="List projects", dependencies=[Depends(require_scope("projects:read"))])
+@router.get("", summary="List projects", response_model=list[ProjectOut], dependencies=[Depends(require_scope("projects:read"))])
 async def list_projects(
     source_app: Optional[str] = Query(None, description="Only projects created by this source application"),
     external_ref: Optional[str] = Query(None, description="Only the project with this external ref (use with source_app)"),
@@ -437,10 +445,11 @@ async def list_projects(
     rows = (await session.execute(q)).scalars().all()
     # Costs for every listed project in a constant number of queries (not 4 per project).
     ids = [p.id for p in rows]
-    jobs_by_project: dict[int, list[Job]] = {i: [] for i in ids}
+    jobs_by_project: dict[ProjectId, list[Job]] = {i: [] for i in ids}
     if ids:
         for j in (await session.execute(select(Job).where(Job.project_id.in_(ids)))).scalars().all():
-            jobs_by_project[j.project_id].append(j)
+            if j.project_id is not None:
+                jobs_by_project[j.project_id].append(j)
     costs = await job_costs.costs_by_project(session, ids, jobs_by_project)
     return [await _project_dict(p, session, costs[p.id]) for p in rows]
 
@@ -453,7 +462,7 @@ async def _remember(factory: async_sessionmaker[AsyncSession], scope: str, key: 
         logger.exception("Could not store the idempotent response for %s", scope)
 
 
-async def _job_count(factory: async_sessionmaker[AsyncSession], project_id: int) -> int:
+async def _job_count(factory: async_sessionmaker[AsyncSession], project_id: ProjectId) -> int:
     async with factory() as s:
         return (await s.execute(select(func.count()).select_from(Job).where(Job.project_id == project_id))).scalar_one()
 
@@ -504,6 +513,14 @@ async def _create_project(body: ProjectCreate, session: AsyncSession, progress: 
         # Record what was entered as a real payment so amount paid stays derived from payment rows.
         await adopt_manual_amount(session, proj)
         await sync_project_totals(session, proj)
+    if progress.get("idempotency"):        # GH #245: the key learns of the project in the same commit that creates it
+        await session.flush()
+        try:
+            id_scope, id_key, id_owner = progress["idempotency"]
+            await idempotency.note_progress(session, id_scope, id_key, id_owner, {"created_id": proj.id})
+        except HTTPException:
+            await session.rollback()           # taken over while this request stalled: the retry's project is the one
+            raise
     await session.commit()
     progress["created_id"] = proj.id                       # from here on a failure must not be retried under the same Idempotency-Key
     await session.refresh(proj)
@@ -511,7 +528,7 @@ async def _create_project(body: ProjectCreate, session: AsyncSession, progress: 
     return await _project_dict(proj, session), True
 
 
-@router.post("", status_code=201, summary="Create project",
+@router.post("", status_code=201, summary="Create project", response_model=ProjectOut,
              responses={200: {"description": "A project with this source_app + external_ref already exists: returned unchanged"},
                         409: {"description": "Another request with this Idempotency-Key is still running"},
                         422: {"description": "external_ref without source_app, or an Idempotency-Key reused for a different request"}},
@@ -529,12 +546,20 @@ async def create_project(
         raise HTTPException(422, "external_ref needs a source_app")
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
     scope = "POST /api/v1/projects"
+    owner = idempotency.new_owner()
+    progress: dict = {}
     if idempotency_key:
-        replay = await idempotency.claim(factory, scope, idempotency_key, idempotency.request_hash(body.model_dump()))
+        async def committed_since(baseline: dict) -> str | None:
+            created = baseline.get("created_id")
+            return (f"Project {created} was already created by an earlier request with this Idempotency-Key: fetch it instead "
+                    "of retrying with this key") if created is not None else None
+
+        replay = await idempotency.claim(factory, scope, idempotency_key, idempotency.request_hash(body.model_dump()), owner=owner,
+                                         committed_since=committed_since)
         if replay is not None:
             response.status_code, response.headers["Idempotent-Replay"] = replay.status_code, "true"
             return replay.response
-    progress: dict = {}
+        progress["idempotency"] = (scope, idempotency_key, owner)
     try:
         result, created = await _create_project(body, session, progress)
     except BaseException:
@@ -543,7 +568,7 @@ async def create_project(
                 await idempotency.partial(factory, scope, idempotency_key, f"Project {progress['created_id']} was already created by this "
                                           "request before it failed: fetch it instead of retrying with this key")
             else:
-                await idempotency.release(factory, scope, idempotency_key)
+                await idempotency.release(factory, scope, idempotency_key, owner=owner)
         raise
     response.status_code = 201 if created else 200
     if idempotency_key:
@@ -554,13 +579,14 @@ async def create_project(
 @router.get(
     "/{project_id}",
     summary="Get project",
+    response_model=ProjectOut,
     responses={
         404: {"description": "Project not found"},
     },
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def get_project(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     proj = await _get_project_or_404(project_id, session)
@@ -570,13 +596,14 @@ async def get_project(
 @router.patch(
     "/{project_id}",
     summary="Update project",
+    response_model=ProjectOut,
     responses={
         404: {"description": "Project not found"},
     },
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def patch_project(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectPatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -605,9 +632,14 @@ async def patch_project(
     if body.amount_paid is not None and not await has_payments(session, project_id):
         proj.amount_paid = body.amount_paid
     if "price" in body.model_fields_set:
-        if body.price != proj.price:
-            proj.quote_accepted_at = None   # what the customer accepted no longer matches
-        proj.price = body.price
+        # Write the price explicitly, comparing with the row as stored, not as loaded (GH #251): an equal-to-loaded price is a
+        # no-op for the ORM, so a concurrent staff edit committed since would silently win; and the customer's acceptance must
+        # be cleared whenever the stored price changes (GH #231), even by an acceptance committed after this request's read.
+        await session.execute(update(Project).where(Project.id == proj.id).values(
+            quote_accepted_at=case((Project.price.is_not(body.price), None), else_=Project.quote_accepted_at),
+            price=body.price).execution_options(synchronize_session=False))
+        set_committed_value(proj, "price", body.price)
+        session.expire(proj, ["quote_accepted_at"])
     if body.price_visible is not None:
         proj.price_visible = body.price_visible
     if body.payment_status is not None and not await has_payments(session, project_id):
@@ -629,6 +661,7 @@ class ProjectPromote(BaseModel):
 @router.post(
     "/{project_id}/promote",
     summary="Promote project stage",
+    response_model=ProjectOut,
     responses={
         404: {"description": "Project not found"},
         409: {"description": "Not a forward transition (draft → planning → queued)"},
@@ -636,7 +669,7 @@ class ProjectPromote(BaseModel):
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def promote_project(
-    project_id: int,
+    project_id: ProjectId,
     body: ProjectPromote,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -660,13 +693,14 @@ async def promote_project(
 @router.delete(
     "/{project_id}",
     summary="Delete project",
+    response_model=DeletedOut,
     responses={
         404: {"description": "Project not found"},
     },
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def delete_project(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     proj = await _get_project_or_404(project_id, session)
@@ -683,7 +717,7 @@ async def delete_project(
     dependencies=[Depends(require_scope("projects:share"))],
 )
 async def get_project_share(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> ProjectShareOut:
     proj = await _get_project_or_404(project_id, session)
@@ -701,7 +735,7 @@ async def get_project_share(
     dependencies=[Depends(require_scope("projects:share"))],
 )
 async def put_project_share(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> ProjectShareOut:
     """Always generates a fresh token, whether or not one already existed - "create"
@@ -730,7 +764,7 @@ async def put_project_share(
     dependencies=[Depends(require_scope("projects:share"))],
 )
 async def delete_project_share(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> ProjectShareOut:
     proj = await _get_project_or_404(project_id, session)
@@ -744,13 +778,14 @@ async def delete_project_share(
 @router.get(
     "/{project_id}/jobs",
     summary="List project jobs",
+    response_model=list[ProjectJobOut],
     responses={
         404: {"description": "Project not found"},
     },
     dependencies=[Depends(require_scope("projects:read"))],
 )
 async def list_project_jobs(
-    project_id: int,
+    project_id: ProjectId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """All jobs belonging to this project, ordered by job ID."""
@@ -790,7 +825,7 @@ async def list_project_jobs(
 
 
 # Shared by the item routes (project_children.py) and generation (project_generate.py).
-async def _item_group(session: AsyncSession, project_id: int, group_id: int | None) -> int:
+async def _item_group(session: AsyncSession, project_id: ProjectId, group_id: int | None) -> int:
     """The group a new item joins: `group_id` when it is a print group of this project (422 otherwise), else the Default Group."""
     if group_id is None:
         return (await project_groups.ensure_default_group(session, project_id)).id

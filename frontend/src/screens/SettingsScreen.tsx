@@ -10,6 +10,8 @@ import { CapabilitiesPage } from './CapabilitiesPage';
 import { navigablePlugins, usePlugins } from '../api/plugins';
 import { TagsPage } from './settings/TagsPage';
 import { PrintDefaultsPage } from './settings/PrintDefaultsPage';
+import { TimeblocksPage } from './settings/TimeblocksPage';
+import { SchedulesPage } from './settings/SchedulesPage';
 import { AboutPage } from './settings/AboutPage';
 import { FleetBackupPage } from './settings/FleetBackupPage';
 import { WebhookPage } from './settings/WebhookPage';
@@ -17,6 +19,7 @@ import { MaintenancePage } from './settings/MaintenancePage';
 import { ApiKeysPage } from './settings/ApiKeysPage';
 import { AdminAccountPage } from './settings/AdminAccountPage';
 import { SettingsIcons } from './settings/icons';
+import { useMediaQuery } from '../components/useMediaQuery';
 
 // =========================================================================
 // Local icons not in the main Icons set
@@ -31,7 +34,7 @@ function PrinterModelsPage() {
   );
 }
 
-type PageId = 'tags' | 'print' | 'costs' | 'printer-models' | 'maintenance' | 'inventory' | 'plugins' | 'capabilities' | 'webhook' | 'fleet-backup' | 'api-keys' | 'admin-account' | 'about';
+type PageId = 'tags' | 'print' | 'schedules' | 'timeblocks' | 'costs' | 'printer-models' | 'maintenance' | 'inventory' | 'plugins' | 'capabilities' | 'webhook' | 'fleet-backup' | 'api-keys' | 'admin-account' | 'about';
 
 interface NavItem {
   id: PageId;
@@ -45,10 +48,10 @@ interface NavSection {
   items: NavItem[];
 }
 
-const PAGE_IDS: PageId[] = ['tags', 'print', 'costs', 'printer-models', 'maintenance', 'inventory', 'plugins', 'capabilities', 'webhook', 'fleet-backup', 'api-keys', 'admin-account', 'about'];
+const PAGE_IDS: PageId[] = ['tags', 'print', 'schedules', 'timeblocks', 'costs', 'printer-models', 'maintenance', 'inventory', 'plugins', 'capabilities', 'webhook', 'fleet-backup', 'api-keys', 'admin-account', 'about'];
 
 function pageFromPath(pathname: string): PageId {
-  const seg = pathname.replace(/^\/settings\/?/, '').split('/')[0];
+  const seg = pathname.replace(/^\/settings\/?/, '').split('/')[0]!;
   return (PAGE_IDS as string[]).includes(seg) ? (seg as PageId) : 'tags';
 }
 
@@ -58,6 +61,7 @@ export function SettingsScreen() {
   const activePage = pageFromPath(location.pathname);
   const setActivePage = (id: PageId) => navigate(`/settings/${id}`);
   const { plugins } = usePlugins();
+  const phone = useMediaQuery('(max-width: 600px)');
   // A plugin that asks for its own page gets a sidebar entry only while it is installed, running and enabled.
   const pluginPages = navigablePlugins(plugins).filter(p => p.ui.nav_placement === 'settings');
 
@@ -67,6 +71,8 @@ export function SettingsScreen() {
       items: [
         { id: 'tags',          label: 'Tags',           icon: SettingsIcons.tag,     sub: 'Manage labels across files & jobs' },
         { id: 'print',         label: 'Print defaults', icon: Icons.printer,         sub: 'Queue interval & profile rescan' },
+        { id: 'schedules',     label: 'Availability schedules', icon: Icons.printer, sub: 'When printers take queue work' },
+        { id: 'timeblocks',    label: 'Priority timeblocks', icon: Icons.printer,     sub: 'Long jobs first when nobody is around' },
         { id: 'costs',         label: 'Costs',          icon: Icons.layers,          sub: 'Machine & labour rates' },
         { id: 'printer-models', label: 'Printer models', icon: Icons.printer,       sub: 'Which models appear when adding a printer' },
         { id: 'maintenance',   label: 'Maintenance',    icon: SettingsIcons.maintenance, sub: 'Recurring printer upkeep & schedules' },
@@ -75,10 +81,10 @@ export function SettingsScreen() {
     {
       label: 'Integrations',
       items: [
-        { id: 'inventory' as PageId, label: 'Filament inventory', icon: SettingsIcons.inventory, sub: 'Provider, deduction & low-stock alerts' },
-        { id: 'plugins' as PageId,   label: 'Plugins',            icon: Icons.layers,           sub: 'Installed plugins & their settings' },
-        { id: 'capabilities' as PageId, label: 'Capabilities',    icon: Icons.layers,           sub: 'Which plugin serves each capability' },
-        { id: 'webhook' as PageId, label: 'Webhooks',          icon: SettingsIcons.webhook,  sub: 'Job state notifications' },
+        { id: 'inventory', label: 'Filament inventory', icon: SettingsIcons.inventory, sub: 'Provider, deduction & low-stock alerts' },
+        { id: 'plugins',   label: 'Plugins',            icon: Icons.layers,           sub: 'Installed plugins & their settings' },
+        { id: 'capabilities', label: 'Capabilities',    icon: Icons.layers,           sub: 'Which plugin serves each capability' },
+        { id: 'webhook', label: 'Webhooks',          icon: SettingsIcons.webhook,  sub: 'Job state notifications' },
       ],
     },
     {
@@ -104,8 +110,19 @@ export function SettingsScreen() {
 
   return (
     <div>
+      {phone && <label className="settings-mobile-picker">
+        <span className="label">Settings section</span>
+        <select className="select" value={`/settings/${activePage}`} onChange={e => navigate(e.target.value)}>
+          {pluginPages.map(p => (
+            <option key={p.id} value={`/plugins/${p.id}`}>{p.ui.nav_label}</option>
+          ))}
+          {sections.flatMap(s => s.items).map(item => (
+            <option key={item.id} value={`/settings/${item.id}`}>{item.label}</option>
+          ))}
+        </select>
+      </label>}
       {/* mobile tab bar */}
-      <nav className="settings-tabs" style={{ gap: 4, overflowX: 'auto', paddingBottom: 12, marginBottom: 8 }}>
+      {!phone && <nav className="settings-tabs" style={{ gap: 4, overflowX: 'auto', paddingBottom: 12, marginBottom: 8 }}>
         {pluginPages.map(p => (
           <button key={p.id} onClick={() => navigate(`/plugins/${p.id}`)} className="settings-tab nowrap">
             {p.ui.nav_label}
@@ -119,11 +136,13 @@ export function SettingsScreen() {
             {item.label}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {/* page content */}
       {activePage === 'tags'              && <TagsPage />}
       {activePage === 'print'             && <PrintDefaultsPage />}
+      {activePage === 'schedules'         && <SchedulesPage />}
+      {activePage === 'timeblocks'        && <TimeblocksPage />}
       {activePage === 'costs'             && <CostSettings />}
       {activePage === 'printer-models'    && <PrinterModelsPage />}
       {activePage === 'maintenance'        && <MaintenancePage />}

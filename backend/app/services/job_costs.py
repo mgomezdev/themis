@@ -21,6 +21,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import CostConfig, Job, Printer, ProjectLabor, ProjectPart
+from ..enums import JobStatus
+from ..ids import ProjectId
 
 CATEGORIES = ("filament", "machine", "labour", "parts")
 
@@ -29,7 +31,7 @@ CATEGORIES = ("filament", "machine", "labour", "parts")
 class Rates:
     machine: float = 0.0
     labour: float = 0.0
-    printer_machine: dict = None   # printer id -> override rate
+    printer_machine: dict | None = None   # printer id -> override rate
 
     def machine_for(self, printer_id: int | None) -> float:
         override = (self.printer_machine or {}).get(printer_id) if printer_id is not None else None
@@ -51,7 +53,7 @@ def compute(jobs: Iterable[Job], labor: Iterable[ProjectLabor], parts: Iterable[
     machine_seconds = 0
     machine = 0.0
     for j in jobs:
-        if j.status == "complete" and j.actual_seconds:
+        if j.status == JobStatus.COMPLETE and j.actual_seconds:
             machine_seconds += j.actual_seconds
             machine += j.actual_seconds / 3600 * rates.machine_for(j.assigned_printer_id)
     labour_minutes = sum(l.minutes for l in labor)
@@ -66,7 +68,7 @@ def compute(jobs: Iterable[Job], labor: Iterable[ProjectLabor], parts: Iterable[
     return out
 
 
-async def costs_by_project(session: AsyncSession, project_ids: list[int], jobs_by_project: dict[int, list[Job]]) -> dict[int, dict]:
+async def costs_by_project(session: AsyncSession, project_ids: list[ProjectId], jobs_by_project: dict[ProjectId, list[Job]]) -> dict[int, dict]:
     """Costs for several projects with constant queries (jobs are passed in, already loaded)."""
     if not project_ids:
         return {}

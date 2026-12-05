@@ -7,11 +7,13 @@ import { useQueue, useFilePlates, cancelJob, unblockJob, reorderJob } from '../a
 import { useFleetData } from '../api/fleet';
 import { useProjects } from '../api/projects';
 import { QueuePools } from '../components/QueuePools';
+import { ActiveTimeblockBanner } from './queue/ActiveTimeblockBanner';
 import { apiFetch } from '../api/client';
 import { DisplayJob } from './queue/model';
 import { FilterChip, SummaryStat } from './queue/widgets';
 import { JobCardRich } from './queue/JobCardRich';
 import { JobDetailPanel } from './queue/JobDetailPanel';
+import type { JobId } from '../api/ids';
 
 // ---- QueueScreen ----
 type FilterKey = 'all' | 'active' | 'queued' | 'done' | 'failed';
@@ -30,7 +32,7 @@ export function QueueScreen() {
     let alive = true;
     function poll() {
       apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
         .then((d: { laminus: unknown }) => { if (alive) setLaminusDown(d.laminus === null); })
         .catch(() => { if (alive) setLaminusDown(true); });
     }
@@ -85,7 +87,7 @@ export function QueueScreen() {
         id: String(j.id),
         rawId: j.id,
         fileName: fileName ?? null,
-        projectId: j.project_id ?? null,
+        projectId: j.project_id,
         projectName: j.project_id != null ? (projectNames.get(j.project_id) ?? `Project #${j.project_id}`) : null,
         poolName: j.pool_group_id != null ? (poolNames.get(j.pool_group_id) ?? 'group') : null,
         sliceCache: {
@@ -95,7 +97,7 @@ export function QueueScreen() {
         plateName: `Plate ${j.plate_number}`,
         status: j.status,
         blockReason: j.block_reason ?? null,
-        notBefore: j.not_before ?? null,
+        notBefore: j.not_before,
         materials: j.materials ?? [],
         eligiblePrinters: j.eligible_printers ?? [],
         estTime,
@@ -152,7 +154,7 @@ export function QueueScreen() {
 
   // A rejected cancel/unblock/reorder used to be logged and nothing else: the job just stayed put and the
   // operator couldn't tell whether the click had done anything. Say what failed until the next action.
-  async function runJobAction(what: string, jobId: number, action: () => Promise<unknown>, onDone?: () => void) {
+  async function runJobAction(what: string, jobId: JobId, action: () => Promise<unknown>, onDone?: () => void) {
     setActionError(null);
     try {
       await action();
@@ -164,12 +166,12 @@ export function QueueScreen() {
     }
   }
 
-  const handleCancel = (jobId: number) =>
+  const handleCancel = (jobId: JobId) =>
     runJobAction('cancel', jobId, () => cancelJob(jobId), () => { if (selectedJobId === jobId) setSelectedJobId(null); });
 
-  const handleUnblock = (jobId: number) => runJobAction('unblock', jobId, () => unblockJob(jobId));
+  const handleUnblock = (jobId: JobId) => runJobAction('unblock', jobId, () => unblockJob(jobId));
 
-  const handleReorder = (jobId: number, action: 'promote' | 'demote' | 'front' | 'back') =>
+  const handleReorder = (jobId: JobId, action: 'promote' | 'demote' | 'front' | 'back') =>
     runJobAction('reorder', jobId, () => reorderJob(jobId, action));
 
   return (
@@ -209,6 +211,7 @@ export function QueueScreen() {
 
         <QueuePools refreshKey={rawJobs} onPools={ps => setPoolNames(new Map(ps.map(p => [p.group_id, p.name])))} />
 
+        <ActiveTimeblockBanner />
         {/* Laminus health banner */}
         {laminusDown && (
           <div className="tone-warn tint" style={{ padding: '10px 14px', marginBottom: 14, borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -260,7 +263,7 @@ export function QueueScreen() {
             <button className="btn sm">
               <span style={{ display: 'inline-flex' }}>{Icons.sort}</span> Sort
             </button>
-            <button className="btn primary sm" onClick={() => navigate('/queue/new')}>
+            <button className="btn primary sm mobile-redundant" onClick={() => navigate('/queue/new')}>
               {Icons.plus} New job
             </button>
           </div>
@@ -288,9 +291,9 @@ export function QueueScreen() {
         <JobDetailPanel
           job={selectedJob}
           onClose={() => setSelectedJobId(null)}
-          onCancel={handleCancel}
-          onUnblock={handleUnblock}
-          onReorder={handleReorder}
+          onCancel={id => void handleCancel(id)}
+          onUnblock={id => void handleUnblock(id)}
+          onReorder={(jobId, action) => void handleReorder(jobId, action)}
           onProjectChanged={() => { refetch(); refetchProjects(); }}
         />
       )}

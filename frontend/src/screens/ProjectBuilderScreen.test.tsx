@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectBuilderScreen } from './ProjectBuilderScreen';
+import { jsonResponse as realJson } from '../test/fetchStub';
 
 const FILES = [
   { id: 1, original_filename: 'Bracket.stl', relative_path: 'Bracket.stl', folder: '', size_bytes: 1, plate_count: 1, uploaded_at: '', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
@@ -14,7 +15,7 @@ const PRINTERS = [
 ];
 
 function jsonResponse(data: unknown) {
-  return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
+  return Promise.resolve(realJson(data));
 }
 
 const mockFetch = vi.fn((input: unknown, _init?: RequestInit) => {
@@ -33,7 +34,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 /** One filament-type <select> per part (the editor's own `item-ask-*-type` control). */
 function typeSelects() {
-  return screen.getAllByLabelText('Filament type') as HTMLSelectElement[];
+  return screen.getAllByLabelText<HTMLSelectElement>('Filament type');
 }
 const toTab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
 
@@ -69,10 +70,10 @@ describe('ProjectBuilderScreen', () => {
     await user.click(await screen.findByTitle('Add Widget.stl'));
 
     const [firstType, secondType] = typeSelects();
-    await user.type(screen.getAllByLabelText('Manufacturer')[0], 'Acme');
-    await user.selectOptions(firstType, 'PETG');
-    await user.selectOptions(screen.getAllByLabelText('Filament subtype')[0], 'silk');
-    await user.click(screen.getAllByTitle('Apply this filament to every part')[0]);
+    await user.type(screen.getAllByLabelText('Manufacturer')[0]!, 'Acme');
+    await user.selectOptions(firstType!, 'PETG');
+    await user.selectOptions(screen.getAllByLabelText('Filament subtype')[0]!, 'silk');
+    await user.click(screen.getAllByTitle('Apply this filament to every part')[0]!);
 
     expect(secondType).toHaveValue('PETG');                                            // the whole tuple is copied, not just the type
     expect(screen.getAllByLabelText('Filament subtype')[1]).toHaveValue('silk');
@@ -116,9 +117,9 @@ describe('ProjectBuilderScreen', () => {
     expect(screen.getByText(/Save the draft to set up its print groups/)).toBeTruthy();
     await toTab(/^Review/);
     expect(screen.getByText(/Save the draft to check and queue it/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Queue project' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Queue project' })).disabled).toBe(true);
     await toTab(/^Items/);
-    expect((screen.getByTestId('badge-new') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId<HTMLButtonElement>('badge-new')).disabled).toBe(true);
   });
 });
 
@@ -147,7 +148,7 @@ describe('ProjectBuilderScreen draft stage', () => {
     await screen.findByTitle('Remove');
     await toTab(/^Review/);
     await vi.waitFor(() => expect(mockFetch.mock.calls.some(c => String(c[0]) === '/api/v1/projects/5/review')).toBe(true));
-    const btn = screen.getByRole('button', { name: 'Queue project' }) as HTMLButtonElement;
+    const btn = screen.getByRole<HTMLButtonElement>('button', { name: 'Queue project' });
     expect(btn.disabled).toBe(true);
     expect(btn.title).toBe('Promote to planning before creating jobs');
   });

@@ -1,0 +1,22 @@
+# Routes with no response_model, each with a permanent reason (tests/api/test_routes_have_response_models.py). One per line: `METHOD /path  # reason`.
+# Every route here has no JSON body to model or a body its own owner defines (streaming/binary, a relayed plugin route, a plugin-mounted router);
+# nothing is waiting on a phase. Only ever shrinks: a route that gains a model (app/api/schemas/) comes off this list.
+DELETE /api/v1/capabilities/{cap}/{rest:path}                            # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
+GET /api/v1/capabilities/{cap}/{rest:path}                               # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
+GET /api/v1/files/{file_id}/download                                     # binary/stream: StreamingResponse (the stored file)
+GET /api/v1/files/{file_id}/thumbnails/{filename}                        # binary/stream: StreamingResponse (image/png)
+GET /api/v1/jobs/{job_id}/closeout/snapshot                             # binary image: image/svg+xml Response, no JSON body
+GET /api/v1/laminus/catalog                                              # binary/stream: pre-serialized catalog bytes (Response, application/json)
+GET /api/v1/plugins/local_inventory/weight-log                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+GET /api/v1/printers/{printer_id}/camera                                 # binary/stream: StreamingResponse (MJPEG)
+GET /api/v1/printers/{printer_id}/image                                  # binary image: FileResponse (response_class), no JSON body
+GET /api/v1/printers/{printer_id}/snapshot                               # binary/stream: image/jpeg Response
+GET /api/v1/settings/fleet-backup                                        # binary/stream: JSON file download (Response, Content-Disposition: attachment)
+GET /api/v1/spoolman/filaments                                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+GET /api/v1/spoolman/spools                                              # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+PATCH /api/v1/capabilities/{cap}/{rest:path}                             # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
+PATCH /api/v1/spoolman/filaments/{filament_id}                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+POST /api/v1/capabilities/{cap}/{rest:path}                              # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
+POST /api/v1/settings/spoolman/test                                      # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+POST /api/v1/spoolman/sync-now                                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
+PUT /api/v1/capabilities/{cap}/{rest:path}                               # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)

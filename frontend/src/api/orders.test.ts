@@ -1,15 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getOrders, getOrder, createOrder, updateOrder, deleteOrder } from './orders';
+import { jsonResponse } from '../test/fetchStub';
+import { asOrderId } from './ids';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 function mockOk(body: unknown) {
-  mockFetch.mockResolvedValueOnce({
-    ok: true, status: 200,
-    json: () => Promise.resolve(body),
-    text: () => Promise.resolve(JSON.stringify(body)),
-  });
+  mockFetch.mockResolvedValueOnce(jsonResponse(body));
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -24,7 +22,7 @@ describe('orders api', () => {
 
   it('getOrder fetches one', async () => {
     mockOk({ id: 7, jobs: [] });
-    const r = await getOrder(7);
+    const r = await getOrder(asOrderId(7));
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/orders/7', expect.any(Object));
     expect(r.id).toBe(7);
   });
@@ -37,13 +35,13 @@ describe('orders api', () => {
 
   it('updateOrder PATCHes', async () => {
     mockOk({ id: 1, on_hold: true });
-    await updateOrder(1, { on_hold: true });
+    await updateOrder(asOrderId(1), { on_hold: true });
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/orders/1', expect.objectContaining({ method: 'PATCH' }));
   });
 
   it('deleteOrder DELETEs', async () => {
-    mockFetch.mockResolvedValueOnce({ ok: true, status: 204, text: () => Promise.resolve(''), json: () => Promise.resolve(null) });
-    await deleteOrder(1);
+    mockFetch.mockResolvedValueOnce(jsonResponse(null, 204));
+    await deleteOrder(asOrderId(1));
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/orders/1', expect.objectContaining({ method: 'DELETE' }));
   });
 });

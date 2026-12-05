@@ -1,11 +1,12 @@
 """Metadata-first external library catalog, separate from the local file index."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 75
 name = "library_catalog"
 
 
-async def up(conn):
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text('''CREATE TABLE IF NOT EXISTS library_catalog_entries (
         id VARCHAR(36) PRIMARY KEY, provider_plugin_id VARCHAR(64) NOT NULL,
         source_file_id VARCHAR(1024) NOT NULL, source_url VARCHAR(2048) NOT NULL UNIQUE,
@@ -18,6 +19,6 @@ async def up(conn):
     await conn.execute(text('CREATE INDEX IF NOT EXISTS ix_library_catalog_provider ON library_catalog_entries(provider_plugin_id)'))
 
 
-async def down(conn):
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text('DROP TABLE IF EXISTS library_catalog_sync_leases'))
     await conn.execute(text('DROP TABLE IF EXISTS library_catalog_entries'))

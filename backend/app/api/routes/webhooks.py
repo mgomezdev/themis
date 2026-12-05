@@ -1,5 +1,5 @@
 """Outbound webhook destinations (BIZ-172; docs/companion-apps.md). Each destination has its own URL, secret, event filter and enabled
-flag. Scopes `settings:read` / `settings:write`. The secret is write-only (`has_secret` tells whether one is set)."""
+flag. Scopes `settings:read` / `settings:write`. The secret is write-only (`has_secret` tells whether one is set); the URL is returned masked (query values / userinfo -> `***`)."""
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -16,6 +16,7 @@ from ...eventing.definitions import EVENT_NAME_RE
 from ...models import WebhookDestination
 from ...services import webhook_service
 from ...services.webhook_service import now_iso as _now
+from ..schemas.webhooks import WebhookDestinationOut, WebhookTestOut
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
@@ -47,12 +48,12 @@ class DestinationIn(BaseModel):
 
     @field_validator("url")
     @classmethod
-    def _valid_url(cls, v):
+    def _valid_url(cls, v: str | None) -> str | None:
         return _check_url(v)
 
     @field_validator("events")
     @classmethod
-    def _valid_events(cls, v):
+    def _valid_events(cls, v: list[str] | None) -> list[str]:
         return _check_events(v) or []
 
 
@@ -65,17 +66,24 @@ class DestinationPatch(BaseModel):
 
     @field_validator("url")
     @classmethod
-    def _valid_url(cls, v):
+    def _valid_url(cls, v: str | None) -> str | None:
         return _check_url(v)
 
     @field_validator("events")
     @classmethod
-    def _valid_events(cls, v):
+    def _valid_events(cls, v: list[str] | None) -> list[str] | None:
         return _check_events(v)
 
 
+def _check_write(stored: str | None, sent: str | None) -> None:
+    try:
+        webhook_service.check_url_write(stored, sent)
+    except webhook_service.MaskedUrlError as e:
+        raise HTTPException(422, str(e)) from None
+
+
 def _out(d: WebhookDestination) -> dict:
-    return {"id": d.id, "name": d.name, "url": d.url, "has_secret": d.secret is not None, "events": list(d.events or []),
+    return {"id": d.id, "name": d.name, "url": webhook_service.mask_url(d.url), "has_secret": d.secret is not None, "events": list(d.events or []),
             "enabled": bool(d.enabled), "created_at": d.created_at, "updated_at": d.updated_at, "last_attempt_at": d.last_attempt_at,
             "last_success_at": d.last_success_at, "last_status": d.last_status, "last_error": d.last_error}
 
@@ -87,15 +95,16 @@ async def _get_or_404(destination_id: int, session: AsyncSession) -> WebhookDest
     return row
 
 
-@router.get("", summary="List webhook destinations", dependencies=[Depends(require_scope("settings:read"))])
+@router.get("", summary="List webhook destinations", response_model=list[WebhookDestinationOut], dependencies=[Depends(require_scope("settings:read"))])
 async def list_destinations(session: AsyncSession = Depends(get_session)) -> list[dict]:
     return [_out(d) for d in (await session.execute(select(WebhookDestination).order_by(WebhookDestination.id))).scalars()]
 
 
-@router.post("", status_code=201, summary="Create a webhook destination",
+@router.post("", status_code=201, summary="Create a webhook destination", response_model=WebhookDestinationOut,
              responses={409: {"description": "A destination with this name exists"}},
              dependencies=[Depends(require_scope("settings:write"))])
 async def create_destination(body: DestinationIn, session: AsyncSession = Depends(get_session)) -> dict:
+    _check_write(None, body.url)
     now = _now()
     row = WebhookDestination(name=body.name, url=body.url, secret=body.secret or None, events=body.events, enabled=body.enabled,
                              created_at=now, updated_at=now)
@@ -109,21 +118,23 @@ async def create_destination(body: DestinationIn, session: AsyncSession = Depend
     return _out(row)
 
 
-@router.get("/{destination_id}", summary="Get a webhook destination", responses={404: {"description": "Not found"}},
+@router.get("/{destination_id}", summary="Get a webhook destination", response_model=WebhookDestinationOut, responses={404: {"description": "Not found"}},
             dependencies=[Depends(require_scope("settings:read"))])
 async def get_destination(destination_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     return _out(await _get_or_404(destination_id, session))
 
 
-@router.patch("/{destination_id}", summary="Update a webhook destination",
+@router.patch("/{destination_id}", summary="Update a webhook destination", response_model=WebhookDestinationOut,
               responses={404: {"description": "Not found"}, 409: {"description": "Name already used"}},
               dependencies=[Depends(require_scope("settings:write"))])
 async def patch_destination(destination_id: int, body: DestinationPatch, session: AsyncSession = Depends(get_session)) -> dict:
     row = await _get_or_404(destination_id, session)
     fields = body.model_fields_set
+    if "url" in fields:
+        _check_write(row.url, body.url)
     if "name" in fields and body.name is not None:
         row.name = body.name
-    if "url" in fields:
+    if "url" in fields and not webhook_service.url_unchanged(row.url, body.url):   # the masked URL echoed back keeps the stored one
         row.url = body.url
     if "secret" in fields and body.secret is not None:
         row.secret = body.secret or None
@@ -148,7 +159,7 @@ async def delete_destination(destination_id: int, session: AsyncSession = Depend
     await session.commit()
 
 
-@router.post("/{destination_id}/test", summary="Send a test event to a destination",
+@router.post("/{destination_id}/test", summary="Send a test event to a destination", response_model=WebhookTestOut,
              responses={404: {"description": "Not found"}, 422: {"description": "The destination has no URL"}},
              dependencies=[Depends(require_scope("settings:write"))])
 async def test_destination(destination_id: int, session: AsyncSession = Depends(get_session)) -> dict:

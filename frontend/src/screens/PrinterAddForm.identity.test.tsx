@@ -30,7 +30,7 @@ const ROUTES = { 'GET /api/v1/printers/orca-machine-catalog': [] };
 
 afterEach(() => vi.unstubAllGlobals());
 
-const select = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+const select = (label: string) => screen.getByLabelText<HTMLSelectElement>(label);
 const optionTexts = (el: HTMLElement) => within(el).getAllByRole('option').map(o => o.textContent);
 const selectedText = (el: HTMLSelectElement) => el.selectedOptions[0]?.textContent;
 const field = (label: string) => screen.getByText(label).parentElement!.querySelector('input') as HTMLInputElement;
@@ -110,7 +110,7 @@ describe('PrinterAddForm — step 1 manufacturer/model', () => {
     stubFetch(ROUTES);
     renderForm([DISABLED]);
     expect(screen.getByText(/No printer plugin is enabled/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: /^Next/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /^Next/ })).disabled).toBe(true);
   });
 
   it('Next shows "Connect to <model>" with the selected entry\'s connection fields', async () => {
@@ -142,7 +142,7 @@ describe('PrinterAddForm — create body', () => {
     await user.selectOptions(select('Manufacturer'), 'Elegoo');
     await finish(user);
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    const body = to('POST', '/api/v1/printers')[0].body as Record<string, unknown>;
+    const body = to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>;
     expect(body).toMatchObject({
       plugin_id: 'elegoo_centauri', manufacturer_id: 'elegoo', model_id: 'centauri',
       name: 'Elegoo Centauri Carbon',
@@ -158,7 +158,7 @@ describe('PrinterAddForm — create body', () => {
     await user.selectOptions(select('Model'), 'X1 Carbon');
     await finish(user, 'Forge');
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    const body = to('POST', '/api/v1/printers')[0].body as Record<string, unknown>;
+    const body = to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>;
     expect(body).toMatchObject({ name: 'Forge', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'x1c' });
     expect(body).not.toHaveProperty('printer_type');
   });
@@ -172,7 +172,7 @@ describe('PrinterAddForm — create body', () => {
     await user.selectOptions(select('Model'), 'P1S (bambu_b)');
     await finish(user);
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect((to('POST', '/api/v1/printers')[0].body as Record<string, unknown>).plugin_id).toBe('bambu_b');
+    expect((to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>).plugin_id).toBe('bambu_b');
   });
 });
 
@@ -203,7 +203,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await finishFromConnect(user);
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    const body = to('POST', '/api/v1/printers')[0].body as Record<string, any>;
+    const body = to('POST', '/api/v1/printers')[0]!.body as Record<string, any>;
     expect(body.connection_config).toEqual({ ip_address: '10.0.0.9', toolheads: '2' });
     expect(body).not.toHaveProperty('bed_x_mm');                                    // a declared model's bed comes from the declaration
   });
@@ -214,7 +214,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     renderForm([CUSTOM]);
     await run(user);
 
-    const x = screen.getByLabelText('Bed width X (mm)') as HTMLInputElement;
+    const x = screen.getByLabelText<HTMLInputElement>('Bed width X (mm)');
     expect(x.value).toBe('250');
     await user.clear(x);
     await user.type(x, '410');
@@ -223,7 +223,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await finishFromConnect(user);
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect(to('POST', '/api/v1/printers')[0].body).toMatchObject({ model_id: 'custom_klipper', bed_x_mm: 410, bed_y_mm: 205.5 });
+    expect(to('POST', '/api/v1/printers')[0]!.body).toMatchObject({ model_id: 'custom_klipper', bed_x_mm: 410, bed_y_mm: 205.5 });
   });
 
   it('a nonsense bed value falls back to the placeholder instead of sending 0 or NaN', async () => {
@@ -235,7 +235,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await finishFromConnect(user);
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect(to('POST', '/api/v1/printers')[0].body).toMatchObject({ bed_x_mm: 250, bed_y_mm: 250 });
+    expect(to('POST', '/api/v1/printers')[0]!.body).toMatchObject({ bed_x_mm: 250, bed_y_mm: 250 });
   });
 
   it('any plugin\'s form defaults are stored, not only Moonraker\'s: a Bambu default the form shows is the value sent', async () => {
@@ -251,7 +251,7 @@ describe('PrinterAddForm — model-specific form defaults and custom models (BIZ
     await user.click(screen.getByRole('button', { name: /Finish/i }));
 
     await waitFor(() => expect(to('POST', '/api/v1/printers')).toHaveLength(1));
-    expect((to('POST', '/api/v1/printers')[0].body as Record<string, unknown>).connection_config)
+    expect((to('POST', '/api/v1/printers')[0]!.body as Record<string, unknown>).connection_config)
       .toEqual({ ip_address: '10.0.0.9', timelapse: '0' });
   });
 
@@ -308,7 +308,7 @@ describe('PrinterAddForm — discovery pre-fill by plugin', () => {
     expect(screen.queryByText(/^Connect to/)).toBeNull();                                  // still step 1
     expect(screen.getByRole('status').textContent).toMatch(/choose the model/i);
     expect(selectedText(select('Manufacturer'))).toBe('Bambu Lab');                         // the plugin is known, the model is not
-    expect((screen.getByPlaceholderText('e.g. Atlas, Forge, Iris') as HTMLInputElement).value).toBe('Bambu-P1S');
+    expect((screen.getByPlaceholderText<HTMLInputElement>('e.g. Atlas, Forge, Iris')).value).toBe('Bambu-P1S');
 
     // choosing the model keeps what discovery found (same plugin, same connection form) and clears the notice
     await user.selectOptions(select('Model'), 'bambu/x1c');

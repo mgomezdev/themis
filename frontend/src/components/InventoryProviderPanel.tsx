@@ -57,7 +57,7 @@ export function InventoryProviderPanel({ plugin }: { plugin: Pick<PluginSummary,
             </div>
           )}
           {status.last_error && <div className="small text-err">{status.last_error_code ? `[${status.last_error_code}] ` : ''}{status.last_error}</div>}
-          <div><button className="btn sm" onClick={() => act(syncNow, 'Synced')}>Sync now</button></div>
+          <div><button className="btn sm" onClick={() => void act(syncNow, 'Synced')}>Sync now</button></div>
         </div>
       )}
 
@@ -76,11 +76,11 @@ export function InventoryProviderPanel({ plugin }: { plugin: Pick<PluginSummary,
                 </span>
                 <div className="row gap-2 wrap">
                   <button className="btn sm" aria-label={`Set spool ${w.spool_ref} to ${Math.round(w.target_g)} g`}
-                          onClick={() => act(() => resolveWeightConflict(w.id, 'themis'), 'Weight updated')}>Use {Math.round(w.target_g)} g</button>
+                          onClick={() => void act(() => resolveWeightConflict(w.id, 'themis'), 'Weight updated')}>Use {Math.round(w.target_g)} g</button>
                   <button className="btn sm" aria-label={`Keep spool ${w.spool_ref} at ${Math.round(found)} g`}
-                          onClick={() => act(() => resolveWeightConflict(w.id, 'provider'), 'Kept the inventory weight')}>Keep {Math.round(found)} g</button>
+                          onClick={() => void act(() => resolveWeightConflict(w.id, 'provider'), 'Kept the inventory weight')}>Keep {Math.round(found)} g</button>
                   <button className="btn sm" aria-label={`Subtract the job's usage from spool ${w.spool_ref}`}
-                          onClick={() => act(() => resolveWeightConflict(w.id, 'subtract'), 'Weight updated')}>Subtract job usage → {Math.max(0, Math.round(found - spent))} g</button>
+                          onClick={() => void act(() => resolveWeightConflict(w.id, 'subtract'), 'Weight updated')}>Subtract job usage → {Math.max(0, Math.round(found - spent))} g</button>
                 </div>
               </div>
             );
@@ -97,9 +97,9 @@ export function InventoryProviderPanel({ plugin }: { plugin: Pick<PluginSummary,
               <span style={{ fontSize: 13 }}>Spool #{w.spool_ref} → <span className="num">{Math.round(w.target_g)} g</span></span>
               <span className="tiny muted">{w.source === 'manual_complete' ? 'manual completion' : 'job'}{w.job_id ? ` #${w.job_id}` : ''} · {w.attempts} attempt{w.attempts === 1 ? '' : 's'}</span>
               {w.last_error && <span className="tiny text-err">{w.last_error}</span>}
-              <button className="btn sm" onClick={() => act(() => resolvePendingWrite(w.id), 'Applied')}>Apply now</button>
+              <button className="btn sm" onClick={() => void act(() => resolvePendingWrite(w.id), 'Applied')}>Apply now</button>
               <button className="btn ghost sm" aria-label={`Discard update for spool ${w.spool_ref}`}
-                      onClick={() => act(() => discardPendingWrite(w.id), 'Discarded')}>Discard</button>
+                      onClick={() => void act(() => discardPendingWrite(w.id), 'Discarded')}>Discard</button>
             </div>
           ))}
         </div>
@@ -116,7 +116,7 @@ export function InventoryProviderPanel({ plugin }: { plugin: Pick<PluginSummary,
               <input className="input" type="number" min="0" step="1" placeholder="Weight (g)" aria-label={`Corrected weight for spool ${s.spool_ref}`}
                      style={{ width: 110 }} value={grams[s.spool_ref] ?? ''} onChange={e => setGrams(g => ({ ...g, [s.spool_ref]: e.target.value }))} />
               <button className="btn sm"
-                      onClick={() => act(() => resumeTracking(s.spool_ref, grams[s.spool_ref] ? Number(grams[s.spool_ref]) : undefined), 'Tracking resumed')}>
+                      onClick={() => void act(() => resumeTracking(s.spool_ref, grams[s.spool_ref] ? Number(grams[s.spool_ref]) : undefined), 'Tracking resumed')}>
                 {grams[s.spool_ref] ? 'Set weight & resume' : 'Weight is correct — resume'}
               </button>
             </div>

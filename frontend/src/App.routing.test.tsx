@@ -218,7 +218,7 @@ describe('App - navigation chrome', () => {
     expect(screen.getByTestId('badge-blocked').textContent).toBe('1');
     const counts = document.querySelectorAll('.bn-count');
     expect(Array.from(counts).map(c => c.textContent)).toEqual(['7']);            // 4 + 2 + 1, on the Queue item only
-    expect(counts[0].closest('button')!.textContent).toContain('Queue');
+    expect(counts[0]!.closest('button')!.textContent).toContain('Queue');
   });
 
   it('shows no badges for an empty queue', async () => {
@@ -348,7 +348,7 @@ describe('App - service health', () => {
       expect(polls.length).toBeGreaterThan(0);
       const before = seen();
 
-      await act(async () => { polls.forEach(fn => fn()); });
+      await act(() => { polls.forEach(fn => fn());  return Promise.resolve(); });
 
       expect(seen()).toBe(before + 1);
     } finally {

@@ -17,6 +17,7 @@ from ..slicing import SliceSpec, SlicingProviderNotReady, SlicingProviderError, 
 from . import overrides
 from .adapter import LaminusSlicingProvider
 from .sidecar_client import SidecarCancelled, SidecarTimeout, SidecarUnreachable
+from .translation import TranslationRule
 
 PROVIDER_ID = "laminus"
 ENGINE_ID = "orcaslicer"
@@ -31,9 +32,11 @@ def machine_ref(name: str) -> str:
 class LaminusGcodeProducer(GcodeProducer):
     output_kinds = frozenset({ArtifactKind.GCODE, ArtifactKind.GCODE_3MF})
 
-    def __init__(self, slicing: LaminusSlicingProvider, *, version: str) -> None:
+    def __init__(self, slicing: LaminusSlicingProvider, *, version: str,
+                 translation_rules: tuple[TranslationRule, ...] = ()) -> None:
         self._slicing = slicing
         self._version = version
+        self._translation_rules = translation_rules
 
     @property
     def identity(self) -> ProviderIdentity:
@@ -108,7 +111,7 @@ class LaminusGcodeProducer(GcodeProducer):
 
         source = Path(request.source)
         # The project file's own process changes, re-applied onto THIS target's preset (read before any tool remap copy).
-        carried = overrides.embedded_process_overrides(source) if request.input_kind is InputKind.MODEL_3MF else {}
+        carried = overrides.embedded_process_overrides(source, self._translation_rules) if request.input_kind is InputKind.MODEL_3MF else {}
         if settings.tool_index is not None or settings.filament_map:
             # Never remap the shared library file: one printer's tool routing would corrupt it for everyone else.
             prepared = Path(output_dir) / "prepared.3mf"
@@ -124,6 +127,8 @@ class LaminusGcodeProducer(GcodeProducer):
         # bed type < printer overrides < the project file's own changes < the job's overrides
         extra = {**({"curr_bed_type": settings.plate_type} if settings.plate_type else {}), **dict(settings.printer_overrides),
                  **carried, **dict(settings.overrides)}
+        if request.target.nozzle_sizes_mm:
+            extra['nozzle_diameter'] = [str(size) for size in request.target.nozzle_sizes_mm]
         spec = SliceSpec(source_file=source, plate=request.plate, machine_ref=machine_ref, process_ref=process_ref,
                          filament_refs=filament_refs, export_3mf=request.want is ArtifactKind.GCODE_3MF, extra_config=extra)
         try:

@@ -138,7 +138,7 @@ describe('SlotSpoolPicker', () => {
   it('the subtype choice of a typed slot is stored, and "any" is not offered (a slot has a real subtype)', () => {
     const onChange = vi.fn();
     render(picker({ ...baseSlot, type: 'PLA', subtype: 'standard' }, { spools: [], onChange }));
-    const sel = screen.getByLabelText('Subtype for slot 1') as HTMLSelectElement;
+    const sel = screen.getByLabelText<HTMLSelectElement>('Subtype for slot 1');
     expect([...sel.options].map(o => o.value)).not.toContain('any');
     fireEvent.change(sel, { target: { value: 'silk' } });
     expect(onChange).toHaveBeenLastCalledWith({ subtype: 'silk' });

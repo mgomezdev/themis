@@ -152,6 +152,7 @@ Offline **`FormatProvider`** (`providers/format_provider.py`; Laminus: `provider
 |---|---|
 | `curated_settings() -> tuple[CuratedSetting(key, label, kind, options), ...]` | Keys job/printer overrides / embedded-settings view may touch, with display labels and a UI hint (`kind` bool/enum/text, accepted `options`) (replaces `curated_override_keys` + core `_SETTING_LABELS`). `curated_keys()` is the key tuple. |
 | `parse_estimates(artifact, plate) -> PlateEstimate(grams, seconds, per_extruder_grams)` | Each field `None` independently when unreadable. |
+| `parse_plate_objects(artifact, plate) -> PlateObjects \| None` | BIZ-404: the sliced plate's labelled objects (`label`, footprint `polygon` in slicer bed mm or None) and `bed` (`PlateBed` width/depth/origin) for the closeout plate map; geometry only, no object → part link. None when the artifact carries no labels or they repeat. Default None. Laminus: `EXCLUDE_OBJECT_DEFINE … POLYGON=` / `M486` extrusion extents / `.gcode.3mf` `plate_N.json` `bbox_objects`, bed from `printable_area` (labels forced on by Laminus, BIZ-407). |
 | `embedded_overrides(project) -> dict` | The settings the project file's author changed from its own preset, with the file's values; re-applied onto the routed printer's preset (job > these > printer). Default `{}`. Laminus: process entry of `different_settings_to_system`. |
 | `inspect_overrides(project, merged_config, slots) -> OverrideInspection` | `has_embedded_settings`, `setting_changes: (SettingChange(key, from_value, to_value),)`, `slot_warning: SlotWarning|None`, `has_findings`. |
 
@@ -245,7 +246,7 @@ suites. Those remain the owners of behaviour; the shared suite only checks what 
 | Capability | Mode | Required operations (a provider without one is rejected) | Optional: feature flags (each gates specific operations; claim only what works) |
 |---|---|---|---|
 | `inventory.filament` | exclusive | `get_spool`, `list_materials`, `list_spools`, `test_connection` | `LABEL_SCAN`, `MANAGE_MATERIALS`, `MANAGE_SPOOLS`, `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `REMOTE`, `TRACKS_WEIGHT`, `WRITE_WEIGHT` |
-| `printer.client` | routed | `connect`, `connected`, `delete_file`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `pause_print`, `request_status_update`, `resume_print`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
+| `printer.client` | routed | `connect`, `connected`, `delete_file`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `pause_print`, `refresh_topology`, `request_status_update`, `resume_print`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
 | `notify.channel` | fan_out | `deliver`, `test_connection` | none defined |
 | `gcode.produce` | choose_one | `gcode_producer` | none defined |
 | `3mf.construct` | exclusive | `project_constructor` | none defined |

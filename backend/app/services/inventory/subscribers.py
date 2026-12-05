@@ -23,6 +23,10 @@ from ...models import EventOutbox, Job, JobPrinterConfig
 from .. import filament_usage, job_details
 from ..job_reporter import REPORT_FIELD, REPORTS_FIELD
 from . import config, deduction, outbox, provider, refs, snapshots
+from ...enums import JobStatus
+from ...ids import JobId, PrinterId
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from ...eventing.hub import EventHub
 
 
 # Settling an attempt is read-modify-write of the job's `filament_accounting`; `job_complete.inventory` and
@@ -30,7 +34,7 @@ from . import config, deduction, outbox, provider, refs, snapshots
 _job_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[int, asyncio.Lock]]" = weakref.WeakKeyDictionary()
 
 
-def _lock(job_id: int) -> asyncio.Lock:
+def _lock(job_id: JobId) -> asyncio.Lock:
     """The job's settlement lock on the running loop (a lock belongs to one loop)."""
     return _job_locks.setdefault(asyncio.get_running_loop(), {}).setdefault(job_id, asyncio.Lock())
 
@@ -39,7 +43,13 @@ class PreviousAttemptPending(Exception):
     """`job.started` arrived before the job's previous attempt was settled: retried by the hub (its writes must exist first)."""
 
 
-async def _config_for(session, job_id: int, printer_id: int | None) -> JobPrinterConfig | None:
+def _job_and_printer(envelope: EventEnvelope) -> tuple[JobId, PrinterId | None]:
+    """The job (and, when present, printer) the event is about; entity references are typed `int | str`, ids are ints."""
+    printer_id = envelope.entities.get("printer_id")
+    return JobId(int(envelope.entities["job_id"])), None if printer_id is None else PrinterId(int(printer_id))
+
+
+async def _config_for(session: AsyncSession, job_id: JobId, printer_id: PrinterId | None) -> JobPrinterConfig | None:
     if printer_id is None:
         return None
     return (await session.execute(select(JobPrinterConfig).where(
@@ -48,7 +58,7 @@ async def _config_for(session, job_id: int, printer_id: int | None) -> JobPrinte
 
 async def snapshot_on_start(envelope: EventEnvelope) -> None:
     from ...eventing.hub import hub
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    job_id, printer_id = _job_and_printer(envelope)
     factory = hub.session_factory
     async with factory() as session:
         if not (deduction.can_deduct() and await config.deduct_enabled(session)):
@@ -65,7 +75,7 @@ async def snapshot_on_start(envelope: EventEnvelope) -> None:
         else:
             spool_refs = deduction.snapshot_refs(cfg, envelope.payload.get("loaded_filaments") or []) if cfg is not None else []
         pid = provider.provider_id()
-        if job is None or job.status != "printing" or pid is None:
+        if job is None or job.status != JobStatus.PRINTING or pid is None:
             return                                    # delivered late (the print already ended): the weight now is not the start weight
         previous = context["value"].get("previous_attempt_id") if context["status"] == "ok" else None
         if previous and await _awaiting_settlement(session, job_id, previous):
@@ -77,7 +87,7 @@ async def snapshot_on_start(envelope: EventEnvelope) -> None:
         await snapshots.take(factory, job_id, printer_id, spool_ref, attempt_id)    # provider I/O, with no session held
 
 
-async def _awaiting_settlement(session, job_id: int, attempt_id: str) -> bool:
+async def _awaiting_settlement(session: AsyncSession, job_id: JobId, attempt_id: str) -> bool:
     """Is `attempt_id` waiting on its `job.attempt_ended` (published, but its deductions not planned yet)?"""
     saved = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     entry = _attempts(saved).get(attempt_id)
@@ -87,7 +97,7 @@ async def _awaiting_settlement(session, job_id: int, attempt_id: str) -> bool:
         EventOutbox.dedup_key == f"job.attempt_ended:{attempt_id}").limit(1))).first() is not None
 
 
-def _attempts(accounting) -> dict:
+def _attempts(accounting: object) -> dict:
     """The job's settled attempts ({attempt_id: entry}); a single-entry record from PR #173 (before v2) counts as one `legacy`
     attempt: its writes were keyed by job, not attempt, so a redelivery must check them that way."""
     if not isinstance(accounting, dict):
@@ -99,7 +109,7 @@ def _attempts(accounting) -> dict:
     return {}
 
 
-async def _mark_planned(session, job_id: int, attempt_id: str) -> None:
+async def _mark_planned(session: AsyncSession, job_id: JobId, attempt_id: str) -> None:
     saved = (await job_details.get_details_in(session, job_id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     if not isinstance(saved, dict) or not isinstance(saved.get("attempts"), dict) or attempt_id not in saved["attempts"]:
         return
@@ -108,8 +118,8 @@ async def _mark_planned(session, job_id: int, attempt_id: str) -> None:
     await session.commit()
 
 
-async def _settle(session, job: Job, printer_id: int | None, context: dict, *, ended: str, end_loaded: list | None,
-                  actual_grams) -> dict:
+async def _settle(session: AsyncSession, job: Job, printer_id: PrinterId | None, context: dict, *, ended: str, end_loaded: list | None,
+                  actual_grams: float | None) -> dict:
     """Allocate and freeze one attempt's usage (once). Returns its entry."""
     saved = (await job_details.get_details_in(session, job.id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     attempts = _attempts(saved)
@@ -151,7 +161,7 @@ async def _settle(session, job: Job, printer_id: int | None, context: dict, *, e
     return entry
 
 
-async def _deduct(factory, job_id: int, printer_id: int | None, uses: list, notes: list, *, source: str,
+async def _deduct(factory: async_sessionmaker[AsyncSession], job_id: JobId, printer_id: PrinterId | None, uses: list, notes: list, *, source: str,
                   attempt_id: str | None) -> None:
     for use in uses:
         async with factory() as session:
@@ -174,7 +184,7 @@ async def _deduct(factory, job_id: int, printer_id: int | None, uses: list, note
 async def _settle_and_deduct(envelope: EventEnvelope, *, ended: str, context: dict | None) -> bool:
     """Settle `context`'s attempt; False when there is no attempt context (the caller then takes the legacy path)."""
     from ...eventing.hub import hub
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    job_id, printer_id = _job_and_printer(envelope)
     factory = hub.session_factory
     async with _lock(job_id):
         async with factory() as session:
@@ -213,7 +223,7 @@ async def deduct_on_attempt_ended(envelope: EventEnvelope) -> None:
     if context is None:                           # an event without its context: only the saved one can be this attempt's
         from ...eventing.hub import hub
         async with hub.session_factory() as session:
-            saved = (await job_details.get_details_in(session, envelope.entities["job_id"], ["filament_usage_context"], origin="core"))
+            saved = (await job_details.get_details_in(session, _job_and_printer(envelope)[0], ["filament_usage_context"], origin="core"))
             value = saved["filament_usage_context"]["value"]
             context = value if isinstance(value, dict) and value.get("attempt_id") == envelope.payload.get("attempt_id") else None
         if context is None:
@@ -227,7 +237,7 @@ async def deduct_on_complete(envelope: EventEnvelope) -> None:
     legacy = "inventory" in payload or "deduction_notes" in payload            # written before inventory subscribed: spools already resolved
     if not legacy and await _settle_and_deduct(envelope, ended="complete", context=None):
         return
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    job_id, printer_id = _job_and_printer(envelope)
     factory = hub.session_factory
     raw = payload.get("inventory")
     uses = [raw] if isinstance(raw, dict) else list(raw or [])
@@ -243,7 +253,7 @@ async def deduct_on_complete(envelope: EventEnvelope) -> None:
             if grams is None:
                 return
             cfg = await _config_for(session, job_id, printer_id) if job is not None else None
-            if cfg is None or not (deduction.can_deduct() and await config.deduct_enabled(session)):
+            if job is None or cfg is None or not (deduction.can_deduct() and await config.deduct_enabled(session)):
                 return
             uses, notes = deduction.completion_uses(cfg, payload.get("loaded_filaments") or [], float(grams),
                                                     breakdown if breakdown is not None else job.actual_filament_breakdown)
@@ -253,7 +263,7 @@ async def deduct_on_complete(envelope: EventEnvelope) -> None:
     await _deduct(factory, job_id, printer_id, uses, notes, source=source, attempt_id=None)
 
 
-def register(hub, *, timeout: float) -> None:
+def register(hub: EventHub, *, timeout: float) -> None:
     for event, name, handler in (("job.started", "job_started.inventory", snapshot_on_start),
                                  ("job.complete", "job_complete.inventory", deduct_on_complete),
                                  ("job.attempt_ended", "job_attempt_ended.inventory", deduct_on_attempt_ended)):

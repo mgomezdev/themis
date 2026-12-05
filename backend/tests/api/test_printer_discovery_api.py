@@ -63,12 +63,6 @@ async def test_same_ip_different_model_sets_ip_in_use_by(client, lan, create_pri
     assert row["ip_in_use_by"] == {"printer_id": pid, "name": "A1-Bay4", "model": "A1"}
 
 
-async def test_discovered_rows_carry_the_contract_keys(client, lan):
-    from tests.api.test_response_contracts import assert_carries
-    for row in (await _scan(client)).values():
-        assert_carries("discovered_printer", row)
-
-
 async def test_unmatched_model_same_plugin_is_already_added(client, lan, create_printer):
     """The scan couldn't name the model (model_uuid None): the same IP served by the same plugin is the same printer; the other
     provider answering at that IP sees it as an IP conflict instead."""

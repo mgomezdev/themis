@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,10 +61,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('NewJobScreen — cached sliced versions', () => {
   it('asks nothing when the model has no cached versions', async () => {
-    const api = open([]);
+    let finishLookup!: (versions: unknown[]) => void;
+    const lookup = new Promise<unknown[]>(resolve => { finishLookup = resolve; });
+    const api = open([], { 'GET /api/v1/files/42/sliced-versions?plate=1': lookup });
     await upload();
-    await screen.findByRole('button', { name: '+ Printer' });
-    expect(api.to('GET', '/api/v1/files/42/sliced-versions?plate=1')).toHaveLength(1);
+    await waitFor(() => expect(api.to('GET', '/api/v1/files/42/sliced-versions?plate=1')).toHaveLength(1));
+    await act(() => { finishLookup([]);  return Promise.resolve(); });
     expect(screen.queryByRole('region', { name: 'Cached sliced versions' })).toBeNull();
   });
 
@@ -79,12 +81,12 @@ describe('NewJobScreen — cached sliced versions', () => {
     const prompt = await screen.findByRole('region', { name: 'Cached sliced versions' });
     const rows = within(prompt).getAllByTestId('cached-version');
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).queryByText(/Stale/)).toBeNull();
-    expect(within(rows[0]).getByText(`${MACHINE} · ${PROFILE} · PETG`, { exact: false })).toBeTruthy();
+    expect(within(rows[0]!).queryByText(/Stale/)).toBeNull();
+    expect(within(rows[0]!).getByText(`${MACHINE} · ${PROFILE} · PETG`, { exact: false })).toBeTruthy();
     for (const chip of ['Model changed since slicing', 'Stale: presets edited', 'Stale: OrcaSlicer updated', 'No matching printer']) {
-      expect(within(rows[1]).getByText(chip)).toBeTruthy();
+      expect(within(rows[1]!).getByText(chip)).toBeTruthy();
     }
-    expect(within(rows[1]).getByText('Automatic reuse would reslice this.')).toBeTruthy();
+    expect(within(rows[1]!).getByText('Automatic reuse would reslice this.')).toBeTruthy();
   });
 
   it('drops the "would reslice" note when stale gcode is pinned', async () => {
@@ -160,7 +162,7 @@ describe('NewJobScreen — cached sliced versions', () => {
     await screen.findByText(/1 job added to queue/);
     const body = jobPosts(api)[0] as { uploaded_file_id: number; printer_configs: { print_profile: string }[] };
     expect(body.uploaded_file_id).toBe(42);
-    expect(body.printer_configs[0].print_profile).toBe(PROFILE);
+    expect(body.printer_configs[0]!.print_profile).toBe(PROFILE);
   });
 });
 

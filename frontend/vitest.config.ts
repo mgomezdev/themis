@@ -19,7 +19,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/**/*.d.ts'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/**/*.d.ts', 'src/api/schema.gen.ts', 'src/api/schema.request.gen.ts'],
       reporter: ['text-summary', 'json-summary'],
       // Floors sit ~1-2 points under the measured coverage (2026-11-11, after the Project Builder refactor:
       // statements 84.6, branches 77.9, functions 82.7, lines 87.0) so a regression fails CI;

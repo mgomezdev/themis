@@ -5,9 +5,10 @@ import {
 } from './projectBuilderState';
 import { draftSnapshot, type LocalItem, type LocalLink, type LocalPart } from './projectDraft';
 import type { Project } from '../api/projects';
+import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from '../api/ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
-  localId, file_id, file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
+  localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
   kind: 'stl', source_ref: null, pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, ...extra,
 });
@@ -24,9 +25,9 @@ function savedState(): BuilderState {
     draft: {
       ...s.draft, name: 'Shelf',
       items: [
-        item('i1', 1, { serverId: 50 }),
-        item('i2', 2, { serverId: 51, sort_order: 1, kind: '3mf_plate', source_ref: '1', group_id: 2 }),
-        item('i3', 3, { serverId: 52, sort_order: 2 }),
+        item('i1', 1, { serverId: asProjectItemId(50) }),
+        item('i2', 2, { serverId: asProjectItemId(51), sort_order: 1, kind: '3mf_plate', source_ref: '1', group_id: asGroupId(2) }),
+        item('i3', 3, { serverId: asProjectItemId(52), sort_order: 2 }),
       ],
       links: [link('l1', { serverId: 70, url: 'https://x.test', label: 'Spec' })],
       parts: [part('p1', { serverId: 80, name: 'magnet' })],
@@ -35,12 +36,12 @@ function savedState(): BuilderState {
 }
 const run = (s: BuilderState, ...actions: BuilderAction[]) => actions.reduce(builderReducer, s);
 const ids = (rows: { localId: string }[]) => rows.map(r => r.localId);
-const FILE = { id: 9, original_filename: 'New.stl', kind: 'stl' as const };
+const FILE = { id: asFileId(9), original_filename: 'New.stl', kind: 'stl' as const };
 
 const PROJECT = {
-  id: 7, name: 'Gridfinity', customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null,
+  id: asProjectId(7), name: 'Gridfinity', customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null,
   price: null, customer_id: null, customer_name: null, stage: 'draft',
-  items: [{ id: 50, project_id: 7, file_id: 1, file_name: '1.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
+  items: [{ id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: '1.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
             filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, sort_order: 0,
             kind: 'stl', source_ref: null, pack_rule: 'split', group_id: 1 }],
   links: [], parts: [],
@@ -54,7 +55,7 @@ describe('initialBuilderState', () => {
   });
 
   it('pre-links a customer account as a customer project', () => {
-    expect(initialBuilderState(3).draft).toMatchObject({ customerId: 3, orderType: 'customer' });
+    expect(initialBuilderState(asCustomerId(3)).draft).toMatchObject({ customerId: 3, orderType: 'customer' });
   });
 });
 
@@ -85,7 +86,7 @@ describe('loaded', () => {
     const before = run(savedState(), { type: 'remove', kind: 'link', localId: 'l1' });
     const s = run(before, { type: 'loaded', project: PROJECT });
     expect(s.draft.name).toBe('Gridfinity');
-    expect(s.draft.items[0]).toMatchObject({ serverId: 50, group_id: 1 });
+    expect(s.draft.items[0]).toMatchObject({ serverId: asProjectItemId(50), group_id: 1 });
     expect(s.cleanSnap).toBe(draftSnapshot(s.draft));
     expect(s.deleted).toEqual({ itemIds: [], linkIds: [], partIds: [] });
     expect(s.lastRemoved).toBeNull();
@@ -94,7 +95,7 @@ describe('loaded', () => {
   });
 
   it('is not a draft stage for any other stage, and promoting clears it', () => {
-    expect(run(initialBuilderState(), { type: 'loaded', project: { ...PROJECT, stage: 'planning' } as Project }).isDraftStage).toBe(false);
+    expect(run(initialBuilderState(), { type: 'loaded', project: { ...PROJECT, stage: 'planning' } }).isDraftStage).toBe(false);
     expect(run(initialBuilderState(), { type: 'loaded', project: PROJECT }, { type: 'promoted' }).isDraftStage).toBe(false);
   });
 });
@@ -111,10 +112,10 @@ describe('header fields', () => {
 
 describe('addFile', () => {
   it('adds a new last row in the given group with no filament ask', () => {
-    const s = run(savedState(), { type: 'addFile', file: FILE, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: FILE, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
     expect(s.draft.items[3]).toEqual({
-      localId: expect.any(String), file_id: 9, file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
+      localId: expect.any(String) as string, file_id: asFileId(9), file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
       kind: 'stl', source_ref: null, pack_rule: 'split',
       filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
     });
@@ -124,28 +125,28 @@ describe('addFile', () => {
     ['3mf', { kind: '3mf_plate', source_ref: '1', pack_rule: 'split' }],
     ['gcode', { kind: 'gcode', source_ref: '1', pack_rule: 'locked' }],
   ] as const)('takes a %s file\'s source and rule from its kind', (kind, expected) => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, kind }, groupId: null, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, kind }, groupId: null, defaultGroupId: asGroupId(1) });
     expect(s.draft.items[3]).toMatchObject(expected);
   });
 
   it('bumps an STL already in the same group instead of adding it again', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: null, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: null, defaultGroupId: asGroupId(1) });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 1, 2]);
   });
 
   it('treats the Default Group by id and as null alike', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: 1, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: asGroupId(1), defaultGroupId: asGroupId(1) });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 1, 2]);
   });
 
   it('adds a new row for the same STL in another group', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: 3 }, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
-    expect(s.draft.items[2].quantity).toBe(1);
+    expect(s.draft.items[2]!.quantity).toBe(1);
   });
 
   it('always adds a 3MF or gcode pick as its own row', () => {
-    const s = run(savedState(), { type: 'addFile', file: { id: 2, original_filename: '2.3mf', kind: '3mf' }, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { id: asFileId(2), original_filename: '2.3mf', kind: '3mf' }, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
   });
 });
@@ -154,7 +155,7 @@ describe('item edits', () => {
   it('updates one item by local id', () => {
     const s = run(savedState(), { type: 'updateItem', localId: 'i2', patch: { quantity: 4, source_ref: '2' } });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 4, 1]);
-    expect(s.draft.items[1].source_ref).toBe('2');
+    expect(s.draft.items[1]!.source_ref).toBe('2');
   });
 
   const ASK = { filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000' };
@@ -167,7 +168,7 @@ describe('item edits', () => {
 
   it.each<[string, BuilderAction, (it: LocalItem) => unknown, unknown[]]>([
     ['sets the ask of', { type: 'setItemsAsk', localIds: ['i1', 'i3'], ask: ASK }, it => it.filament_type, ['PLA', null, 'PLA']],
-    ['moves', { type: 'moveItems', localIds: ['i1', 'i3'], groupId: 5 }, it => it.group_id, [5, 2, 5]],
+    ['moves', { type: 'moveItems', localIds: ['i1', 'i3'], groupId: asGroupId(5) }, it => it.group_id, [5, 2, 5]],
     ['moves to the Default Group', { type: 'moveItems', localIds: ['i2'], groupId: null }, it => it.group_id, [null, null, null]],
     ['sets the quantity of', { type: 'setItemsQuantity', localIds: ['i2'], quantity: 7 }, it => it.quantity, [1, 7, 1]],
   ])('%s only the picked rows', (_what, action, field, expected) => {
@@ -182,7 +183,7 @@ describe('item edits', () => {
   });
 
   it('moves the items of a group that no longer exists to the Default Group', () => {
-    const s = run(savedState(), { type: 'moveItems', localIds: ['i3'], groupId: 9 }, { type: 'groupsListed', groupIds: [1, 9] });
+    const s = run(savedState(), { type: 'moveItems', localIds: ['i3'], groupId: asGroupId(9) }, { type: 'groupsListed', groupIds: [asGroupId(1), asGroupId(9)] });
     expect(s.draft.items.map(i => i.group_id)).toEqual([null, null, 9]);
   });
 
@@ -195,9 +196,9 @@ describe('item edits', () => {
 describe('links and parts', () => {
   it('adds a blank link and a blank part (quantity 1) with fresh local ids', () => {
     const s = run(savedState(), { type: 'addLink' }, { type: 'addPart' });
-    expect(s.draft.links[1]).toEqual({ localId: expect.any(String), url: '', label: '' });
-    expect(s.draft.parts[1]).toEqual({ localId: expect.any(String), name: '', quantity: 1, allocated: false, unitCost: '' });
-    expect(s.draft.links[1].localId).not.toBe(s.draft.parts[1].localId);
+    expect(s.draft.links[1]).toEqual({ localId: expect.any(String) as string, url: '', label: '' });
+    expect(s.draft.parts[1]).toEqual({ localId: expect.any(String) as string, name: '', quantity: 1, allocated: false, unitCost: '' });
+    expect(s.draft.links[1]!.localId).not.toBe(s.draft.parts[1]!.localId);
   });
 
   it('updates one link or part by local id', () => {
@@ -251,7 +252,7 @@ describe('remove / undo', () => {
 
   it('puts a removed middle link back at its index', () => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addLink' });
-    const middle = s0.draft.links[1].localId;
+    const middle = s0.draft.links[1]!.localId;
     const s = run(s0, { type: 'remove', kind: 'link', localId: middle }, { type: 'undo' });
     expect(ids(s.draft.links)).toEqual(ids(s0.draft.links));
   });
@@ -259,19 +260,19 @@ describe('remove / undo', () => {
   it('does not queue a delete for a row that was never saved', () => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' }, { type: 'addFile', file: FILE, groupId: null, defaultGroupId: null });
     const s = run(s0,
-      { type: 'remove', kind: 'link', localId: s0.draft.links[1].localId },
-      { type: 'remove', kind: 'part', localId: s0.draft.parts[1].localId },
-      { type: 'removeItems', localIds: [s0.draft.items[3].localId] });
+      { type: 'remove', kind: 'link', localId: s0.draft.links[1]!.localId },
+      { type: 'remove', kind: 'part', localId: s0.draft.parts[1]!.localId },
+      { type: 'removeItems', localIds: [s0.draft.items[3]!.localId] });
     expect(s.deleted).toEqual({ itemIds: [], linkIds: [], partIds: [] });
   });
 
   it('labels a link by URL without a label, a blank link and an unnamed part generically', () => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' });
-    const newLink = s0.draft.links[1].localId;
+    const newLink = s0.draft.links[1]!.localId;
     expect(run(s0, { type: 'remove', kind: 'link', localId: newLink }).lastRemoved?.label).toBe('link');
     const withUrl = run(s0, { type: 'updateLink', localId: newLink, patch: { url: 'https://y.test' } }, { type: 'remove', kind: 'link', localId: newLink });
     expect(withUrl.lastRemoved?.label).toBe('https://y.test');
-    expect(run(s0, { type: 'remove', kind: 'part', localId: s0.draft.parts[1].localId }).lastRemoved?.label).toBe('part');
+    expect(run(s0, { type: 'remove', kind: 'part', localId: s0.draft.parts[1]!.localId }).lastRemoved?.label).toBe('part');
   });
 
   it('ignores unknown rows, and undo/dismiss with nothing removed', () => {
@@ -295,7 +296,7 @@ describe('synced / saved', () => {
   it.each(['item', 'link', 'part'] as const)('stamps a created %s with its server id', kind => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' }, { type: 'addFile', file: FILE, groupId: null, defaultGroupId: null });
     const rows = kind === 'item' ? s0.draft.items : kind === 'link' ? s0.draft.links : s0.draft.parts;
-    const localId = rows[rows.length - 1].localId;
+    const localId = rows[rows.length - 1]!.localId;
     const s = run(s0, { type: 'synced', event: { type: 'created', kind, localId, id: 99 } });
     const after = kind === 'item' ? s.draft.items : kind === 'link' ? s.draft.links : s.draft.parts;
     expect(after.map(r => r.serverId).slice(-1)).toEqual([99]);
@@ -346,13 +347,13 @@ describe('synced / saved', () => {
     expect(items.draft.items.map(i => i.serverId)).toEqual([50, undefined, 52]);
     const parts = run(savedState(), { type: 'remove', kind: 'part', localId: 'p1' }, { type: 'undo' },
       { type: 'synced', event: { type: 'deleted', kind: 'part', id: 80 } });
-    expect(parts.draft.parts[0].serverId).toBeUndefined();
+    expect(parts.draft.parts[0]!.serverId).toBeUndefined();
   });
 
   it.each(['item', 'link', 'part'] as const)('queues the delete of a %s created after it was removed, and undo keeps it', kind => {
     const s0 = run(savedState(), { type: 'addLink' }, { type: 'addPart' }, { type: 'addFile', file: FILE, groupId: null, defaultGroupId: null });
     const rows = kind === 'item' ? s0.draft.items : kind === 'link' ? s0.draft.links : s0.draft.parts;
-    const localId = rows[rows.length - 1].localId;
+    const localId = rows[rows.length - 1]!.localId;
     const remove: BuilderAction = kind === 'item' ? { type: 'removeItems', localIds: [localId] } : { type: 'remove', kind, localId };
     const key = kind === 'item' ? 'itemIds' : kind === 'link' ? 'linkIds' : 'partIds';
     const s = run(s0, remove, { type: 'synced', event: { type: 'created', kind, localId, id: 99 } });
@@ -365,7 +366,7 @@ describe('synced / saved', () => {
 
   it('queues the delete of a created row that was removed and whose undo was dismissed', () => {
     const s0 = run(savedState(), { type: 'addLink' });
-    const localId = s0.draft.links[1].localId;
+    const localId = s0.draft.links[1]!.localId;
     const s = run(s0, { type: 'remove', kind: 'link', localId }, { type: 'dismissUndo' },
       { type: 'synced', event: { type: 'created', kind: 'link', localId, id: 99 } });
     expect(s.deleted.linkIds).toEqual([99]);

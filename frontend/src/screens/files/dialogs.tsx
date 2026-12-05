@@ -59,7 +59,7 @@ export function FolderPicker({ count, onPick, onClose }: {
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const reload = () => getFolderDirs().then(setDirs).catch(err => window.alert(String(err)));
-  useEffect(() => { reload(); }, []);
+  useEffect(() => { void reload(); }, []);
 
   const toggle = (p: string) => setOpen(prev => {
     const n = new Set(prev); if (n.has(p)) n.delete(p); else n.add(p); return n;
@@ -107,7 +107,7 @@ export function FolderPicker({ count, onPick, onClose }: {
         <div className="row between" style={{
           padding: '12px 16px', borderTop: '1px solid var(--border-1)', alignItems: 'center', gap: 8,
         }}>
-          <button className="btn ghost sm" onClick={newFolder}>
+          <button className="btn ghost sm" onClick={() => void newFolder()}>
             <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.plus}</span>
             New folder
           </button>

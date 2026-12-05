@@ -7,6 +7,8 @@ point covers every printers route.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
+
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,11 +30,16 @@ from .printers import (  # noqa: I001
     _get_or_404,
     router,
 )
+from ...enums import JobStatus
+from ..schemas.printer_controls import OkOut
+from ...ids import PrinterId
+from ...services.abstract_printer_client import AbstractPrinterClient
 
 
 @router.post(
     "/{printer_id}/reconnect",
     summary="Reconnect printer",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Connection attempt failed"},
@@ -40,7 +47,7 @@ from .printers import (  # noqa: I001
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def reconnect_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Disconnect the current session and open a fresh connection. 409 while a required connection field is missing (nothing is
@@ -61,6 +68,7 @@ async def reconnect_printer(
 @router.post(
     "/{printer_id}/pause",
     summary="Pause print",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -68,18 +76,19 @@ async def reconnect_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def pause_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    client.pause_print()
+    await asyncio.to_thread(client.pause_print)
     return {"ok": True}
 
 
 @router.post(
     "/{printer_id}/resume",
     summary="Resume print",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -87,18 +96,19 @@ async def pause_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def resume_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    client.resume_print()
+    await asyncio.to_thread(client.resume_print)
     return {"ok": True}
 
 
 @router.post(
     "/{printer_id}/stop",
     summary="Stop print",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -106,30 +116,30 @@ async def resume_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def stop_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Stop the active print and cancel any Themis job the printer was physically running."""
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    client.stop_print()
+    await asyncio.to_thread(client.stop_print)
     # Reconcile any Themis job this printer was physically running so it doesn't
     # stay stuck "printing" after the machine is stopped.
     from datetime import datetime, timezone
     result = await session.execute(
         select(Job).where(
             Job.assigned_printer_id == printer_id,
-            Job.status.in_(["slicing", "printing", "paused", "uploading"]),
+            Job.status.in_([JobStatus.SLICING, JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING]),
         )
     )
     now = datetime.now(timezone.utc).isoformat()
     printer = await session.get(Printer, printer_id)
     for job in result.scalars().all():
-        if job.status in ("printing", "paused"):     # a started print: settle the attempt's usage (BIZ-366 v2)
+        if job.status in (JobStatus.PRINTING, JobStatus.PAUSED):     # a started print: settle the attempt's usage (BIZ-366 v2)
             from ...services import completion_events
             await completion_events.enqueue_attempt_ended(session, job.id, printer_id, result="cancelled",
                                                           loaded_filaments=printer.loaded_filaments if printer else None)
-        job.status = "cancelled"
+        job.status = JobStatus.CANCELLED
         job.assigned_printer_id = None
         job.queue_position = None
         job.updated_at = now
@@ -143,6 +153,7 @@ async def stop_printer(
 @router.post(
     "/{printer_id}/light",
     summary="Set chamber light",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -150,7 +161,7 @@ async def stop_printer(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def set_light(
-    printer_id: int,
+    printer_id: PrinterId,
     body: LightBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -163,6 +174,7 @@ async def set_light(
 @router.post(
     "/{printer_id}/jog-z",
     summary="Jog Z axis",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -170,7 +182,7 @@ async def set_light(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def jog_z(
-    printer_id: int,
+    printer_id: PrinterId,
     body: JogZBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -183,6 +195,7 @@ async def jog_z(
 @router.post(
     "/{printer_id}/fan",
     summary="Set fan speed",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         422: {"description": "Invalid fan name"},
@@ -191,7 +204,7 @@ async def jog_z(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def set_fan(
-    printer_id: int,
+    printer_id: PrinterId,
     body: FanBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -217,6 +230,7 @@ async def set_fan(
 @router.post(
     "/{printer_id}/bed-temp",
     summary="Set bed temperature",
+    response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
         503: {"description": "Printer not connected"},
@@ -224,7 +238,7 @@ async def set_fan(
     dependencies=[Depends(require_scope("printers:control"))],
 )
 async def set_bed_temp(
-    printer_id: int,
+    printer_id: PrinterId,
     body: BedTempBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -234,25 +248,25 @@ async def set_bed_temp(
     return {"ok": True}
 
 
-def _require_capability(client, name: str, what: str) -> None:
+def _require_capability(client: AbstractPrinterClient, name: str, what: str) -> None:
     if not getattr(client.get_capabilities(), name, False):
         raise HTTPException(409, f"This printer does not support {what}")
 
 
-def _require_not_printing(client) -> None:
+def _require_not_printing(client: AbstractPrinterClient) -> None:
     """Motion and nozzle changes need a printer that is positively idle (the queue's own notion), not merely
     "not printing": states like Bambu's PREPARE (heating/levelling) are neither."""
     if client.is_printing or not client.is_idle:
         raise HTTPException(409, "Printer is busy; wait for it to be idle (or stop the print) first")
 
 
-def _ok_or_502(result) -> dict:
+def _ok_or_502(result: object) -> dict:
     if not result:
         raise HTTPException(502, "Printer rejected the command")
     return {"ok": True}
 
 
-_CONSOLE_RESPONSES = {
+_CONSOLE_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"description": "Printer not found"},
     409: {"description": "Not supported by this printer, or the printer is printing"},
     502: {"description": "Printer rejected the command"},
@@ -263,10 +277,11 @@ _CONSOLE_RESPONSES = {
 @router.post(
     "/{printer_id}/jog",
     summary="Jog an axis",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def jog_axis(printer_id: int, body: JogBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def jog_axis(printer_id: PrinterId, body: JogBody, session: AsyncSession = Depends(get_session)) -> dict:
     """Relative move of X, Y or Z by `distance_mm` (negative = other direction). X/Y need the `axis_jog`
     capability; refused while a print is running."""
     await _get_or_404(printer_id, session)
@@ -282,10 +297,11 @@ async def jog_axis(printer_id: int, body: JogBody, session: AsyncSession = Depen
 @router.post(
     "/{printer_id}/home",
     summary="Home axes",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def home_printer(printer_id: int, body: HomeBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def home_printer(printer_id: PrinterId, body: HomeBody, session: AsyncSession = Depends(get_session)) -> dict:
     """Home all axes, or a single axis (needs the `home_axes` capability). Refused while printing."""
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
@@ -299,10 +315,11 @@ async def home_printer(printer_id: int, body: HomeBody, session: AsyncSession = 
 @router.post(
     "/{printer_id}/nozzle-temp",
     summary="Set nozzle temperature",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def set_nozzle_temp(printer_id: int, body: NozzleTempBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def set_nozzle_temp(printer_id: PrinterId, body: NozzleTempBody, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "nozzle_temp", "a nozzle setpoint")
@@ -313,14 +330,12 @@ async def set_nozzle_temp(printer_id: int, body: NozzleTempBody, session: AsyncS
 @router.post(
     "/{printer_id}/chamber-temp",
     summary="Set chamber temperature",
+    response_model=OkOut,
     responses=_CONSOLE_RESPONSES,
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def set_chamber_temp(printer_id: int, body: ChamberTempBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def set_chamber_temp(printer_id: PrinterId, body: ChamberTempBody, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "chamber_temp", "a chamber setpoint")
     return _ok_or_502(await asyncio.to_thread(client.set_chamber_temp, body.celsius))
-
-
-_direct_start_locks: dict[tuple[int, int], asyncio.Lock] = {}     # keyed by (event loop, printer)

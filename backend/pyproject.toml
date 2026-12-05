@@ -3,7 +3,8 @@ name = "themis"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.110.0",
+    "fastapi==0.165.1",   # exact: a new release can change openapi.json (0.165.1 added `format: binary`), and CI diffs it
+    "opentelemetry-api<1.46",   # 1.46.0 changed get_logger() to keyword-only args; fastapi 0.165.1 still passes them positionally (TypeError on every request)
     "uvicorn[standard]>=0.29.0",
     "sqlalchemy[asyncio]>=2.0.0",
     "aiosqlite>=0.20.0",
@@ -12,6 +13,7 @@ dependencies = [
     "websocket-client>=1.7",
     "httpx>=0.27.0",
     "defusedxml>=0.7.1",
+    "tzdata>=2024.1",   # IANA zones for the Themis timezone (BIZ-403): slim images may ship no /usr/share/zoneinfo
 ]
 
 [project.optional-dependencies]
@@ -21,12 +23,17 @@ dev = [
     "pytest-mock>=3.12",
     "pytest-cov>=5.0",
     "pytest-xdist>=3.5",
+    "pyright==1.1.414",
     "pyyaml>=6.0",
     "ruff~=0.16",
 ]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# A test stuck this long dumps every thread's stack (built-in faulthandler; does not fail or kill the test). The suite has
+# hung rarely at ~98% with one xdist worker at 100% CPU (once in CI, hitting the 15 min job limit); this makes the next one
+# name itself in the log.
+faulthandler_timeout = 120
 testpaths = ["tests"]
 markers = [
     "shipped_defaults: keep the real plugin defaults.toml (the suite blanks the Laminus URL default so slicing is unconfigured unless a test configures it)",
@@ -57,7 +64,7 @@ where = ["."]
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["plugins/*/themis-plugin.toml", "plugins/*/defaults.toml"]
+app = ["plugins/*/themis-plugin.toml", "plugins/*/defaults.toml", "plugins/*/images/*.png"]
 
 # Lint: pyflakes + pycodestyle errors (ruff's default set), plus three rules that each caught a real defect here:
 # RUF006 (an unreferenced asyncio task can be garbage-collected mid-run), B017 (`pytest.raises(Exception)` passes on any
@@ -67,12 +74,28 @@ target-version = "py311"
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "RUF006", "B017", "B011"]
-# Style-only rules the codebase never followed; correctness rules (F, E9) stay on.
-ignore = ["E702", "E731", "E741"]
+select = ["E4", "E7", "E9", "F", "RUF006", "B017", "B011", "ANN"]
+# Style-only rules the codebase never followed; correctness rules (F, E9) stay on. ANN401 (explicit `Any`) is ignored: it is kept where
+# a value is genuinely dynamic (JSON / plugin / pydantic passthrough), and the rule would only push those to `object` + casts.
+ignore = ["E702", "E731", "E741", "ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
+# Annotations are required in app/ only (BIZ-410): tests, the manual protocol-verification suite and scripts/ stay untyped.
 # Fixtures are imported then taken as same-named test args (F811); tests set up sys.path/env before importing the app (E402).
-"tests/**" = ["F811", "E402"]
+"tests/**" = ["ANN", "F811", "E402"]
+"protocol_verification/**" = ["ANN"]
+"scripts/**" = ["ANN"]
 # Env/logging setup deliberately precedes the app imports.
 "app/main.py" = ["E402"]
+
+# Type check (app/ only). CI runs plain `pyright` and requires zero errors; fix or add a coded, reasoned `# pyright: ignore[rule] -- why`.
+[tool.pyright]
+include = ["app"]
+typeCheckingMode = "standard"
+# These paths are held to strict mode (no Unknown types); the rest stays standard. Grow the list one folder at a time (BIZ-410).
+strict = ["app/services/queue", "app/plugins/capabilities", "app/plugins/_protocols/three_mf", "app/eventing",
+          "app/services/providers/contract.py", "app/services/providers/format_provider.py", "app/services/providers/slicing.py",
+          "app/plugins/mock", "app/plugins/notify_ntfy", "app/plugins/laminus"]
+pythonVersion = "3.11"
+venvPath = "."
+venv = ".venv"

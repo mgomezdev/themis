@@ -20,6 +20,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Any, Literal, get_args
+
+from ...closed_values import coerce_closed
 
 CAP_3MF_CONSTRUCT = "3mf.construct"
 CAP_GCODE_PRODUCE = "gcode.produce"
@@ -131,7 +134,7 @@ class PlateManifest:
     """Per plate of a constructed project: how many instances came from each `ConstructRequest.inputs` index
     (`plates[plate_number][input_index] = count`), and per input how many instances were requested (qty × parts per copy)."""
     plates: Mapping[int, Mapping[int, int]]
-    requested: Mapping[int, int] = field(default_factory=dict)
+    requested: Mapping[int, int] = field(default_factory=dict[int, int])
 
 
 @dataclass(frozen=True)
@@ -145,6 +148,8 @@ class TargetPrinter:
     # The provider's machine profile for this printer, resolved by Themis from the model mapping + nozzle variant (BIZ-294). None for
     # printer-less work or an unmapped model/variant (which makes the provider ineligible before produce() is reached).
     machine_profile: str | None = None
+
+    nozzle_sizes_mm: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -164,14 +169,14 @@ class SliceSettings:
     limited to keys the provider advertises through `curated_settings()`."""
     process_profile: str | None = None
     filaments: tuple[FilamentChoice, ...] = ()
-    overrides: Mapping[str, str] = field(default_factory=dict)
+    overrides: Mapping[str, str] = field(default_factory=dict[str, str])
     tool_index: int | None = None
     filament_map: tuple[tuple[int, int], ...] | None = None   # (model_filament 1-based, tool_index 0-based)
     plate_type: str | None = None    # the printer's build-plate type (neutral; not an override); None = machine default
     # The printer's own curated overrides: the LOWEST precedence. The provider merges, highest first: `overrides` (the job's) >
     # the project file's own preset changes (re-applied onto this target's preset, when the provider can read them) >
     # `printer_overrides`. Pre-sliced input never carries either.
-    printer_overrides: Mapping[str, str] = field(default_factory=dict)
+    printer_overrides: Mapping[str, str] = field(default_factory=dict[str, str])
 
     def fingerprint(self) -> str:
         return _sha({
@@ -185,7 +190,7 @@ class SliceSettings:
         })
 
 
-def _sha(payload: dict) -> str:
+def _sha(payload: dict[str, Any]) -> str:
     """Stable digest of a JSON-able payload (key order irrelevant)."""
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -255,6 +260,41 @@ class PlateEstimate:
 
 
 @dataclass(frozen=True)
+class PlateBed:
+    """Printable bed in mm. `origin_x/origin_y`: where the slicer's (0,0) sits, in mm from the bed's front-left corner
+    (the plate map's `bed.origin`)."""
+    width: float
+    depth: float
+    origin_x: float = 0.0
+    origin_y: float = 0.0
+
+
+@dataclass(frozen=True)
+class PlateObject:
+    """One labelled object on a sliced plate (BIZ-404). `label` is opaque and slicer-owned (unique within the plate);
+    `polygon` is its footprint in slicer bed mm, or None when the artifact names the object but not where it is."""
+    label: str
+    polygon: tuple[tuple[float, float], ...] | None = None
+
+
+@dataclass(frozen=True)
+class PlateObjects:
+    """Labels + footprints of one sliced plate: geometry only. Nothing here links an object to a part."""
+    bed: PlateBed | None
+    objects: tuple[PlateObject, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """The plate-map input shape (`services/plate_map.py`), minus states."""
+        bed = None if self.bed is None else {
+            "width": self.bed.width, "depth": self.bed.depth,
+            "origin": {"x": self.bed.origin_x, "y": self.bed.origin_y}}
+        return {"bed": bed, "objects": [
+            {"label": o.label,
+             "footprint": None if o.polygon is None else {"polygon": [[x, y] for x, y in o.polygon]}}
+            for o in self.objects]}
+
+
+@dataclass(frozen=True)
 class SettingChange:
     key: str
     from_value: str      # serialized as "from"
@@ -268,14 +308,32 @@ class SlotWarning:
 
 
 @dataclass(frozen=True)
+class SettingTranslation:
+    """A setting from the uploaded project file that the provider rewrote before slicing: `action` is rename / map / clamp / drop
+    (a drop has no `to_key` / `to_value`)."""
+    key: str
+    action: str
+    from_value: str
+    to_key: str | None
+    to_value: str | None
+
+
+@dataclass(frozen=True)
 class OverrideInspection:
     has_embedded_settings: bool = False
     setting_changes: tuple[SettingChange, ...] = ()
     slot_warning: SlotWarning | None = None
+    translations: tuple[SettingTranslation, ...] = ()   # the provider's rewrites of the file's own settings (BIZ-385)
 
     @property
     def has_findings(self) -> bool:
+        """Something the person should decide on before submitting. `translations` are informational (the provider applies
+        them automatically every time), so a file they touch doesn't, on its own, make an API client stop and ask."""
         return bool(self.setting_changes or self.slot_warning)
+
+
+OverrideKind = Literal["bool", "enum", "text"]
+OVERRIDE_KINDS: tuple[str, ...] = get_args(OverrideKind)
 
 
 @dataclass(frozen=True)
@@ -284,8 +342,11 @@ class CuratedSetting:
     accepted values for "bool"/"enum" (empty = free text)."""
     key: str
     label: str
-    kind: str = "text"
+    kind: OverrideKind = "text"
     options: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", coerce_closed(self.kind, OVERRIDE_KINDS, "text", what="curated setting kind"))
 
 
 # ── provider ABCs ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -317,7 +378,7 @@ class ProjectConstructor(_Provider):
         many instances of each input it took ({input index: instances}). Raises `NothingFits` when nothing fits that bed."""
         raise ProviderError(ErrorCode.UNSUPPORTED_INPUT, f"{type(self).__name__} cannot pack a next plate")
 
-    def measure(self, path: Path, selection: "list[dict]") -> "list[tuple[float, float, float] | None]":
+    def measure(self, path: Path, selection: "list[dict[str, Any]]") -> "list[tuple[float, float, float] | None]":
         """BIZ-363: the size (x, y, z mm) of each selected part of `path`: `{}` the whole file / an STL, `{"object_id": id}` one
         placed instance of an object, `{"plate": n}` a plate as authored. None for a part it can't measure. Default: unsupported."""
         raise ProviderError(ErrorCode.UNSUPPORTED_INPUT, f"{type(self).__name__} cannot measure parts")

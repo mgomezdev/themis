@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from sqlalchemy import select
 
-from app.models import Job, JobPrinterConfig, Printer
+from app.models import Job, JobItemFailure, JobPrinterConfig, Printer
 from app.services.providers import contract as c
 from app.services.queue_engine import QueueEngine, _monotonic as qe_monotonic
 from tests.fake_providers import FakeProjectConstructor, FakeSlicingProvider
@@ -192,6 +192,63 @@ async def test_a_failed_pool_part_goes_back_into_the_pool(client, upload_3mf, cr
     assert stats == {"done": 1, "printing": 0, "left": 1}
 
 
+async def test_a_pool_part_that_did_not_print_goes_back_into_the_pool(client, upload_3mf, create_printer, session_factory, tmp_path):
+    """BIZ-404: a yellow ("did not print") part returns to the pool like a failed one, without counting as a failure."""
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    pid, gid, item = await _pool_project(client, upload_3mf, [a], tmp_path, packer, qty=2)
+    qe = _engine(session_factory, [a])
+    await _claim(session_factory, qe, a, tmp_path, packer)
+    (job,) = await _pool_jobs(session_factory, gid)
+    async with session_factory() as s:
+        j = await s.get(Job, job.id)
+        j.status, j.assigned_printer_id = "complete", a
+        j.plate_objects = {"bed": None, "objects": [{"label": "x", "footprint": None}, {"label": "y", "footprint": None}]}
+        (await s.get(Printer, a)).awaiting_plate_clear = True
+        await s.commit()
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=packer):
+        r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={
+            "job_id": job.id, "objects": [{"label": "y", "state": "not_printed", "project_item_id": item}]})
+    assert r.status_code == 200 and r.json()["requeued_job_ids"] == []
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats == {"done": 1, "printing": 0, "left": 1}
+    assert (await client.get(f"/api/v1/projects/{pid}/failures")).json() == []
+
+
+async def test_did_not_print_parts_return_to_the_pool_while_a_failure_of_the_same_part_is_held(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    """BIZ-404 review: one row holds the red part and carries the yellow one; the yellow part is never held, so it is back in
+    the pool at once, and stays back when the hold is dropped."""
+    await client.put("/api/v1/settings/queue", json={"part_retry_limit": 1})
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    pid, gid, item = await _pool_project(client, upload_3mf, [a], tmp_path, packer, qty=2)
+    qe = _engine(session_factory, [a])
+    await _claim(session_factory, qe, a, tmp_path, packer)
+    (job,) = await _pool_jobs(session_factory, gid)
+    async with session_factory() as s:
+        j = await s.get(Job, job.id)
+        j.status, j.assigned_printer_id = "complete", a
+        j.plate_objects = {"bed": None, "objects": [{"label": "x", "footprint": None}, {"label": "y", "footprint": None}]}
+        (await s.get(Printer, a)).awaiting_plate_clear = True
+        await s.commit()
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=packer):
+        r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={"job_id": job.id, "objects": [
+            {"label": "x", "state": "failed", "project_item_id": item},
+            {"label": "y", "state": "not_printed", "project_item_id": item}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["held"] == [{"project_item_id": item, "quantity": 1}]
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats == {"done": 0, "printing": 0, "left": 1}          # the yellow part; the red one waits on its hold
+    async with session_factory() as s:
+        (await s.execute(select(JobItemFailure).where(JobItemFailure.job_id == job.id))).scalar_one().resolution = "dropped"
+        await s.commit()
+    stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
+    assert stats["left"] == 1
+
+
 async def test_a_pool_no_eligible_printer_can_take_is_reported(client, upload_3mf, create_printer, session_factory, tmp_path):
     a = await create_printer(name="A", loaded_filaments=[{"slot": 0, "type": "PETG", "subtype": "standard", "color": "#000000"}])
     packer = PoolPacker()
@@ -224,6 +281,7 @@ async def test_a_solo_item_in_a_pool_is_still_generated_as_a_job_and_not_pooled(
         r = await client.post(f"/api/v1/projects/{pid}/generate", json={})
     assert r.status_code == 200, r.text
     assert len(r.json()["jobs"]) >= 1                                               # the Solo item is packed now
+    assert r.json()["groups"][0]["pool_parts"] == 3
     async with session_factory() as s:
         assert all(j.pool_group_id is None for j in (await s.execute(select(Job))).scalars())
     (grp,) = (await client.get(f"/api/v1/projects/{pid}/groups")).json()
@@ -606,3 +664,37 @@ async def test_nobody_waits_for_a_preferred_printer_that_is_out_of_the_queue_or_
     qe._pool_dropped[(gid, preferred)] = (frozenset({item}), qe_monotonic() + 600)   # a plate of this part was just dropped there
     await _claim(session_factory, qe, fallback, tmp_path, packer)
     assert len(await _pool_jobs(session_factory, gid)) == 2
+
+
+@pytest.mark.parametrize("block_active", [True, False])
+async def test_a_long_job_in_a_priority_timeblock_is_claimed_before_an_earlier_pool(
+        client, upload_3mf, create_printer, session_factory, tmp_path, block_active):
+    """BIZ-402: boosted jobs take no pool turns; without a block the pool keeps its place ahead of the job."""
+    from datetime import datetime, timedelta, timezone
+    from app.models import Timeblock
+    a = await create_printer(name="A", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    await _pool_project(client, upload_3mf, [a], tmp_path, packer)
+    other = (await client.post("/api/v1/projects", json={"name": "Other"})).json()["id"]
+    f2 = await upload_3mf(filename="other.stl", data=b"solid other\nendsolid\n")
+    await client.post(f"/api/v1/projects/{other}/items", json={"file_id": f2, "quantity": 1})
+    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
+         patch("app.api.routes.projects.get_project_constructor", return_value=FakeProjectConstructor()):
+        job = (await client.post(f"/api/v1/projects/{other}/generate",
+                                 json={"eligible_printer_ids": [a], "process_preset": "0.2"})).json()["jobs"][0]["id"]
+    now = datetime.now().astimezone()
+    async with session_factory() as s:
+        j = await s.get(Job, job)
+        j.estimate_seconds, j.estimate_status = 8 * 3600, "done"
+        if block_active:
+            s.add(Timeblock(name="Overnight", days=list(range(7)), start_time=(now - timedelta(minutes=30)).strftime("%H:%M"),
+                            end_time=(now + timedelta(minutes=30)).strftime("%H:%M"), long_job_minutes=240, enabled=True,
+                            created_at=datetime.now(timezone.utc).isoformat()))
+        await s.commit()
+    qe = _engine(session_factory, [a])
+
+    await _claim(session_factory, qe, a, tmp_path, packer)
+
+    async with session_factory() as s:
+        claimed = (await s.get(Job, job)).assigned_printer_id == a
+    assert (claimed, len(packer.next_calls) > 0) == ((True, False) if block_active else (False, True))

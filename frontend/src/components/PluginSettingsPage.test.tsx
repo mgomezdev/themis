@@ -24,6 +24,8 @@ const detail = (over: Partial<PluginDetail> = {}): PluginDetail => ({
     required: ['url'],
   },
   state: {},
+  printer_discovery: false, settings_schema_version: 1,
+  data: { host_api: 1, supported_host_api: [1], table_prefix: 'demo_inv_', tables: [], migrations: { shipped: [], applied: [] } },
   ...over,
 });
 
@@ -59,7 +61,7 @@ describe('PluginSettingsPage', () => {
     expect((range as HTMLInputElement).value).toBe('192.168.x.x');
     await userEvent.click(screen.getByRole('button', { name: 'Scan' }));
     await userEvent.click(await screen.findByRole('button', { name: 'More settings for 192.168.7.30' }));
-    expect(api.to('POST', '/api/v1/printers/discover')[0].body).toEqual({ ranges: ['192.168.x.x'], plugin_id: 'snapmaker' });
+    expect(api.to('POST', '/api/v1/printers/discover')[0]!.body).toEqual({ ranges: ['192.168.x.x'], plugin_id: 'snapmaker' });
     expect(await screen.findByText(/could not tell which model/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /next/i }));
     expect(screen.getByText('IP Address').parentElement!.querySelector('input')!.value).toBe('192.168.7.30');
@@ -87,13 +89,13 @@ describe('PluginSettingsPage', () => {
     expect(screen.getByText(/A demo provider · v2\.1/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Documentation' }).getAttribute('href')).toBe('https://example.test/docs');
     expect(screen.getByTestId('plugin-health').textContent).toBe('Active');
-    expect((screen.getByLabelText('Url') as HTMLInputElement).value).toBe('http://demo.test');
+    expect((screen.getByLabelText<HTMLInputElement>('Url')).value).toBe('http://demo.test');
     expect(screen.getByText('Url *')).toBeTruthy();                                        // required
-    expect((screen.getByLabelText('Sync interval') as HTMLInputElement).type).toBe('number');
-    expect((screen.getByLabelText('Sync interval') as HTMLInputElement).min).toBe('1');
-    expect((screen.getByLabelText('Sync interval') as HTMLInputElement).max).toBe('60');
-    expect((screen.getByLabelText('Alert after (min)') as HTMLInputElement).value).toBe('');   // nullable integer, unset
-    expect(screen.getByRole('switch', { name: '' , checked: false })).toBeTruthy();       // the boolean (and the enable switch is checked)
+    expect((screen.getByLabelText<HTMLInputElement>('Sync interval')).type).toBe('number');
+    expect((screen.getByLabelText<HTMLInputElement>('Sync interval')).min).toBe('1');
+    expect((screen.getByLabelText<HTMLInputElement>('Sync interval')).max).toBe('60');
+    expect((screen.getByLabelText<HTMLInputElement>('Alert after (min)')).value).toBe('');   // nullable integer, unset
+    expect(screen.getByRole('switch', { name: 'Verbose', checked: false })).toBeTruthy(); // the boolean (and the enable switch is checked)
   });
 
   it('renders an array setting with fixed choices as switches and a free list as comma-separated text, and saves both as arrays', async () => {
@@ -113,21 +115,21 @@ describe('PluginSettingsPage', () => {
 
     await userEvent.click(within(group).getByRole('switch', { name: 'spool.low' }));
     await userEvent.click(within(group).getByRole('switch', { name: 'job.complete' }));
-    const addrs = screen.getByLabelText('To addresses') as HTMLInputElement;
+    const addrs = screen.getByLabelText<HTMLInputElement>('To addresses');
     expect(addrs.value).toBe('a@x.test');
     await userEvent.clear(addrs);
     await userEvent.type(addrs, 'b@x.test, c@x.test');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toHaveLength(1));
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { settings: object }).settings)
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)
       .toEqual({ events: ['spool.low'], to_addrs: ['b@x.test', 'c@x.test'] });
   });
 
   it('offers no "Use for" choice for a fan-out capability: every enabled provider serves it', async () => {
     const base = detail();
     const fanOut = detail({ provides: [{ capability: 'notify.channel', version: 1, features: [], selected: false, mode: 'fan_out', status: 'disabled', waiting_on: [] }] });
-    const exclusive = detail({ provides: [{ ...base.provides[0], selected: false, mode: 'exclusive', status: 'not_selected' }] });
+    const exclusive = detail({ provides: [{ ...base.provides[0]!, selected: false, mode: 'exclusive', status: 'not_selected' }] });
 
     stubFetch(routes(fanOut));
     const { unmount } = render(<PluginSettingsPage pluginId="demo_inv" />);
@@ -144,24 +146,24 @@ describe('PluginSettingsPage', () => {
   it('never shows a stored secret; saving untouched sends no secrets, replacing sends the new value, clearing sends ""', async () => {
     const api = stubFetch(routes(detail(), { 'PUT /api/v1/plugins/demo_inv': (c: { body: unknown }) => ({ ...detail(), ...c.body as object }) }));
     render(<PluginSettingsPage pluginId="demo_inv" />);
-    const key = await screen.findByLabelText('Api Key') as HTMLInputElement;
+    const key = await screen.findByLabelText<HTMLInputElement>('Api Key');
     expect(key.value).toBe('');
     expect(key.placeholder).toBe('Set ✓ — type to replace');
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { secrets: object }).secrets).toEqual({});          // omitted = keep
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { secrets: object }).secrets).toEqual({});          // omitted = keep
 
     await userEvent.type(key, 'new-key');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toHaveLength(2));
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[1].body as { secrets: object }).secrets).toEqual({ api_key: 'new-key' });
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[1]!.body as { secrets: object }).secrets).toEqual({ api_key: 'new-key' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Clear Api Key' }));
     expect(screen.getByText('Will be cleared on save')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toHaveLength(3));
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[2].body as { secrets: object }).secrets).toEqual({ api_key: '' });
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[2]!.body as { secrets: object }).secrets).toEqual({ api_key: '' });
   });
 
   it('saves edited settings with numbers as numbers and blanks as null', async () => {
@@ -175,7 +177,7 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await screen.findByRole('status');
-    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { settings: Record<string, unknown> }).settings)
+    expect((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: Record<string, unknown> }).settings)
       .toMatchObject({ url: 'http://demo.test', sync_interval_minutes: 30, max_disconnect_minutes: 45 });
   });
 
@@ -189,7 +191,7 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
 
     expect((await screen.findByTestId('test-result')).textContent).toBe('Connected (version 1.9)');
-    expect((api.to('POST', '/api/v1/plugins/demo_inv/test')[0].body as { settings: { url: string } }).settings.url).toBe('http://other.test');
+    expect((api.to('POST', '/api/v1/plugins/demo_inv/test')[0]!.body as { settings: { url: string } }).settings.url).toBe('http://other.test');
     expect(api.to('PUT', '/api/v1/plugins/demo_inv')).toEqual([]);                          // nothing saved
   });
 
@@ -219,11 +221,11 @@ describe('PluginSettingsPage', () => {
   it('enables and disables the plugin from the header switch', async () => {
     const api = stubFetch(routes(detail(), { 'PUT /api/v1/plugins/demo_inv': (c: { body: { enabled: boolean } }) => detail({ enabled: c.body.enabled, active: false }) }));
     render(<PluginSettingsPage pluginId="demo_inv" />);
-    const enable = await screen.findByRole('switch', { name: '', checked: true });
+    const enable = await screen.findByRole('switch', { name: 'Enable Demo inventory', checked: true });
 
     await userEvent.click(enable);
 
-    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')[0].body).toEqual({ enabled: false }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body).toEqual({ enabled: false }));
     expect((await screen.findByTestId('plugin-health')).textContent).toBe('Disabled');
   });
 
@@ -238,7 +240,7 @@ describe('PluginSettingsPage', () => {
     expect(await screen.findByText('Enabled, not selected')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Use Demo inventory' }));
 
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: 'demo_inv' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: 'demo_inv' }));
   });
 
   it('shows a plugin problem, and a load failure, instead of the form', async () => {
@@ -270,7 +272,7 @@ describe('PluginSettingsPage', () => {
   it('a plugin serving several capabilities gets one "Use for" button per capability it is not selected for', async () => {
     const base = mkPlugin({ id: 'demo_inv', name: 'Demo inventory', active: false });
     const d = detail({ active: false, provides: [
-      { ...base.provides[0], selected: false },
+      { ...base.provides[0]!, selected: false },
       { capability: 'demo_inv.notes', version: 1, features: [], selected: false, status: 'not_selected', waiting_on: [] }] });
     const api = stubFetch(routes(d, { 'PUT /api/v1/capabilities/demo_inv.notes/provider': { capability: 'demo_inv.notes', plugin_id: 'demo_inv', explicit: true } }));
     render(<PluginSettingsPage pluginId="demo_inv" />);
@@ -278,7 +280,7 @@ describe('PluginSettingsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Use Demo inventory for demo_inv.notes' }));
 
     expect(screen.getByRole('button', { name: 'Use Demo inventory for inventory.filament' })).toBeTruthy();
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/demo_inv.notes/provider')[0].body).toEqual({ plugin_id: 'demo_inv' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/demo_inv.notes/provider')[0]!.body).toEqual({ plugin_id: 'demo_inv' }));
   });
 
   it('says what a waiting capability is waiting on', async () => {
@@ -322,7 +324,7 @@ describe('PluginSettingsPage', () => {
 
       await waitFor(() => expect(pill()?.textContent).toBe(label));
       expect(pill()!.className).toContain(tone);
-      expect(api.to('POST', '/api/v1/plugins/demo_inv/test')[0].body).toEqual({});          // probes the SAVED settings
+      expect(api.to('POST', '/api/v1/plugins/demo_inv/test')[0]!.body).toEqual({});          // probes the SAVED settings
     });
 
     it('is absent for a plugin that does not opt in (no probe is made)', async () => {
@@ -379,7 +381,7 @@ describe('PluginSettingsPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
       await waitFor(() => expect(pill()?.textContent).toBe('Healthy'));
 
-      await act(async () => { slow.resolve!({ ok: false, state: 'unavailable' }); });
+      await act(() => { slow.resolve!({ ok: false, state: 'unavailable' });  return Promise.resolve(); });
 
       expect(pill()?.textContent).toBe('Healthy');
     });
@@ -392,10 +394,10 @@ describe('PluginSettingsPage', () => {
       }));
       render(<PluginSettingsPage pluginId="demo_inv" />);
       await waitFor(() => expect(slow.resolve).toBeTruthy());
-      await userEvent.click(await screen.findByRole('switch', { name: '', checked: true }));
+      await userEvent.click(await screen.findByRole('switch', { name: 'Enable Demo inventory', checked: true }));
       await waitFor(() => expect(screen.getByTestId('plugin-health').textContent).toBe('Disabled'));
 
-      await act(async () => { slow.resolve!({ ok: true, state: 'healthy' }); });
+      await act(() => { slow.resolve!({ ok: true, state: 'healthy' });  return Promise.resolve(); });
 
       expect(pill()).toBeNull();
     });
@@ -431,7 +433,24 @@ describe('PluginSettingsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
-    expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0].body as { settings: object }).settings)).toEqual(['url']);   // never sent
+    expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)).toEqual(['url']);   // never sent
+  });
+
+  it('leaves out a setting another plugin tab edits (x-themis-tab), and never sends it', async () => {
+    const d = detail({
+      settings: { url: 'http://demo.test', rules: [{ key: 'k' }] },
+      settings_schema: { properties: { url: { type: 'string', title: 'Url' },
+                                       rules: { type: 'array', title: 'Rules', 'x-themis-tab': 'rules' } } },
+    });
+    const api = stubFetch(routes(d, { 'PUT /api/v1/plugins/demo_inv': (c: { body: unknown }) => ({ ...d, ...c.body as object }) }));
+    render(<PluginSettingsPage pluginId="demo_inv" />);
+
+    await screen.findByLabelText('Url');
+    expect(screen.queryByText('Rules')).toBeNull();
+    expect(screen.queryByTestId('unsupported-rules')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('status');
+    expect(Object.keys((api.to('PUT', '/api/v1/plugins/demo_inv')[0]!.body as { settings: object }).settings)).toEqual(['url']);
   });
 
   it('does not render a settings form whose schema version it does not know, but the plugin can still be switched', async () => {
@@ -442,6 +461,6 @@ describe('PluginSettingsPage', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('schema version 2');
     expect(screen.queryByLabelText('Url')).toBeNull();
     expect(screen.queryByLabelText('Api Key')).toBeNull();
-    expect(screen.getByRole('switch', { name: '' , checked: true })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Enable Demo inventory', checked: true })).toBeTruthy();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   createProjectGroup, deleteProjectGroup, listProjectGroups, orderProjectGroups, patchProjectGroup, updateProjectItem,
   type ProjectGroup, type ProjectGroupPatch, type ProjectItem,
@@ -8,6 +8,7 @@ import { SliceOverridesEditor } from './SliceOverridesEditor';
 import type { ApiPrinter } from '../api/printers';
 import { isModelKey, modelLabelOf, printersOfKey, ANY_KEY } from './ModelTargets';
 import { PrinterTargetPicker, toggleKey, useEnabledPrinters } from './PrinterTargetPicker';
+import { asGroupId, type GroupId, type PrinterId, type ProjectId, type ProjectItemId } from '../api/ids';
 
 /**
  * A project's print groups (BIZ-360), in queue order: each group's eligible printers (one badge per target) with a process
@@ -15,7 +16,7 @@ import { PrinterTargetPicker, toggleKey, useEnabledPrinters } from './PrinterTar
  * Every change is saved straight away; `onChanged` lets the page refresh what depends on it.
  */
 export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshKey }: {
-  projectId: number;
+  projectId: ProjectId;
   items: ProjectItem[];
   onChanged?: () => void;
   /** BIZ-363 Builder Groups tab: edit only this group (its items and the group list are managed by the banner). */
@@ -40,20 +41,20 @@ export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshK
   const move = (index: number, by: number) => {
     const ids = groups.map(g => g.id);
     const [id] = ids.splice(index, 1);
-    ids.splice(index + by, 0, id);
+    ids.splice(index + by, 0, id!);
     return run(() => orderProjectGroups(projectId, ids));
   };
 
   if (groupId !== undefined) {
     const i = groups.findIndex(g => g.id === groupId);
     if (i < 0) return null;
-    const g = groups[i];
+    const g = groups[i]!;
     return (
       <div data-testid="print-groups">
         {error && <div style={{ color: 'var(--err)', fontSize: 13, marginBottom: 8 }}>{error}</div>}
-        <GroupRow group={g} index={i} count={groups.length} groups={groups} printers={printers} items={[]} scoped
-                  onPatch={body => patch(g, body)} onMove={by => move(i, by)}
-                  onDelete={() => run(() => deleteProjectGroup(projectId, g.id))}
+        <GroupRow key={g.id} group={g} index={i} count={groups.length} groups={groups} printers={printers} items={[]} scoped
+                  onPatch={body => void patch(g, body)} onMove={by => void move(i, by)}
+                  onDelete={() => void run(() => deleteProjectGroup(projectId, g.id))}
                   onMoveItem={() => {}} />
       </div>
     );
@@ -71,17 +72,17 @@ export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshK
           <GroupRow key={g.id} group={g} index={i} count={groups.length} groups={groups} printers={printers}
                     items={items.filter(it => it.group_id === g.id
                                               || (g.is_default && !groups.some(x => x.id === it.group_id)))}   // ungrouped → Default
-                    onPatch={body => patch(g, body)}
-                    onMove={by => move(i, by)}
-                    onDelete={() => run(() => deleteProjectGroup(projectId, g.id))}
-                    onMoveItem={(itemId, groupId) => run(() => updateProjectItem(projectId, itemId, { group_id: groupId }))} />
+                    onPatch={body => void patch(g, body)}
+                    onMove={by => void move(i, by)}
+                    onDelete={() => void run(() => deleteProjectGroup(projectId, g.id))}
+                    onMoveItem={(itemId, groupId) => void run(() => updateProjectItem(projectId, itemId, { group_id: groupId }))} />
         ))}
       </div>
       <div className="row gap-2" style={{ marginTop: 12 }}>
         <input className="input" placeholder="New group name" value={newName} onChange={e => setNewName(e.target.value)}
                style={{ maxWidth: 240 }} />
         <button className="btn sm" disabled={!newName.trim()}
-                onClick={() => run(async () => { await createProjectGroup(projectId, newName.trim()); setNewName(''); })}>
+                onClick={() => void run(async () => { await createProjectGroup(projectId, newName.trim()); setNewName(''); })}>
           + New group
         </button>
       </div>
@@ -89,24 +90,34 @@ export function PrintGroupsCard({ projectId, items, onChanged, groupId, refreshK
   );
 }
 
+/**
+ * An input's edit state, reset to the saved value whenever `key` (the saved value's identity) changes: the server wins.
+ * Reset while rendering, not in an effect. A row's effects can run a task after it first appears, and a mount-time
+ * "copy the saved value in" effect then overwrote whatever was typed in between, so the blur saved nothing (BIZ-408).
+ */
+function useSaved<T>(saved: T, key: unknown): [T, Dispatch<SetStateAction<T>>] {
+  const [value, setValue] = useState(saved);
+  const [seenKey, setSeenKey] = useState(key);
+  if (!Object.is(seenKey, key)) { setSeenKey(key); setValue(saved); }
+  return [value, setValue];
+}
+
 function GroupRow({ group, index, count, groups, printers, items, onPatch, onMove, onDelete, onMoveItem, scoped }: {
   group: ProjectGroup; index: number; count: number; groups: ProjectGroup[]; printers: ApiPrinter[]; items: ProjectItem[];
   scoped?: boolean;     // the Builder's Groups tab: the banner shows the items and sets the order
   onPatch: (body: ProjectGroupPatch) => void; onMove: (by: number) => void; onDelete: () => void;
-  onMoveItem: (itemId: number, groupId: number) => void;
+  onMoveItem: (itemId: ProjectItemId, groupId: GroupId) => void;
 }) {
-  const [name, setName] = useState(group.name);
-  const [env, setEnv] = useState({ x: group.envelope_x?.toString() ?? '', y: group.envelope_y?.toString() ?? '' });
-  useEffect(() => { setName(group.name); setEnv({ x: group.envelope_x?.toString() ?? '', y: group.envelope_y?.toString() ?? '' }); },
-            [group.name, group.envelope_x, group.envelope_y]);
+  const [name, setName] = useSaved(group.name, group.name);
+  const [env, setEnv] = useSaved({ x: group.envelope_x?.toString() ?? '', y: group.envelope_y?.toString() ?? '' },
+                                 `${group.envelope_x}x${group.envelope_y}`);
   // BIZ-362: a pool packs each claimed plate for the claiming printer's own bed, so it has no envelope.
   const pool = group.strategy === 'pool';
-  const [overrides, setOverrides] = useState<Record<string, string>>(group.overrides ?? {});
   const savedOverrides = JSON.stringify(group.overrides ?? {});
+  const [overrides, setOverrides] = useSaved<Record<string, string>>(group.overrides ?? {}, savedOverrides);
   const lastSent = useRef(savedOverrides);
-  useEffect(() => { setOverrides(JSON.parse(savedOverrides)); lastSent.current = savedOverrides; }, [savedOverrides]);   // the server wins
-  const [maxParts, setMaxParts] = useState(group.max_parts?.toString() ?? '');
-  useEffect(() => { setMaxParts(group.max_parts?.toString() ?? ''); }, [group.max_parts]);
+  useEffect(() => { lastSent.current = savedOverrides; }, [savedOverrides]);
+  const [maxParts, setMaxParts] = useSaved(group.max_parts?.toString() ?? '', group.max_parts);
   const saveMaxParts = () => {
     const n = maxParts.trim() === '' ? null : Math.floor(Number(maxParts));
     if (n !== null && !(n >= 1)) { setMaxParts(group.max_parts?.toString() ?? ''); return; }
@@ -131,13 +142,13 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
 
   return (
     <div className="card" style={{ padding: 12, background: 'var(--bg-0)' }} data-testid={`group-${group.id}`}>
-      <div className="row gap-2" style={{ alignItems: 'center', marginBottom: 10 }}>
+      <div className="row gap-2 builder-group-header" style={{ alignItems: 'center', marginBottom: 10 }}>
         <input className="input" aria-label="Group name" value={name} onChange={e => setName(e.target.value)}
                onBlur={() => { if (name.trim() && name !== group.name) onPatch({ name: name.trim() }); }}
                style={{ maxWidth: 260, fontWeight: 600 }} />
         {group.is_default && <span className="pill idle">Default</span>}
         <span className="tiny muted grow">{scoped ? '' : `${items.length} item${items.length === 1 ? '' : 's'}`}</span>
-        {!scoped && <>
+        {count > 1 && <>
           <button className="btn ghost sm" aria-label={`Move ${group.name} up`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
           <button className="btn ghost sm" aria-label={`Move ${group.name} down`} disabled={index === count - 1} onClick={() => onMove(1)}>↓</button>
         </>}
@@ -226,7 +237,7 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
               <span className="grow">{it.file_name} × {it.quantity}</span>
               {groups.length > 1 && (
                 <select className="select" aria-label={`Group for ${it.file_name}`} value={group.id}
-                        onChange={e => onMoveItem(it.id, Number(e.target.value))} style={{ maxWidth: 200 }}>
+                        onChange={e => onMoveItem(it.id, asGroupId(Number(e.target.value)))} style={{ maxWidth: 200 }}>
                   {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                 </select>
               )}
@@ -240,17 +251,17 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
 
 /** A target's process profile: "Printer default", or a preset every printer the target covers supports. */
 function TargetProcess({ label, value, printerIds, onChange }: {
-  label: string; value: string; printerIds: number[]; onChange: (v: string) => void;
+  label: string; value: string; printerIds: PrinterId[]; onChange: (v: string) => void;
 }) {
   const [profiles, setProfiles] = useState<string[]>([]);
   const key = [...printerIds].sort((a, b) => a - b).join(',');
   useEffect(() => {
     let alive = true;
-    Promise.all(printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))))
+    void Promise.all(printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))))
       .then(rs => {
         if (!alive) return;
         const sets = rs.map(r => new Set(r.print_profiles));
-        setProfiles(sets.length ? [...sets[0]].filter(n => sets.every(s => s.has(n))).sort() : []);
+        setProfiles(sets.length ? [...sets[0]!].filter(n => sets.every(s => s.has(n))).sort() : []);
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

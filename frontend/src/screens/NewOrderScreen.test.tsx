@@ -26,7 +26,7 @@ describe('NewOrderScreen', () => {
     const user = userEvent.setup();
     render(<NewOrderScreen />, { wrapper });
     const rowsBefore = screen.getAllByRole('row').length;
-    await user.click(screen.getAllByRole('button', { name: /add part|add row/i })[0]);
+    await user.click(screen.getAllByRole('button', { name: /add part|add row/i })[0]!);
     expect(screen.getAllByRole('row').length).toBeGreaterThan(rowsBefore);
   });
 
@@ -47,7 +47,7 @@ describe('NewOrderScreen', () => {
     await user.click(screen.getByRole('button', { name: /create order|save/i }));
 
     await vi.waitFor(() => expect(ordersApi.createOrder).toHaveBeenCalled());
-    const part = vi.mocked(ordersApi.createOrder).mock.calls[0][0].parts[0];
+    const part = vi.mocked(ordersApi.createOrder).mock.calls[0]![0].parts[0]!;
     expect(part).toMatchObject({ name: 'Bracket', material: 'PETG', filament_manufacturer: 'Acme', filament_type: 'PETG', filament_subtype: 'silk', filament_color: null });
     expect(Object.keys(part).filter(k => /material_|filament_id/.test(k))).toEqual([]);
   });

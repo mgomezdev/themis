@@ -8,6 +8,8 @@ import { FilamentAskEditor } from './FilamentAskEditor';
 import { FilamentProfileSelect } from './FilamentProfileSelect';
 import { UNKNOWN_DOT_COLOR } from '../data/helpers';
 import { typeBadge } from '../api/fleet';
+import type { FileId, PrinterId } from '../api/ids';
+import { asPrinterId } from '../api/ids';
 
 export interface PerPrinterCfg {
   printProfile: string | null;
@@ -48,7 +50,7 @@ const entryAsk = (e: FilamentMapEntry): FilamentAsk => ({
 
 const UNCHOSEN = '__unchosen__';
 
-function usePrinterProfiles(printerId: number | null, fileId?: number | null): { printProfiles: string[]; filamentProfiles: string[] } {
+function usePrinterProfiles(printerId: PrinterId | null, fileId?: FileId | null): { printProfiles: string[]; filamentProfiles: string[] } {
   const [data, setData] = useState<{ printProfiles: string[]; filamentProfiles: string[] }>({
     printProfiles: [], filamentProfiles: [],
   });
@@ -70,7 +72,7 @@ function MatchChip({ ask, slots, conflicts, testId }: { ask: FilamentAsk; slots:
   const undefinedAsk = askIsUndefined(ask);
   const tone = idx !== null || undefinedAsk ? 'tone-ok' : 'tone-warn';
   const text = idx !== null
-    ? `✓ T${idx} · ${describeAsk({ ...NO_ASK, filament_type: slots[idx].type || null, filament_subtype: slots[idx].subtype ?? null, filament_color: slots[idx].color || null })}`
+    ? `✓ T${idx} · ${describeAsk({ ...NO_ASK, filament_type: slots[idx]!.type || null, filament_subtype: slots[idx]!.subtype ?? null, filament_color: slots[idx]!.color || null })}`
     : undefinedAsk ? '◉ Any loaded filament' : `⚠ nothing loaded matches ${describeAsk(ask)} — the job waits in the queue`;
   return (
     <span data-testid={testId} className={`tint tone-text ${tone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, padding: '3px 8px', borderRadius: 4 }}>
@@ -87,10 +89,10 @@ export function PerPrinterConfig({ printerId, printers, config, onChange, modelF
   modelFilaments?: ModelFilament[];
   /** Pre-sliced .gcode job: there is no slicing, so no print profile to choose. */
   gcode?: boolean;
-  fileId?: number | null;
+  fileId?: FileId | null;
   unmatchedFilaments?: number[];
 }) {
-  const pid = Number(printerId);
+  const pid = asPrinterId(Number(printerId));
   const printer = printers.find(p => p.id === pid);
   const { printProfiles, filamentProfiles } = usePrinterProfiles(gcode ? null : pid, fileId);
   const inventory = useInventory();
@@ -160,12 +162,12 @@ export function PerPrinterConfig({ printerId, printers, config, onChange, modelF
           <div>
             <label className="label">Filament mapping</label>
             <div className="col gap-2" style={{ marginTop: 4 }}>
-              {modelFilaments!.map(f => {
+              {modelFilaments.map(f => {
                 const entry = mapEntries().find(e => e.model_filament === f.index) ?? pinned(f.index, Math.min(f.index - 1, slots.length - 1));
                 const byAsk = entry.tool_index === null;
                 const noMatch = byAsk
                   ? firstMatchingSlot(entryAsk(entry), slots, conflicts) === null
-                  : !slots[entry.tool_index!] || !slotIsLoaded(slots[entry.tool_index!]) || conflicts.includes(entry.tool_index!);
+                  : !slots[entry.tool_index!] || !slotIsLoaded(slots[entry.tool_index!]!) || conflicts.includes(entry.tool_index!);
                 const unmatched = noMatch || unmatchedFilaments.includes(f.index);
                 return (
                   <div key={f.index}>

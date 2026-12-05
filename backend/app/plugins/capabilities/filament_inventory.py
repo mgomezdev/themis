@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from .definition import CapabilityDef
 
@@ -61,7 +61,7 @@ def contract_violations(provider: object) -> list[str]:
     * a claimed flag that is not a known flag;
     * a method overridden while its flag is NOT claimed (core would never call it: dead code that hides a missing flag)."""
     cls = provider if isinstance(provider, type) else type(provider)
-    claimed = set(getattr(provider, "capabilities", frozenset()))
+    claimed: set[str] = set(getattr(provider, "capabilities", frozenset()))
     out = [f"claims unknown capability flag {f!r}" for f in sorted(claimed - ALL_CAPABILITIES)]
     for method, flag in OPTIONAL_METHODS.items():
         overridden = getattr(cls, method, None) is not getattr(FilamentInventoryProvider, method)
@@ -106,7 +106,7 @@ class InvMaterial:
     diameter: float | None = None
     profile_links: dict[str, list[str]] | None = None   # None = the provider has none / lacks PROFILE_LINKS_READ
     archived: bool = False
-    raw: dict = field(default_factory=dict, repr=False, compare=False)
+    raw: dict[str, Any] = field(default_factory=dict[str, Any], repr=False, compare=False)
 
 
 @dataclass
@@ -119,7 +119,7 @@ class InvSpool:
     location: str | None = None
     label: str = ""
     archived: bool = False
-    raw: dict = field(default_factory=dict, repr=False, compare=False)
+    raw: dict[str, Any] = field(default_factory=dict[str, Any], repr=False, compare=False)
 
 
 @dataclass
@@ -148,7 +148,7 @@ class FilamentInventoryProvider(ABC):
     capabilities: ClassVar[frozenset[str]] = frozenset()
 
     @abstractmethod
-    async def test_connection(self) -> dict: ...
+    async def test_connection(self) -> dict[str, Any]: ...
 
     @abstractmethod
     async def list_materials(self) -> list[InvMaterial]: ...
@@ -184,7 +184,7 @@ class FilamentInventoryProvider(ABC):
     async def create_material(self, draft: MaterialDraft) -> InvMaterial:                   # MANAGE_MATERIALS
         raise NotSupported(MANAGE_MATERIALS)
 
-    async def update_material(self, ref: str, patch: dict) -> InvMaterial:                  # MANAGE_MATERIALS; keys in MATERIAL_FIELDS
+    async def update_material(self, ref: str, patch: dict[str, Any]) -> InvMaterial:                  # MANAGE_MATERIALS; keys in MATERIAL_FIELDS
         raise NotSupported(MANAGE_MATERIALS)
 
     async def archive_material(self, ref: str, archived: bool = True) -> InvMaterial:       # MANAGE_MATERIALS
@@ -193,7 +193,7 @@ class FilamentInventoryProvider(ABC):
     async def create_spool(self, draft: SpoolDraft) -> InvSpool:                            # MANAGE_SPOOLS
         raise NotSupported(MANAGE_SPOOLS)
 
-    async def update_spool(self, ref: str, patch: dict) -> InvSpool:                        # MANAGE_SPOOLS; keys in SPOOL_FIELDS
+    async def update_spool(self, ref: str, patch: dict[str, Any]) -> InvSpool:                        # MANAGE_SPOOLS; keys in SPOOL_FIELDS
         raise NotSupported(MANAGE_SPOOLS)
 
     async def archive_spool(self, ref: str, archived: bool = True) -> InvSpool:             # MANAGE_SPOOLS

@@ -5,13 +5,15 @@ import { StatusPill, Progress, Kv } from '../components/ui';
 import { Icons } from '../components/icons';
 import { SaveSliceControl, SliceCacheDebug, SliceCacheMarkers } from '../components/SliceCache';
 import { isPresliced } from '../lib/fileKind';
-import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
+import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, closeoutSnapshotUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
 import type { StatusKey } from '../data/types';
 import { JobProjectControl } from '../components/JobProjectControl';
 import { getProject } from '../api/projects';
 import { startsIn, toLocalInput, fromLocalInput } from '../lib/schedule';
 import { askIsUndefined, describeAsk } from '../lib/filamentAsk';
 import { typeBadge } from '../api/fleet';
+import { asJobId, asPrinterId } from '../api/ids';
+import type { PrinterId } from '../api/ids';
 
 function SliceStatus({ cfg }: { cfg: ApiJobPrinterConfig }) {
   if (cfg.slice_failed) {
@@ -110,7 +112,7 @@ function PrinterConfigCard({ cfg, isAssigned }: { cfg: ApiJobPrinterConfig; isAs
 export function JobDetailScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const jobId = id ? Number(id) : null;
+  const jobId = id ? asJobId(Number(id)) : null;
 
   const [job, setJob] = useState<ApiJobDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -118,7 +120,7 @@ export function JobDetailScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [unblocking, setUnblocking] = useState(false);
   const [showCompletePanel, setShowCompletePanel] = useState(false);
-  const [completePrinterId, setCompletePrinterId] = useState<number | null>(null);
+  const [completePrinterId, setCompletePrinterId] = useState<PrinterId | null>(null);
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
   const [costInput, setCostInput] = useState('');
@@ -205,7 +207,7 @@ export function JobDetailScreen() {
     setCompleteError(null);
     setCompletePrinterId(
       job.assigned_printer?.id
-      ?? (job.printer_configs.length === 1 ? job.printer_configs[0].printer_id : null),
+      ?? (job.printer_configs.length === 1 ? job.printer_configs[0]!.printer_id : null),
     );
     setShowCompletePanel(true);
   }
@@ -490,11 +492,11 @@ export function JobDetailScreen() {
                   value={startInput}
                   onChange={e => setStartInput(e.target.value)}
                 />
-                <button className="btn sm" disabled={savingStart} onClick={() => saveStart(startInput)}>
+                <button className="btn sm" disabled={savingStart} onClick={() => void saveStart(startInput)}>
                   {savingStart ? 'Saving…' : 'Save'}
                 </button>
                 {job.not_before && (
-                  <button className="btn ghost sm" disabled={savingStart} onClick={() => saveStart('')}>
+                  <button className="btn ghost sm" disabled={savingStart} onClick={() => void saveStart('')}>
                     Start as soon as possible
                   </button>
                 )}
@@ -503,7 +505,7 @@ export function JobDetailScreen() {
               <div className="tiny muted" style={{ marginTop: 8 }}>
                 {startsIn(job.not_before)
                   ? `The queue won't start this job ${startsIn(job.not_before)} (${new Date(job.not_before!).toLocaleString()}); jobs behind it can still run.`
-                  : 'No earliest start: the job runs as soon as a compatible printer is free (and outside its quiet hours).'}
+                  : 'No earliest start: the job runs as soon as a compatible printer is free (and taking queue work under its availability schedule).'}
               </div>
             </div>
           )}
@@ -519,7 +521,7 @@ export function JobDetailScreen() {
                 value={costInput}
                 onChange={e => setCostInput(e.target.value)}
               />
-              <button className="btn sm" disabled={savingCost} onClick={handleSaveCost}>
+              <button className="btn sm" disabled={savingCost} onClick={() => void handleSaveCost()}>
                 {savingCost ? 'Saving…' : 'Save'}
               </button>
             </div>
@@ -527,6 +529,16 @@ export function JobDetailScreen() {
               Manually entered cost of the filament used, for profit/loss reporting.
             </div>
           </div>
+
+          {job.plate_closeout?.snapshot === true && (
+            <div className="card" style={{ padding: 20 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Plate at closeout</div>
+              <a href={closeoutSnapshotUrl(job.id)} target="_blank" rel="noreferrer">
+                <img src={closeoutSnapshotUrl(job.id)} alt="Plate snapshot: each object coloured by its closeout result"
+                     style={{ maxWidth: '100%', display: 'block' }} />
+              </a>
+            </div>
+          )}
 
           <SliceCacheDebug info={job.slice_cache_info} />
         </div>
@@ -592,7 +604,7 @@ export function JobDetailScreen() {
                 className="btn primary sm"
                 style={{ width: '100%' }}
                 disabled={unblocking}
-                onClick={handleUnblock}
+                onClick={() => void handleUnblock()}
               >
                 {Icons.refresh} Unblock — retry at top of queue
               </button>
@@ -618,7 +630,7 @@ export function JobDetailScreen() {
                     <select
                       className="input"
                       value={completePrinterId ?? ''}
-                      onChange={e => setCompletePrinterId(Number(e.target.value))}
+                      onChange={e => setCompletePrinterId(asPrinterId(Number(e.target.value)))}
                     >
                       <option value="" disabled>Choose a printer…</option>
                       {job.printer_configs.map(cfg => (
@@ -634,7 +646,7 @@ export function JobDetailScreen() {
                       className="btn primary sm"
                       style={{ flex: 1 }}
                       disabled={completing || completePrinterId == null}
-                      onClick={handleCompleteManually}
+                      onClick={() => void handleCompleteManually()}
                     >
                       {completing ? 'Slicing…' : 'Confirm'}
                     </button>
@@ -658,7 +670,7 @@ export function JobDetailScreen() {
                 className="btn ghost sm"
                 style={{ width: '100%', color: 'var(--err)' }}
                 disabled={cancelling}
-                onClick={handleCancel}
+                onClick={() => void handleCancel()}
               >
                 {Icons.trash} {job.status === 'failed' ? 'Remove failed job' : 'Remove from queue'}
               </button>

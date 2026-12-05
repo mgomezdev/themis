@@ -1,12 +1,13 @@
 // Queue: the display shape of a job and how a block / failure reason is worded.
 import { type ApiJob } from '../../api/queue';
+import type { FileId, JobId, PrinterId, ProjectId } from '../../api/ids';
 
 // ---- DisplayJob: flattened shape for rendering ----
 export interface DisplayJob {
   id: string;
-  rawId: number;
+  rawId: JobId;
   fileName: string | null;
-  projectId: number | null;
+  projectId: ProjectId | null;
   projectName: string | null;
   poolName: string | null;           // BIZ-362: the print pool this plate was packed from
   plateName: string;
@@ -14,7 +15,7 @@ export interface DisplayJob {
   blockReason: string | null;
   notBefore: string | null;
   materials: string[];
-  eligiblePrinters: Array<{ id: number; name: string }>;
+  eligiblePrinters: Array<{ id: PrinterId; name: string }>;
   estTime: number;
   filamentG: number;
   elapsed: number;
@@ -23,7 +24,7 @@ export interface DisplayJob {
   sliced: boolean;
   queuePosition: number;
   ordinalRank: number;
-  fileId: number;
+  fileId: FileId;
   thumbnailPath: string | null;
   printerName: string | null;
   lowStockWarning: ApiJob['low_stock_warning'];

@@ -147,9 +147,9 @@ export function ModelSlicerProfiles({ modelUuid, modelLabel, onChange, defaultSl
               <span className="small mono grow">{r.machine_profile}</span>
               {r.is_default
                 ? <span className="tiny muted">default</span>
-                : <button className="btn ghost sm" disabled={busy} onClick={() => run(() => updateModelSlicerProfile(modelUuid, r.id, { is_default: true }))}>Make default</button>}
+                : <button className="btn ghost sm" disabled={busy} onClick={() => void run(() => updateModelSlicerProfile(modelUuid, r.id, { is_default: true }))}>Make default</button>}
               <button className="btn ghost sm" disabled={busy} aria-label={`Remove ${variantLabel(variantOf(r))}`}
-                      onClick={() => run(() => deleteModelSlicerProfile(modelUuid, r.id))}>Remove</button>
+                      onClick={() => void run(() => deleteModelSlicerProfile(modelUuid, r.id))}>Remove</button>
             </div>
           ))}
         </div>
@@ -166,7 +166,7 @@ export function ModelSlicerProfiles({ modelUuid, modelLabel, onChange, defaultSl
             </label>
           ))}
           <button className="btn primary sm" style={{ marginTop: 8 }} disabled={!candidate || busy}
-                  onClick={() => candidate && add(candidate.name, candidate.nozzle_diameter_mm ?? 0.4, candidate.flow, true)}>
+                  onClick={() => void (candidate && add(candidate.name, candidate.nozzle_diameter_mm ?? 0.4, candidate.flow, true))}>
             Confirm profile
           </button>
         </fieldset>
@@ -182,7 +182,7 @@ export function ModelSlicerProfiles({ modelUuid, modelLabel, onChange, defaultSl
             <div key={v.ref || v.name} className="row gap-2">
               <span className="small" style={{ minWidth: 110 }}>{variantLabel({ diameter_mm: v.nozzle_diameter_mm as number, flow: v.flow })}</span>
               <span className="small mono grow">{v.name}</span>
-              <button className="btn ghost sm" disabled={busy} onClick={() => add(v.name, v.nozzle_diameter_mm as number, v.flow, false)}>Add</button>
+              <button className="btn ghost sm" disabled={busy} onClick={() => void add(v.name, v.nozzle_diameter_mm as number, v.flow, false)}>Add</button>
             </div>
           ))}
         </div>
@@ -215,7 +215,7 @@ export function ModelSlicerProfiles({ modelUuid, modelLabel, onChange, defaultSl
               </select>
             </div>
             <button className="btn primary sm" disabled={busy || !provider || !manualProfile.trim() || !(Number(diameter) > 0)}
-                    onClick={() => add(manualProfile.trim(), Number(diameter), flow)}>
+                    onClick={() => void add(manualProfile.trim(), Number(diameter), flow)}>
               Set profile
             </button>
           </div>

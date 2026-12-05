@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
+import { fleetPrinter } from '../test/apiFixtures';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FleetScreen } from './FleetScreen';
-import type { FleetPrinter } from '../api/fleet';
 import type { PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
+import { jsonResponse } from '../test/fetchStub';
+import { asPrinterId } from '../api/ids';
 
 class MockWS { onmessage = null; close = vi.fn(); }
 
@@ -15,18 +18,18 @@ const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'moonraker', manufacturer_id: 'voron', manufacturer_name: 'Voron', model_id: 'v2', display_name: '2.4', connection_fields: [HOSTNAME] }),
 ];
 
-const FLEET_PRINTER: FleetPrinter = {
-  id: 2, name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
+const FLEET_PRINTER = fleetPrinter({
+  id: asPrinterId(2), name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker',
   enabled: true, queue_on: true, connected: true, awaiting_plate_clear: false, no_snapshots_while_idle: false,
   loaded_filaments: [], state: 'IDLE', progress: 0, remaining_time: 0, layer_num: null, total_layers: null,
   temperatures: { nozzle: 25, bed: 25 }, capabilities: {}, current_print: null, fan_model: 0, fan_aux: 0, fan_box: 0,
-};
+});
 
 const API_PRINTER = {
   id: 2, name: 'Atlas', printer_type: 'legacy_voron', plugin_id: 'moonraker', manufacturer_id: 'voron', model_id: 'v2',
   enabled: true, queue_on: true, awaiting_plate_clear: false, no_snapshots_while_idle: false, connected: true,
   machine_profile_override: null, orca_printer_profiles: [], connection_config: { hostname: 'voron.local' },
-  loaded_filaments: [], machine_rate_per_hour: null, preferred_slicer_plugin_id: null, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null, quiet_start: null, quiet_end: null,
+  loaded_filaments: [], machine_rate_per_hour: null, preferred_slicer_plugin_id: null, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null, schedule_id: null, schedule_paused: false,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -37,7 +40,7 @@ describe('FleetScreen — edit panel connection by plugin', () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
-      const reply = (b: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(b) });
+      const reply = (b: unknown) => Promise.resolve(jsonResponse(b));
       if (url === '/api/v1/fleet') return reply([FLEET_PRINTER]);
       if (url === '/api/v1/maintenance/status') return reply([]);
       if (url.includes('/printers/types')) return reply(TYPES);
@@ -56,7 +59,7 @@ describe('FleetScreen — edit panel connection by plugin', () => {
     fireEvent.click(await screen.findByRole('button', { name: /test connection/i }));
     await waitFor(() => expect(calls.some(([u]) => u === '/api/v1/printers/test-connection')).toBe(true));
     const [, init] = calls.find(([u]) => u === '/api/v1/printers/test-connection')!;
-    const body = JSON.parse(init!.body as string);
+    const body = jsonBodyOf(init);
     expect(body.printer_type).toBe('moonraker');
     expect(body.printer_type).not.toBe('legacy_voron');
   });
@@ -66,7 +69,7 @@ describe('FleetScreen — dormant printers', () => {
   it('flags a printer whose plugin is disabled, and not a live one', async () => {
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string) => {
-      const reply = (b: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(b) });
+      const reply = (b: unknown) => Promise.resolve(jsonResponse(b));
       if (url === '/api/v1/fleet') return reply([
         { ...FLEET_PRINTER, dormant: true, dormant_reason: 'plugin_disabled' },
         { ...FLEET_PRINTER, id: 3, name: 'Live', dormant: false, dormant_reason: null },

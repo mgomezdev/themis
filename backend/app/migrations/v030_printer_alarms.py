@@ -1,12 +1,13 @@
 """printer_alarms (alarm history + acknowledge) and queue_config.alarm_min_severity (webhook/notification filter)."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 30
 name = "printer_alarms"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS printer_alarms (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,6 +31,6 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE queue_config ADD COLUMN alarm_min_severity VARCHAR(10) NOT NULL DEFAULT 'warning'"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE queue_config DROP COLUMN alarm_min_severity"))
     await conn.execute(text("DROP TABLE IF EXISTS printer_alarms"))

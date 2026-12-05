@@ -15,6 +15,8 @@ import {
 import { JobProjectControl } from '../../components/JobProjectControl';
 import type { StatusKey } from '../../data/types';
 import { DisplayJob } from './model';
+import type { JobId, PrinterId } from '../../api/ids';
+import { asPrinterId } from '../../api/ids';
 
 // ---- JobDetailPanel ----
 export function JobDetailPanel({
@@ -27,9 +29,9 @@ export function JobDetailPanel({
 }: {
   job: DisplayJob;
   onClose: () => void;
-  onCancel: (jobId: number) => void;
-  onUnblock: (jobId: number) => void;
-  onReorder: (jobId: number, action: 'promote' | 'demote' | 'front' | 'back') => void;
+  onCancel: (jobId: JobId) => void;
+  onUnblock: (jobId: JobId) => void;
+  onReorder: (jobId: JobId, action: 'promote' | 'demote' | 'front' | 'back') => void;
   onProjectChanged: () => void;
 }) {
   const navigate = useNavigate();
@@ -51,7 +53,7 @@ export function JobDetailPanel({
 
   const [verifyOpen, setVerifyOpen] = React.useState(false);
   const [verifyConfigs, setVerifyConfigs] = React.useState<ApiJobPrinterConfig[] | null>(null);
-  const [verifyPrinterId, setVerifyPrinterId] = React.useState<number | null>(null);
+  const [verifyPrinterId, setVerifyPrinterId] = React.useState<PrinterId | null>(null);
   const [verifyRunning, setVerifyRunning] = React.useState(false);
   const [verifyResult, setVerifyResult] = React.useState<{ ok: boolean; error: string | null } | null>(null);
 
@@ -62,7 +64,7 @@ export function JobDetailPanel({
       .then(d => {
         if (!alive) return;
         setVerifyConfigs(d.printer_configs);
-        if (d.printer_configs.length === 1) setVerifyPrinterId(d.printer_configs[0].printer_id);
+        if (d.printer_configs.length === 1) setVerifyPrinterId(d.printer_configs[0]!.printer_id);
       })
       .catch(() => {});
     return () => { alive = false; };
@@ -251,7 +253,7 @@ export function JobDetailPanel({
                 <select
                   className="select"
                   value={verifyPrinterId ?? ''}
-                  onChange={e => { setVerifyPrinterId(Number(e.target.value)); setVerifyResult(null); }}
+                  onChange={e => { setVerifyPrinterId(asPrinterId(Number(e.target.value))); setVerifyResult(null); }}
                   disabled={verifyRunning}
                 >
                   {verifyConfigs === null
@@ -265,7 +267,7 @@ export function JobDetailPanel({
                   className="btn sm primary"
                   style={{ width: '100%' }}
                   disabled={verifyRunning || verifyPrinterId === null}
-                  onClick={runVerify}
+                  onClick={() => void runVerify()}
                 >
                   <span style={verifyRunning ? { display: 'inline-flex', animation: 'spin 1s linear infinite' } : undefined}>
                     {Icons.refresh}

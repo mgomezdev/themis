@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.providers.slicing import Catalog
 from app.plugins.capabilities.filament_inventory import PROFILE_LINKS_READ, InvMaterial
 from app.services.inventory import provider as inventory_provider
+from ..enums import JobStatus
+from collections.abc import Callable
 
 logger = logging.getLogger("app.catalog_utils")
 
@@ -25,7 +27,7 @@ def catalog_name_sets(catalog: Catalog) -> tuple[set[str], set[str], set[str], s
     )
 
 
-def stale_binding_groups(filaments: list[InvMaterial], is_stale) -> dict[tuple[str, str], dict]:
+def stale_binding_groups(filaments: list[InvMaterial], is_stale: Callable[[str], bool]) -> dict[tuple[str, str], dict]:
     """Group the profile names bound to inventory filaments that `is_stale(name)` flags, by (printer preset, name)."""
     groups: dict[tuple[str, str], dict] = {}
     for fil in filaments:
@@ -134,7 +136,7 @@ async def compute_drift(
     # Jobs: queued + blocked only; group by (field, stale_value)
     job_groups: dict[tuple[str, str], dict] = {}
     live_jobs = (await session.execute(
-        select(Job).where(Job.status.in_(["queued", "blocked"]))
+        select(Job).where(Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
     )).scalars().all()
     for job in live_jobs:
         configs = (await session.execute(
@@ -175,7 +177,7 @@ async def compute_drift(
     if inventory_provider.has(PROFILE_LINKS_READ) and removed_filaments:
         fetched = await inventory_provider.call("list_materials")
         if fetched.ok:
-            inventory_groups = stale_binding_groups(fetched.value, lambda name: name in removed_filaments)
+            inventory_groups = stale_binding_groups(fetched.value or [], lambda name: name in removed_filaments)
         else:
             inventory_error = inventory_provider.describe_failure(fetched)[1]
             logger.warning("Inventory fetch failed during drift check: %s", inventory_error)

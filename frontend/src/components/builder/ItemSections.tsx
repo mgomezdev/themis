@@ -2,19 +2,20 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectGroup } from '../../api/projects';
 import { RULES, type ItemKind, type PackRule } from '../ItemSourcePicker';
 import { DRAG_ITEMS, groupColour, type BannerSelection } from './GroupBanner';
+import { asGroupId, type FileId, type GroupId } from '../../api/ids';
 
 /** What the item list needs of a Builder row. */
 export interface SectionItem {
   localId: string;
-  file_id: number;
+  file_id: FileId;
   file_name: string;
   kind: ItemKind;
   quantity: number;
-  group_id: number | null;
+  group_id: GroupId | null;
 }
 
 export type BulkAction =
-  | { kind: 'group'; groupId: number }
+  | { kind: 'group'; groupId: GroupId }
   | { kind: 'rule'; rule: PackRule }
   | { kind: 'qty'; quantity: number }
   | { kind: 'ask' }                       // the caller opens its filament editor for the selection
@@ -38,18 +39,21 @@ function TriBox({ ids, selected, onChange, label }: {
  * rows coloured by group and filtered by the banner selection. Rows and section headers have checkboxes; the bulk bar acts on the
  * checked rows the current filter shows. Rows drag (every checked row when the dragged one is checked) onto a banner badge.
  */
-export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHint }: {
+export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHint, focusItem }: {
   items: SectionItem[];
   groups: ProjectGroup[];
   filter: BannerSelection;
   renderRow: (item: SectionItem) => ReactNode;
   onBulk: (ids: string[], action: BulkAction) => void;
   emptyHint: ReactNode;
+  focusItem?: string;
 }) {
   const [view, setView] = useState<'file' | 'group'>('file');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [qty, setQty] = useState('');
+  const focusRow = useRef<HTMLDivElement>(null);
+  useEffect(() => { focusRow.current?.focus(); }, [focusItem]);
 
   const defaultId = groups.find(g => g.is_default)?.id ?? null;
   const groupOf = (it: SectionItem) => it.group_id ?? defaultId;
@@ -63,7 +67,7 @@ export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHi
   }, [visible]);
 
   const sections = useMemo(() => {
-    const out = new Map<string, { title: string; rows: SectionItem[]; groupId?: number | null }>();
+    const out = new Map<string, { title: string; rows: SectionItem[]; groupId?: GroupId | null }>();
     for (const it of visible) {
       const key = view === 'group' ? `g:${groupOf(it)}` : it.kind === 'stl' ? 'stl' : `f:${it.file_id}`;
       const title = view === 'group' ? (groups.find(g => g.id === groupOf(it))?.name ?? 'Default Group')
@@ -105,7 +109,7 @@ export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHi
              style={{ flexWrap: 'wrap', alignItems: 'center', padding: '8px 12px', borderRadius: 6, border: '1px solid var(--accent)' }}>
           <b className="small">{chosen.length} selected</b>
           <select className="select" aria-label="Move selected to group" value=""
-                  onChange={e => { if (e.target.value) onBulk(ids, { kind: 'group', groupId: Number(e.target.value) }); }}>
+                  onChange={e => { if (e.target.value) onBulk(ids, { kind: 'group', groupId: asGroupId(Number(e.target.value)) }); }}>
             <option value="">Move to group…</option>
             {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
@@ -150,15 +154,16 @@ export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHi
                 {sec.rows.map(r => {
                   const g = groups.find(x => x.id === groupOf(r));
                   return (
-                    <div key={r.localId} className="row gap-2" draggable data-testid={`row-${r.localId}`}
+                     <div key={r.localId} className="row gap-2 builder-item-section-row" draggable data-testid={`row-${r.localId}`}
+                         ref={focusItem === r.localId ? focusRow : undefined} tabIndex={-1}
                          style={{ alignItems: 'start', borderLeft: `3px solid ${groupColour(groups, groupOf(r))}`, paddingLeft: 6 }}
                          onDragStart={e => e.dataTransfer.setData(DRAG_ITEMS,
                            JSON.stringify(selected.has(r.localId) ? ids : [r.localId]))}>
                       <input type="checkbox" aria-label={`Select ${r.file_name}`} checked={selected.has(r.localId)}
                              onChange={e => toggle([r.localId], e.target.checked)} style={{ marginTop: 8 }} />
-                      <span aria-hidden title="Drag onto a group" style={{ cursor: 'grab', color: 'var(--text-4)', paddingTop: 6 }}>⋮⋮</span>
+                      <span className="builder-drag-handle" aria-hidden title="Drag onto a group" style={{ cursor: 'grab', color: 'var(--text-4)', paddingTop: 6 }}>⋮⋮</span>
                       <div className="grow min-0">{renderRow(r)}</div>
-                      {r.kind !== 'gcode' && g && (
+                      {groups.length <= 1 && r.kind !== 'gcode' && g && (
                         <span className="tiny" style={{ paddingTop: 8, whiteSpace: 'nowrap', color: groupColour(groups, g.id) }}>{g.name}</span>
                       )}
                     </div>

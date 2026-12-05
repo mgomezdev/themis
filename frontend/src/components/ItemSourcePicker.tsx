@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getModelObjects, type ModelObject } from '../api/files';
+import type { FileId } from '../api/ids';
 
 export type ItemKind = 'stl' | '3mf_object' | '3mf_plate' | 'gcode';
 export type PackRule = 'split' | 'together' | 'solo' | 'locked';
@@ -24,7 +25,7 @@ export function initialSource(fileKind: string): { kind: ItemKind; source_ref: s
  * .gcode.3mf, which plate; and the packing rule. `fixedSource` (a saved item) keeps the plate/object and only lets the rule change.
  */
 export function ItemSourcePicker({ fileId, fileKind, plateCount, kind, sourceRef, packRule, fixedSource, onChange }: {
-  fileId: number;
+  fileId: FileId;
   fileKind: string;
   plateCount: number;
   kind: ItemKind;
@@ -51,12 +52,12 @@ export function ItemSourcePicker({ fileId, fileKind, plateCount, kind, sourceRef
   const value = kind === '3mf_object' ? `o:${sourceRef}` : `p:${sourceRef ?? '1'}`;
   const pick = (v: string) => {
     const nextKind: ItemKind = v.startsWith('o:') ? '3mf_object' : kind === 'gcode' ? 'gcode' : '3mf_plate';
-    const rule = RULES[nextKind].includes(packRule) ? packRule : RULES[nextKind][0];
+    const rule = RULES[nextKind].includes(packRule) ? packRule : RULES[nextKind][0]!;
     onChange({ kind: nextKind, source_ref: v.slice(2), pack_rule: rule });
   };
 
   return (
-    <span className="row gap-1" style={{ flexWrap: 'wrap', marginTop: 4 }}>
+    <span className="row gap-1 item-source-controls" style={{ flexWrap: 'wrap', marginTop: 4 }}>
       {(is3mf || fileKind === 'gcode_3mf') && (
         <select className="select" aria-label="Plate or object" value={value} disabled={fixedSource}
                 onChange={e => pick(e.target.value)} style={{ maxWidth: 200, fontSize: 12 }}>

@@ -23,7 +23,7 @@ describe('TempChart', () => {
   it('places the newest sample at the right edge and a hotter one higher up', () => {
     const { container } = render(<TempChart history={[at(0, 50), at(WINDOW, 250)]} windowMs={WINDOW} />);
     const pts = container.querySelector('polyline')!.getAttribute('points')!.split(' ').map(p => p.split(',').map(Number));
-    expect(pts[1][0]).toBeGreaterThan(pts[0][0]);        // later → further right
-    expect(pts[1][1]).toBeLessThan(pts[0][1]);           // hotter → smaller y (higher on screen)
+    expect(pts[1]![0]).toBeGreaterThan(pts[0]![0]!);        // later → further right
+    expect(pts[1]![1]).toBeLessThan(pts[0]![1]!);           // hotter → smaller y (higher on screen)
   });
 });

@@ -10,11 +10,11 @@ Non-obvious invariants and dev-environment traps. **Skim before editing or runni
   the job, even when every config has failed — it then waits for an unblock). `failed` is *terminal* — set
   only by an upload/start error after slicing (`_fail_job_post_slice`), never by a slice failure. Never set
   `failed` for a recoverable filament/slice issue.
-- **awaiting_plate_clear**: set `True` the moment a print **starts** (`status=printing`), not when it
-  finishes. A printer is eligible only when `configured AND is_idle AND not awaiting_plate_clear AND queue_on`
-  (`configured`, BIZ-369: set only by a passed connection test or the first live connection; DB row + `PrinterManager._unconfigured`, checked by `is_printer_ready` and `_try_claim_for_printer` — keep both in sync). Cleared
-  only by `POST /printers/{id}/plate-cleared` (the Fleet "Ready for new work" button). Lives in the DB
-  row AND the `PrinterManager` set — keep both in sync.
+- **awaiting_plate_clear**. Themis commits the reservation before sending a start command. An unconfirmed start
+  keeps it reserved across restarts. The operator inspects the plate and clears it via `POST /printers/{id}/plate-cleared`
+  (Fleet's "Ready for new work" button). Direct upload-and-print also reserves immediately before start, after uploading.
+  Keep the database and `PrinterManager` in sync. The queue also requires `configured`,
+  live idle status, and `queue_on`. If eligibility changes during upload, the queue retains the slice for a later attempt.
 - **Versioned migrations, not `create_all` alone**: `init_db()` runs `Base.metadata.create_all` *then*
   `runner.py`'s Flyway-style migration runner (`backend/app/migrations/v00N_*.py`, applied in order,
   tracked in a `schema_migrations` table). A new table can ride on `create_all`, but a new column on an
@@ -45,7 +45,7 @@ Non-obvious invariants and dev-environment traps. **Skim before editing or runni
   Matching is `filament_matching.evaluate` for the single ask, every `filament_map` colour and pinned `tool_index` alike; the chosen
   slots are stored on the config (`slot_plan`) at claim and slicing + deduction follow that plan.
 - **Per-printer flags are read from the client, not StartPrintOptions**: vendor `start_print` reads
-  `self._bed_leveling` etc. `StartPrintOptions` carries only `plate_id/gcode_path/ams_mapping` reliably.
+  `self._bed_leveling` etc. `StartPrintOptions` carries only `plate_id/gcode_path/slot_plan/loaded_filaments`; hardware mappings belong to the printer plugin.
 - **Dormant printers (BIZ-251)**: a printer whose plugin is disabled or removed keeps its row and identity, shows `dormant` in
   `/fleet`, and is never ready (`is_printer_ready` false → the queue never claims or starts a job on it and never fails one; like an offline printer it may still pre-slice for it). Never delete
   or rewrite `plugin_id/manufacturer_id/model_id` because a plugin went away. Bundled vendors are `default_enabled=True` so an upgrade
@@ -147,7 +147,7 @@ npx playwright test             # e2e specs (mocked API; `e2e/mock-api.ts`)
   no FKs). Factories in `tests/conftest.py` (`create_printer`, `create_job`, `upload_3mf`, `make_3mf`; `make_3mf_bytes`
   uses fixed zip timestamps so content hashes are stable); `tests/waiting.py` `wait_until` instead of `sleep`.
   Frontend: Vitest + Testing Library with `src/test/fetchStub.ts` (or `vi.stubGlobal('fetch', …)`) and a `FakeWS` stub.
-  A response field the FE reads goes in `contracts/response-keys.json` (checked by both suites).
+  A response field the FE reads is typed from the generated `schema.gen.ts` (see § Types).
   Golden files (BIZ-204): `tests/golden.py` `assert_golden(name, value)` pins wire format byte-for-byte in `tests/golden/`
   (`UPDATE_GOLDEN=1` regenerates; mask timestamps with `mask()`); `tests/v032_fixture.py` builds a seeded v032 DB for migration tests.
 
@@ -156,3 +156,70 @@ npx playwright test             # e2e specs (mocked API; `e2e/mock-api.ts`)
 Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` § Git workflow);
 `Co-Authored-By` trailer. Update the relevant `docs/agent/*` doc in the same change (or run the
 `themis-docs-sync` skill) so the reference doesn't drift.
+
+## Types
+
+- **Closed string sets are `StrEnum`s** in `backend/app/enums.py` (`JobStatus`, `EstimateStatus`, `PrinterState`). Compare and assign
+  members, never literals; a member equals its stored string, so DB values and JSON are unchanged. ORM columns stay `String`
+  (annotated `Mapped[JobStatus]`, never SQLAlchemy `Enum`: no CHECK, no migration) and read back as plain `str`. Raw SQL text still
+  spells the literal. `tests/test_enums.py` pins every value; changing one needs a data migration.
+- **Closed response strings are `Literal`s** (`backend/app/api/schemas/literals.py`), and a value is only typed that way once it is validated
+  where it ENTERS: a request body is a `Literal` (422 on a stranger; check the frontend and documented clients first); a plugin- or
+  provider-supplied value (alarm `severity`, a manifest's `ui.mode` / `nav_placement` / capability `mode`, a slicing provider's nozzle
+  `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default (alarm severity fails safe to the HIGHEST, never `info`) plus a
+  one-time warning, never a crash and never a refused plugin load. A stored column that had no write validation gets a data migration
+  (v086) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
+- **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`, `GroupId`, `ProjectItemId`, `SlicedVersionId`, `PaymentId`, `TagId`; `SpoolId`/`MaterialId` name provider-owned
+  strings and are not on ORM columns): `NewType`s over the stored value, so pyright rejects a `JobId` where a `PrinterId` is expected. Types only:
+  runtime is the plain int and bodies are byte-identical. Each int ID also emits `"x-id-kind": "<kind>"` in `openapi.json` (type stays `integer`; the
+  pydantic hook is set in `ids.py`), so annotate response/request fields and path/query params with the NewType, not `int`
+  (`tests/test_openapi_contract.py` pins it). The frontend turns the hint into branded types (below). ORM PK/FK columns are `Mapped[PrinterId]` etc. (registered in `Base.type_annotation_map`
+  in `database.py`), so ids read off a row arrive typed. Annotate signatures (`job_id: JobId`) and pydantic/path fields (`Optional[JobId]`) instead of
+  wrapping; wrap `PrinterId(raw)` only where a raw int enters with no annotation to carry it (an event-envelope entity, a sentinel probe). Use `JobId`
+  for ids in `list[...]`/`dict[...]` params too: those containers are invariant, so a `list[int]` won't accept a `list[JobId]`. Inventory
+  provider ids stay plain strings.
+- **Frontend branded IDs**: `npm run gen:api` (`frontend/scripts/genApi.mjs`, options in `genApiOptions.mjs`, shared with the staleness test) maps `x-id-kind`
+  to `PrinterId`/`JobId`/`ProjectId`/`FileId`/`OrderId`/`CustomerId`/`GroupId`/`ProjectItemId`/`SlicedVersionId`/`PaymentId`/`TagId` (`src/api/ids.ts`: `number & { __brand }`) in both generated files, so passing one kind where
+  another is expected fails `tsc -b`. Use the `asPrinterId(n)` etc. constructors ONLY where a raw number enters (a route param, a `<select>` value, a
+  string-keyed view model, a test fixture); never to silence a mismatch between two real ID kinds. A new ID NewType = a backend `_tag_int_id` entry, a
+  `BRANDS` entry and an `ids.ts` brand.
+- **Every route declares its response** (type-safety track R): a pydantic model in `backend/app/api/schemas/<area>.py` (shared
+  pieces in `schemas/common.py`), set as `response_model=` on the route, or `status_code=204` with no body.
+  `tests/api/test_routes_have_response_models.py` fails for a route without one (a `-> dict` annotation does not count: it declares
+  nothing) unless it is in `tests/api/response_model_allowlist.txt`, which only shrinks and gives a reason per line. Binary/stream
+  routes (`FileResponse`, `StreamingResponse`), relayed plugin routes and plugin-mounted routers stay on it with that reason; no phase tags
+  remain (type-safety track R is complete).
+- **A model reproduces today's body exactly.** FastAPI validates the returned dict against the model and drops undeclared keys, so:
+  - Declare every key the route returns. No `extra="forbid"` on a response model (that is a request-side check); the guard is the
+    parity recording below. A shape a plugin extends (live printer state) uses `OpenModel` (`extra="allow"`).
+  - Numbers whose Python type varies use `Number` (`int | float`): a plain `float` field turns `1` into `1.0`. Use `float`/`int` only when
+    the value is always that type.
+  - Free-form objects (a plugin's config, a JSON column) are `JsonObject` (`dict[str, JsonValue]`); do not force a model on them.
+  - A key that is sometimes absent (not `null`) needs `response_model_exclude_unset=True` on the route: unset fields are skipped,
+    explicit `None`s stay. Give those fields a `= None` default. `exclude_none` is wrong for a key that must stay `null`.
+  - Status strings stay `str` where a plugin may return its own value (fleet `state`); use the `StrEnum`s only where the backend owns the set.
+  - A plugin-owned dict (a plugin's settings values, a schema tab's document, a connection-test `version`/`state`) is `JsonObject` /
+    `JsonValue`; `JsonValue` alone does not satisfy the route test, so a whole-body bag is an `OpenModel` with its few known keys optional.
+    `JsonValue` rejects what FastAPI used to encode silently (a pydantic `PydanticUndefined`, a `Path`, an enum): run such a value through
+    `jsonable_encoder` in the route's builder so the body stays byte-identical.
+  - No datetime fields yet: routes return stored ISO strings and the models keep them `str`. A `datetime` field would re-render
+    (`Z` vs `+00:00`, microseconds), so add one only with a parity run proving the bytes are unchanged.
+- **Parity check** (run for any route you give a model): record the unchanged branch with `THEMIS_RECORD_RESPONSES=<dir> pytest -n auto`,
+  make the change, record again into another dir, then `python backend/scripts/response_parity.py <before> <after> --routes "* /api/v1/area*"`
+  must report 0 differences. The recorder (`tests/response_recorder.py`) is inert unless the env var is set, writes one
+  `<dir>/<worker>.jsonl` per xdist worker, and masks test IPs, UUIDs, API keys and datetime digits (the zone suffix is kept, so a
+  `Z`/`+00:00` change shows). A few responses depend on timing (a mock printer's `connected` right after create): record the
+  baseline twice and pass the second as `--also-before`.
+- **Frontend response types come from `openapi.json`** (type-safety track F). `npm run gen:api` (in `frontend/`) writes
+  `src/api/schema.gen.ts` (responses) and `src/api/schema.request.gen.ts` (the same spec with `--default-non-nullable false`, so a field the
+  server defaults is optional: what `api` in `client.ts` types requests against); `schema.gen.test.ts` fails when either is stale, so
+  regenerate and commit both with any `openapi.json` change. A call is `request(api.POST('/api/v1/x/{id}', { params: { path: { id } }, body }))`
+  with the module's `makeRequest(toError)` supplying its own error message; a body type aliases `RequestSchemas['XIn']`.
+  A migrated `src/api/*.ts` module exports `type X = Schemas['XOut']` (`src/api/schemaTypes.ts`); where the backend declares a field as
+  free-form JSON (`unknown`: `loaded_filaments`, `topology`, a connection field list) narrow it with `Refine<Gen, { field: Shape }>`
+  rather than a hand-written copy, and prefer typing the field in the backend model so the override can go. Tests build partial rows
+  with `fleetPrinter()` / `apiPrinter()` / `apiJobOut()` / `apiJobDetails()` (`src/test/apiFixtures.ts`).
+  Every `src/api` module's response types are generated, except plugin-owned/free-form shapes (`uiSchema.ts`/`TabSchema`, the Laminus
+  catalog passthrough in `orca.ts`) and WebSocket payloads. `contracts/response-keys.json` is gone: `tsc` plus the staleness test replace it.
+  `ApiJob` is the one deliberate superset: `/queue`, `/jobs` and the job mutations return different shapes, so only their shared keys are
+  required; mutations return `ApiJobOut` (the full `JobOut` row).

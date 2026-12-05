@@ -12,6 +12,8 @@ import { isPresliced } from '../lib/fileKind';
 import { buildEligibility, isModelKey, modelConfigSource, modelKey, modelLabelOf } from '../components/ModelTargets';
 import { PrinterTargetPicker } from '../components/PrinterTargetPicker';
 import { apiFetch } from '../api/client';
+import { asJobId, asPrinterId } from '../api/ids';
+import type { PrinterId } from '../api/ids';
 
 // ---- hooks ----
 
@@ -19,7 +21,7 @@ function usePrinterList(): ApiPrinter[] {
   const [printers, setPrinters] = useState<ApiPrinter[]>([]);
   useEffect(() => {
     let alive = true;
-    apiFetch('/api/v1/printers').then(r => r.json()).then(d => { if (alive) setPrinters(d); }).catch(console.error);
+    apiFetch('/api/v1/printers').then(r => r.json() as Promise<ApiPrinter[]>).then(d => { if (alive) setPrinters(d); }).catch(console.error);
     return () => { alive = false; };
   }, []);
   return printers;
@@ -30,7 +32,7 @@ function usePrinterList(): ApiPrinter[] {
 export function EditJobScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const jobId = id ? Number(id) : null;
+  const jobId = id ? asJobId(Number(id)) : null;
 
   const [job, setJob] = useState<ApiJobDetails | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export function EditJobScreen() {
   const [modelFilaments, setModelFilaments] = useState<ModelFilament[]>([]);
   const [embeddedSettings, setEmbeddedSettings] = useState<EmbeddedSetting[]>([]);
   const [confirmedOverrides, setConfirmedOverrides] = useState<Record<string, string>>({});
-  const [verifyPrinterId, setVerifyPrinterId] = useState<number | null>(null);
+  const [verifyPrinterId, setVerifyPrinterId] = useState<PrinterId | null>(null);
   const [verifyRunning, setVerifyRunning] = useState(false);
   const [verifyResult, setVerifyResult] = useState<{ ok: boolean; error: string | null } | null>(null);
 
@@ -83,12 +85,12 @@ export function EditJobScreen() {
         };
       }
       setPerPrinter(pp);
-      if (j.printer_configs.length === 1) setVerifyPrinterId(j.printer_configs[0].printer_id);
+      if (j.printer_configs.length === 1) setVerifyPrinterId(j.printer_configs[0]!.printer_id);
       // Pre-populate overrides from saved job data
       setConfirmedOverrides(j.overrides ?? {});
 
       if (j.file?.id) {
-        Promise.all([
+        void Promise.all([
           getModelFilaments(j.file.id).catch(() => [] as ModelFilament[]),
           getEmbeddedSettings(j.file.id).catch(() => [] as EmbeddedSetting[]),
         ]).then(([filaments, settings]) => {
@@ -115,7 +117,7 @@ export function EditJobScreen() {
   }
 
   function patchPerPrinter(sid: string, patch: Partial<PerPrinterCfg>) {
-    setPerPrinter(prev => ({ ...prev, [sid]: { ...prev[sid], ...patch } }));
+    setPerPrinter(prev => ({ ...prev, [sid]: { ...prev[sid]!, ...patch } }));
   }
 
   // A pre-sliced (.gcode / .gcode.3mf) job is never sliced: no print profile, no 3MF overrides, no test slice.
@@ -276,7 +278,7 @@ export function EditJobScreen() {
           <div className="card" style={{ padding: 18 }}>
             <button className="btn primary w-full"
                     disabled={!isComplete || saving || !job}
-                    onClick={handleSave}>
+                    onClick={() => void handleSave()}>
               {Icons.check} {saving ? 'Saving…' : 'Save & re-queue'}
             </button>
             <button className="btn ghost sm" style={{ width: '100%', marginTop: 8 }}
@@ -319,7 +321,7 @@ export function EditJobScreen() {
                   <select
                     className="select"
                     value={verifyPrinterId ?? ''}
-                    onChange={e => { setVerifyPrinterId(Number(e.target.value)); setVerifyResult(null); }}
+                    onChange={e => { setVerifyPrinterId(asPrinterId(Number(e.target.value))); setVerifyResult(null); }}
                     disabled={verifyRunning}
                   >
                     <option value="" disabled>Pick a printer…</option>
@@ -332,9 +334,9 @@ export function EditJobScreen() {
                   className="btn ghost sm"
                   style={{ width: '100%' }}
                   disabled={verifyRunning || verifyPrinterId === null}
-                  onClick={runVerify}
+                  onClick={() => void runVerify()}
                 >
-                  {verifyRunning ? 'Slicing…' : `${Icons.refresh} Run test slice`}
+                  {verifyRunning ? 'Slicing…' : <>{Icons.refresh} Run test slice</>}
                 </button>
                 {verifyResult && (
                   <div className={`tint tone-${verifyResult.ok ? 'ok' : 'err'}`} style={{ padding: '10px 12px', borderRadius: 8 }}>

@@ -16,6 +16,7 @@ from ...services.api_key_service import generate_key, hash_key
 from ...services import admin_account as admin_svc
 from ...services import login_throttle
 from ...services.password import hash_password, verify_password
+from ..schemas.auth import DetailOut, LoginOut, SessionOut
 
 _DUMMY_HASH = hash_password("")
 
@@ -54,7 +55,7 @@ async def _admin_login(body: LoginBody, session: AsyncSession) -> dict:
     return {"key": raw, "customer": None, "admin": True}
 
 
-@router.post("/login", summary="Customer or admin login")
+@router.post("/login", summary="Customer or admin login", response_model=LoginOut, response_model_exclude_unset=True)
 async def login(body: LoginBody, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
     """Exchange email (or the admin username) + password for a session key (sent as X-Api-Key).
     Failed attempts are throttled per client IP (services/login_throttle.py)."""
@@ -92,7 +93,7 @@ async def _login(body: LoginBody, session: AsyncSession) -> dict:
     return {"key": raw, "customer": {"id": cust.id, "name": cust.name, "email": cust.email}}
 
 
-@router.get("/me", summary="Current session")
+@router.get("/me", summary="Current session", response_model=SessionOut, response_model_exclude_unset=True)
 async def me(request: Request, session: AsyncSession = Depends(get_session), include_identity: bool = False) -> dict:
     result = await _me(request,session)
     if include_identity:
@@ -127,7 +128,7 @@ async def _me(request: Request, session: AsyncSession) -> dict:
 # A one-time code goes to the server log; whoever can read the log (the host operator) can
 # reset the admin password. No network/email needed — works on an isolated install.
 
-@router.post("/recover", status_code=202, summary="Write an admin recovery code to the server log")
+@router.post("/recover", status_code=202, summary="Write an admin recovery code to the server log", response_model=DetailOut)
 async def recover(session: AsyncSession = Depends(get_session)) -> dict:
     acct = await get_admin_account(session)
     admin_svc.issue_recovery_code(acct)
@@ -141,7 +142,7 @@ class RecoverConfirm(BaseModel):
     password: str
 
 
-@router.post("/recover/confirm", summary="Set the admin password with a recovery code")
+@router.post("/recover/confirm", summary="Set the admin password with a recovery code", response_model=DetailOut)
 async def recover_confirm(body: RecoverConfirm, request: Request,
                           session: AsyncSession = Depends(get_session)) -> dict:
     login_throttle.check(_ip(request))

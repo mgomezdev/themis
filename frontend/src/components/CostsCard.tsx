@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fmtDate, fmtMoney } from '../data/helpers';
 import { addLabor, deleteLabor, fmtMinutes, listLabor, type ProjectLabor } from '../api/costs';
 import type { ProjectCosts } from '../api/projects';
+import type { ProjectId } from '../api/ids';
 
 const todayLocal = () => {
   const d = new Date();
@@ -16,7 +17,7 @@ const ROWS: { key: 'filament' | 'machine' | 'labour' | 'parts'; label: string; h
 ];
 
 /** What a project cost to make: filament + machine + labour + parts, plus the labour log. */
-export function CostsCard({ projectId, costs, onChanged }: { projectId: number; costs: ProjectCosts; onChanged: () => void }) {
+export function CostsCard({ projectId, costs, onChanged }: { projectId: ProjectId; costs: ProjectCosts; onChanged: () => void }) {
   const [labor, setLabor] = useState<ProjectLabor[] | null>(null);
   const [minutes, setMinutes] = useState('');
   const [loggedOn, setLoggedOn] = useState(todayLocal);
@@ -85,7 +86,7 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
                   <td>{fmtMinutes(l.minutes)}</td>
                   <td className="muted">{l.note ?? ''}</td>
                   <td className="text-right">
-                    <button className="btn ghost sm" aria-label={`Delete ${fmtMinutes(l.minutes)} labour entry`} onClick={() => remove(l)}>Delete</button>
+                    <button className="btn ghost sm" aria-label={`Delete ${fmtMinutes(l.minutes)} labour entry`} onClick={() => void remove(l)}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -94,7 +95,7 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
         </div>
       )}
 
-      <form onSubmit={add} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+      <form onSubmit={e => void add(e)} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
         <label className="col gap-1">
           <span className="label">Minutes</span>
           <input className="input" type="number" min="1" step="1" placeholder="45" style={{ width: 90 }}

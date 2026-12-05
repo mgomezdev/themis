@@ -6,6 +6,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
+from collections.abc import Iterable
 
 _RELS_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 _START_PART_TYPE = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
@@ -61,13 +62,13 @@ def _plates_from_model_settings(names: set[str], zf: zipfile.ZipFile) -> set[int
             # OrcaSlicer native format
             for md in p.findall("metadata"):
                 if md.get("key") == "plater_id":
-                    ids.add(int(md.get("value")))
+                    ids.add(int(md.attrib["value"]))
                     break
             else:
                 # Simplified format: <id value="N"/>
                 id_el = p.find("id")
                 if id_el is not None:
-                    ids.add(int(id_el.get("value")))
+                    ids.add(int(id_el.attrib["value"]))
         return ids
     except Exception:
         return set()
@@ -76,7 +77,7 @@ _PLATE_PNG_RE = re.compile(r"Metadata/plate_(\d+)\.png$")
 _GLOBAL_THUMBNAILS = ("Metadata/thumbnail.png", "Metadata/preview.png")
 
 
-def plate_thumbnail_member(names, plate_number: int) -> str | None:
+def plate_thumbnail_member(names: Iterable[str], plate_number: int) -> str | None:
     """Zip member holding a plate's thumbnail: its own `Metadata/plate_N.png`, else the file-wide
     `Metadata/thumbnail.png`, else `Metadata/preview.png` (PrusaSlicer / eufyMake carry only a global one). None if absent."""
     own = f"Metadata/plate_{plate_number}.png"
@@ -225,7 +226,10 @@ def _sliced_plate_meta(zf: zipfile.ZipFile, names: set[str]) -> dict[int, tuple[
     for plate in root.iter("plate"):
         meta = {m.get("key"): m.get("value") for m in plate.findall("metadata")}
         try:
-            out[int(meta["index"])] = (int(float(meta.get("prediction") or 0)), float(meta.get("weight") or 0))
+            index = meta["index"]
+            if index is None:
+                continue
+            out[int(index)] = (int(float(meta.get("prediction") or 0)), float(meta.get("weight") or 0))
         except (KeyError, TypeError, ValueError):
             continue
     return out

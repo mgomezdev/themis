@@ -45,7 +45,7 @@ export function PrinterModelsPanel() {
               <div key={m.id} className="col gap-2" style={{ marginBottom: 6 }}>
                 <div className="row gap-2">
                   <label className="row gap-2">
-                    <input type="checkbox" checked={m.enabled} onChange={() => toggle(m)} aria-label={`${m.manufacturer_name} ${m.display_name}`} />
+                    <input type="checkbox" checked={m.enabled} onChange={() => void toggle(m)} aria-label={`${m.manufacturer_name} ${m.display_name}`} />
                     <span className="small">{m.display_name}</span>
                   </label>
                   {m.dormant_reason && <span className="tiny muted">dormant — {REASON[m.dormant_reason]}</span>}

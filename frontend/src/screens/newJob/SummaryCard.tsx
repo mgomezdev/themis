@@ -52,7 +52,7 @@ export function SummaryCard({ file, plates, plateConfigs, selectedPlateIds, acti
       {selectedPlateIds.length > 0 && (
         <div className="col gap-1" style={{ marginTop: 8, marginLeft: 24 }}>
           {selectedPlateIds.map(id => {
-            const cfg = plateConfigs[id];
+            const cfg = plateConfigs[id]!;
             const plate = plates.find(p => p.id === id);
             const complete = plateIsComplete(id);
             const isActive = activePlateId === id;

@@ -7,6 +7,7 @@ from ...auth import require_scope
 from ...database import get_session
 from ...services import printer_model_registry as registry, slicer_profiles
 from ...services.providers.slicing import enabled_provider_ids
+from ..schemas.printer_models import PrinterModelListItem, PrinterModelOut
 
 router = APIRouter(prefix="/api/v1/printer-models", tags=["printers"])
 
@@ -16,7 +17,7 @@ class ModelPatch(BaseModel):
     default_slicer_plugin_id: str | None = None
 
 
-@router.get("", summary="List the printer-model registry", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("", summary="List the printer-model registry", response_model=list[PrinterModelListItem], dependencies=[Depends(require_scope("printers:read"))])
 async def list_printer_models(enabled: bool | None = None, plugin_id: str | None = None, usable: bool = False,
                               session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Every known model with its stable UUID. `enabled` filters the user's subset; `usable` also drops dormant models
@@ -26,7 +27,7 @@ async def list_printer_models(enabled: bool | None = None, plugin_id: str | None
     return await registry.list_models(session, enabled=enabled, plugin_id=plugin_id, usable_only=usable)
 
 
-@router.patch("/{model_uuid}", summary="Update model availability or its default slicer",
+@router.patch("/{model_uuid}", summary="Update model availability or its default slicer", response_model=PrinterModelOut,
               responses={404: {"description": "Unknown model"}}, dependencies=[Depends(require_scope("printers:write"))])
 async def patch_printer_model(model_uuid: str, body: ModelPatch, session: AsyncSession = Depends(get_session)) -> dict:
     row = await registry.get_model(session, model_uuid)

@@ -45,7 +45,7 @@ project_groups      (project_id CASCADE; one is_default per project; v059) ← p
 project_links       (junction-free child: project_id CASCADE, url, label?, sort_order, created_at)
 project_parts       (junction-free child: project_id CASCADE, name, quantity, allocated, sort_order,
                        created_at — non-3D-printed hardware for the assembly, e.g. magnets/screws)
-job_item_failures   (+ v060: printer_id plain int, created_at, resolution printed|requeued|held|reprinted|dropped = the project failure log, BIZ-364; project_items.quantity_held; queue_config.part_retry_limit default 2)
+job_item_failures   (+ v060: printer_id plain int, created_at, resolution printed|requeued|held|reprinted|dropped|moved = the project failure log, BIZ-364; v087 moved_to_project_id plain int (BIZ-353); project_items.quantity_held; queue_config.part_retry_limit default 2; + v083 requeue_pending = failed qty committed with the results but not yet repacked — each pack decrements it in the transaction that queues its jobs; a retry of the report or the startup sweep `print_results.resume_pending` finishes it, GH #227)
 maintenance_items       ← maintenance_triggers.maintenance_item_id, printer_maintenance_state.maintenance_item_id
 maintenance_triggers    (child: maintenance_item_id CASCADE, trigger_type, amount, unit)
 printer_maintenance_state (child: printer_id CASCADE, maintenance_item_id CASCADE, UNIQUE(printer_id, maintenance_item_id))
@@ -107,6 +107,11 @@ the printer editor and used wherever bed size matters for the UI), `lifetime_job
 `queue_engine.handle_print_complete`, +1 per successful completion), `lifetime_print_seconds: int`
 (accrued from `job.actual_seconds` in the same handler) — both feed `job_count`/`job_time` maintenance
 trigger math, never reset except by construction (per-item resets live on `printer_maintenance_state`).
+- `topology: JSON?`, `topology_config: JSON?`, `topology_error: str?`, `topology_revision: int=0` (v082):
+  validated live tools (`id`, `nozzle_mm`) and configured positions (`id`, nullable `filament`, `reported`), plus swapping capability.
+  Capacity includes empty positions and is at least the tool count. Snapshot/configuration are published atomically by
+  `services/printer_topology.refresh_device` without reconnecting. Failure retains the old snapshot, records an error and blocks starts.
+  `job_printer_configs.topology_revision` pins the claim's revision; dispatch checks it before upload and start.
 - `connection_config`: vendor creds **+ per-printer print options** (these are `connection_fields()`
   keys passed to the client ctor). Blank values are never stored (`printer_setup.strip_blank`); `ip_address` is required on create
   when the plugin's form declares it (the mock declares none) and (IP, model) is unique (409, checked in the route since the IP lives in this JSON). Elegoo: `ip_address,bed_type,bed_leveling,timelapse`. Bambu:
@@ -115,20 +120,20 @@ trigger math, never reset except by construction (per-item resets live on `print
   filament_profile?:str|null, spoolman_spool_id?:str|null, inventory?, reported?:bool, ams_tray_id?, ams_unit?}`.
   - A slot **is a filament tuple** (`manufacturer` null = unknown, `type` = base type, `subtype` always set for a typed slot: `standard` =
     plain, `plus`, `silk`, `cf`…; empty-tool placeholders `{type:"", empty:true}` have none). Every writer (`refs.normalize_slot`) splits a
-    legacy combined type ("PLA+" → PLA/plus). **Hardware wins**: `on_ams_change` replaces the whole tuple from the report and sets
+    legacy combined type ("PLA+" → PLA/plus). **Hardware wins**: `on_filament_change` replaces the whole tuple from the report and sets
     `reported: true`; only `filament_profile` and the spool binding survive. A *reported* slot whose bound spool's material differs in
     any part known on both sides is in **conflict** (`filament_matching.conflicting_slots`, `GET /printers/{id}/slot-conflicts`): skipped for
     matching. A hand-entered slot (no `reported`) never conflicts. Matching reads only this tuple, never the bound spool's material.
   - `filament_id` = Bambu AMS material code (e.g. `"GFL99"`) or `null`; **not** a Spoolman id.
   - `filament_profile` = OrcaSlicer filament preset used when slicing with this slot.
   - `spoolman_spool_id` = optional mapped Spoolman spool id (written by EditForm/FilamentPicker).
-  For AMS printers the list is **auto-synced** from the live AMS via `printer_manager.on_ams_change`
+  For AMS printers the list is **auto-synced** from the live AMS via `printer_manager.on_filament_change`
   (merge: per-slot `filament_profile`+`spoolman_spool_id` preserved; orphaned slots dropped). The Snapmaker U1
   syncs the same way from Klipper `print_task_config`, **positionally** (list index == tool index; an empty tool is a
   `{"empty": true, "type": ""}` placeholder, which the queue engine treats as not loaded; the printer is the source of truth, so the
 
   first report after every (re)connect replaces the stored list, keeping only per-slot `filament_profile`/`spoolman_spool_id`); for others the user sets it via Fleet / EditForm. This is what the queue engine matches a job's ask against.
-`quiet_start` / `quiet_end: str?` (v028) — server-local `HH:MM` window (wraps midnight; both or neither, validated in `PrinterUpdate`) in which a *ready* printer starts no new jobs (neither claims nor resumes pre-sliced gcode); running prints are never interrupted and offline slice-ahead still happens. The end of a window is noticed at the next periodic queue check (no dedicated wake). The UI times are server-local (UTC in a default Docker container). Logic in `services/scheduling.py::in_quiet_hours`.
+`schedule_id: int?` (v089, plain integer, no FK — deleting a schedule detaches its printers in code), `schedule_paused: bool` (a person switched the queue off: events ignored until `POST /printers/{id}/schedule/resume`), `schedule_last_event_at: str?` (UTC ISO of the last schedule event applied; catch-up after downtime fires only the latest later event). Replaced v028/v029 `quiet_start`/`quiet_end` (BIZ-403): v089 turned each quiet window into a schedule with the inverted window, enforced once, and dropped the columns; v029 skips them once `availability_schedules` exists.
 
 ### uploaded_files
 `id, original_filename, stored_path, plates: JSON, uploaded_at`.
@@ -169,7 +174,10 @@ Library index fields (filesystem is source of truth; these cache it):
 ### jobs
 `id, uploaded_file_id FK, plate_number, order_id FK?, assigned_printer_id FK?, queue_position: float?`
 (float → reorder without renumber), `status, project_id FK?, block_reason: text?, overrides: JSON?,
-project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?`.
+project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?, plate_objects: JSON?, skipped_objects: JSON?,
+plate_closeout: JSON?` (v085, BIZ-404: the printed plate's geometry copied from its `gcode_files` row at print start; labels
+skipped during the print (BIZ-396); the closeout record `{"objects": {label: {state: failed|not_printed, project_item_id,
+skipped}}, "whole_plate_failed", "snapshot", "at"}`).
 - `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.
 - `project_item_quantities`: JSON dict mapping `project_item_id → quantity_on_this_plate`. Written by project generation from the constructor's `PlateManifest` (BIZ-359: real per-plate counts; items sharing one STL are filled in item order); only a pack with no manifest, or one that disagrees with the request, falls back to the round-robin guess (logged).
@@ -193,6 +201,8 @@ deduct consumed filament from Spoolman (e.g. no matched spool) — see `queue_en
 estimate_filament_grams: float?, estimate_filament_breakdown: JSON?, estimate_preset_label: JSON?`.
 
 `printed_on_printer_id: int?` (v025, plain integer — no FK; `delete_printer` nulls it) — the printer the job ran on, set when it enters `printing` (and by complete-manually), never cleared; unlike `assigned_printer_id` (nulled on fail/cancel) it lets fleet analytics attribute failures. Analytics falls back to `assigned_printer_id` for pre-v025 rows.
+`planned_printer_id: int?` (v090, no FK) — BIZ-397 fleet-timeline plan; see `services/planned_printer.py`. Cleared when that printer is deleted.
+
 `not_before: str?` (v028) — UTC ISO instant before which the queue engine won't start the job (null = ASAP). The claim and resume-sliced queries skip a not-yet-due job (it does **not** block the head of the line — jobs behind it run), offline printers don't pre-slice it, and the engine's idle wait is capped at the earliest future `not_before` (`_seconds_until_next_schedule`) so it starts on time. Set on `POST /jobs {not_before}` or `PATCH /jobs/{id}/schedule` (queued/blocked only, else 409; null clears + wakes the engine).
 
 `filament_cost: float?` — manually-entered cost of the filament used for this job (never computed from
@@ -237,6 +247,7 @@ job: the slots it prints from),
   `_mapped_tools_loaded` gates eligibility on every mapped tool having a loaded filament.
 
 ### sliced_versions  (v033 — slicing cache, BIZ-189)
+`nozzle_sizes_mm: JSON?` (v082) records the ordered per-tool sizes used to create the artifact. NULL means legacy/unknown, not a guessed model default. Explicit selection and claim reject unknown or mismatched vectors; source models must be resliced. Fleet backup/import preserves `printers.topology_config` while reacquiring current topology after restore.
 A cached slice: library file `file_id` (a `.gcode` / `.gcode.3mf`, UNIQUE, CASCADE) is what model `source_file_id`
 (SET NULL — the version then stands alone) sliced to. Key fields: `source_content_hash, plate_number, machine_preset,
 process_preset, filament_presets: JSON[str] (ordered), extra_config: JSON (bed type + job overrides, exactly the
@@ -276,7 +287,9 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
 `app.services.slice_cache` (`grep slice_cache` in `docker compose logs themis`).
 
 ### gcode_files
-`id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?`.
+`id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).
+- `plate_objects` (BIZ-404): the artifact's labelled objects + footprints + bed (`{"bed": {width, depth, origin{x,y}}|null,
+  "objects": [{label, footprint: {polygon}|null}]}`), from `FormatProvider.parse_plate_objects`; null when it has none.
 - `filament_grams` / `estimated_seconds`: parsed from the gcode header after slice completes (OrcaSlicer
   emits `; filament used [g] = X` and `; estimated printing time = Xh Xm Xs`).
   Exposed on `GET /api/v1/jobs/{id}/details` as `filament_grams` / `estimated_seconds`.
@@ -326,7 +339,7 @@ is kept but no longer read or written** (dropped in a later cleanup release).
 `orders.parts[]` — **superseded by the filament tuple (v053): a job's ask no longer references a material; those columns are history and
 `refs.material()` is gone.** The slot binding below is unchanged. **Dual-write for one release:** the legacy `spoolman_spool_id` / `filament_id` are still written (mirrored while the provider
 is Spoolman; `filament_id` stays NULL for any other provider) because old frontends, API clients and AMS reports keep writing the old keys, so
-every writer goes through `services/inventory/refs.py` (`PATCH /printers`, printer create, fleet import, `printer_manager.on_ams_change` — which
+every writer goes through `services/inventory/refs.py` (`PATCH /printers`, printer create, fleet import, `printer_manager.on_filament_change` — which
 now preserves *all* Themis-owned slot keys —, job configs/targets, project items + generation grouping, order parts). Conflicts resolve by what
 changed vs the stored slot (an edited `inventory` wins; otherwise an edited legacy key wins). **A new client must send `inventory: null` to unbind** (omitting the key leaves the stored binding); the legacy key is kept an int when numeric. A ref whose provider is not active is *unresolved*
 (never applied to another provider). Backfill: `('spoolman', CAST(filament_id AS TEXT))`.
@@ -369,6 +382,12 @@ list — **empty list means all**). Signature header: `X-Webhook-Signature: sha2
 Managed via `GET/PUT /api/v1/settings/webhook`.
 
 `notification_config` (singleton id=1) — **legacy since v048 (BIZ-252), no longer read or written.** Migration v048 copied each configured channel into the `plugin_configs` row of its plugin (`notify_ntfy`, `notify_discord`, `notify_email`): enabled flag, settings (server/topic/priority, host/port/user/from/to, `events` allow-list) and secrets (the Discord webhook URL, the SMTP password) preserved; an untouched channel got no row (the plugins are default-enabled with an empty `events` list, which sends nothing). The table stays for downgrade safety.
+
+### availability_schedules  (v089 — BIZ-403)
+`name`, `start_time` / `end_time` (`HH:MM` in `queue_config.timezone`, never equal; end < start wraps midnight), `created_at`. A schedule is two daily events, not a held state: the start event turns each assigned, unpaused printer's queue on, the end event turns it off with reason `Off schedule: <name>`; neither touches a printer Themis paused for a safety reason (a `queue_paused_reason` not starting "Off schedule"). Failed prints still count toward `pause_after_failed_prints` while a printer is off-schedule (the safety reason replaces "Off schedule"); renaming a schedule rewrites its off-schedule printers' reason; fleet backup/import carries schedules by name. Fired by `QueueEngine._availability_pass` (start of each cycle; conditional UPDATE so a concurrent manual change wins); the loop's sleep is capped at the next event. Assigning, resuming or re-timing (re-timing skips paused schedules) stamps `schedule_last_event_at` = now (`apply_now` also enforces the current window). Schedules govern queue pulls only; direct prints are never blocked. An off-schedule printer (queue off with an "Off schedule" reason) still slices its next job ahead (status `sliced`) once its next start event is within `schedules.SLICE_AHEAD` (60 min) when online (any time when offline), and not while `awaiting_plate_clear`, which starts at the next start event; a queue switched off by hand does not. `queue_config.timezone` (v089, IANA, default the server's zone at migration time else UTC) is the clock for schedules and timeblocks; changing it re-stamps every scheduled printer to now.
+
+### timeblocks  (v088 — priority timeblocks, BIZ-402)
+Fleet-wide recurring windows: `name`, `days` (JSON list, 0 = Monday — the day the window *starts*), `start_time` / `end_time` (`HH:MM` in `queue_config.timezone`; end ≤ start wraps past midnight, end == start = 24 h), `long_job_minutes` (default 240), `enabled`. While one is active (`services/timeblocks.py::active_block`: the active one with the lowest threshold) the queue claims jobs estimated at ≥ `long_job_minutes` ahead of queue order (estimate: a `done` test-slice estimate, else the plate's parsed `estimated_time`; no estimate = never boosted; a plate parsed without one stores 0). Only a `queued` job whose config on that printer isn't `slice_failed` is boosted, so head-of-line blocking still applies at its real position. On DST change days a window inside the skipped hour doesn't happen and one in the repeated hour runs twice. Short jobs and pools keep queue order behind them and still run when no long job fits; a long job may run past the window's end.
 
 ### Job costing (v028): cost_config, project_labor, printers.machine_rate_per_hour, project_parts.unit_cost
 A project's real cost = **filament** (manually entered `jobs.filament_cost`) + **machine** (each *completed* job's
@@ -428,7 +447,7 @@ price: float? (v023), payment_status: str="unpaid"` (`unpaid|partial|paid`), `st
   `projects:write` — see `docs/agent/conventions.md` § Invariants). `PUT` always generates a fresh
   token (create and regenerate are the same operation); `DELETE` clears it (revoke). Read via the
   unauthenticated `GET /api/v1/public/projects/{token}` in `app/api/routes/public.py`, which returns
-  exactly: `name, customer, due_date, on_hold, items[{name, quantity, quantity_completed}],
+  exactly: `name, due_date, on_hold, items[{name, quantity, quantity_completed}],
   parts[{name, quantity}], links[{url, label}], jobs_total, jobs_complete,
   estimate_seconds_remaining, updated_at` — nothing else. If a review of `public.py` finds a field in
   its response not in this list, that's a leak, not a stale doc; update this list only when the route's
@@ -464,8 +483,10 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
   `PUT .../parts/{id}`).
 
 ### job_item_failures
-`id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate`.
+`id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate, quantity_not_printed` (v085).
 - Written when a job fails to record how many of each project item were on that plate.
+- `quantity_not_printed` (BIZ-404): parts marked "did not print" at closeout. Requeued like failures, never counted as one
+  (retry limit, waivers and the failure log filter on `quantity_failed`); succeeded = on plate − failed − not printed.
 
 ### maintenance_items
 `id, name, scope` (`"general"` | `"model"`), `machine_vendor: str?, machine_model: str?` (set only when
@@ -588,7 +609,8 @@ already `complete` when v046 ran are backfilled to 1 (the old inline path counte
 ### projects.external_ref, idempotency_keys, webhook_destinations  (v047 — BIZ-172)
 
 `projects.external_ref VARCHAR(255)` + partial unique index `ux_projects_source_external_ref (source_app, external_ref) WHERE external_ref IS NOT NULL`.
-`idempotency_keys{id, scope, key, request_hash, state in_progress|done, status_code, response JSON, created_at}` unique `(scope, key)`.
+`idempotency_keys{id, scope, key, request_hash, state in_progress|done|partial, status_code, response JSON, created_at, claim_token (v084, GH #246)}` unique `(scope, key)`. `claim_token` names the request holding an in-progress claim (a stale takeover replaces it); `release` only frees the caller's own claim (`idempotency.new_owner()`); `complete` / `partial` apply while the key is in progress, whoever finishes first (committed work outranks a running claim).
+v086 normalize_open_strings (data only, Y6): out-of-set `printer_alarms.severity` -> `normalize_severity` (synonyms mapped, unknown -> `fatal`), `projects`/`orders.order_type` -> `internal`, `maintenance_triggers.unit` -> `days` (calendar) / NULL (other trigger types), so the matching response fields are closed `Literal`s.
 `webhook_destinations{id, name UNIQUE, url, secret, events JSON ([] = all), enabled, created_at, updated_at, last_attempt_at, last_success_at, last_status, last_error}`;
 v047 copies a configured legacy `webhook_config` row (id 1) into the destination named `default` (the old table stays, unused).
 

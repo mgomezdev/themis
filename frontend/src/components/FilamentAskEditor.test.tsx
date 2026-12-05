@@ -22,7 +22,7 @@ describe('FilamentAskEditor', () => {
   it('keeps the subtype wildcard and plain filament as distinct choices', () => {
     const onChange = vi.fn();
     render(<FilamentAskEditor value={ask({ filament_type: 'PETG', filament_subtype: 'any' })} onChange={onChange} />);
-    const sub = screen.getByTestId('ask-subtype') as HTMLSelectElement;
+    const sub = screen.getByTestId<HTMLSelectElement>('ask-subtype');
     expect([...sub.options].map(o => o.value)).toEqual(expect.arrayContaining(['any', 'standard', 'silk']));
     fireEvent.change(sub, { target: { value: 'standard' } });
     expect(onChange).toHaveBeenLastCalledWith(ask({ filament_type: 'PETG', filament_subtype: 'standard' }));

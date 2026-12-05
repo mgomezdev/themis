@@ -7,7 +7,8 @@ import json
 import math
 import time
 from contextlib import asynccontextmanager
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from typing import Any
+from urllib.parse import urljoin, urlsplit, urlunsplit, SplitResult
 
 import httpx
 
@@ -19,6 +20,7 @@ from ..capabilities.library_source import (
     SourceFileMissing,
 )
 from .settings import ManyfoldSettings
+from collections.abc import AsyncIterator
 
 MEDIA = "application/vnd.manyfold.v0+json"
 MAX_JSON_BYTES = 8 * 1024 * 1024
@@ -28,17 +30,21 @@ class ManyfoldError(ValueError):
     pass
 
 
-def _origin(url):
+def _origin(url: SplitResult) -> tuple[str, str | None, int]:
     return url.scheme, url.hostname, url.port or (443 if url.scheme == "https" else 80)
 
 
 class ManyfoldSource:
-    def __init__(self, settings: ManyfoldSettings, *, transport=None):
+    def __init__(self, settings: ManyfoldSettings, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         if not settings.url or not settings.client_id or not settings.client_secret:
             raise ManyfoldError(
                 "Set the Manyfold URL, OAuth client ID and client secret"
             )
-        base = urlsplit(settings.url.strip().rstrip("/"))
+        try:
+            base = urlsplit(settings.url.strip().rstrip("/"))
+            base.port
+        except ValueError:
+            raise ManyfoldError("Use a valid HTTP(S) Manyfold base URL") from None
         if (
             base.scheme not in {"http", "https"}
             or not base.hostname
@@ -55,17 +61,21 @@ class ManyfoldSource:
         self._token, self._expires = None, 0
         self._token_lock = asyncio.Lock()
 
-    def _client(self):
+    def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             timeout=self.settings.request_timeout_s,
             follow_redirects=False,
             transport=self.transport,
         )
 
-    def _url(self, path, *, query=False):
+    def _url(self, path: object, *, query: bool = False) -> str:
         if not isinstance(path, str) or not path:
             raise ManyfoldError("Manyfold returned a missing resource URL")
-        url = urlsplit(urljoin(self.base + "/", path))
+        try:
+            url = urlsplit(urljoin(self.base + "/", path))
+            url.port
+        except ValueError:
+            raise ManyfoldError("Manyfold returned an invalid resource URL") from None
         if (
             _origin(url) != _origin(urlsplit(self.base))
             or url.username
@@ -80,7 +90,7 @@ class ManyfoldSource:
             httpx.URL(urlunsplit(url._replace(path=url.path.rstrip("/") or "/")))
         )
 
-    def _status(self, response, *, file_identity=False):
+    def _status(self, response: httpx.Response, *, file_identity: bool = False) -> None:
         if response.status_code == 401:
             raise ManyfoldError("Manyfold rejected the OAuth credentials or token")
         if response.status_code == 403:
@@ -98,7 +108,7 @@ class ManyfoldSource:
                 f"Manyfold request failed (HTTP {response.status_code})"
             )
 
-    async def _response(self, client, method, url, **kwargs):
+    async def _response(self, client: httpx.AsyncClient, method: str, url: str, **kwargs: Any) -> tuple[int, Any]:     # body is None for a non-2xx status
         # Bound decompressed JSON as well as file bytes; do not retain error bodies
         # that may echo credentials, tokens or signed URLs.
         async with client.stream(method, url, **kwargs) as response:
@@ -113,7 +123,7 @@ class ManyfoldSource:
                     )
             return response.status_code, json.loads(body)
 
-    async def _access_token(self, rejected=None):
+    async def _access_token(self, rejected: str | None = None) -> str:
         async with self._token_lock:
             if (
                 self._token
@@ -152,14 +162,14 @@ class ManyfoldSource:
                     time.monotonic() + max(0, ttl - min(30, ttl / 10)),
                 )
                 return token
-            except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            except (httpx.HTTPError, ValueError, AttributeError, OverflowError) as exc:
                 if isinstance(exc, ManyfoldError):
                     raise
                 raise ManyfoldError(
                     "Could not obtain a Manyfold token; check URL, TLS and OAuth credentials"
                 ) from None
 
-    async def _json(self, path, *, query=False, file_identity=False):
+    async def _json(self, path: object, *, query: bool = False, file_identity: bool = False) -> dict[str, Any]:
         url = self._url(path, query=query)
         rejected = None
         for _ in range(2):
@@ -191,7 +201,7 @@ class ManyfoldSource:
                 ) from None
         raise ManyfoldError("Manyfold rejected the refreshed access token")
 
-    async def test_connection(self):
+    async def test_connection(self) -> dict[str, Any]:
         data = await self._json("models?page=1", query=True)
         if not isinstance(data.get("member"), list):
             raise ManyfoldError(
@@ -202,7 +212,19 @@ class ManyfoldSource:
             "message": "Connected to the Manyfold v0 catalog (read-only)",
         }
 
-    async def _file(self, path, model=None):
+    @staticmethod
+    def _object(value: object, label: str) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise ManyfoldError(f"Manyfold returned invalid {label} metadata")
+        return value
+
+    @staticmethod
+    def _text(value: object, label: str) -> str | None:
+        if value is not None and not isinstance(value, str):
+            raise ManyfoldError(f"Manyfold returned invalid {label} metadata")
+        return value
+
+    async def _file(self, path: object, model: dict[str, Any] | None = None) -> tuple[SourceFile, dict[str, Any]]:
         url = self._url(path)
         data = await self._json(url, file_identity=True)
         if self._url(data.get("@id")) != url:
@@ -210,37 +232,71 @@ class ManyfoldSource:
                 "Manyfold file identity did not match the requested resource"
             )
         if model is None:
-            parent = data.get("isPartOf") or {}
+            parent = self._object(data.get("isPartOf"), "parent model")
             model = await self._json(parent.get("@id"))
-        creator_data = data.get("creator") or model.get("creator")
+        file_creator = data.get("creator")
+        model_creator = model.get("creator")
+        if file_creator is not None:
+            self._object(file_creator, "creator")
+        creator_data = file_creator or model_creator
+        if creator_data is not None:
+            self._object(creator_data, "creator")
         creator = None
         if creator_data:
             creator_url = self._url(creator_data.get("@id"))
             details = await self._json(creator_url)
+            links = details.get("links")
+            if links is None:
+                links = []
+            if not isinstance(links, list):
+                raise ManyfoldError("Manyfold returned invalid creator links metadata")
+            creator_links = []
+            for row in links:
+                if not isinstance(row, dict) or not isinstance(row.get("url"), str):
+                    continue
+                try:
+                    scheme = urlsplit(row["url"]).scheme
+                except ValueError:
+                    raise ManyfoldError(
+                        "Manyfold returned invalid creator link metadata"
+                    ) from None
+                if scheme in {"http", "https"}:
+                    creator_links.append(row["url"])
             creator = SourceCreator(
                 creator_url,
-                str(details.get("name") or ""),
-                tuple(
-                    row["url"]
-                    for row in details.get("links", [])
-                    if isinstance(row, dict)
-                    and isinstance(row.get("url"), str)
-                    and urlsplit(row["url"]).scheme in {"http", "https"}
-                ),
+                self._text(details.get("name"), "creator name") or "",
+                tuple(creator_links),
             )
-        license_data = data.get("spdx:license") or model.get("spdx:license") or {}
-        collections = model.get("isPartOf") or []
+        file_license = data.get("spdx:license")
+        model_license = model.get("spdx:license")
+        if file_license is not None:
+            self._object(file_license, "license")
+        license_data = self._object(file_license or model_license or {}, "license")
+        collections = model.get("isPartOf")
+        if collections is None:
+            collections = []
         if not isinstance(collections, list):
             raise ManyfoldError("Manyfold returned invalid collection metadata")
+        for collection in collections:
+            self._object(collection, "collection")
+            self._text(collection.get("name"), "collection name")
+            self._text(collection.get("@id"), "collection identity")
+        size = data.get("contentSize")
+        if size is not None and (
+            isinstance(size, bool) or not isinstance(size, int) or size < 0
+        ):
+            raise ManyfoldError("Manyfold returned invalid file size metadata")
+        filename = self._text(data.get("filename"), "filename")
+        name = self._text(data.get("name"), "file name")
         descriptor = SourceFile(
             source_file_id=url,
-            name=str(data.get("filename") or data.get("name") or ""),
+            name=filename or name or "",
             source_url=url,
-            media_type=data.get("encodingFormat"),
-            size_bytes=data.get("contentSize"),
+            media_type=self._text(data.get("encodingFormat"), "media type"),
+            size_bytes=size,
             creator=creator,
-            license_code=license_data.get("licenseId"),
-            license_url=license_data.get("@id"),
+            license_code=self._text(license_data.get("licenseId"), "license code"),
+            license_url=self._text(license_data.get("@id"), "license URL"),
             collections=tuple(
                 str(c.get("name") or c.get("@id") or "") for c in collections
             ),
@@ -249,10 +305,10 @@ class ManyfoldSource:
             raise ManyfoldError("Manyfold returned a file without a name")
         return descriptor, data
 
-    async def describe(self, source_file_id):
+    async def describe(self, source_file_id: str) -> SourceFile:
         return (await self._file(source_file_id))[0]
 
-    async def list_catalog(self, cursor=None, changed_since=None):
+    async def list_catalog(self, cursor: str | None = None, changed_since: str | None = None) -> CatalogPage:
         # v0.153 has no changed_since parameter. Never claim partial data is a full catalog.
         data = await self._json(cursor or "models?page=1", query=True)
         if not isinstance(data.get("member"), list) or not isinstance(
@@ -261,10 +317,12 @@ class ManyfoldSource:
             raise ManyfoldError("Manyfold returned an incomplete catalog page")
         entries = []
         for member in data["member"]:
+            self._object(member, "model reference")
             model = await self._json(member.get("@id"))
             if not isinstance(model.get("hasPart"), list):
                 raise ManyfoldError("Manyfold returned incomplete model files")
             for file in model["hasPart"]:
+                self._object(file, "file reference")
                 entries.append((await self._file(file.get("@id"), model))[0])
         nxt = data["view"].get("next")
         if nxt is not None:
@@ -274,7 +332,7 @@ class ManyfoldSource:
         return CatalogPage(tuple(entries), nxt, full_scan=True, confirm_missing=True)
 
     @asynccontextmanager
-    async def download(self, source_file_id, revision=None):
+    async def download(self, source_file_id: str, revision: str | None = None) -> AsyncIterator[SourceDownload]:
         _, data = await self._file(source_file_id)
         url = self._url(data.get("contentUrl"))
         rejected = None
@@ -313,7 +371,7 @@ class ManyfoldSource:
                                 "Manyfold file exceeds the configured download limit"
                             )
 
-                        async def chunks():
+                        async def chunks() -> AsyncIterator[bytes]:
                             total = 0
                             async for chunk in response.aiter_bytes():
                                 total += len(chunk)

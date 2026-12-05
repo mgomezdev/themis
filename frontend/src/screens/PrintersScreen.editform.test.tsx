@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { apiPrinter } from '../test/apiFixtures';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { EditForm } from './PrintersScreen';
-import type { ApiPrinter, PrinterType } from '../api/printers';
+import type { PrinterType } from '../api/printers';
 import { printerType } from '../test/printerTypes';
+import { asPrinterId } from '../api/ids';
 
 const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'bambu', manufacturer_id: 'bambu', manufacturer_name: 'Bambu Lab', model_id: 'p1s', display_name: 'P1S' }),
 ];
-const PRINTER: ApiPrinter = {
-  id: 7, name: 'Iris', printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: 'model-p1s', connection_config: {},
+const PRINTER = apiPrinter({
+  id: asPrinterId(7), name: 'Iris', printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: 'model-p1s', connection_config: {},
   awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null,
   nozzle_variant: null, machine_profile: 'Bambu Lab P1S 0.4 nozzle', machine_profile_reason: null, model_label: 'Bambu Lab P1S',
   enabled: true, queue_on: true, configured: true, config_error: null, connected: true,
@@ -21,9 +24,9 @@ const PRINTER: ApiPrinter = {
   preferred_slicer_plugin_id: null, slice_overrides: {},
   default_process_profile: null,
   single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null,
-  quiet_start: null,
-  quiet_end: null,
-};
+  schedule_id: null,
+  schedule_paused: false,
+});
 
 const row = (id: number, d: number, flow: string, profile: string, is_default = false) =>
   ({ id, model_uuid: 'model-p1s', provider_plugin_id: 'laminus', nozzle_diameter_mm: d, flow, machine_profile: profile, is_default });
@@ -31,22 +34,23 @@ const ROWS = [row(1, 0.4, 'standard', 'Bambu Lab P1S 0.4 nozzle', true), row(2, 
 
 const patchBody = () => {
   const patch = vi.mocked(fetch).mock.calls.find(c => /\/printers\/7$/.test(c[0] as string) && (c[1] as RequestInit)?.method === 'PATCH');
-  return patch ? JSON.parse((patch[1] as RequestInit).body as string) : null;
+  if (!patch) throw new Error('no PATCH recorded');
+  return jsonBodyOf(patch[1] as RequestInit);
 };
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.includes('/orca-machine-catalog')) return new Response('[]', { status: 200 });
-    if (url === '/api/v1/printer-models/model-p1s/slicer-profiles') return new Response(JSON.stringify(ROWS), { status: 200 });
-    if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 });
-    if (url.match(/\/printers\/7\/profiles$/)) return new Response(JSON.stringify({ print_profiles: ['0.20mm Standard @BBL', '0.12mm Fine @BBL'], filament_profiles: ['Generic PLA @BBL', 'PolyTerra PLA @BBL'] }), { status: 200 });
-    if (url === '/api/v1/jobs/override-settings') return new Response(JSON.stringify([
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes('/orca-machine-catalog')) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (url === '/api/v1/printer-models/model-p1s/slicer-profiles') return Promise.resolve(new Response(JSON.stringify(ROWS), { status: 200 }));
+    if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+    if (url.match(/\/printers\/7\/profiles$/)) return Promise.resolve(new Response(JSON.stringify({ print_profiles: ['0.20mm Standard @BBL', '0.12mm Fine @BBL'], filament_profiles: ['Generic PLA @BBL', 'PolyTerra PLA @BBL'] }), { status: 200 }));
+    if (url === '/api/v1/jobs/override-settings') return Promise.resolve(new Response(JSON.stringify([
       { key: 'enable_support', label: 'Enable supports', kind: 'bool', options: ['0', '1'] },
       { key: 'brim_type', label: 'Brim type', kind: 'enum', options: ['auto_brim', 'outer_only', 'no_brim'] },
-    ]), { status: 200 });
-    if (url.match(/\/printers\/7$/) && init?.method === 'PATCH') return new Response(JSON.stringify(PRINTER), { status: 200 });
-    return new Response('[]', { status: 200 });
+    ]), { status: 200 }));
+    if (url.match(/\/printers\/7$/) && init?.method === 'PATCH') return Promise.resolve(new Response(JSON.stringify(PRINTER), { status: 200 }));
+    return Promise.resolve(new Response('[]', { status: 200 }));
   }));
 });
 
@@ -61,8 +65,8 @@ describe('EditForm per-tray mapping', () => {
     await waitFor(() => {
       const patch = fetchMock.mock.calls.find(c => /\/printers\/7$/.test(c[0] as string) && (c[1] as RequestInit)?.method === 'PATCH');
       expect(patch).toBeTruthy();
-      const body = JSON.parse((patch![1] as RequestInit).body as string);
-      expect(body.loaded_filaments[0].filament_profile).toBe('Generic PLA @BBL');
+      const body = jsonBodyOf<{ loaded_filaments: { filament_profile: string }[] }>(patch![1]);
+      expect(body.loaded_filaments[0]!.filament_profile).toBe('Generic PLA @BBL');
     });
   });
 });
@@ -80,7 +84,7 @@ describe('EditForm slot conflicts (filament matching)', () => {
     render(<EditForm printer={bound} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
     const flags = await screen.findAllByTestId('slot-conflict');
     expect(flags).toHaveLength(1);
-    expect(flags[0].closest('.card')?.textContent).toMatch(/Slot 2/);              // slot index 1 = "Slot 2"
+    expect(flags[0]!.closest('.card')?.textContent).toMatch(/Slot 2/);              // slot index 1 = "Slot 2"
   });
 
   it('shows no flag when the server reports no conflicts', async () => {
@@ -93,7 +97,7 @@ describe('EditForm slot conflicts (filament matching)', () => {
 describe('EditForm nozzle variant (BIZ-294)', () => {
   it('replaces the per-printer make/model picker with the nozzles its model has a profile for, and saves the chosen one', async () => {
     render(<EditForm printer={PRINTER} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const select = await screen.findByLabelText('Nozzle fitted') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Nozzle fitted');
     await waitFor(() => expect([...select.options].map(o => o.textContent)).toEqual(['Model default (0.4mm)', '0.4mm · Bambu Lab P1S 0.4 nozzle', '0.6mm · Bambu Lab P1S 0.6 nozzle']));
     expect(screen.queryByLabelText('Make')).toBeNull();
 
@@ -157,7 +161,7 @@ describe('EditForm nozzle variant (BIZ-294)', () => {
 describe('EditForm slicing defaults (BIZ-358)', () => {
   it('saves a default process profile from the printer’s compatible presets and the single-colour flag', async () => {
     render(<EditForm printer={PRINTER} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const select = await screen.findByLabelText('Default process profile') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Default process profile');
     await waitFor(() => expect([...select.options].map(o => o.textContent)).toEqual(['— none —', '0.20mm Standard @BBL', '0.12mm Fine @BBL']));
     fireEvent.change(select, { target: { value: '0.12mm Fine @BBL' } });
     fireEvent.click(screen.getByLabelText(/Single colour only/));
@@ -170,9 +174,9 @@ describe('EditForm slicing defaults (BIZ-358)', () => {
   it('shows the stored values and clears the default to null', async () => {
     render(<EditForm printer={{ ...PRINTER, default_process_profile: '0.20mm Standard @BBL', single_colour_only: true }}
                      types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const select = await screen.findByLabelText('Default process profile') as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>('Default process profile');
     await waitFor(() => expect(select.value).toBe('0.20mm Standard @BBL'));
-    expect((screen.getByLabelText(/Single colour only/) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText<HTMLInputElement>(/Single colour only/)).checked).toBe(true);
     fireEvent.change(select, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => expect(patchBody()).toBeTruthy());
@@ -183,7 +187,7 @@ describe('EditForm slicing defaults (BIZ-358)', () => {
 describe('EditForm build height (BIZ-363)', () => {
   it('saves a build height, and blank (or not a positive number) clears it to the profile height', async () => {
     render(<EditForm printer={{ ...PRINTER, bed_z_mm: 250 }} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
-    const z = screen.getByLabelText('Build height (mm)') as HTMLInputElement;
+    const z = screen.getByLabelText<HTMLInputElement>('Build height (mm)');
     expect(z.value).toBe('250');
     fireEvent.change(z, { target: { value: '320' } });
     fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));

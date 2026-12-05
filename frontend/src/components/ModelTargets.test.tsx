@@ -2,13 +2,15 @@ import { describe, it, expect } from 'vitest';
 import type { ApiPrinter } from '../api/printers';
 import { ANY_KEY, buildEligibility, isModelKey, modelConfigSource, modelGroups, modelKey, modelLabelOf, modelUuidOf, printersOfKey } from './ModelTargets';
 import { defaultPerPrinterCfg } from './PerPrinterConfig';
+import { apiPrinter } from '../test/apiFixtures';
+import { asPrinterId } from '../api/ids';
 
-const printer = (id: number, model_uuid: string | null, model_label: string | null, over: Partial<ApiPrinter> = {}): ApiPrinter => ({
-  id, name: `P${id}`, printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid, connection_config: {},
+const printer = (id: number, model_uuid: string | null, model_label: string | null, over: Partial<ApiPrinter> = {}): ApiPrinter => apiPrinter({
+  id: asPrinterId(id), name: `P${id}`, printer_type: 'bambu', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid, connection_config: {},
   awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null, nozzle_variant: null, machine_profile: null,
   machine_profile_reason: null, model_label, enabled: true, queue_on: true, configured: true, config_error: null, connected: true, loaded_filaments: [{ slot: 0, filament_id: null, name: 'x', type: 'PLA', color: '#fff' }],
   build_plate_type: null, no_snapshots_while_idle: false, bed_x_mm: 256, bed_y_mm: 256, machine_rate_per_hour: null,
-  preferred_slicer_plugin_id: null, slice_overrides: {}, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null, quiet_start: null, quiet_end: null, ...over,
+  preferred_slicer_plugin_id: null, slice_overrides: {}, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null, schedule_id: null, schedule_paused: false, ...over,
 });
 const FLEET = [printer(1, 'm-p1s', 'Bambu Lab P1S'), printer(2, 'm-x1c', 'Bambu Lab X1 Carbon'), printer(3, 'm-p1s', 'Bambu Lab P1S'), printer(4, null, null)];
 
@@ -50,7 +52,7 @@ describe('model targets are keyed by registry model, not by machine profile', ()
     expect(modelUuidOf(ANY_KEY)).toBeNull();
     expect(printersOfKey(ANY_KEY, FLEET).map(p => p.id)).toEqual(FLEET.map(p => p.id));
     expect(printersOfKey(modelKey('m-p1s'), FLEET).every(p => p.model_uuid === 'm-p1s')).toBe(true);
-    expect(modelConfigSource(ANY_KEY, FLEET)?.printers[0].name).toBe('Any printer');
+    expect(modelConfigSource(ANY_KEY, FLEET)?.printers[0]!.name).toBe('Any printer');
     expect(modelConfigSource(ANY_KEY, [])).toBeNull();
   });
 
@@ -63,10 +65,10 @@ describe('model targets are keyed by registry model, not by machine profile', ()
   });
 
   it('sends the whole tuple as-is: undefined parts are null (never the string "any"), and no material reference exists', () => {
-    const none = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p' } }).printer_configs[0];
+    const none = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p' } }).printer_configs[0]!;
     expect(none).toMatchObject({ filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null });
     const full = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p', filamentManufacturer: 'Acme',
-      filamentType: 'PLA', filamentSubtype: 'silk', filamentColor: '#ff0000' } }).printer_configs[0];
+      filamentType: 'PLA', filamentSubtype: 'silk', filamentColor: '#ff0000' } }).printer_configs[0]!;
     expect(full).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#ff0000' });
     expect(Object.keys(full).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
@@ -75,6 +77,6 @@ describe('model targets are keyed by registry model, not by machine profile', ()
     const map = [{ model_filament: 1, tool_index: null, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: '#ff0000' },
                  { model_filament: 2, tool_index: 1, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }];
     const { printer_configs } = buildEligibility(['2'], { '2': { ...defaultPerPrinterCfg(), printProfile: 'p', filamentMap: map } });
-    expect(printer_configs[0].filament_map).toEqual(map);
+    expect(printer_configs[0]!.filament_map).toEqual(map);
   });
 });

@@ -49,8 +49,8 @@ describe('PrinterAddForm — discovery', () => {
 
   it("prefers the server's registry match (model_uuid) over name guessing when the announced text names no declared model", async () => {
     const user = userEvent.setup();
-    const types = [TYPES[0], { ...TYPES[1], model_uuid: 'uuid-p1s' }, printerType({ ...TYPES[1], model_id: 'x1c', display_name: 'X1 Carbon', model_uuid: 'uuid-x1c' })];
-    const found = { ...FOUND, found: [{ ...FOUND.found[0], model: 'Codename C12', model_uuid: 'uuid-x1c' }] };
+    const types = [TYPES[0]!, { ...TYPES[1]!, model_uuid: 'uuid-p1s' }, printerType({ ...TYPES[1]!, model_id: 'x1c', display_name: 'X1 Carbon', model_uuid: 'uuid-x1c' })];
+    const found = { ...FOUND, found: [{ ...FOUND.found[0]!, model: 'Codename C12', model_uuid: 'uuid-x1c' }] };
     stubFetch({ 'GET /api/v1/printers/orca-machine-catalog': [], 'POST /api/v1/printers/discover': found });
     render(<PrinterAddForm types={types} onCancel={() => {}} onCreated={() => {}} />);
 
@@ -63,7 +63,7 @@ describe('PrinterAddForm — discovery', () => {
 
   it('an announcement the registry and the name match both miss stays on the model step with an explicit "choose the model" notice', async () => {
     const user = userEvent.setup();
-    const found = { ...FOUND, found: [{ ...FOUND.found[0], model: 'Codename C99', model_uuid: null }] };
+    const found = { ...FOUND, found: [{ ...FOUND.found[0]!, model: 'Codename C99', model_uuid: null }] };
     stubFetch({ 'GET /api/v1/printers/orca-machine-catalog': [], 'POST /api/v1/printers/discover': found });
     render(<PrinterAddForm types={TYPES} onCancel={() => {}} onCreated={() => {}} />);
 

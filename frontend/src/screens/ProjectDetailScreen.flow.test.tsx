@@ -299,7 +299,7 @@ describe('ProjectDetailScreen - adding jobs by hand', () => {
     const before = api.to('GET', '/api/v1/projects/42/jobs').length;
     // newest first: [#13, #11], so [1] links #11
 
-    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Link' })[1]);
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Link' })[1]!);
 
     await waitFor(() => expect(api.to('PATCH', '/api/v1/jobs/11/project').map(c => c.body)).toEqual([{ project_id: 42 }]));
     await waitFor(() => expect(api.to('GET', '/api/v1/projects/42/jobs').length).toBeGreaterThan(before));
@@ -353,7 +353,7 @@ describe('ProjectDetailScreen - adding jobs by hand', () => {
 });
 
 describe('ProjectDetailScreen - quote visibility', () => {
-  const toggle = () => screen.getByRole('checkbox', { name: 'Show price to customer' }) as HTMLInputElement;
+  const toggle = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Show price to customer' });
 
   it('lets staff show the price to the customer and hide it again', async () => {
     const { api } = open({
@@ -395,7 +395,7 @@ describe('ProjectDetailScreen - customer account', () => {
     { id: 3, name: 'Vela Robotics', email: 'ops@vela.test', enabled: true, created_at: '' },
     { id: 4, name: 'Ada', email: 'ada@x.test', enabled: true, created_at: '' },
   ];
-  const account = () => screen.getByLabelText('Account') as HTMLSelectElement;
+  const account = () => screen.getByLabelText<HTMLSelectElement>('Account');
 
   it('does not load customers until the account picker is focused, and only once', async () => {
     const { api } = open({ 'GET /api/v1/customers': CUSTOMERS });
@@ -467,7 +467,7 @@ describe('ProjectDetailScreen - non-printed parts', () => {
     { id: 60, project_id: 42, name: '3mm magnet', quantity: 8, allocated: false, sort_order: 0, created_at: '' },
     { id: 61, project_id: 42, name: 'M3 screw', quantity: 4, allocated: true, sort_order: 1, created_at: '' },
   ];
-  const tick = (name: string) => within(screen.getByText(name).closest('div[style*="grid"]') as HTMLElement).getByRole('checkbox') as HTMLInputElement;
+  const tick = (name: string) => within(screen.getByText(name).closest('div[style*="grid"]') as HTMLElement).getByRole<HTMLInputElement>('checkbox');
 
   it('ticks a part as allocated straight away and saves it', async () => {
     const { api } = open({ 'PUT /api/v1/projects/42/parts/60': {} }, project({ parts: HARDWARE }));
@@ -541,7 +541,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
     expect(screen.getByText('p2')).toBeTruthy();
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]!);
     expect(where()).toBe('/jobs/12');
   });
 

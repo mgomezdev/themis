@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clearAllWaivers, clearWaiver, listWaivers, testPrintWaiver, type PartWaiver } from '../api/printers';
+import type { PrinterId } from '../api/ids';
 
 /**
  * The parts a printer keeps failing and no longer gets (BIZ-365), with its flag / stop thresholds. Clear restores the printer
@@ -7,7 +8,7 @@ import { clearAllWaivers, clearWaiver, listWaivers, testPrintWaiver, type PartWa
  * waiver. Completing maintenance does not clear waivers.
  */
 export function WaivedPartsCard({ printerId, flagAt, stopAt, onThresholds }: {
-  printerId: number;
+  printerId: PrinterId;
   flagAt: number;
   stopAt: number;
   onThresholds: (v: { waiver_flag_at: number; waiver_stop_at: number }) => void;
@@ -56,14 +57,14 @@ export function WaivedPartsCard({ printerId, flagAt, stopAt, onThresholds }: {
                 {w.last_failure_at ? `, last ${new Date(w.last_failure_at).toLocaleDateString()}` : ''}
                 {w.projects?.length ? ` · ${w.projects.join(', ')}` : ''}</span>
               </span>
-              <button className="btn sm" onClick={() => run(() => testPrintWaiver(printerId, w.id), 'Test print queued: it is this printer’s next print.')}>
+              <button className="btn sm" onClick={() => void run(() => testPrintWaiver(printerId, w.id), 'Test print queued: it is this printer’s next print.')}>
                 Test print
               </button>
-              <button className="btn ghost sm" onClick={() => run(() => clearWaiver(printerId, w.id))}>Clear</button>
+              <button className="btn ghost sm" onClick={() => void run(() => clearWaiver(printerId, w.id))}>Clear</button>
             </div>
           ))}
           {waivers.length > 1 && (
-            <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => run(() => clearAllWaivers(printerId))}>
+            <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => void run(() => clearAllWaivers(printerId))}>
               Clear all
             </button>
           )}

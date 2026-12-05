@@ -15,6 +15,8 @@ from .providers.contract import (
 )
 from .providers.slicing import SlicingProvider, default_provider_id, gcode_producer_for
 from .three_mf_parser import plate_thumbnail_bytes
+from .abstract_printer_client import AbstractPrinterClient
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -67,9 +69,10 @@ class SliceRequest:
     output_kind: ArtifactKind = ArtifactKind.GCODE
     artifact_basename: str | None = None
     model_uuid: str | None = None
+    nozzle_sizes_mm: tuple[float, ...] = ()
 
 
-def slice_side_mapping(client, tool_index, filament_map) -> "tuple[int | None, list | None]":
+def slice_side_mapping(client: AbstractPrinterClient, tool_index: int | None, filament_map: list[dict[str, Any]] | None) -> "tuple[int | None, list | None]":
     """The (tool_index, filament_map) a slice must apply to the 3MF, or (None, None). Only a printer whose client declares
     `slice_tool_mapping` has its 3MF rewritten (Bambu realizes the mapping at print time); the rewrite itself is the slicing
     provider's (inside `produce()`), never the printer client's."""
@@ -130,6 +133,7 @@ def resolve_preset_uuids(
             f"the affected preset(s)."
         )
 
+    assert machine_uuid and process_uuid           # `missing` named any that were unresolved above
     return machine_uuid, process_uuid, filament_uuids
 
 
@@ -195,7 +199,8 @@ class SlicerService:
         kind = req.output_kind
         request = ProduceRequest(
             source=source, input_kind=model_input(source.name), plate=req.plate_number,
-            target=TargetPrinter(req.bed_mm, model_uuid=req.model_uuid, machine_profile=req.machine_preset or None),
+            target=TargetPrinter(req.bed_mm, model_uuid=req.model_uuid, machine_profile=req.machine_preset or None,
+                                 toolheads=len(req.nozzle_sizes_mm) or 1, nozzle_sizes_mm=req.nozzle_sizes_mm),
             settings=_settings_of(req), want=kind,
         )
         if request.input_kind not in producer.accepted_inputs or kind not in producer.output_kinds:

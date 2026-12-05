@@ -6,18 +6,26 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from types import ModuleType
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, get_args
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from ..closed_values import coerce_closed
 from ..eventing.definitions import EVENT_NAME_RE, EventDef, EventSubscription
 from .capabilities import CORE
 from .capabilities.definition import CAP_ID_RE, CapabilityDef
 
 HOST_API = 1
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
-RENDERERS = ("default", "schema", "component")
+Renderer = Literal["default", "schema", "component"]
+UiMode = Literal["section", "page"]
+NavPlacement = Literal["settings", "main"]
+ConnectionState = Literal["unconfigured", "unavailable", "healthy"]       # a plugin's connection-test `state`
+RENDERERS: tuple[str, ...] = get_args(Renderer)
+UI_MODES: tuple[str, ...] = get_args(UiMode)
+NAV_PLACEMENTS: tuple[str, ...] = get_args(NavPlacement)
+CONNECTION_STATES: tuple[str, ...] = get_args(ConnectionState)
 
 
 class PluginError(Exception):
@@ -30,7 +38,7 @@ class UiTab:
     label: str
     # default   -> the shared default plugin page; schema -> a generic form/table from a schema the plugin serves at
     # GET /api/v1/plugins/{id}/ui/{tab_id}; component -> a React component compiled into Themis (bundled plugins only)
-    renderer: Literal["default", "schema", "component"] = "default"
+    renderer: Renderer = "default"
     # component tabs only: the key of the compiled-in React component (frontend `plugins/registry.ts`) and the capability
     # feature flag the plugin must declare for the tab to exist. Core names no plugin id; the plugin declares both.
     component: str | None = None
@@ -40,9 +48,9 @@ class UiTab:
 @dataclass(frozen=True)
 class UiContribution:
     # "section": a collapsible section on Settings -> Plugins; "page": its own sidebar entry with tabs.
-    mode: Literal["section", "page"] = "section"
+    mode: UiMode = "section"
     nav_label: str | None = None
-    nav_placement: Literal["settings", "main"] = "settings"
+    nav_placement: NavPlacement = "settings"
     nav_icon: str | None = None
     tabs: tuple[UiTab, ...] = ()
     # (old absolute app URL, tab id): the frontend redirects the old URL to /plugins/{id}/{tab}
@@ -50,6 +58,12 @@ class UiContribution:
     # True: the settings page probes `POST /plugins/{id}/test` on load and shows the named `state` (unconfigured / unavailable /
     # healthy) as a persistent pill. Only for plugins whose test is cheap and read-only.
     connection_status: bool = False
+
+    def __post_init__(self) -> None:
+        # Cosmetic fields: a plugin that names an unknown one still loads, with the documented default (a collapsible section under
+        # Settings -> Plugins) and a one-time warning, rather than being refused over where its page appears.
+        object.__setattr__(self, "mode", coerce_closed(self.mode, UI_MODES, "section", what="plugin ui.mode"))
+        object.__setattr__(self, "nav_placement", coerce_closed(self.nav_placement, NAV_PLACEMENTS, "settings", what="plugin ui.nav_placement"))
 
 
 _MODEL_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -68,6 +82,9 @@ class PrinterModel:
     # True for a generic/user-defined model: its bed size (and any capability the plugin lets the user state) is the user's input
     # when the printer is added, not a vendor fact. The add-printer flow asks for it; it is stored on the printer row.
     custom: bool = False
+    # Picture of this model for the Fleet card: a `.png` path inside the plugin package, relative to its root (e.g.
+    # `images/p1s.png`). The plugin owns the file; core serves it through `services/printer_images.py` and stores nothing.
+    image: str | None = None
 
 
 @dataclass(frozen=True)
@@ -124,7 +141,7 @@ class PluginManifest:
     version: str
     host_api: int
     settings_model: type[BaseModel]           # validation + generated settings form (JSON schema)
-    factory: Callable[[BaseModel], Any]       # settings -> provider instance
+    factory: Callable[..., Any]               # (settings[, context]) -> provider instance; each plugin takes its own settings model
     provides: dict[str, Provide] = field(default_factory=dict)       # capability id -> how this plugin serves it
     requires: tuple[Requirement, ...] = ()                            # unmet => the plugin waits and offers nothing
     optional: tuple[Requirement, ...] = ()                            # resolved at call time
@@ -140,6 +157,7 @@ class PluginManifest:
     description: str = ""
     docs_url: str | None = None
     permissions: tuple[str, ...] = ()         # reserved (BIZ-200): parsed, never enforced
+    legacy_printer_types: dict[str, tuple[str, str]] = field(default_factory=dict)
     manufacturers: tuple[Manufacturer, ...] = ()   # printer models this plugin supports (new-printer dropdowns)
     # Enabled when no config row exists yet (bundled printer vendors: their printers must not go dormant on upgrade).
     default_enabled: bool = False

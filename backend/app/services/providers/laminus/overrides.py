@@ -15,7 +15,8 @@ import re
 import zipfile
 from pathlib import Path
 
-from ..contract import CuratedSetting, OverrideInspection, SettingChange, SlotWarning
+from ..contract import CuratedSetting, OverrideInspection, SettingChange, SettingTranslation, SlotWarning
+from .translation import Translation, TranslationRule, translate
 
 # High-impact process "intent" settings worth surfacing when they change, and the only keys a job or printer may override.
 _BOOL = ("0", "1")
@@ -75,16 +76,7 @@ _NOT_CARRIED = frozenset({
 })
 
 
-def embedded_process_overrides(source_3mf: str | Path) -> dict:
-    """The process settings the 3MF's author changed from its system preset, with the file's values.
-
-    Orca/Bambu record what each preset changed in ``different_settings_to_system``: one ``;``-joined key list per
-    preset — index 0 the process (print) preset, then one per filament, the printer last. Only the process entry is
-    carried: filament and printer diffs are specific to the material/machine the file was made for, so they don't
-    belong on another printer's preset. Skipped: keys the file doesn't store, preset bookkeeping, output handling the
-    CLI refuses (post-processing scripts), original-bed positions and per-extruder (multi-value) settings.
-    """
-    embedded, _ = _read_embedded(Path(source_3mf))
+def _carried(embedded: dict | None) -> dict:
     if not isinstance(embedded, dict):
         return {}
     diffs = embedded.get("different_settings_to_system")
@@ -97,7 +89,27 @@ def embedded_process_overrides(source_3mf: str | Path) -> dict:
             if k and k not in _NOT_CARRIED and k in embedded and not _per_extruder(embedded[k])}
 
 
-def _per_extruder(value) -> bool:
+def embedded_process_overrides_with_notes(
+        source_3mf: str | Path, rules: tuple[TranslationRule, ...] = ()) -> tuple[dict, tuple[Translation, ...]]:
+    """`embedded_process_overrides`, plus what the translation rules changed (for the New Job check)."""
+    embedded, _ = _read_embedded(Path(source_3mf))
+    return translate(_carried(embedded), rules)
+
+
+def embedded_process_overrides(source_3mf: str | Path, rules: tuple[TranslationRule, ...] = ()) -> dict:
+    """The process settings the 3MF's author changed from its system preset, with the file's values, translated to Orca's
+    vocabulary by `rules` (BIZ-385, `translation.py`).
+
+    Orca/Bambu record what each preset changed in ``different_settings_to_system``: one ``;``-joined key list per
+    preset — index 0 the process (print) preset, then one per filament, the printer last. Only the process entry is
+    carried: filament and printer diffs are specific to the material/machine the file was made for, so they don't
+    belong on another printer's preset. Skipped: keys the file doesn't store, preset bookkeeping, output handling the
+    CLI refuses (post-processing scripts), original-bed positions and per-extruder (multi-value) settings.
+    """
+    return embedded_process_overrides_with_notes(source_3mf, rules)[0]
+
+
+def _per_extruder(value: object) -> bool:
     """A multi-value list in a process setting is one value per extruder/nozzle of the original machine (e.g. a
     two-nozzle Bambu H2D): it doesn't fit another printer's extruder count, so it isn't carried."""
     return isinstance(value, list) and len(value) > 1
@@ -110,7 +122,8 @@ def _max_extruder_index(model_settings_xml: str | None) -> int:
     return max(idxs) if idxs else 0
 
 
-def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_slots: int) -> OverrideInspection:
+def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_slots: int,
+                      rules: tuple[TranslationRule, ...] = ()) -> OverrideInspection:
     """Compare an uploaded 3MF's embedded settings against the config Themis will
     apply. Returns findings for the New Job alert; empty findings → submit clean.
     """
@@ -118,12 +131,23 @@ def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_sl
     embedded, model_xml = _read_embedded(source_3mf)
 
     _s = lambda v: ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+    # What the translation rules did to the file's carried settings: renamed, mapped, clamped or dropped (BIZ-385). A
+    # curated setting is compared AFTER translation, so a rewrite is reported once (as a translation), and a change is
+    # only what Themis's own config does on top of it.
+    translated, notes = translate(_carried(embedded), rules)
+    rewritten = {n.key for n in notes}
     setting_changes: list[SettingChange] = []
     if embedded:
         for key in CURATED_KEYS:
-            if key not in embedded or key not in generated_config:
+            if key not in generated_config:
                 continue
-            was, now = _s(embedded[key]), _s(generated_config[key])
+            if key in translated:                       # also a key another setting was renamed into
+                was = _s(translated[key])
+            elif key in embedded and key not in rewritten:
+                was = _s(embedded[key])
+            else:
+                continue                                # renamed away or dropped: the translation note says so
+            now = _s(generated_config[key])
             if was != now:
                 setting_changes.append(SettingChange(key, was, now))
 
@@ -137,4 +161,5 @@ def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_sl
         has_embedded_settings=embedded is not None,
         setting_changes=tuple(setting_changes),
         slot_warning=slot_warning,
+        translations=tuple(SettingTranslation(n.key, n.action, n.from_value, n.to_key, n.to_value) for n in notes),
     )

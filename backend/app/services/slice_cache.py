@@ -22,8 +22,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from .providers.slicing import SlicingProvider, default_provider_id
+from .providers.slicing import SlicingProvider, default_provider_id, provider_cache_salt
 from .slicer_service import SliceRequest
+from ..models import Printer, SlicedVersion
 
 logger = logging.getLogger("app.services.slice_cache")
 
@@ -74,17 +75,39 @@ class CacheKeyInputs:
     # The printer's own overrides (SliceRequest.printer_overrides): hashed only when set, so keys of printers without any are
     # unchanged. The project file's own preset changes need no field: they are a function of `source_content_hash`.
     printer_overrides: dict = field(default_factory=dict)
+    nozzle_sizes_mm: tuple[float, ...] = ()
+    # The provider's own output-changing settings (`slicing.provider_cache_salt`, e.g. Laminus' setting translations, BIZ-385):
+    # hashed only when set, so keys under the shipped settings are unchanged.
+    provider_salt: str = ""
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["filament_presets"] = list(self.filament_presets)
+        d["nozzle_sizes_mm"] = list(self.nozzle_sizes_mm)
+        if not d["nozzle_sizes_mm"]:
+            del d["nozzle_sizes_mm"]
         if not d["printer_overrides"]:
             del d["printer_overrides"]
+        if not d["provider_salt"]:
+            del d["provider_salt"]
         return d
 
 
+def nozzle_compatibility_reason(version: SlicedVersion, printer: Printer) -> str | None:
+    """Saved toolpaths require the same ordered physical nozzle-size vector."""
+    saved = version.nozzle_sizes_mm
+    if not saved:
+        return "Saved slice has unknown nozzle sizes; slice the source model again"
+    current = [tool['nozzle_mm'] for tool in (printer.topology or {}).get('tools', [])]
+    if not current:
+        return f"{printer.name} nozzle sizes are unavailable; refresh topology first"
+    if list(saved) != current:
+        return f"Saved slice nozzle sizes {saved} do not match {printer.name}: {current}; slice the source model again"
+    return None
+
+
 def key_inputs(
-    req: SliceRequest, source_content_hash: str | None, tool_index: int | None, filament_map: list | None,
+    req: SliceRequest, source_content_hash: str | None, tool_index: int | None, filament_map: list[dict[str, Any]] | None,
     provider: str | None = None,
 ) -> CacheKeyInputs | None:
     """`tool_index`/`filament_map` are passed separately (the request carries them only when the printer needs a slice-side remap) but
@@ -107,6 +130,8 @@ def key_inputs(
         artifact_kind=req.output_kind.value,
         provider=provider_id,
         printer_overrides=dict(getattr(req, "printer_overrides", None) or {}),
+        nozzle_sizes_mm=tuple(req.nozzle_sizes_mm),
+        provider_salt=provider_cache_salt(provider_id),
     )
 
 
@@ -114,7 +139,7 @@ def cache_key(inputs: CacheKeyInputs) -> str:
     return sha256_of(inputs.as_dict())
 
 
-def key_fields(inputs: CacheKeyInputs) -> dict:
+def key_fields(inputs: CacheKeyInputs) -> dict[str, Any]:
     """The key inputs as log/info fields (bulky ones hashed), so a miss can be explained by diffing two lines."""
     return {
         "source_content_hash": inputs.source_content_hash,
@@ -252,10 +277,10 @@ def decision_info(
     decision: str, *, reason: str | None = None, cache_key: str | None, inputs: CacheKeyInputs | None = None,
     version: Any = None, cached_file_hash: str | None = None, current: SlicerFingerprint | None = None,
     stale: bool | None = None, stale_reasons: list[str] | None = None, policy: str | None = None,
-    previous: dict | None = None, gate: str | None = None,
-) -> dict:
+    previous: dict[str, Any] | None = None, gate: str | None = None,
+) -> dict[str, Any]:
     """The `jobs.slice_cache_info` record for a dispatch decision (`hit` | `miss`). Keeps a prior `save` outcome."""
-    info: dict = {
+    info: dict[str, Any] = {
         "decision": decision,
         "reason": reason,
         "at": now_iso(),

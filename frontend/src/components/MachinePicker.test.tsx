@@ -4,8 +4,8 @@ import { MachinePicker } from './MachinePicker';
 import type { MachinePreset } from '../api/printers';
 
 const CATALOG: MachinePreset[] = [
-  { name: 'Bambu Lab P1S 0.4 nozzle', vendor: 'Bambu Lab', printer_model: 'P1S', nozzle: '0.4', source: 'system' },
-  { name: 'Bambu Lab P1S 0.6 nozzle', vendor: 'Bambu Lab', printer_model: 'P1S', nozzle: '0.6', source: 'system' },
+  { name: 'Bambu Lab P1S 0.4 nozzle', vendor: 'Bambu Lab', printer_model: 'P1S', nozzle: '0.4', source: 'system', uuid: 'p1s-04' },
+  { name: 'Bambu Lab P1S 0.6 nozzle', vendor: 'Bambu Lab', printer_model: 'P1S', nozzle: '0.6', source: 'system', uuid: 'p1s-06' },
 ];
 
 describe('MachinePicker', () => {

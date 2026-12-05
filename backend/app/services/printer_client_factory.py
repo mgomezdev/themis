@@ -3,6 +3,7 @@ its client class as its manifest `factory`, and a printer row points at its plug
 from __future__ import annotations
 
 import inspect
+from typing import TypeGuard, Any
 
 from ..models import Printer
 from ..plugins import get_plugin, registered_plugins
@@ -10,9 +11,10 @@ from ..plugins.host import plugin_host
 from ..plugins.manifest import PluginManifest
 from .abstract_printer_client import AbstractPrinterClient
 from .printer_identity import LEGACY_IDENTITY
+from collections.abc import Callable
 
 
-def _is_client_class(obj) -> bool:
+def _is_client_class(obj: object) -> TypeGuard[type[AbstractPrinterClient]]:
     return isinstance(obj, type) and issubclass(obj, AbstractPrinterClient)
 
 
@@ -59,7 +61,7 @@ def _accepted_kwargs(cls: type[AbstractPrinterClient], config: dict) -> dict:
     return {k: v for k, v in config.items() if k in accepted}
 
 
-def create_client(printer: Printer, **callbacks) -> AbstractPrinterClient:
+def create_client(printer: Printer, **callbacks: Callable[..., Any]) -> AbstractPrinterClient:
     cls = _get_class(printer.plugin_id or printer.printer_type)
     kwargs = _accepted_kwargs(cls, printer.connection_config or {})
     sig = inspect.signature(cls.__init__)

@@ -12,7 +12,10 @@ import {
   type ApiPrinter,
   type PrinterSlicerDraft,
 } from '../../api/printers';
+import { PrinterTopologyPanel } from '../../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
+import { scalarText } from '../../lib/scalarText';
+import { asPrinterId } from '../../api/ids';
 
 export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted, onClose }: {
   printer: Printer;
@@ -26,25 +29,23 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const [slicing, setSlicing] = useState<PrinterSlicerDraft>({});
   const [apiPrinter, setApiPrinter] = useState<ApiPrinter | null>(null);
   const [noSnapshotsWhileIdle, setNoSnapshotsWhileIdle] = useState(false);
-  const [quietStart, setQuietStart] = useState('');   // '' = no quiet hours
-  const [quietEnd, setQuietEnd] = useState('');
   const [machineRate, setMachineRate] = useState('');   // '' = use the shop rate
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);   // Save stays off until the printer's real values are in the form
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const printerType = printerTypes.find(t => t.plugin_id === p.pluginId);
 
   useEffect(() => {
-    fetchPrinter(Number(p.id))
+    fetchPrinter(asPrinterId(Number(p.id)))
       .then(api => {
         const conn: Record<string, string> = {};
         for (const [k, v] of Object.entries(api.connection_config)) {
-          conn[k] = String(v ?? '');
+          conn[k] = scalarText(v) ?? '';
         }
         setDraftConn(conn);
         setApiPrinter(api);
@@ -54,8 +55,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           machine_profile_override: api.machine_profile_override ?? null,
         });
         setNoSnapshotsWhileIdle(api.no_snapshots_while_idle ?? false);
-        setQuietStart(api.quiet_start ?? '');
-        setQuietEnd(api.quiet_end ?? '');
         setMachineRate(api.machine_rate_per_hour != null ? String(api.machine_rate_per_hour) : '');
         setLoaded(true);
       })
@@ -82,15 +81,12 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
     setSaving(true);
     setError(null);
     try {
-      await updatePrinter(Number(p.id), {
+      await updatePrinter(asPrinterId(Number(p.id)), {
         name: draftName,
         connection_config: draftConn,
         ...printerSlicerPatch(slicing, apiPrinter),
         no_snapshots_while_idle: noSnapshotsWhileIdle,
         machine_rate_per_hour: machineRate.trim() === '' ? null : Number(machineRate),
-        // Both or neither: a half-filled window is treated as none.
-        quiet_start: quietStart && quietEnd ? quietStart : null,
-        quiet_end: quietStart && quietEnd ? quietEnd : null,
       });
       onSaved();
     } catch (e) {
@@ -102,7 +98,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const handleDelete = async () => {
     if (!confirmDelete) { setConfirmDelete(true); return; }
     try {
-      await deletePrinter(Number(p.id));
+      await deletePrinter(asPrinterId(Number(p.id)));
       onDeleted();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed');
@@ -142,6 +138,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         </div>
 
         <div className="col gap-5" style={{ padding: 20 }}>
+          <PrinterTopologyPanel printerId={asPrinterId(Number(p.id))} initial={apiPrinter?.topology} />
           <div className="col gap-2">
             <div className="tag-key">Identity</div>
             <label className="label">Name</label>
@@ -185,7 +182,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
                   <button
                     className="btn sm"
                     disabled={testing || saving}
-                    onClick={runTestConnection}
+                    onClick={() => void runTestConnection()}
                     style={{ width: 'fit-content' }}
                   >
                     {testing ? 'Testing…' : <>{Icons.link} Test connection</>}
@@ -217,18 +214,8 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           </div>
 
           <div className="col gap-2">
-            <div className="tag-key">Quiet hours</div>
-            <div className="row gap-2">
-              <input type="time" className="input" aria-label="Quiet hours start" style={{ maxWidth: 130 }}
-                     value={quietStart} onChange={e => setQuietStart(e.target.value)} />
-              <span className="small muted">to</span>
-              <input type="time" className="input" aria-label="Quiet hours end" style={{ maxWidth: 130 }}
-                     value={quietEnd} onChange={e => setQuietEnd(e.target.value)} />
-              {(quietStart || quietEnd) && (
-                <button type="button" className="btn ghost sm" onClick={() => { setQuietStart(''); setQuietEnd(''); }}>Clear</button>
-              )}
-            </div>
-            <span className="tiny muted">This printer won&apos;t start new jobs in this window (server clock, UTC in Docker by default; may wrap midnight). A running print is never interrupted.</span>
+            <div className="tag-key">Availability</div>
+            <span className="tiny muted">When this printer takes queue work is set by an availability schedule (Settings → Schedules).</span>
           </div>
 
           <div className="col gap-2">
@@ -270,19 +257,19 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           {confirmDelete ? (
             <div className="row gap-2">
               <span className="small text-err">Remove printer?</span>
-              <button className="btn ghost sm text-err" onClick={handleDelete}>
+              <button className="btn ghost sm text-err" onClick={() => void handleDelete()}>
                 {Icons.trash} Confirm
               </button>
               <button className="btn ghost sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
             </div>
           ) : (
-            <button className="btn ghost sm text-err" onClick={handleDelete}>
+            <button className="btn ghost sm text-err" onClick={() => void handleDelete()}>
               {Icons.trash} Remove printer
             </button>
           )}
           <div className="row gap-2">
             <button className="btn" onClick={onClose}>Cancel</button>
-            <button className="btn primary" onClick={save} disabled={saving || !loaded}>
+            <button className="btn primary" onClick={() => void save()} disabled={saving || !loaded}>
               {Icons.check} {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>

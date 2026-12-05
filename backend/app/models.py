@@ -2,6 +2,8 @@ from typing import Any, Optional
 from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
+from .enums import EstimateStatus, JobStatus
+from .ids import CustomerId, FileId, GroupId, JobId, OrderId, PaymentId, PrinterId, ProjectId, ProjectItemId, SlicedVersionId, TagId
 
 
 class SlicerSend(Base):
@@ -9,15 +11,19 @@ class SlicerSend(Base):
     send_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     source_app: Mapped[str] = mapped_column(String(32))
     request_hash: Mapped[str] = mapped_column(String(64))
-    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(40))
 
 
 class Printer(Base):
     __tablename__ = "printers"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[PrinterId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
+    topology: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    topology_config: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    topology_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    topology_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     printer_type: Mapped[str] = mapped_column(String(50))
     # Plugin-declared identity (BIZ-251/262): which plugin serves this printer and which of its models it is.
     plugin_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -25,28 +31,31 @@ class Printer(Base):
     model_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The core registry's stable UUID for this model (BIZ-262); survives plugin upgrade/removal. Set on create from the identity.
     model_uuid: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    connection_config: Mapped[dict] = mapped_column(JSON)
+    connection_config: Mapped[dict[str, Any]] = mapped_column(JSON)
     awaiting_plate_clear: Mapped[bool] = mapped_column(Boolean, default=False)
-    orca_printer_profiles: Mapped[list] = mapped_column(JSON, default=list)
+    orca_printer_profiles: Mapped[list[Any]] = mapped_column(JSON, default=list)
     # Advanced per-printer escape hatch (BIZ-294): a raw slicer machine profile that wins over the model mapping, for custom presets
     # and printers with no registered model. Normally NULL: the profile comes from `printer_model_slicer_profiles` + `nozzle_variant`.
     machine_profile_override: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # The physical nozzle, {"diameter_mm": 0.6, "flow": "standard"|"high_flow"}; NULL = the model's default variant (BIZ-294).
-    nozzle_variant: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    nozzle_variant: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     queue_on: Mapped[bool] = mapped_column(Boolean, default=True)
     # Why Themis switched this printer's queue off by itself (failed prints in a row); cleared when the queue is switched on.
     queue_paused_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    loaded_filaments: Mapped[list] = mapped_column(JSON, default=list)
+    loaded_filaments: Mapped[list[Any]] = mapped_column(JSON, default=list)
     build_plate_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     no_snapshots_while_idle: Mapped[bool] = mapped_column(Boolean, default=False)
     bed_x_mm: Mapped[float] = mapped_column(Float, default=256.0)
     bed_y_mm: Mapped[float] = mapped_column(Float, default=256.0)
     # BIZ-363: build height for the Review fit check; NULL = the machine profile's printable height, else unknown.
     bed_z_mm: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    # Server-local 'HH:MM' window in which this printer won't start new jobs (wraps midnight); both or neither.
-    quiet_start: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
-    quiet_end: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
+    # BIZ-403: the availability schedule whose start/end events switch this printer's queue on/off (services/schedules.py);
+    # `schedule_paused` = a person switched the queue off, so events are ignored until they resume it; the last event applied
+    # (UTC ISO) is how missed events are caught up after a restart.
+    schedule_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # no DB FK (SQLite cannot drop one); deleting a schedule detaches its printers
+    schedule_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    schedule_last_event_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     lifetime_job_count: Mapped[int] = mapped_column(Integer, default=0)
     lifetime_print_seconds: Mapped[int] = mapped_column(Integer, default=0)
     # Per-printer override of the shop-wide machine rate ($ per hour of print time); null = use the shop rate.
@@ -55,7 +64,7 @@ class Printer(Base):
     preferred_slicer_plugin_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # This printer's slicer setting overrides ({curated key: value}, e.g. brim type); the job's overrides and the project file's own
     # preset changes win over them (services/slice_overrides). NULL = none.
-    slice_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    slice_overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # BIZ-358: the process preset a "Printer default" job config (print_profile == "") slices with; NULL = none set.
     default_process_profile: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     # BIZ-358: takes jobs in any loaded colour but never a multicolour one (filament_map of 2+ colours).
@@ -138,7 +147,7 @@ class FileMachineEligibility(Base):
     __table_args__ = (UniqueConstraint("file_id", "model_uuid"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    file_id: Mapped[int] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
+    file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
     model_uuid: Mapped[str] = mapped_column(ForeignKey("printer_models.id"), index=True)
     source: Mapped[str] = mapped_column(String(16), default="manual")
 
@@ -146,7 +155,7 @@ class FileMachineEligibility(Base):
 class UploadedFile(Base):
     __tablename__ = "uploaded_files"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[FileId] = mapped_column(primary_key=True)
     original_filename: Mapped[str] = mapped_column(String(512))
     # Legacy only: an absolute filesystem path, kept solely so migrate_legacy_uploads()
     # can locate pre-library-index rows (relative_path == "") that predate it. Never
@@ -155,7 +164,7 @@ class UploadedFile(Base):
     # root differs between local dev and the container and a persisted absolute path
     # from one is not valid in the other.
     stored_path: Mapped[str] = mapped_column(String(1024), default="")
-    plates: Mapped[list] = mapped_column(JSON, default=list)
+    plates: Mapped[list[Any]] = mapped_column(JSON, default=list)
     uploaded_at: Mapped[str] = mapped_column(String(32))
     # Library index fields (filesystem is the source of truth; these cache it).
     relative_path: Mapped[str] = mapped_column(String(1024), default="")
@@ -180,18 +189,19 @@ class SlicedVersion(Base):
     # Never reuse an id: jobs.sliced_version_id must not silently start pointing at a newer, unrelated version.
     __table_args__ = {"sqlite_autoincrement": True}
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    file_id: Mapped[int] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), unique=True)
-    source_file_id: Mapped[Optional[int]] = mapped_column(
+    id: Mapped[SlicedVersionId] = mapped_column(primary_key=True)
+    file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), unique=True)
+    source_file_id: Mapped[Optional[FileId]] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True, index=True)
     source_content_hash: Mapped[str] = mapped_column(String(64), default="")
     plate_number: Mapped[int] = mapped_column(Integer, default=1)
     machine_preset: Mapped[str] = mapped_column(String(255))
     process_preset: Mapped[str] = mapped_column(String(512))
-    filament_presets: Mapped[list] = mapped_column(JSON, default=list)
-    extra_config: Mapped[dict] = mapped_column(JSON, default=dict)
+    filament_presets: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    nozzle_sizes_mm: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    extra_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     tool_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     artifact_kind: Mapped[str] = mapped_column(String(16))   # gcode | gcode_3mf
     cache_key: Mapped[str] = mapped_column(String(64), index=True)
     provider_plugin_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
@@ -201,7 +211,7 @@ class SlicedVersion(Base):
     filament_color: Mapped[str] = mapped_column(String(20), default="any")
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     created_from_job_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # plain int: jobs get deleted
     created_at: Mapped[str] = mapped_column(String(32))
 
@@ -209,7 +219,7 @@ class SlicedVersion(Base):
 class Tag(Base):
     __tablename__ = "tags"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[TagId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     color: Mapped[str] = mapped_column(String(20), default="#64748b")
     category: Mapped[str] = mapped_column(String(50), default="")
@@ -219,10 +229,10 @@ class Tag(Base):
 class FileTag(Base):
     __tablename__ = "file_tags"
 
-    file_id: Mapped[int] = mapped_column(
+    file_id: Mapped[FileId] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="CASCADE"), primary_key=True
     )
-    tag_id: Mapped[int] = mapped_column(
+    tag_id: Mapped[TagId] = mapped_column(
         ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True
     )
 
@@ -230,14 +240,14 @@ class FileTag(Base):
 class Order(Base):
     __tablename__ = "orders"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[OrderId] = mapped_column(primary_key=True)
     order_type: Mapped[str] = mapped_column(String(20))  # "customer" | "internal"
     customer: Mapped[str] = mapped_column(String(255))
     title: Mapped[str] = mapped_column(String(255))
     due_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     on_hold: Mapped[bool] = mapped_column(Boolean, default=False)
-    parts: Mapped[list] = mapped_column(JSON, default=list)
+    parts: Mapped[list[Any]] = mapped_column(JSON, default=list)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
     # Payment tracking, for future profit/loss reporting.
@@ -247,38 +257,39 @@ class Order(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
-    min_bed_mm: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    printer_preference: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    printer_preference: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    planned_printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # BIZ-397: fleet timeline plan (no DB FK)
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     # Never reuse an id: events, webhooks and logs name a job by it (v054).
     __table_args__ = {"sqlite_autoincrement": True}
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    uploaded_file_id: Mapped[int] = mapped_column(ForeignKey("uploaded_files.id"))
+    id: Mapped[JobId] = mapped_column(primary_key=True)
+    uploaded_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id"))
     plate_number: Mapped[int] = mapped_column(default=1)
-    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
-    assigned_printer_id: Mapped[Optional[int]] = mapped_column(ForeignKey("printers.id"), nullable=True)
+    order_id: Mapped[Optional[OrderId]] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    assigned_printer_id: Mapped[Optional[PrinterId]] = mapped_column(ForeignKey("printers.id"), nullable=True)
     queue_position: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="queued")
-    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[JobStatus] = mapped_column(String(20), default=JobStatus.QUEUED)
+    project_id: Mapped[Optional[ProjectId]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     block_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Printer id -> all unmatched model filament numbers, captured by the fleet-wide block sweep.
-    unmatched_filaments: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    unmatched_filaments: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # The user confirmed sending a pre-sliced file whose machine eligibility is unknown (BIZ-263).
     eligibility_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
     completed_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     outcome: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     project_item_quantities: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # BIZ-362: the pool (print group) this plate was packed from at claim time; plain int, no FK (the group may be deleted).
-    pool_group_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    pool_group_id: Mapped[Optional[GroupId]] = mapped_column(Integer, nullable=True, index=True)
     # --- Actual values (set at production slice time, before GcodeFile deleted) ---
     actual_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     actual_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    actual_filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    actual_filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     deduction_skipped: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     # Why filament usage was not recorded for this job (inventory tracking suspended / no starting weight); null otherwise.
     deduction_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -287,11 +298,11 @@ class Job(Base):
     maintenance_accrued: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # --- Estimate values (set after background test slice) ---
     estimate_token: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    estimate_status: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    estimate_status: Mapped[Optional[EstimateStatus]] = mapped_column(String(20), nullable=True)
     estimate_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     estimate_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    estimate_filament_breakdown: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
-    estimate_preset_label: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    estimate_filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    estimate_preset_label: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # Manually-entered cost of the filament used for this job, for profit/loss reporting.
     filament_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # The printer this job actually ran on. Unlike assigned_printer_id it survives failure/cancel, so fleet
@@ -309,18 +320,26 @@ class Job(Base):
     # The cached version this job prints / printed. Plain int (an FK column can't be dropped by SQLite's ALTER, so
     # v033 couldn't be rolled back); safe because sliced_versions never reuses an id (AUTOINCREMENT) — a deleted
     # version leaves a pointer that resolves to nothing, never to a newer, unrelated version.
-    sliced_version_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    sliced_version_id: Mapped[Optional[SlicedVersionId]] = mapped_column(Integer, nullable=True)
     # Latest cache decision + save outcome, for debugging (shape: services/slice_cache.py).
-    slice_cache_info: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    slice_cache_info: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    # --- Plate closeout (BIZ-404) ---
+    # The printed plate's object labels + footprints, copied from its GcodeFile at print start (geometry only: nothing
+    # links an object to a part). Labels skipped during the print (BIZ-396). The closeout the operator recorded:
+    # {"objects": {label: {"state": "failed"|"not_printed", "project_item_id", "skipped"}}, "whole_plate_failed",
+    #  "snapshot": bool, "at"} (services/print_results.py).
+    plate_objects: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    skipped_objects: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    plate_closeout: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class JobPrinterConfig(Base):
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     __tablename__ = "job_printer_configs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id"))
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id"))
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id"))
     print_profile: Mapped[str] = mapped_column(String(512))
     filament_profile: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     filament_id: Mapped[Optional[int]] = mapped_column(nullable=True)
@@ -337,10 +356,11 @@ class JobPrinterConfig(Base):
     ask_subtype: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ask_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     tool_index: Mapped[Optional[int]] = mapped_column(nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     # The slots chosen at claim time (`[{model_filament, slot}]`, filament_matching.SlotUse): slicing, the print and the spool
     # deduction all follow this plan instead of re-matching a slot list that may have changed since.
-    slot_plan: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    slot_plan: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    topology_revision: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     slice_failed: Mapped[bool] = mapped_column(Boolean, default=False)
     slice_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Set when this row was materialized from a JobModelTarget ("any printer of this model"); null = explicit pick.
@@ -357,14 +377,14 @@ class JobPrinterConfig(Base):
 
 
 class JobModelTarget(Base):
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     """A job eligible on *any* printer of the model `model_uuid` (BIZ-294; was keyed by the printers' machine profile). The queue
     engine materializes it into per-printer `JobPrinterConfig` rows (services/model_targets.py), so everything
     downstream keeps looking configs up by (job, printer). Slot-specific asks (tool_index) don't apply here."""
     __tablename__ = "job_model_targets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     # NULL = "Any printer" (BIZ-357): every printer, including ones with no registry model and ones added later.
     model_uuid: Mapped[Optional[str]] = mapped_column(ForeignKey("printer_models.id"), index=True, nullable=True)
     print_profile: Mapped[str] = mapped_column(String(512))
@@ -380,21 +400,23 @@ class JobModelTarget(Base):
     ask_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ask_subtype: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ask_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
 
 
 class GcodeFile(Base):
     __tablename__ = "gcode_files"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id"))
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id"))
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id"))
     path: Mapped[str] = mapped_column(String(1024))
     filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # The slicing-cache key inputs this artifact was sliced from (slice_cache.CacheKeyInputs.as_dict; null for a
     # pre-sliced file or an uncacheable source) — so a job flagged "save" after slicing can still be saved (BIZ-192).
-    slice_inputs: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    slice_inputs: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    # BIZ-404: the plate's object labels + footprints (+ bed), PlateObjects.to_json(); null when the artifact has none.
+    plate_objects: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class QueueConfig(Base):
@@ -433,6 +455,8 @@ class QueueConfig(Base):
     # Slicing cache (BIZ-191): True = automatic reuse reslices a cached version whose presets/slicer changed since it
     # was sliced; False = it is still printed (flagged stale), pinning a known-good print across profile updates.
     slice_cache_use_latest_settings: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # BIZ-403: IANA timezone for availability schedules and priority timeblocks (was the server-local clock).
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
 
 
 class CostConfig(Base):
@@ -462,15 +486,15 @@ class SpoolmanConfig(Base):
     # Low-inventory alerts (event `spool.low`): grams below which a spool alerts. A per-filament override
     # ({spoolman filament id (str): grams}) wins over the default; neither set = no alerts.
     low_stock_default_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    low_stock_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    low_stock_overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # Spool ids already alerted while below their threshold, so each drop alerts once (cleared on refill).
-    low_stock_alerted: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    low_stock_alerted: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
 
 
 class Customer(Base):
     __tablename__ = "customers"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[CustomerId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
@@ -487,7 +511,7 @@ PROJECT_STAGES = ("draft", "planning", "queued")
 class Project(Base):
     __tablename__ = "projects"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[ProjectId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
     customer: Mapped[str] = mapped_column(String(255), default="")
     order_type: Mapped[str] = mapped_column(String(20), default="internal")  # "customer" | "internal"
@@ -497,10 +521,10 @@ class Project(Base):
     machine_uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     process_uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    result_file_id: Mapped[Optional[int]] = mapped_column(
+    result_file_id: Mapped[Optional[FileId]] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True
     )
-    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    order_id: Mapped[Optional[OrderId]] = mapped_column(ForeignKey("orders.id"), nullable=True)
     source_app: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     source_user: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     source_layout_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -521,7 +545,7 @@ class Project(Base):
     # When the customer accepted the shown quote; cleared if the price changes afterwards.
     quote_accepted_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     stage: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
-    customer_id: Mapped[Optional[int]] = mapped_column(
+    customer_id: Mapped[Optional[CustomerId]] = mapped_column(
         ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
     )
     # Set by migration v032 when this project was created from a legacy customer order (provenance; plain int).
@@ -536,15 +560,15 @@ class Project(Base):
 
 class ProjectItem(Base):
     __tablename__ = "project_items"
-    min_bed_mm: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(
+    id: Mapped[ProjectItemId] = mapped_column(primary_key=True)
+    project_id: Mapped[ProjectId] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE")
     )
-    file_id: Mapped[int] = mapped_column(
+    file_id: Mapped[FileId] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="RESTRICT")
     )
     quantity: Mapped[int] = mapped_column(Integer, default=1)
@@ -577,7 +601,7 @@ class ProjectItem(Base):
     # The print group this item belongs to (BIZ-360); NULL only transiently (an item is always put in the Default Group). Plain
     # integer, no FK (like job_printer_configs.model_target_id): SQLite can't DROP a column a foreign key names, and deleting a
     # group moves its items to the Default Group explicitly.
-    group_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    group_id: Mapped[Optional[GroupId]] = mapped_column(Integer, nullable=True, index=True)
 
 
 class PartSize(Base):
@@ -598,7 +622,7 @@ class PartWaiver(Base):
     __table_args__ = (UniqueConstraint("printer_id", "part_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
     part_key: Mapped[str] = mapped_column(String(160))
     file_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)       # for display; the key is what matches
     failures: Mapped[int] = mapped_column(Integer, default=0)
@@ -609,14 +633,14 @@ class PartWaiver(Base):
 
 
 class ProjectGroup(Base):
-    printer_preference: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    printer_preference: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     """An ordered print group of a project (BIZ-360): which printers take its jobs (`targets`), the bed envelope it packs for, and
     the colour rule. Exactly one per project is the Default Group (renamable, never deleted; new items land in it)."""
     __tablename__ = "project_groups"
     __table_args__ = (Index("ux_project_groups_one_default", "project_id", unique=True, sqlite_where=text("is_default = 1")),)
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    id: Mapped[GroupId] = mapped_column(primary_key=True)
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
@@ -631,20 +655,20 @@ class ProjectGroup(Base):
     max_parts: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     queue_position: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     # Process intent for future generated/claimed jobs, copied into each job at creation.
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class ProjectGroupTarget(Base):
-    overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     filament_profile: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    filament_map: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    filament_map: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     """One eligibility entry of a group: `target_key` is the shared selection key (`<printer id>`, `model:<uuid>`, `any`) and
     `process_profile` the process preset its jobs slice with ("" = the printer's own default, BIZ-358)."""
     __tablename__ = "project_group_targets"
     __table_args__ = (UniqueConstraint("group_id", "target_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    group_id: Mapped[int] = mapped_column(ForeignKey("project_groups.id", ondelete="CASCADE"), index=True)
+    group_id: Mapped[GroupId] = mapped_column(ForeignKey("project_groups.id", ondelete="CASCADE"), index=True)
     target_key: Mapped[str] = mapped_column(String(64))
     process_profile: Mapped[str] = mapped_column(String(512), default="", server_default="")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -656,7 +680,7 @@ class WebhookConfig(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     secret: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
-    events: Mapped[list] = mapped_column(JSON, default=list)
+    events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
 
 class NotificationConfig(Base):
@@ -668,11 +692,11 @@ class NotificationConfig(Base):
     ntfy_server_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     ntfy_topic: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     ntfy_priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    ntfy_events: Mapped[list] = mapped_column(JSON, default=list)
+    ntfy_events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
     discord_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     discord_webhook_url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
-    discord_events: Mapped[list] = mapped_column(JSON, default=list)
+    discord_events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
     email_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     email_host: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -680,15 +704,15 @@ class NotificationConfig(Base):
     email_username: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     email_password: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     email_from_addr: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    email_to_addrs: Mapped[list] = mapped_column(JSON, default=list)
-    email_events: Mapped[list] = mapped_column(JSON, default=list)
+    email_to_addrs: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    email_events: Mapped[list[Any]] = mapped_column(JSON, default=list)
 
 
 class ProjectLink(Base):
     __tablename__ = "project_links"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     url: Mapped[str] = mapped_column(String(2048))
     label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -703,8 +727,8 @@ class ProjectPayment(Base):
     `payment_status` are derived from these rows (see services/payments.py)."""
     __tablename__ = "project_payments"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    id: Mapped[PaymentId] = mapped_column(primary_key=True)
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     amount: Mapped[float] = mapped_column(Float)
     received_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD — the day the money arrived
     method: Mapped[str] = mapped_column(String(20), default="other", server_default="other")
@@ -717,7 +741,7 @@ class ProjectLabor(Base):
     __tablename__ = "project_labor"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     minutes: Mapped[int] = mapped_column(Integer)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     logged_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
@@ -730,7 +754,7 @@ class ProjectPart(Base):
     __tablename__ = "project_parts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(255))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     allocated: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -744,15 +768,23 @@ class JobItemFailure(Base):
     __tablename__ = "job_item_failures"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
-    project_item_id: Mapped[int] = mapped_column(ForeignKey("project_items.id", ondelete="CASCADE"))
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    project_item_id: Mapped[ProjectItemId] = mapped_column(ForeignKey("project_items.id", ondelete="CASCADE"))
     quantity_failed: Mapped[int] = mapped_column(Integer)
     quantity_on_plate: Mapped[int] = mapped_column(Integer)
     # BIZ-364 failure log: the printer it printed on (plain int: a deleted printer keeps its history), when it was reported, and
-    # what happened to the failed parts: "requeued" | "held" | "reprinted" | "dropped" (NULL = a plain outcome review).
+    # what happened to the failed parts: "requeued" | "held" | "reprinted" | "dropped" | "moved" (NULL = a plain outcome review).
     printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     resolution: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    # GH #227: failed quantity recorded as "requeued" but not yet repacked (0 once its replacement jobs are queued or it is
+    # held). Committed with the results; each repacked pack decrements it in the transaction that queues the pack's jobs.
+    requeue_pending: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # BIZ-404: parts marked "did not print" at closeout. Requeued like failures but never counted as one (retry limit,
+    # waivers and the failure log all filter on quantity_failed).
+    quantity_not_printed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # BIZ-353: the project held parts were moved to ("Create project from held parts"); resolution "moved". No FK: history stays.
+    moved_to_project_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class MaintenanceItem(Base):
@@ -786,7 +818,7 @@ class PrinterMaintenanceState(Base):
     __table_args__ = (UniqueConstraint("printer_id", "maintenance_item_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"))
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"))
     maintenance_item_id: Mapped[int] = mapped_column(
         ForeignKey("maintenance_items.id", ondelete="CASCADE")
     )
@@ -803,14 +835,14 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(255))
     key_prefix: Mapped[str] = mapped_column(String(16), index=True)
     key_hash: Mapped[str] = mapped_column(String(64))  # sha256 hex digest, 64 chars
-    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    scopes: Mapped[list[Any]] = mapped_column(JSON, default=list)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[str] = mapped_column(String(32))
     last_used_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     revoked_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     expires_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     # Set for customer login sessions; NULL for staff/integration API keys.
-    customer_id: Mapped[Optional[int]] = mapped_column(
+    customer_id: Mapped[Optional[CustomerId]] = mapped_column(
         ForeignKey("customers.id", ondelete="CASCADE"), nullable=True
     )
     # True for admin login sessions: hidden from the key list, revoked on admin password change.
@@ -841,7 +873,7 @@ class PrinterAlarm(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    printer_id: Mapped[int] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"), index=True)
     code: Mapped[str] = mapped_column(String(80))
     severity: Mapped[str] = mapped_column(String(10))            # info | warning | error | fatal
     message: Mapped[str] = mapped_column(Text)
@@ -859,9 +891,9 @@ class PluginConfig(Base):
 
     plugin_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    settings: Mapped[dict] = mapped_column(JSON, default=dict)
-    secrets: Mapped[dict] = mapped_column(JSON, default=dict)
-    state: Mapped[dict] = mapped_column(JSON, default=dict)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    secrets: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     updated_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
 
 
@@ -915,7 +947,7 @@ class AuditLog(Base):
     actor: Mapped[str] = mapped_column(String(64))
     action: Mapped[str] = mapped_column(String(64))
     target: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class InventoryConfig(Base):
@@ -925,8 +957,8 @@ class InventoryConfig(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     deduct_on_complete: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     low_stock_default_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    low_stock_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)     # {"spoolman:3": 40.0}
-    low_stock_alerted: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)       # ["spoolman:7"]
+    low_stock_overrides: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)     # {"spoolman:3": 40.0}
+    low_stock_alerted: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)       # ["spoolman:7"]
 
 
 class JobSpoolSnapshot(Base):
@@ -936,7 +968,7 @@ class JobSpoolSnapshot(Base):
     __table_args__ = (UniqueConstraint("job_id", "attempt_id", "provider", "spool_ref", name="ux_job_spool_snapshots"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     # BIZ-366 v2: the physical print attempt (filament_usage_context.attempt_id); '' = written before attempts existed (v066).
     attempt_id: Mapped[str] = mapped_column(String(200), default="", server_default="")
     printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -990,7 +1022,7 @@ class InventoryCache(Base):
 
     provider: Mapped[str] = mapped_column(String(64), primary_key=True)
     kind: Mapped[str] = mapped_column(String(16), primary_key=True)          # spools | materials
-    payload: Mapped[list] = mapped_column(JSON)
+    payload: Mapped[list[Any]] = mapped_column(JSON)
     fetched_at: Mapped[str] = mapped_column(String(32))
 
 
@@ -1006,7 +1038,7 @@ class EventOutbox(Base):
     schema_version: Mapped[int] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(String(64))
     occurred_at: Mapped[str] = mapped_column(String(32))
-    envelope: Mapped[dict] = mapped_column(JSON)
+    envelope: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[str] = mapped_column(String(32))
 
 
@@ -1038,7 +1070,7 @@ class WebhookDestination(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     secret: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
-    events: Mapped[list] = mapped_column(JSON, default=list)
+    events: Mapped[list[Any]] = mapped_column(JSON, default=list)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
@@ -1060,8 +1092,10 @@ class IdempotencyKey(Base):
     request_hash: Mapped[str] = mapped_column(String(64))
     state: Mapped[str] = mapped_column(String(12), default="in_progress", server_default="in_progress")   # in_progress | done | partial
     status_code: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    response: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    response: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
+    # GH #246: the request that holds an in-progress claim (a takeover replaces it); only that request may finish it.
+    claim_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
 
     __table_args__ = (UniqueConstraint("scope", "key", name="ux_idempotency_scope_key"),)
 
@@ -1073,7 +1107,7 @@ class JobDetail(Base):
     __table_args__ = (UniqueConstraint("job_id", "field", "origin", name="ux_job_details"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     field: Mapped[str] = mapped_column(String(64))
     origin: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12), default="ok", server_default="ok")
@@ -1090,11 +1124,11 @@ class LibraryCatalogEntry(Base):
     provider_plugin_id: Mapped[str] = mapped_column(String(64), index=True)
     source_file_id: Mapped[str] = mapped_column(String(1024))
     source_url: Mapped[str] = mapped_column(String(2048), unique=True)
-    descriptor: Mapped[dict] = mapped_column(JSON)
+    descriptor: Mapped[dict[str, Any]] = mapped_column(JSON)
     last_seen_sweep: Mapped[str] = mapped_column(String(36))
     missing: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     updated_at: Mapped[str] = mapped_column(String(40))
-    cached_file_id: Mapped[Optional[int]] = mapped_column(ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True)
+    cached_file_id: Mapped[Optional[FileId]] = mapped_column(ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True)
 
 
 class LibraryCatalogSyncLease(Base):
@@ -1107,10 +1141,10 @@ class LibraryCatalogSyncLease(Base):
 class LibrarySourceRevision(Base):
     """Immutable source attribution for a materialized local file revision."""
     __tablename__ = 'library_source_revisions'
-    file_id: Mapped[int] = mapped_column(ForeignKey('uploaded_files.id', ondelete='CASCADE'), primary_key=True)
+    file_id: Mapped[FileId] = mapped_column(ForeignKey('uploaded_files.id', ondelete='CASCADE'), primary_key=True)
     entry_id: Mapped[str] = mapped_column(ForeignKey('library_catalog_entries.id', ondelete='CASCADE'), index=True)
     revision: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
-    descriptor: Mapped[dict] = mapped_column(JSON)
+    descriptor: Mapped[dict[str, Any]] = mapped_column(JSON)
     downloaded_at: Mapped[str] = mapped_column(String(40))
 
 
@@ -1119,3 +1153,31 @@ class LibraryCatalogSchedule(Base):
     __tablename__ = 'library_catalog_schedules'
     provider_plugin_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     next_due_at: Mapped[float] = mapped_column(Float)
+
+
+class Timeblock(Base):
+    """A recurring priority window (BIZ-402), fleet-wide: on each listed weekday (0 = Monday) from `start_time` to `end_time`
+    ("HH:MM", server-local clock like quiet hours; end <= start wraps past midnight into the next day) the queue claims jobs
+    estimated at `long_job_minutes` or more ahead of queue order. Short jobs are deprioritized, never blocked."""
+    __tablename__ = "timeblocks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    days: Mapped[list[Any]] = mapped_column(JSON)
+    start_time: Mapped[str] = mapped_column(String(5))
+    end_time: Mapped[str] = mapped_column(String(5))
+    long_job_minutes: Mapped[int] = mapped_column(Integer, default=240, server_default="240")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    created_at: Mapped[str] = mapped_column(String(32))
+
+
+class AvailabilitySchedule(Base):
+    """A daily window (Themis timezone; end < start wraps midnight) in which assigned printers take queue work (BIZ-403). Its
+    start/end are events that switch each assigned printer's queue processing on/off once (services/schedules.py)."""
+    __tablename__ = "availability_schedules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    start_time: Mapped[str] = mapped_column(String(5))
+    end_time: Mapped[str] = mapped_column(String(5))
+    created_at: Mapped[str] = mapped_column(String(32))

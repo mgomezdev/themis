@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchPrinters, type ApiPrinter } from '../api/printers';
 import { ANY_KEY, isModelKey, modelGroups, modelKey, modelLabelOf, modelUuidOf, printersOfKey } from './ModelTargets';
+import type { PrinterId } from '../api/ids';
 
 /**
  * Which printers may take work (BIZ-357), shared by New Job, Edit Job and the project generate step. Only the chosen entries
@@ -68,10 +69,10 @@ export function PrinterTargetPicker({ printers, selected, onToggle }: {
             <MenuItem label="Any printer" hint="every printer, including ones added later"
                       disabled={anyChosen} onPick={() => pick(ANY_KEY)} />
           )}
-          {groups.filter(([, members]) => hit(`Any ${members[0].model_label ?? ''}`)).map(([uuid, members]) => {
+          {groups.filter(([, members]) => hit(`Any ${members[0]!.model_label ?? ''}`)).map(([uuid, members]) => {
             const key = modelKey(uuid);
             return (
-              <MenuItem key={key} label={`Any ${members[0].model_label ?? 'printer of this model'}`}
+              <MenuItem key={key} label={`Any ${members[0]!.model_label ?? 'printer of this model'}`}
                         hint={`${members.length} printer${members.length === 1 ? '' : 's'} now`}
                         disabled={anyChosen || selected.includes(key)} onPick={() => pick(key)} />
             );
@@ -124,7 +125,7 @@ export function splitTargets(keys: string[]): { printerIds: number[]; modelUuids
 }
 
 /** Ids of the printers a selection covers right now (e.g. to offer only presets they all support). */
-export const coveredPrinterIds = (keys: string[], printers: ApiPrinter[]): number[] =>
+export const coveredPrinterIds = (keys: string[], printers: ApiPrinter[]): PrinterId[] =>
   [...new Set(keys.flatMap(k => printersOfKey(k, printers).map(p => p.id)))];
 
 /** The bed a project is packed for: the smallest among the printers the selection covers (projects pack for every one of them). */

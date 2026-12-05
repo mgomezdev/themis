@@ -45,7 +45,7 @@ describe('CapabilitiesPage', () => {
       [PUT]: { capability: 'inventory.filament', plugin_id: 'local_inventory', explicit: true } });
     render(<CapabilitiesPage />);
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Filament inventory provider' }), 'local_inventory');
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: 'local_inventory' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: 'local_inventory' }));
     await waitFor(() => expect(api.to('GET', '/api/v1/capabilities').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -54,7 +54,7 @@ describe('CapabilitiesPage', () => {
       [PUT]: { capability: 'inventory.filament', plugin_id: null, explicit: true } });
     render(<CapabilitiesPage />);
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Filament inventory provider' }), '');
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: null }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: null }));
   });
 
   it('shows the server error text when the change is rejected', async () => {
@@ -103,12 +103,12 @@ describe('CapabilitiesPage', () => {
     expect([...archive.querySelectorAll('option')].map(o => o.textContent)).toEqual(['Capability default', 'Archive converter']);
     await userEvent.selectOptions(archive, 'archive');
     await waitFor(() => expect(archive).toHaveValue('archive'));
-    expect(api.to('PUT', `${path}/routes/stl/gcode_3mf`)[0].body).toEqual({ provider_plugin_id: 'archive' });
+    expect(api.to('PUT', `${path}/routes/stl/gcode_3mf`)[0]!.body).toEqual({ provider_plugin_id: 'archive' });
     expect(screen.getByRole('combobox', { name: '.stl → .gcode' })).toHaveValue('');
 
     await userEvent.click(screen.getByText('Brand preferences'));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Preferred converter for Bambu Lab' }), 'archive');
-    await waitFor(() => expect(api.to('PUT', `${path}/brands/bambu`)[0].body).toEqual({ provider_plugin_id: 'archive' }));
+    await waitFor(() => expect(api.to('PUT', `${path}/brands/bambu`)[0]!.body).toEqual({ provider_plugin_id: 'archive' }));
   });
 
   describe('resolution modes (BIZ-250)', () => {

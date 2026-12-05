@@ -14,7 +14,7 @@ export function TempChart({ history, windowMs }: { history: TempSample[]; window
   if (history.length < 2 || shown.length === 0) {
     return <div className="small muted" data-testid="temp-chart-empty">Collecting temperature data…</div>;
   }
-  const end = history[history.length - 1].t;
+  const end = history[history.length - 1]!.t;
   const start = end - windowMs;
   const max = Math.max(50, ...history.flatMap(h => shown.map(s => h[s.key] ?? 0)));
   const x = (t: number) => PAD + ((t - start) / windowMs) * (W - PAD - 6);
@@ -36,7 +36,7 @@ export function TempChart({ history, windowMs }: { history: TempSample[]; window
       </svg>
       <div className="row gap-3 tiny muted" style={{ marginTop: 4 }}>
         {shown.map(s => (
-          <span key={s.key}><span style={{ color: s.color }}>●</span> {s.label} {history[history.length - 1][s.key]?.toFixed(0)}°C</span>
+          <span key={s.key}><span style={{ color: s.color }}>●</span> {s.label} {history[history.length - 1]![s.key]?.toFixed(0)}°C</span>
         ))}
         <span style={{ marginLeft: 'auto' }}>last {Math.round(windowMs / 60000)} min</span>
       </div>

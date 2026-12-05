@@ -669,6 +669,23 @@ async def test_a_printer_whose_queue_is_already_off_is_left_alone(client, create
     notify.assert_not_awaited()
 
 
+async def test_a_failure_after_the_schedule_switched_the_queue_off_still_pauses_it(
+        client, create_printer, create_job, session_factory, notify):
+    from app.models import AvailabilitySchedule, Printer
+    from app.services import schedules
+    await _set_queue(client, pause_after_failed_prints=1)
+    a = await create_printer(name="A")
+    async with session_factory() as s:
+        s.add(AvailabilitySchedule(id=1, name="Day shift", start_time="08:00", end_time="18:00", created_at="t"))
+        p = await s.get(Printer, a)
+        p.schedule_id, p.queue_on, p.queue_paused_reason = 1, False, f"{schedules.OFF_SCHEDULE_PREFIX}: Day shift"
+        await s.commit()
+    qe = await _engine_for(session_factory, a)
+    await _end_print(client, session_factory, create_job, qe, a, "failed")          # the print outlived the window
+    assert await _printer_state(client, a) == (False, "1 prints failed in a row")    # a safety pause: start events leave it off
+    notify.assert_awaited_once()
+
+
 async def test_switching_the_queue_back_on_resumes_a_paused_printer_and_the_count(
         client, create_printer, create_job, session_factory, notify):
     a = await create_printer(name="A")

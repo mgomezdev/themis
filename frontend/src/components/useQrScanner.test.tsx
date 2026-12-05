@@ -14,7 +14,7 @@ function stubCamera(codes: string[][]) {
   const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [t] });
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
   const frames = [...codes];
-  window.BarcodeDetector = class { detect = vi.fn(async () => (frames.shift() ?? []).map(rawValue => ({ rawValue }))); } as never;
+  window.BarcodeDetector = class { detect = vi.fn(() => Promise.resolve((frames.shift() ?? []).map(rawValue => ({ rawValue })))); };
   HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
   return { t, getUserMedia };
 }
@@ -30,7 +30,7 @@ describe('useQrScanner', () => {
 
   it('reports each distinct code once, and releases the camera when deactivated', async () => {
     const { t, getUserMedia } = stubCamera([['a'], ['a'], ['b'], []]);
-    const onCode = vi.fn();
+    const onCode = vi.fn<(text: string) => void>();
     const { rerender } = render(<Probe active onCode={onCode} />);
 
     await waitFor(() => expect(onCode).toHaveBeenCalledTimes(2), { timeout: 2000 });
@@ -44,7 +44,7 @@ describe('useQrScanner', () => {
   it('explains a denied camera permission', async () => {
     const err = Object.assign(new Error('no'), { name: 'NotAllowedError' });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockRejectedValue(err) } });
-    window.BarcodeDetector = class { detect = vi.fn(); } as never;
+    window.BarcodeDetector = class { detect = vi.fn(); };
     render(<Probe active onCode={vi.fn()} />);
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/permission was denied/);

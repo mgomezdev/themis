@@ -1,11 +1,12 @@
 """Store format-pair defaults and brand-level converter preferences."""
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 80
 name = "print_conversion_defaults"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS print_conversion_defaults (
             input_kind VARCHAR(24) NOT NULL, output_kind VARCHAR(24) NOT NULL,
@@ -19,6 +20,6 @@ async def up(conn) -> None:
     """))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS brand_conversion_preferences"))
     await conn.execute(text("DROP TABLE IF EXISTS print_conversion_defaults"))

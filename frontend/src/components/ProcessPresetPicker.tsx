@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getPrinterProfiles } from '../api/queue';
+import type { PrinterId } from '../api/ids';
 
 /** OrcaSlicer process preset picker for the project generate step. Offers only
  * presets compatible with every selected eligible printer, since generate_project
  * applies a single process_preset across all of them. Empty = each printer's own
  * default process profile (BIZ-358). */
 export function ProcessPresetPicker({ printerIds, value, onChange }: {
-  printerIds: number[];
+  printerIds: PrinterId[];
   value: string | null;
   onChange: (v: string | null) => void;
 }) {
@@ -16,13 +17,13 @@ export function ProcessPresetPicker({ printerIds, value, onChange }: {
   useEffect(() => {
     if (printerIds.length === 0) { setProfiles([]); return; }
     let alive = true;
-    Promise.all(
+    void Promise.all(
       printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))),
     ).then(results => {
       if (!alive) return;
       const sets = results.map(r => new Set(r.print_profiles));
       const common = sets.length
-        ? [...sets[0]].filter(name => sets.every(s => s.has(name))).sort()
+        ? [...sets[0]!].filter(name => sets.every(s => s.has(name))).sort()
         : [];
       setProfiles(common);
     });

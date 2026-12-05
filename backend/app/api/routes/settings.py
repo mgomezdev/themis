@@ -7,24 +7,30 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ...services import printer_ownership
+from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
 from ...auth import require_scope
 from ...database import get_session
-from ...models import BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig
-from ...services import printer_setup, slicer_profiles, webhook_service
+from ...models import AvailabilitySchedule, BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
+from ...services import printer_setup, schedules, slicer_profiles, webhook_service
 from ...services import printer_model_registry as model_registry
 from ...services import catalog_service
 from ...services.inventory import refs as inventory_refs
 from ...services.printer_client_factory import client_class
 from ...services.printer_identity import IdentityError, LEGACY_IDENTITY, resolve_legacy
 from ...services.printer_manager import printer_manager
+from ...services.scheduling import parse_hhmm
+from ...services.queue_engine import queue_engine
 from ...plugins import get_plugin
 from ...services.print_artifacts import MODEL_INPUTS, PRINT_OUTPUTS
 from ...services.providers.contract import ArtifactKind, InputKind
 from ...services.providers.slicing import enabled_provider_ids, gcode_producer_for
+from ...ids import PrinterId
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -36,7 +42,7 @@ class ConversionProviderChoice(BaseModel):
 
 
 @router.get("/print-conversion", summary="List print conversion defaults and available services",
-            dependencies=[Depends(require_scope("settings:read"))])
+            response_model=PrintConversionOut, dependencies=[Depends(require_scope("settings:read"))])
 async def get_print_conversion(session: AsyncSession = Depends(get_session)) -> dict:
     defaults = {(r.input_kind, r.output_kind): r.provider_plugin_id
                 for r in (await session.execute(select(PrintConversionDefault))).scalars()}
@@ -49,6 +55,8 @@ async def get_print_conversion(session: AsyncSession = Depends(get_session)) -> 
     providers = []
     for plugin_id in enabled_provider_ids():
         plugin = get_plugin(plugin_id)
+        if plugin is None:
+            continue
         producer = gcode_producer_for(plugin_id)
         providers.append({"id": plugin_id, "name": plugin.name, "inputs": sorted(producer.accepted_inputs) if producer else [],
                           "outputs": sorted(producer.output_kinds) if producer else []})
@@ -62,7 +70,7 @@ async def get_print_conversion(session: AsyncSession = Depends(get_session)) -> 
 
 
 @router.put("/print-conversion/routes/{input_kind}/{output_kind}", summary="Set the default service for a print format pair",
-            dependencies=[Depends(require_scope("settings:write"))])
+            response_model=ConversionChoiceOut, dependencies=[Depends(require_scope("settings:write"))])
 async def set_conversion_default(input_kind: InputKind, output_kind: ArtifactKind, body: ConversionProviderChoice,
                                  session: AsyncSession = Depends(get_session)) -> dict:
     if input_kind not in MODEL_INPUTS or output_kind not in PRINT_OUTPUTS:
@@ -82,7 +90,7 @@ async def set_conversion_default(input_kind: InputKind, output_kind: ArtifactKin
 
 
 @router.put("/print-conversion/brands/{manufacturer_id}", summary="Set the preferred print conversion service for a printer brand",
-            dependencies=[Depends(require_scope("settings:write"))])
+            response_model=ConversionChoiceOut, dependencies=[Depends(require_scope("settings:write"))])
 async def set_brand_converter(manufacturer_id: str, body: ConversionProviderChoice,
                               session: AsyncSession = Depends(get_session)) -> dict:
     known = await session.scalar(select(PrinterModelRecord.id).where(
@@ -130,6 +138,8 @@ class QueueConfigOut(BaseModel):
     estimates_enabled: bool
     # Slicing cache (BIZ-191): reslice a cached version whose presets/slicer changed (True) or still print it (False).
     slice_cache_use_latest_settings: bool
+    # IANA zone for availability schedules and priority timeblocks (BIZ-403).
+    timezone: str
 
 
 class QueueConfigIn(BaseModel):
@@ -147,6 +157,14 @@ class QueueConfigIn(BaseModel):
     snapshot_interval_seconds: int | None = None
     estimates_enabled: bool | None = None
     slice_cache_use_latest_settings: bool | None = None
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, v: str | None) -> str | None:
+        if v is not None and not schedules.valid_zone(v):
+            raise ValueError(f"Unknown timezone {v!r}; use an IANA name such as Europe/Berlin")
+        return v
 
 
 class CostConfigModel(BaseModel):
@@ -157,7 +175,7 @@ class CostConfigModel(BaseModel):
 
 @router.get("/costs", response_model=CostConfigModel, summary="Get the shop cost model",
             dependencies=[Depends(require_scope("settings:read"))])
-async def get_cost_config(session: AsyncSession = Depends(get_session)):
+async def get_cost_config(session: AsyncSession = Depends(get_session)) -> CostConfigModel:
     row = await session.get(CostConfig, 1)
     return CostConfigModel(machine_rate_per_hour=row.machine_rate_per_hour if row else 0.0,
                            labour_rate_per_hour=row.labour_rate_per_hour if row else 0.0)
@@ -165,7 +183,7 @@ async def get_cost_config(session: AsyncSession = Depends(get_session)):
 
 @router.put("/costs", response_model=CostConfigModel, summary="Set the shop cost model",
             dependencies=[Depends(require_scope("settings:write"))])
-async def put_cost_config(body: CostConfigModel, session: AsyncSession = Depends(get_session)):
+async def put_cost_config(body: CostConfigModel, session: AsyncSession = Depends(get_session)) -> CostConfigModel:
     """Re-prices every project's machine and labour expenses immediately — past jobs included."""
     row = await session.get(CostConfig, 1)
     if row is None:
@@ -192,7 +210,7 @@ async def _get_or_create_queue(session: AsyncSession) -> QueueConfig:
 
 @router.get("/queue", response_model=QueueConfigOut, summary="Get queue config",
            dependencies=[Depends(require_scope("settings:read"))])
-async def get_queue_config(session: AsyncSession = Depends(get_session)):
+async def get_queue_config(session: AsyncSession = Depends(get_session)) -> QueueConfig:
     """Queue engine settings: poll interval, operator name, snapshot interval, background estimates, and the slicing
     cache's stale-version policy."""
     return await _get_or_create_queue(session)
@@ -203,7 +221,7 @@ async def get_queue_config(session: AsyncSession = Depends(get_session)):
 async def update_queue_config(
     body: QueueConfigIn,
     session: AsyncSession = Depends(get_session),
-):
+) -> QueueConfig:
     """Update one or more queue engine settings. Omitted fields are left unchanged."""
     row = await _get_or_create_queue(session)
     if body.check_interval_minutes is not None:
@@ -239,8 +257,16 @@ async def update_queue_config(
             )
     if body.slice_cache_use_latest_settings is not None:
         row.slice_cache_use_latest_settings = body.slice_cache_use_latest_settings
+    zone_changed = body.timezone is not None and body.timezone != row.timezone
+    if body.timezone is not None and zone_changed:
+        row.timezone = body.timezone
+        # Schedule times now mean another instant: only events after this change fire (none is "caught up" retroactively).
+        await session.execute(update(Printer).where(Printer.schedule_id.is_not(None))
+                              .values(schedule_last_event_at=schedules.utcnow().isoformat()))
     await session.commit()
     await session.refresh(row)
+    if zone_changed:
+        queue_engine.wake()
     return row
 
 
@@ -260,14 +286,14 @@ class WebhookConfigIn(BaseModel):
     events: list[str] | None = None
 
 
-def _webhook_out(row) -> WebhookConfigOut:
-    return WebhookConfigOut(url=row.url if row else None, has_secret=bool(row and row.secret is not None),
+def _webhook_out(row: WebhookDestination | None) -> WebhookConfigOut:
+    return WebhookConfigOut(url=webhook_service.mask_url(row.url) if row else None, has_secret=bool(row and row.secret is not None),
                             events=list(row.events or []) if row else [])
 
 
 @router.get("/webhook", response_model=WebhookConfigOut, summary="Get webhook config",
            dependencies=[Depends(require_scope("settings:read"))])
-async def get_webhook_config(session: AsyncSession = Depends(get_session)):
+async def get_webhook_config(session: AsyncSession = Depends(get_session)) -> WebhookConfigOut:
     """The `default` outbound webhook (see `/api/v1/webhooks` for any number of destinations): endpoint URL, whether an HMAC secret is
     set, and subscribed event types. The secret itself never round-trips - omit `secret` on PUT to leave it unchanged."""
     return _webhook_out(await webhook_service.default_destination(session))
@@ -278,11 +304,15 @@ async def get_webhook_config(session: AsyncSession = Depends(get_session)):
 async def update_webhook_config(
     body: WebhookConfigIn,
     session: AsyncSession = Depends(get_session),
-):
+) -> WebhookConfigOut:
     """Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
     empty string for `secret` clears it."""
     row = await webhook_service.default_destination(session, create=True)
-    if body.url is not None:
+    try:
+        webhook_service.check_url_write(row.url, body.url)
+    except webhook_service.MaskedUrlError as e:
+        raise HTTPException(422, str(e)) from None
+    if body.url is not None and not webhook_service.url_unchanged(row.url, body.url):   # the masked URL echoed back keeps the stored one
         row.url = body.url or None
     if body.secret is not None:
         row.secret = body.secret or None
@@ -347,6 +377,9 @@ async def fleet_backup(
          "is_default": r.is_default}
         for r in await slicer_profiles.mapping_rows(session) if r.model_uuid in models]
 
+    sched_rows = (await session.execute(select(AvailabilitySchedule).order_by(AvailabilitySchedule.id))).scalars().all()
+    sched_names = {s.id: s.name for s in sched_rows}
+
     data = {
         "themis_backup_version": _BACKUP_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -366,14 +399,19 @@ async def fleet_backup(
                 "machine_profile_override": p.machine_profile_override,
                 "preferred_slicer_plugin_id": p.preferred_slicer_plugin_id,
                 "nozzle_variant": p.nozzle_variant,
+                "topology_config": p.topology_config,
                 "loaded_filaments": p.loaded_filaments or [],
                 "build_plate_type": p.build_plate_type,
                 "enabled": p.enabled,
                 "queue_on": p.queue_on,
                 "queue_paused_reason": p.queue_paused_reason,
+                # BIZ-403: the schedule by name (ids are local to this install); restored with its window by fleet-import
+                "schedule": sched_names.get(p.schedule_id) if p.schedule_id is not None else None,
+                "schedule_paused": p.schedule_paused,
             }
             for p in printers
         ],
+        "schedules": [{"name": s.name, "start_time": s.start_time, "end_time": s.end_time} for s in sched_rows],
         "slicer_profiles": mappings,
         "model_slicer_defaults": [
             {"plugin_id": m.plugin_id, "manufacturer_id": m.manufacturer_id, "model_id": m.model_id,
@@ -445,7 +483,7 @@ async def fleet_import(
 
     warnings: list[str] = []
     imported = 0
-    new_ids: list[int] = []
+    new_ids: list[PrinterId] = []
     skipped = 0
 
     await model_registry.sync_registry(session)
@@ -487,6 +525,36 @@ async def fleet_import(
         if model.default_slicer_plugin_id is None:
             model.default_slicer_plugin_id = provider_id
 
+    # Availability schedules (BIZ-403), matched by name: an existing schedule of that name on this install wins (its window is
+    # kept); a missing one is created from the file.
+    by_name: dict[str, AvailabilitySchedule] = {}
+    for s in (await session.execute(select(AvailabilitySchedule).order_by(AvailabilitySchedule.id))).scalars():
+        if s.name in by_name:
+            warnings.append(f"Schedule '{s.name}' exists more than once here — imported printers use the oldest")
+        else:
+            by_name[s.name] = s
+    seen_in_file: set[str] = set()
+    for item in data.get("schedules") or []:
+        try:
+            name, start, end = item["name"], item["start_time"], item["end_time"]
+            name = name.strip() if isinstance(name, str) else name
+            if not isinstance(name, str) or not 0 < len(name) <= 80 or start == end:
+                raise ValueError("invalid schedule")
+            parse_hhmm(start)
+            parse_hhmm(end)
+        except (KeyError, TypeError, ValueError):
+            warnings.append("Schedule skipped because it is invalid")
+            continue
+        if name in seen_in_file:
+            warnings.append(f"Schedule '{name}' appears more than once in the backup — only the first was used")
+            continue
+        seen_in_file.add(name)
+        if name not in by_name:
+            row = AvailabilitySchedule(name=name, start_time=start, end_time=end, created_at=schedules.utcnow().isoformat())
+            session.add(row)
+            await session.flush()
+            by_name[name] = row
+
     for pr in data.get("printers", []):
         pname = pr.get("name") or "Unnamed Printer"
         ptype = pr.get("printer_type", "")
@@ -505,7 +573,8 @@ async def fleet_import(
         loaded: list[dict] = pr.get("loaded_filaments") or []
         conn_cfg: dict = pr.get("connection_config") or {}
 
-        secret_names = {f.name for f in client_class(ptype).connection_fields() if f.field_type == "password"}
+        client_cls = client_class(ptype)
+        secret_names = {f.name for f in client_cls.connection_fields() if f.field_type == "password"} if client_cls else set()
         blank_secrets = sorted(n for n in secret_names if not conn_cfg.get(n))
         if blank_secrets:
             warnings.append(
@@ -529,17 +598,20 @@ async def fleet_import(
         if pr.get("plugin_id") and pr.get("manufacturer_id") and pr.get("model_id"):
             # a backup's own identity is kept as written: if its plugin is not installed here the printer is imported dormant
             # (plugin_removed) rather than lost or guessed
-            identity = (pr["plugin_id"], pr["manufacturer_id"], pr["model_id"])
+            identity: tuple[str | None, str | None, str | None] = (pr["plugin_id"], pr["manufacturer_id"], pr["model_id"])
         else:                                   # an older backup only has the legacy printer_type
             try:
                 identity = resolve_legacy(ptype)
             except IdentityError:               # a type with no legacy mapping (only a hand-edited file): no identity to invent
                 identity = (None, None, None)
-        model_uuid = await model_registry.model_uuid_for(session, *identity) if identity[0] else None
+        id_plugin, id_manufacturer, id_model = identity
+        model_uuid = (await model_registry.model_uuid_for(session, id_plugin, id_manufacturer, id_model)
+                      if id_plugin and id_manufacturer and id_model else None)
         preferred_slicer = pr.get("preferred_slicer_plugin_id")
         if preferred_slicer is not None and (not isinstance(preferred_slicer, str) or not 0 < len(preferred_slicer) <= 64):
             warnings.append(f"'{pname}': invalid preferred slicer ignored")
             preferred_slicer = None
+        nozzle = slicer_profiles.NozzleVariant.parse(pr.get("nozzle_variant"))
         printer = Printer(
             name=pname,
             printer_type=ptype,
@@ -551,8 +623,8 @@ async def fleet_import(
             orca_printer_profiles=orca_profiles,
             machine_profile_override=current_profile,
             preferred_slicer_plugin_id=preferred_slicer,
-            nozzle_variant=slicer_profiles.NozzleVariant.parse(pr.get("nozzle_variant")).as_dict()
-            if slicer_profiles.NozzleVariant.parse(pr.get("nozzle_variant")) else None,
+            nozzle_variant=nozzle.as_dict() if nozzle else None,
+            topology_config=pr.get("topology_config") or {},
             loaded_filaments=inventory_refs.normalize_slots(loaded),
             build_plate_type=pr.get("build_plate_type"),
             enabled=pr.get("enabled", True),
@@ -560,8 +632,30 @@ async def fleet_import(
             queue_paused_reason=pr.get("queue_paused_reason") if not pr.get("queue_on", True) else None,
             configured=False,                   # BIZ-369: re-tested here, never trusted from the backup
         )
-        session.add(printer)
-        await session.flush()
+        sched_name = pr.get("schedule").strip() if isinstance(pr.get("schedule"), str) else None
+        schedule = by_name.get(sched_name) if isinstance(sched_name, str) else None
+        if sched_name and schedule is None:
+            warnings.append(f"'{pname}': schedule '{sched_name}' not in this backup — printer left unscheduled")
+        if schedule is not None:                 # only events from now on fire; the queue state is kept as backed up
+            printer.schedule_id, printer.schedule_paused = schedule.id, bool(pr.get("schedule_paused"))
+            printer.schedule_last_event_at = schedules.utcnow().isoformat()
+        elif (printer.queue_paused_reason or "").startswith(schedules.OFF_SCHEDULE_PREFIX):
+            printer.queue_paused_reason = None   # no schedule to name: the queue stays off, without a stale reason
+        other = await printer_ownership.conflict(session, printer.connection_config)
+        if other is not None:
+            warnings.append(f"'{pname}': skipped — {printer_ownership.reason(other)}")
+            skipped += 1
+            continue
+        try:
+            async with session.begin_nested():
+                session.add(printer)
+                await session.flush()
+        except IntegrityError as exc:
+            if printer_ownership.ERROR not in str(exc.orig):
+                raise
+            warnings.append(f"'{pname}': skipped — printer already owned by another binding")
+            skipped += 1
+            continue
         printer_manager.set_printer_plugin(printer.id, printer.plugin_id)
         printer_manager.set_configured(printer.id, False)
         new_ids.append(printer.id)

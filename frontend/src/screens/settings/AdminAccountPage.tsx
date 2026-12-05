@@ -39,7 +39,7 @@ export function AdminAccountPage() {
                 onSubmit={e => {
                   e.preventDefault();
                   if (password && !mismatch)
-                    run(async () => { const a = await setAdminPassword(password); setPassword(''); setConfirm(''); return a; },
+                    void run(async () => { const a = await setAdminPassword(password); setPassword(''); setConfirm(''); return a; },
                         'Admin password saved. Other admin sessions were signed out.');
                 }}>
             <input className="input" type="password" autoComplete="new-password" placeholder="New admin password"
@@ -56,7 +56,7 @@ export function AdminAccountPage() {
           <label className="row gap-2" style={{ alignItems: 'flex-start' }}>
             <input type="checkbox" checked={acct.allow_local_login}
                    disabled={!acct.password_set && acct.allow_local_login}
-                   onChange={e => run(() => setAllowLocalLogin(e.target.checked),
+                   onChange={e => void run(() => setAllowLocalLogin(e.target.checked),
                      e.target.checked ? 'Local-network devices no longer need to sign in.'
                                       : 'Sign-in is now required everywhere, including the local network.')} />
             <span className="small">

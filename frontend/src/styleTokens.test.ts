@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import css from './styles/app.css?raw';
 
-const sources = import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob<string>('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
 
 const isTest = (path: string) => /\.test\.tsx?$/.test(path) || path.startsWith('./test/');
 const prod = Object.entries(sources).filter(([path]) => !isTest(path)).map(([path, text]) => [path.replace(/^\.\//, ''), text] as const);
@@ -40,6 +40,7 @@ const PALETTE_FILES: Record<string, string> = {
   'components/StlPreview.tsx': 'canvas renderer: shades each triangle from its normal',
   'screens/settings/TagsPage.tsx': 'the swatch picker offered for a material tag',
   'screens/files/palette.ts': 'per-plate fallback colours for a file with no filament data',
+  'components/closeout.ts': 'plate closeout state colours (hex: the plate map and its saved snapshot)',
 };
 // A hex colour anywhere inside a quoted string (`'#fff'`, `'1px solid #333'`, a gradient) or `rgba(…)` / `hsl(…)` / `oklch(…)`.
 // Not matched: `&#8203;` entities, `#123` in JSX text (not in a string), `'#' + id`, and named colours (`'white'`): those
@@ -57,10 +58,10 @@ const LITERAL_BUDGET = 37;
 const cssClasses = (stylesheet: string) =>
   new Set([...stylesheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-zA-Z_][\w-]*)/g)].map(m => m[1]));
 const usedClasses = (text: string) => [
-  ...[...text.matchAll(/className="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/)),
+  ...[...text.matchAll(/className="([^"]*)"/g)].flatMap(m => m[1]!.split(/\s+/)),
   // the fixed words of a template literal; `${…}` parts are computed and not checked
   // (a word touching a `${…}`, like `tone-${tone}`, is computed too: it is dropped whole)
-  ...[...text.matchAll(/className=\{`([^`]*)`\}/g)].flatMap(m => m[1].replace(/\S*\$\{[^}]*\}\S*/g, ' ').split(/\s+/)),
+  ...[...text.matchAll(/className=\{`([^`]*)`\}/g)].flatMap(m => m[1]!.replace(/\S*\$\{[^}]*\}\S*/g, ' ').split(/\s+/)),
 ].filter(Boolean);
 const undefinedClasses = (files: readonly (readonly [string, string])[], stylesheet: string) => {
   const known = cssClasses(stylesheet);

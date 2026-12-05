@@ -14,6 +14,10 @@ import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
 import { AlarmBadge, DormantBadge, ReadyForWorkButton, WaiverBadge } from './PrinterTile';
 import { cardCueStyle } from './cardCue';
+import { asPrinterId } from '../../api/ids';
+import { getSchedules, type Schedule } from '../../api/schedules';
+import { ScheduleBadge } from './ScheduleBadge';
+import { scheduleNotice } from './scheduleNotice';
 
 // ── Telem row ────────────────────────────────────────────────────────────────
 function Telem({ label, value, target, tone }: { label: string; value: string; target: string; tone?: string | null }) {
@@ -104,6 +108,15 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
   const [pickingFilament, setPickingFilament] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [addingMaintenance, setAddingMaintenance] = useState(false);
+  const [schedule, setSchedule] = useState<Schedule | undefined>(undefined);
+  const [queueNotice, setQueueNotice] = useState<string | null>(null);
+  const scheduleId = p.scheduleId ?? null;
+  useEffect(() => {
+    if (scheduleId == null) return;
+    let live = true;
+    getSchedules().then(all => { if (live) setSchedule(all.find(s => s.id === scheduleId)); }).catch(() => { /* badge stays hidden */ });
+    return () => { live = false; };
+  }, [scheduleId, p.schedulePaused, p.queueOn]);
 
   useEffect(() => { setNickname(p.nickname); }, [p.nickname]);
 
@@ -158,12 +171,12 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
                 className="btn sm"
                 disabled={reconnecting}
                 title="Attempt to reconnect this printer"
-                onClick={async () => {
+                onClick={() => void (async () => {
                   setReconnecting(true);
                   try { await reconnectPrinter(p.id); refetchFleet(); }
                   catch { /* connection attempt launched — fleet will update via WS */ }
                   finally { setReconnecting(false); }
-                }}>
+                })()}>
                 {reconnecting ? 'Connecting…' : <>{Icons.refresh} Reconnect</>}
               </button>
             )}
@@ -174,12 +187,15 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               className={`btn sm${p.queueOn ? '' : ' ghost'}`}
               title={p.queueOn ? 'Disable queue pulling' : 'Enable queue pulling'}
               style={p.queueOn ? {} : { color: 'var(--text-3)' }}
-              onClick={async () => {
-                await updatePrinter(Number(p.id), { queue_on: !p.queueOn });
+              onClick={() => void (async () => {
+                const turningOn = !p.queueOn;
+                await updatePrinter(asPrinterId(Number(p.id)), { queue_on: turningOn });
+                setQueueNotice(scheduleNotice(turningOn, p.schedulePaused ?? false, scheduleId != null ? schedule : undefined));
                 refetchFleet();
-              }}>
+              })()}>
               {p.queueOn ? <>{Icons.queue} Queue on</> : <>{Icons.queue} Queue off</>}
             </button>
+            <ScheduleBadge printer={p} schedule={scheduleId != null ? schedule : undefined} onChanged={() => { setQueueNotice(null); refetchFleet(); }} />
             <button className="btn sm">{Icons.camera} Snapshot</button>
             <ConsoleLink printerId={p.id} />
             <button className="btn icon sm" title="Add maintenance item" onClick={() => setAddingMaintenance(true)}>
@@ -191,6 +207,13 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             <button className="btn ghost icon sm" title="Collapse" onClick={onCollapse}>{Icons.x}</button>
           </div>
         </div>
+
+        {queueNotice && (
+          <div className="small muted row gap-2" role="status" style={{ margin: '4px 0 8px' }}>
+            {queueNotice}
+            <button className="btn ghost sm" aria-label="Dismiss" onClick={() => setQueueNotice(null)}>{Icons.x}</button>
+          </div>
+        )}
 
         {/* Body */}
         <div className="fleet-expanded">
@@ -226,14 +249,14 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             <div className="row gap-2" style={{ marginTop: 2 }}>
               {isPrinting && (
                 <>
-                  <button className="btn" onClick={() => pausePrinter(p.id).catch(console.error)}>{Icons.pause} Pause</button>
-                  <button className="btn" onClick={() => stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
+                  <button className="btn" onClick={() => void pausePrinter(p.id).catch(console.error)}>{Icons.pause} Pause</button>
+                  <button className="btn" onClick={() => void stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
                 </>
               )}
               {isPaused && (
                 <>
-                  <button className="btn" onClick={() => resumePrinter(p.id).catch(console.error)}>{Icons.play} Resume</button>
-                  <button className="btn" onClick={() => stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
+                  <button className="btn" onClick={() => void resumePrinter(p.id).catch(console.error)}>{Icons.play} Resume</button>
+                  <button className="btn" onClick={() => void stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
                 </>
               )}
               {!isPrinting && !isPaused && (
@@ -272,7 +295,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               )}
               {pickingFilament && (
                 <FilamentPicker
-                  printerId={Number(p.id)}
+                  printerId={asPrinterId(Number(p.id))}
                   onClose={() => setPickingFilament(false)}
                   onSaved={() => { setPickingFilament(false); refetchFleet(); }}
                 />
@@ -313,7 +336,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
                       <button
                         className="btn sm"
                         onClick={() => {
-                          completeMaintenanceItem(Number(p.id), row.item_id)
+                          completeMaintenanceItem(asPrinterId(Number(p.id)), row.item_id)
                             .then(refetchMaintenance)
                             .catch(console.error);
                         }}
