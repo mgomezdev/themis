@@ -553,4 +553,60 @@ describe('SettingsScreen', () => {
     await waitFor(() => expect(putBody).not.toBeNull());
     expect(putBody!.secret).toBe('');
   });
+
+  it('WebhookPage: saving without editing the (masked) URL omits url so the stored one is kept', async () => {
+    const user = userEvent.setup();
+    let putBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/settings/webhook')) {
+        if (init?.method === 'PUT') {
+          putBody = jsonBodyOf(init);
+          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    }));
+
+    render(<SettingsScreen />, { wrapper });
+    await user.click(screen.getByRole('button', { name: /webhooks/i }));
+    await screen.findByDisplayValue('https://example.com/hook?token=***');
+
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(putBody).not.toHaveProperty('url');
+  });
+
+  it('WebhookPage: clearing the URL field sends an empty string, not null', async () => {
+    const user = userEvent.setup();
+    let putBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (url.includes('/settings/queue')) return Promise.resolve(new Response(JSON.stringify({ check_interval_minutes: 5, operator_name: null }), { status: 200 }));
+      if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins: [], selections: {} }), { status: 200 }));
+      if (url.includes('/settings/webhook')) {
+        if (init?.method === 'PUT') {
+          putBody = jsonBodyOf(init);
+          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    }));
+
+    render(<SettingsScreen />, { wrapper });
+    await user.click(screen.getByRole('button', { name: /webhooks/i }));
+    const input = await screen.findByDisplayValue('https://example.com/hook?token=***');
+    await user.clear(input);
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(putBody!.url).toBe('');
+  });
 });

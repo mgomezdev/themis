@@ -3045,7 +3045,7 @@ export interface paths {
         };
         /**
          * The project's failure log (BIZ-364)
-         * @description Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts (`requeued`, `held`, `reprinted`, `dropped`).
+         * @description Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts (`requeued`, `held`, `reprinted`, `dropped`, `moved` — `moved_to_project_id` names the project that took them).
          */
         get: operations["project_failures_api_v1_projects__project_id__failures_get"];
         put?: never;
@@ -3067,6 +3067,26 @@ export interface paths {
         put?: never;
         /** Reprint or drop an item's held parts (BIZ-364) */
         post: operations["resolve_held_parts_api_v1_projects__project_id__items__item_id__held_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/from-held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a project from held parts (BIZ-353)
+         * @description Turns the held parts of the picked items (one project or several) into a new `planning` project: each item with its held quantity, its print group's settings copied, customer/order kept when every source shares them. On the source the held parts are released as `moved` (the failure log's `moved_to_project_id` names the new project).
+         */
+        post: operations["create_project_from_held_api_v1_projects_from_held_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5467,6 +5487,8 @@ export interface components {
             created_at: string | null;
             /** Resolution */
             resolution: string | null;
+            /** Moved To Project Id */
+            moved_to_project_id: ProjectId | null;
             /** Snapshot */
             snapshot: boolean;
         };
@@ -5745,6 +5767,13 @@ export interface components {
             /** Polygon */
             polygon: number[][];
         };
+        /** FromHeldRequest */
+        FromHeldRequest: {
+            /** Items */
+            items: components["schemas"]["HeldPick"][];
+            /** Name */
+            name?: string | null;
+        };
         /** GenerateFileOut */
         GenerateFileOut: {
             /** Id */
@@ -6003,6 +6032,13 @@ export interface components {
             project_item_id: ProjectItemId;
             /** Quantity */
             quantity: number;
+        };
+        /** HeldPick */
+        HeldPick: {
+            /** Project Id */
+            project_id: ProjectId;
+            /** Item Id */
+            item_id: ProjectItemId;
         };
         /** HeldResolvedOut */
         HeldResolvedOut: {
@@ -9163,8 +9199,6 @@ export interface components {
         PublicProjectOut: {
             /** Name */
             name: string;
-            /** Customer */
-            customer: string;
             /** Due Date */
             due_date: string | null;
             /** On Hold */
@@ -17581,6 +17615,53 @@ export interface operations {
                 };
             };
             /** @description Nothing of this item is held */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_project_from_held_api_v1_projects_from_held_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FromHeldRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unknown project or item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An item has nothing held */
             409: {
                 headers: {
                     [name: string]: unknown;

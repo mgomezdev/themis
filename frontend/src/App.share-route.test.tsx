@@ -17,7 +17,7 @@ describe('App - public share route', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (typeof url === 'string' && url.includes('/api/v1/public/projects/')) {
         return Promise.resolve(new Response(JSON.stringify({
-          name: 'Public Project', customer: '', due_date: null, on_hold: false,
+          name: 'Public Project', due_date: null, on_hold: false,
           items: [], parts: [], links: [], jobs_total: 0, jobs_complete: 0,
           estimate_seconds_remaining: null, updated_at: '2026-09-06T00:00:00Z',
         }), { status: 200 }));

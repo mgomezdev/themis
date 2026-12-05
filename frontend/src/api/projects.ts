@@ -75,12 +75,16 @@ export interface ProjectGroupPatch {
   overrides?: Record<string, string> | null;   // null/{} clears
 }
 
-/** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts (`resolution`: requeued | held | reprinted | dropped). */
+/** One reported failure (BIZ-364): what failed where and when, and what happened to the failed parts (`resolution`: requeued | held | reprinted | dropped | moved, with `moved_to_project_id`). */
 export type ProjectFailure = Schemas['FailureOut'];
 
 export const listProjectFailures = (projectId: ProjectId) => request<ProjectFailure[]>(api.GET('/api/v1/projects/{project_id}/failures', { params: { path: { project_id: projectId } } }));
 export const resolveHeldParts = (projectId: ProjectId, itemId: ProjectItemId, action: 'reprint' | 'drop') =>
   request<Schemas['HeldResolvedOut']>(api.POST('/api/v1/projects/{project_id}/items/{item_id}/held', { params: { path: { project_id: projectId, item_id: itemId } }, body: { action } }));
+
+/** BIZ-353: a new `planning` project from held parts (one project or several); the source releases them as "moved". */
+export const createProjectFromHeld = (items: { project_id: ProjectId; item_id: ProjectItemId }[], name?: string | null) =>
+  request<Schemas['ProjectOut']>(api.POST('/api/v1/projects/from-held', { body: { items, name: name || null } }));
 
 export const listProjectGroups = (projectId: ProjectId) => request<ProjectGroup[]>(api.GET('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } } }));
 export const createProjectGroup = (projectId: ProjectId, name: string) =>

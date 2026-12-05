@@ -88,7 +88,7 @@ def test_review_failure_held_and_deleted_round_trip():
     review = {"checks": [{"level": "error", "tab": "details", "message": "m", "group_id": None, "item_id": None},
                          {"level": "ok", "tab": "items", "message": "m", "group_id": 1, "item_id": 2}], "open": 1}
     failure = {"id": 1, "project_item_id": 2, "file_name": None, "job_id": 3, "printer_id": None, "printer_name": None,
-               "quantity_failed": 1, "created_at": None, "resolution": None, "snapshot": False}
+               "quantity_failed": 1, "created_at": None, "resolution": None, "moved_to_project_id": None, "snapshot": False}
     assert _round_trip(ReviewOut, review) == review
     assert _round_trip(ReviewOut, {"checks": [], "open": 0}) == {"checks": [], "open": 0}
     assert _round_trip(FailureOut, failure) == failure
