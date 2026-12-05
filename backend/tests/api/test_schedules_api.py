@@ -114,6 +114,17 @@ async def test_a_rename_alone_leaves_the_printers_alone(client, create_printer, 
     assert (p.schedule_paused, p.schedule_last_event_at) == (True, "2020-01-01T00:00:00+00:00")
 
 
+async def test_a_rename_refreshes_the_off_schedule_reason_of_its_printers(client, create_printer, session_factory):
+    pid = await create_printer()
+    start, end = _window(inside=False)
+    sid = (await client.post("/api/v1/schedules", json={"name": "Day", "start_time": start, "end_time": end,
+                                                        "printer_ids": [pid], "apply_now": True})).json()["id"]
+    assert (await _printer(session_factory, pid)).queue_paused_reason == "Off schedule: Day"
+    assert (await client.patch(f"/api/v1/schedules/{sid}", json={"name": "Days"})).status_code == 200
+    p = await _printer(session_factory, pid)
+    assert (p.queue_on, p.queue_paused_reason) == (False, "Off schedule: Days")
+
+
 async def test_delete_detaches_its_printers(client, create_printer, session_factory):
     pid = await create_printer()
     sid = (await client.post("/api/v1/schedules", json={"name": "Day", "start_time": "08:00", "end_time": "18:00",

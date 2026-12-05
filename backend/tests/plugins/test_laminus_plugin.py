@@ -320,6 +320,16 @@ async def test_an_incomplete_translation_rule_is_rejected_and_not_saved(client):
     assert (await client.get("/api/v1/plugins/laminus/translation-rules")).json()["customized"] is False
 
 
+async def test_a_saved_rule_list_that_no_longer_parses_is_ignored_not_a_500(client, monkeypatch, caplog):
+    from app.plugins import laminus as laminus_plugin
+    real = laminus_plugin.plugin_host.settings
+    monkeypatch.setattr(laminus_plugin.plugin_host, "settings",
+                        lambda pid: {**real(pid), "translation_rules": [{"key": "k", "action": "rename"}]} if pid == "laminus" else real(pid))
+    resp = await client.get("/api/v1/plugins/laminus/translation-rules")
+    assert resp.status_code == 200 and resp.json()["rules"] == [] and resp.json()["customized"] is True
+    assert "no longer parse" in caplog.text
+
+
 async def test_customized_rules_salt_the_slice_cache_key_and_the_shipped_ones_do_not(client):
     from app.services.providers.slicing import provider_cache_salt
     await client.put("/api/v1/plugins/laminus", json={"settings": {"url": SAVED_URL}})

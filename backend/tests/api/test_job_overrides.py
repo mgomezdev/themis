@@ -444,4 +444,4 @@ async def test_check_overrides_shows_the_providers_translations_of_the_files_set
     body = resp.json()
     assert body["translations"] == [{"key": "raft_first_layer_expansion", "action": "clamp", "from": "-1",
                                      "to_key": "raft_first_layer_expansion", "to": "0"}]
-    assert body["has_findings"] is True and body["setting_changes"] == []
+    assert body["has_findings"] is False and body["setting_changes"] == []     # informational: applied automatically

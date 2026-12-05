@@ -4154,7 +4154,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Setting translations for settings carried from uploaded 3MFs */
+        /**
+         * Setting translations for settings carried from uploaded 3MFs
+         * @description A rule list that no longer parses (a shipped file edited by hand, a saved list from an older version) reads as
+         *     empty rather than failing the page; slicing treats it the same way (`format._translation_rules`).
+         */
         get: operations["get_translation_rules_api_v1_plugins_laminus_translation_rules_get"];
         put?: never;
         post?: never;
@@ -7841,7 +7845,10 @@ export interface components {
         OverrideCheckOut: {
             /** Has Embedded Settings */
             has_embedded_settings: boolean;
-            /** Has Findings */
+            /**
+             * Has Findings
+             * @description A setting change or slot warning needs a decision; translations alone don't count
+             */
             has_findings: boolean;
             /** Setting Changes */
             setting_changes: components["schemas"]["SettingChangeOut"][];
