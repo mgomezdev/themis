@@ -4,11 +4,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import openapiTS, { astToString, COMMENT_HEADER } from 'openapi-typescript';
 import { openapiTsOptions } from './genApiOptions.mjs';
 
+// openapi-typescript annotates discriminator schemas in place, so each run gets its own copy (the staleness test parses afresh).
 const spec = JSON.parse(readFileSync(new URL('../../openapi.json', import.meta.url), 'utf8'));
 const out = (name) => new URL(`../src/api/${name}`, import.meta.url);
 
-writeFileSync(out('schema.gen.ts'), COMMENT_HEADER + astToString(await openapiTS(spec, openapiTsOptions())));
+writeFileSync(out('schema.gen.ts'), COMMENT_HEADER + astToString(await openapiTS(structuredClone(spec), openapiTsOptions())));
 writeFileSync(
   out('schema.request.gen.ts'),
-  COMMENT_HEADER + astToString(await openapiTS(spec, openapiTsOptions({ defaultNonNullable: false }))),
+  COMMENT_HEADER + astToString(await openapiTS(structuredClone(spec), openapiTsOptions({ defaultNonNullable: false }))),
 );

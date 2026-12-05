@@ -1,4 +1,5 @@
 import type { PlateResults } from '../api/printers';
+import type { ProjectItemId } from '../api/ids';
 import type { PlateState } from './plateMap/layout';
 
 /** Plate closeout states (BIZ-404). Hex on purpose: the plate map only takes #rgb / #rrggbb, and the saved snapshot
@@ -11,12 +12,12 @@ export const CLOSEOUT_STATES: PlateState[] = [
 
 export type Mark = 'failed' | 'not_printed';
 
-export interface Marked { state: Mark; part: number | null }
+export interface Marked { state: Mark; part: ProjectItemId | null }
 
 /** Why the closeout can't be submitted yet (a red/yellow object with no part, or more of a part than the plate held). */
 export function closeoutProblem(pending: PlateResults, marks: Record<string, Marked>): string | null {
   if (!pending.project_job) return null;
-  const used = new Map<number, number>();
+  const used = new Map<ProjectItemId, number>();
   for (const [label, m] of Object.entries(marks)) {
     if (m.part == null) return `Pick which part ${label} was`;
     used.set(m.part, (used.get(m.part) ?? 0) + 1);

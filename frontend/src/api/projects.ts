@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 import type { OrderType } from './orders';
-import type { CustomerId, FileId, ProjectId } from './ids';
+import type { CustomerId, FileId, GroupId, ProjectId, ProjectItemId } from './ids';
 
 const request = makeRequest(statusAndText);
 
@@ -47,7 +47,7 @@ export interface ProjectItemCreate extends Partial<FilamentAsk> {
   file_id: FileId;
   quantity: number;
   sort_order?: number;
-  group_id?: number;              // a print group of the project (BIZ-360 move; BIZ-363 create, default: the Default Group)
+  group_id?: GroupId;            // a print group of the project (BIZ-360 move; BIZ-363 create, default: the Default Group)
   /** BIZ-356: what of the file the item is (create only; omitted = inferred from the file) and its packing rule. */
   kind?: 'stl' | '3mf_object' | '3mf_plate' | 'gcode';
   source_ref?: string | null;
@@ -79,21 +79,21 @@ export interface ProjectGroupPatch {
 export type ProjectFailure = Schemas['FailureOut'];
 
 export const listProjectFailures = (projectId: ProjectId) => request<ProjectFailure[]>(api.GET('/api/v1/projects/{project_id}/failures', { params: { path: { project_id: projectId } } }));
-export const resolveHeldParts = (projectId: ProjectId, itemId: number, action: 'reprint' | 'drop') =>
+export const resolveHeldParts = (projectId: ProjectId, itemId: ProjectItemId, action: 'reprint' | 'drop') =>
   request<Schemas['HeldResolvedOut']>(api.POST('/api/v1/projects/{project_id}/items/{item_id}/held', { params: { path: { project_id: projectId, item_id: itemId } }, body: { action } }));
 
 /** BIZ-353: a new `planning` project from held parts (one project or several); the source releases them as "moved". */
-export const createProjectFromHeld = (items: { project_id: ProjectId; item_id: number }[], name?: string | null) =>
+export const createProjectFromHeld = (items: { project_id: ProjectId; item_id: ProjectItemId }[], name?: string | null) =>
   request<Schemas['ProjectOut']>(api.POST('/api/v1/projects/from-held', { body: { items, name: name || null } }));
 
 export const listProjectGroups = (projectId: ProjectId) => request<ProjectGroup[]>(api.GET('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } } }));
 export const createProjectGroup = (projectId: ProjectId, name: string) =>
   request<ProjectGroup>(api.POST('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } }, body: { name } }));
-export const patchProjectGroup = (projectId: ProjectId, groupId: number, body: ProjectGroupPatch) =>
+export const patchProjectGroup = (projectId: ProjectId, groupId: GroupId, body: ProjectGroupPatch) =>
   request<ProjectGroup>(api.PATCH('/api/v1/projects/{project_id}/groups/{group_id}', { params: { path: { project_id: projectId, group_id: groupId } }, body }));
-export const orderProjectGroups = (projectId: ProjectId, groupIds: number[]) =>
+export const orderProjectGroups = (projectId: ProjectId, groupIds: GroupId[]) =>
   request<ProjectGroup[]>(api.PUT('/api/v1/projects/{project_id}/groups/order', { params: { path: { project_id: projectId } }, body: { group_ids: groupIds } }));
-export async function deleteProjectGroup(projectId: ProjectId, groupId: number): Promise<void> {
+export async function deleteProjectGroup(projectId: ProjectId, groupId: GroupId): Promise<void> {
   await request(api.DELETE('/api/v1/projects/{project_id}/groups/{group_id}', { params: { path: { project_id: projectId, group_id: groupId } } }));   // 204: no body
 }
 
@@ -116,12 +116,12 @@ export const getProjectReview = (projectId: ProjectId) => request<ProjectReview>
 export const addProjectItem = (projectId: ProjectId, body: ProjectItemCreate) =>
   request<ProjectItem>(api.POST('/api/v1/projects/{project_id}/items', { params: { path: { project_id: projectId } }, body }));
 export const updateProjectItem = (
-  projectId: ProjectId, itemId: number, body: Partial<ProjectItemCreate>,
+  projectId: ProjectId, itemId: ProjectItemId, body: Partial<ProjectItemCreate>,
 ) => request<ProjectItem>(api.PUT('/api/v1/projects/{project_id}/items/{item_id}', { params: { path: { project_id: projectId, item_id: itemId } }, body }));
-export const deleteProjectItem = (projectId: ProjectId, itemId: number) =>
+export const deleteProjectItem = (projectId: ProjectId, itemId: ProjectItemId) =>
   request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/items/{item_id}', { params: { path: { project_id: projectId, item_id: itemId } } }));
 export const reorderProjectItems = (
-  projectId: ProjectId, items: { id: number; sort_order: number }[],
+  projectId: ProjectId, items: { id: ProjectItemId; sort_order: number }[],
 ) => request<ProjectItem[]>(api.PUT('/api/v1/projects/{project_id}/items/reorder', { params: { path: { project_id: projectId } }, body: items }));
 export interface GenerateCacheOptions {
   /** Reuse an identical earlier pack and let each job print matching cached gcode (default on server-side too). */

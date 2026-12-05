@@ -50,7 +50,7 @@ from .projects import (  # noqa: I001
     router,
 )
 from ...enums import EstimateStatus, JobStatus
-from ...ids import ProjectId
+from ...ids import ProjectId, ProjectItemId
 from ...services.project_groups import ResolvedTargets
 from ...services.providers.contract import PlateManifest
 
@@ -331,7 +331,7 @@ async def project_failures(project_id: ProjectId, session: AsyncSession = Depend
 @router.post("/{project_id}/items/{item_id}/held", summary="Reprint or drop an item's held parts (BIZ-364)", response_model=HeldResolvedOut,
              responses={409: {"description": "Nothing of this item is held"}},
              dependencies=[Depends(require_scope("projects:write"))])
-async def resolve_held_parts(project_id: ProjectId, item_id: int, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:
+async def resolve_held_parts(project_id: ProjectId, item_id: ProjectItemId, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_project_or_404(project_id, session)
     out = await print_results.resolve_held(session, project_id, item_id, body.action)
     await session.commit()
@@ -340,7 +340,7 @@ async def resolve_held_parts(project_id: ProjectId, item_id: int, body: HeldActi
 
 class HeldPick(BaseModel):
     project_id: ProjectId
-    item_id: int
+    item_id: ProjectItemId
 
 
 class FromHeldRequest(BaseModel):

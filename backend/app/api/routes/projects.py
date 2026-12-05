@@ -31,7 +31,7 @@ from ...services.providers.construction import get_project_constructor
 from ...services.library_store import get_library_store
 from ...services.library_scanner import is_presliced_name, refresh_content_hash
 from ...enums import JobStatus
-from ...ids import CustomerId, FileId, ProjectId
+from ...ids import CustomerId, FileId, GroupId, ProjectId, ProjectItemId
 
 # Collaborators project_children.py / project_generate.py call as `_projects.<name>` rather than importing themselves:
 # tests swap them out on THIS module (`patch("app.api.routes.projects.get_project_constructor")`).
@@ -139,7 +139,7 @@ class ProjectItemCreate(AskFields):
     kind: Optional[ItemKind] = None
     source_ref: Optional[str] = Field(default=None, max_length=64)
     pack_rule: Optional[PackRule] = None
-    group_id: Optional[int] = None          # BIZ-363: a print group of this project (default: the Default Group)
+    group_id: Optional[GroupId] = None          # BIZ-363: a print group of this project (default: the Default Group)
 
     @field_validator("quantity")
     @classmethod
@@ -158,7 +158,7 @@ class ProjectItemUpdate(BaseModel):
     filament_subtype: Optional[str] = None
     filament_color: Optional[str] = None
     sort_order: Optional[int] = None
-    group_id: Optional[int] = None          # move the item to another print group of the same project (BIZ-360)
+    group_id: Optional[GroupId] = None          # move the item to another print group of the same project (BIZ-360)
     pack_rule: Optional[PackRule] = None    # BIZ-356: must be one its kind allows
 
     @field_validator("quantity")
@@ -170,7 +170,7 @@ class ProjectItemUpdate(BaseModel):
 
 
 class ReorderEntry(BaseModel):
-    id: int
+    id: ProjectItemId
     sort_order: int
 
 

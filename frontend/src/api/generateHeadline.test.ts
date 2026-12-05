@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { generateHeadline, generateWarnings, pooledGroups } from './projects';
+import { asGroupId } from './ids';
 
 describe('what a generate queued', () => {
   it('counts the pool groups and collects their warnings', () => {
-    const result = { groups: [{ id: 1, pool: true }, { id: 2 }, { id: 3, pool: true, warning: 'no eligible printer' }] };
+    const result = { groups: [{ id: asGroupId(1), pool: true }, { id: asGroupId(2) }, { id: asGroupId(3), pool: true, warning: 'no eligible printer' }] };
     expect(pooledGroups(result)).toBe(2);
     expect(generateWarnings(result)).toEqual(['no eligible printer']);
     expect(pooledGroups({})).toBe(0);

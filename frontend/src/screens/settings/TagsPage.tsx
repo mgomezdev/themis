@@ -1,5 +1,6 @@
 // Settings → Material tags: the tag list, editor row and colour palette.
 import React, { useState, useMemo } from 'react';
+import { asTagId, type TagId } from '../../api/ids';
 import { useTags, createTag, updateTag, deleteTag, type Tag } from '../../api/tags';
 import { Icons } from '../../components/icons';
 import { PageHeader } from '../../components/settingsUi';
@@ -76,7 +77,7 @@ function TagEditorRow({ initial, isNew, onSave, onCancel }: {
   const [color, setColor] = useState(initial.color || TAG_COLOR_PALETTE[0]!);
   const [category, setCategory] = useState(initial.category || 'Custom');
 
-  const previewTag: Tag = { id: -1, name: name || 'new tag', color, category, usage_count: 0 };
+  const previewTag: Tag = { id: asTagId(-1), name: name || 'new tag', color, category, usage_count: 0 };
 
   function submit() {
     if (!name.trim()) return;
@@ -153,7 +154,7 @@ export function TagsPage() {
   const { tags, refetch } = useTags();
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<TagId | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -183,7 +184,7 @@ export function TagsPage() {
     setError(msg);
   }
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: TagId) {
     setError(null);
     try {
       await deleteTag(id);
@@ -194,7 +195,7 @@ export function TagsPage() {
     }
   }
 
-  async function handleSave(id: number, patch: Partial<Tag>) {
+  async function handleSave(id: TagId, patch: Partial<Tag>) {
     setError(null);
     try {
       await updateTag(id, {

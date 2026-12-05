@@ -4,10 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { PrintGroupsCard } from './PrintGroupsCard';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { ProjectGroup, ProjectItem } from '../api/projects';
-import { asProjectId } from '../api/ids';
+import { asGroupId, asProjectId } from '../api/ids';
 
 const group = (id: number, name: string, over: Partial<ProjectGroup> = {}): ProjectGroup => ({
-  id, project_id: asProjectId(7), name, sort_order: id, is_default: id === 1, strategy: 'fixed', envelope_x: null, envelope_y: null,
+  id: asGroupId(id), project_id: asProjectId(7), name, sort_order: id, is_default: id === 1, strategy: 'fixed', envelope_x: null, envelope_y: null,
   mix_colours: false, targets: [], max_parts: null, pool: null, pool_warning: null, overrides: null, ...over,
 });
 const ITEM = { id: 50, project_id: 7, file_id: 1, file_name: 'Bracket.stl', quantity: 4, quantity_completed: 0, quantity_failed: 0,

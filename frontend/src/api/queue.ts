@@ -1,9 +1,10 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam, parseFrame } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
+import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
 import type { Closeout, PlateResults } from './printers';
-import type { FileId, JobId, OrderId, PrinterId, ProjectId } from './ids';
+import type { FileId, JobId, OrderId, PrinterId, ProjectId, ProjectItemId } from './ids';
 
 export type ApiPlate = Schemas['PlateOut'];
 
@@ -296,7 +297,7 @@ export async function completeJobManually(
 
 export async function markJobOutcome(
   jobId: JobId,
-  failures: { project_item_id: number; quantity_failed: number }[],
+  failures: { project_item_id: ProjectItemId; quantity_failed: number }[],
 ): Promise<Pick<Schemas['JobOutcomeOut'], 'failures'>> {
   return request(api.PUT('/api/v1/jobs/{job_id}/outcome', { params: { path: { job_id: jobId } }, body: { failures } }));
 }
@@ -346,16 +347,17 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
     // After a reconnect, refetch: frames sent while the socket was down are gone.
     return openLiveSocket((e) => {
       try {
-        const msg = parseFrame(e) as { type: string; data: unknown };
+        const msg = parseWsMessage(e);
+        if (!msg) return;
         if (msg.type === 'queue_update' && Array.isArray(msg.data)) {
           // Merge status/position updates so enriched fields (materials, eligible_printers) survive
-          const updates = msg.data as Array<{ id: JobId; status: ApiJob['status']; queue_position: number | null }>;
+          const updates = msg.data.filter(u => typeof u === 'object' && u !== null);   // a stray entry must not throw inside the state update
           setJobs(prev => {
             const prevMap = new Map(prev.map(j => [j.id, j]));
             return updates.map(u => ({ ...(prevMap.get(u.id) ?? {} as ApiJob), ...u }));
           });
-        } else if (msg.type === 'job_update') {
-          const update = msg.data as ApiJob;
+        } else if (msg.type === 'job_update' && typeof msg.data.id === 'number') {
+          const update = msg.data as ApiJob;   // a partial job (id, status, printer, position, project): merged over the row, or added as sent if new
           setJobs(prev => {
             const idx = prev.findIndex(j => j.id === update.id);
             if (update.status === 'cancelled' || update.status === 'complete') {

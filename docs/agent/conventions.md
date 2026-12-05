@@ -169,7 +169,7 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   `flow`, a printer plugin's `print_artifact_kind`) goes through `app/closed_values.coerce_closed`: unknown -> the documented default (alarm severity fails safe to the HIGHEST, never `info`) plus a
   one-time warning, never a crash and never a refused plugin load. A stored column that had no write validation gets a data migration
   (v086) before the response is typed. A new alias needs a row in `tests/api/test_response_literals.py` and a boundary test.
-- **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`; `SpoolId`/`MaterialId` name provider-owned
+- **Typed IDs** (`backend/app/ids.py`: `PrinterId`, `JobId`, `ProjectId`, `FileId`, `OrderId`, `CustomerId`, `GroupId`, `ProjectItemId`, `SlicedVersionId`, `PaymentId`, `TagId`; `SpoolId`/`MaterialId` name provider-owned
   strings and are not on ORM columns): `NewType`s over the stored value, so pyright rejects a `JobId` where a `PrinterId` is expected. Types only:
   runtime is the plain int and bodies are byte-identical. Each int ID also emits `"x-id-kind": "<kind>"` in `openapi.json` (type stays `integer`; the
   pydantic hook is set in `ids.py`), so annotate response/request fields and path/query params with the NewType, not `int`
@@ -179,7 +179,7 @@ Commit only when asked; branch off `develop`, not `main` (see root `CLAUDE.md` Â
   for ids in `list[...]`/`dict[...]` params too: those containers are invariant, so a `list[int]` won't accept a `list[JobId]`. Inventory
   provider ids stay plain strings.
 - **Frontend branded IDs**: `npm run gen:api` (`frontend/scripts/genApi.mjs`, options in `genApiOptions.mjs`, shared with the staleness test) maps `x-id-kind`
-  to `PrinterId`/`JobId`/`ProjectId`/`FileId`/`OrderId`/`CustomerId` (`src/api/ids.ts`: `number & { __brand }`) in both generated files, so passing one kind where
+  to `PrinterId`/`JobId`/`ProjectId`/`FileId`/`OrderId`/`CustomerId`/`GroupId`/`ProjectItemId`/`SlicedVersionId`/`PaymentId`/`TagId` (`src/api/ids.ts`: `number & { __brand }`) in both generated files, so passing one kind where
   another is expected fails `tsc -b`. Use the `asPrinterId(n)` etc. constructors ONLY where a raw number enters (a route param, a `<select>` value, a
   string-keyed view model, a test fixture); never to silence a mismatch between two real ID kinds. A new ID NewType = a backend `_tag_int_id` entry, a
   `BRANDS` entry and an `ids.ts` brand.

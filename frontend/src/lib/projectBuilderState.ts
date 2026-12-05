@@ -11,7 +11,7 @@ import { NO_DELETIONS, type DeletedRows, type SyncEvent } from '../api/projectSy
 import type { Project, ProjectItem } from '../api/projects';
 import type { LibraryFile } from '../data/types';
 import { RULES, initialSource, type PackRule } from '../components/ItemSourcePicker';
-import type { CustomerId } from '../api/ids';
+import type { CustomerId, GroupId, ProjectItemId } from '../api/ids';
 
 export interface BuilderState {
   draft: ProjectDraft;
@@ -33,12 +33,12 @@ export type BuilderAction =
   | { type: 'loaded'; project: Project }
   | { type: 'setFields'; fields: Partial<HeaderFields> }
   /** `groupId`: the group a new row joins (null = the Default Group, whose id is `defaultGroupId` once known). */
-  | { type: 'addFile'; file: Pick<LibraryFile, 'id' | 'original_filename' | 'kind'>; groupId: number | null; defaultGroupId: number | null;
+  | { type: 'addFile'; file: Pick<LibraryFile, 'id' | 'original_filename' | 'kind'>; groupId: GroupId | null; defaultGroupId: GroupId | null;
       source?: ReturnType<typeof initialSource> }
   | { type: 'updateItem'; localId: string; patch: Partial<LocalItem> }
   | { type: 'applyFilamentToAll'; ask: FilamentAsk }
   | { type: 'setItemsAsk'; localIds: string[]; ask: FilamentAsk }
-  | { type: 'moveItems'; localIds: string[]; groupId: number | null }
+  | { type: 'moveItems'; localIds: string[]; groupId: GroupId | null }
   | { type: 'setItemsRule'; localIds: string[]; rule: PackRule }
   | { type: 'setItemsQuantity'; localIds: string[]; quantity: number }
   /** The project's groups were (re)listed: items of a group that no longer exists are the Default Group's now. */
@@ -159,7 +159,7 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       return {
         ...s,
         draft: { ...d, items: d.items.filter(it => !a.localIds.includes(it.localId)) },
-        deleted: { ...s.deleted, itemIds: [...s.deleted.itemIds, ...removed.map(r => r.item.serverId).filter((x): x is number => !!x)] },
+        deleted: { ...s.deleted, itemIds: [...s.deleted.itemIds, ...removed.map(r => r.item.serverId).filter((x): x is ProjectItemId => !!x)] },
         lastRemoved: { kind: 'item', label: removed.length === 1 ? removed[0]!.item.file_name : `${removed.length} items`, removed },
         removalSeq: s.removalSeq + 1,
       };

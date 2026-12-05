@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import PartSize, Printer, Project, ProjectItem, UploadedFile
 from . import filament_matching, gcode_eligibility, part_waivers, project_groups
-from ..ids import FileId
+from ..ids import FileId, GroupId, ProjectItemId
 from .artifact_store import ArtifactStore
 from .providers.contract import ProjectConstructor
 from typing import cast
@@ -31,8 +31,8 @@ class Check:
     level: str                    # error | note | ok
     tab: str                      # details | items | groups
     message: str
-    group_id: int | None = None
-    item_id: int | None = None
+    group_id: GroupId | None = None
+    item_id: ProjectItemId | None = None
 
 
 def _name(item: ProjectItem, f: UploadedFile | None) -> str:
@@ -68,15 +68,15 @@ def _measure_files(store: ArtifactStore, constructor: ProjectConstructor, wanted
 
 
 async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dict[FileId, UploadedFile],
-                     constructor: ProjectConstructor | None) -> dict[int, tuple[float, float, float] | None]:
+                     constructor: ProjectConstructor | None) -> dict[ProjectItemId, tuple[float, float, float] | None]:
     """{item id: (x, y, z) | None}: cached sizes, the rest measured (one call per file) and cached."""
     from .library_store import get_library_store
     keys = {i.id: part_waivers.part_key(i, files.get(i.file_id)) for i in items}
     cached = {r.part_key: r for r in (await session.execute(
         select(PartSize).where(PartSize.part_key.in_(set(keys.values()))))).scalars()} if keys else {}
-    out: dict[int, tuple | None] = {}
+    out: dict[ProjectItemId, tuple | None] = {}
     wanted: dict[str, tuple[str, list[dict]]] = {}
-    pending: dict[str, list[tuple[int, int]]] = {}
+    pending: dict[str, list[tuple[ProjectItemId, int]]] = {}
     for i in items:
         row = cached.get(keys[i.id])
         if row is not None:
@@ -150,7 +150,7 @@ async def review(session: AsyncSession, project: Project, constructor: ProjectCo
     default = next((g for g in groups if g.is_default), None)
     by_group: dict[int, list[ProjectItem]] = {}
     for i in items:
-        by_group.setdefault(i.group_id or (default.id if default else 0), []).append(i)
+        by_group.setdefault(i.group_id or (default.id if default else GroupId(0)), []).append(i)
 
     covered_of: dict[int, list[Printer]] = {}
     for g in groups:
@@ -185,7 +185,7 @@ async def review(session: AsyncSession, project: Project, constructor: ProjectCo
                                               "there (set it on the printer)"))
     all_fit = True
     for i in items:
-        g_id = i.group_id or (default.id if default else 0)
+        g_id = i.group_id or (default.id if default else GroupId(0))
         covered = covered_of.get(g_id, [])
         name = _name(i, files.get(i.file_id))
         if (i.kind or "stl") == "gcode":

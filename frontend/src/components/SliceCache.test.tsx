@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SaveSliceControl, SliceCacheDebug, SliceCacheMarkers } from './SliceCache';
 import type { ApiJob, SliceCacheInfo } from '../api/queue';
 import { Reply, stubFetch } from '../test/fetchStub';
-import { asFileId, asJobId } from '../api/ids';
+import { asFileId, asJobId, asSlicedVersionId } from '../api/ids';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -14,7 +14,7 @@ const job = (over: Partial<ApiJob> = {}) => ({
   ...over,
 }) as ApiJob;
 const saved = (outcome: 'saved' | 'duplicate' | 'failed', error: string | null = null): SliceCacheInfo => ({
-  save: { outcome, sliced_version_id: 3, cache_key: 'k', file_id: asFileId(4), error, at: 't' },
+  save: { outcome, sliced_version_id: asSlicedVersionId(3), cache_key: 'k', file_id: asFileId(4), error, at: 't' },
 });
 
 const markers = (j: ApiJob) => {
@@ -29,10 +29,10 @@ describe('SliceCacheMarkers', () => {
     [job({ save_slice: true, slice_cache_info: saved('saved') }), ['Gcode saved to library']],
     [job({ save_slice: true, slice_cache_info: saved('duplicate') }), ['Gcode saved to library']],
     [job({ save_slice: true, slice_cache_info: saved('failed', 'disk full') }), ['Gcode save failed']],
-    [job({ sliced_version_id: 2 }), ['Used cached gcode']],
-    [job({ save_slice: true, sliced_version_id: 2 }), ['Used cached gcode']],   // a hit never saves
+    [job({ sliced_version_id: asSlicedVersionId(2) }), ['Used cached gcode']],
+    [job({ save_slice: true, sliced_version_id: asSlicedVersionId(2) }), ['Used cached gcode']],   // a hit never saves
     [job({ save_slice: true, status: 'cancelled' }), []],                       // ended before it was sliced
-    [job({ sliced_version_id: 2, slice_cache_info: { stale: true, stale_reasons: ['presets_changed', 'slicer_version_changed'] } }),
+    [job({ sliced_version_id: asSlicedVersionId(2), slice_cache_info: { stale: true, stale_reasons: ['presets_changed', 'slicer_version_changed'] } }),
      ['Used cached gcode', 'Stale: presets edited', 'Stale: OrcaSlicer updated']],
   ])('%#', (j, expected) => {
     expect(markers(j)).toEqual(expected);
@@ -53,7 +53,7 @@ describe('SaveSliceControl', () => {
 
   it('is hidden for a pre-sliced file and for a job printing a cached version', () => {
     control(job(), true);
-    control(job({ sliced_version_id: 3 }));
+    control(job({ sliced_version_id: asSlicedVersionId(3) }));
     expect(screen.queryByTestId('save-slice-control')).toBeNull();
   });
 

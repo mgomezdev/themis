@@ -10,6 +10,11 @@ const BRANDS = {
   file: 'FileId',
   order: 'OrderId',
   customer: 'CustomerId',
+  group: 'GroupId',
+  'project-item': 'ProjectItemId',
+  'sliced-version': 'SlicedVersionId',
+  payment: 'PaymentId',
+  tag: 'TagId',
 };
 
 export const ID_IMPORT = `import type { ${Object.values(BRANDS).join(', ')} } from './ids';\n\n`;
