@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 89
 name = "availability_schedules"
+reshapes_schema = True   # `down` re-adds the quiet-hours columns, so the generic "rollback only removes schema" check skips it
 
 
 def _server_zone() -> str:
@@ -65,8 +66,8 @@ async def up(conn: AsyncConnection) -> None:
         )"""))
     pcols = await _cols(conn, "printers")
     if "schedule_id" not in pcols:
-        await conn.execute(text("ALTER TABLE printers ADD COLUMN schedule_id INTEGER "
-                                "REFERENCES availability_schedules(id) ON DELETE SET NULL"))
+        # plain integer, no FK: SQLite cannot drop a column a FK names, and `down` must; deleting a schedule detaches its printers in code
+        await conn.execute(text("ALTER TABLE printers ADD COLUMN schedule_id INTEGER"))
     if "schedule_paused" not in pcols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN schedule_paused BOOLEAN NOT NULL DEFAULT 0"))
     if "schedule_last_event_at" not in pcols:

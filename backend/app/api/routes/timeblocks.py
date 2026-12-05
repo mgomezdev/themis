@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Timeblock
-from ...services import scheduling, timeblocks
+from ...services import schedules, scheduling, timeblocks
 from ...services.queue_engine import queue_engine
 from ..schemas.common import DeletedOut
 from ..schemas.timeblocks import TimeblockOut, TimeblockStatusOut
@@ -32,7 +32,7 @@ class TimeblockIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=80)
     days: list[Weekday] = Field(min_length=1, description="Weekdays the block starts on, 0 = Monday … 6 = Sunday")
-    start_time: str = Field(description="HH:MM, server-local clock")
+    start_time: str = Field(description="HH:MM, Themis timezone (Settings → Print defaults)")
     end_time: str = Field(description="HH:MM; before start_time runs past midnight, equal to it = all day")
     long_job_minutes: int = Field(240, ge=1, le=10080)
     enabled: bool = True
@@ -67,7 +67,7 @@ async def _all(session: AsyncSession) -> list[Timeblock]:
 async def list_timeblocks(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Every timeblock, with `active` marking the one the queue applies now."""
     rows = await _all(session)
-    active = timeblocks.active_block(rows)
+    active = timeblocks.active_block(rows, schedules.local_now(await schedules.themis_zone(session)))
     return [_out(b, active) for b in rows]
 
 
@@ -75,7 +75,7 @@ async def list_timeblocks(session: AsyncSession = Depends(get_session)) -> list[
             dependencies=[Depends(require_scope("queue:read"))])
 async def active_timeblock(session: AsyncSession = Depends(get_session)) -> dict:
     """The active block with the lowest long-job threshold, or null (the queue view shows it)."""
-    active = timeblocks.active_block(await _all(session))
+    active = timeblocks.active_block(await _all(session), schedules.local_now(await schedules.themis_zone(session)))
     return {"active": _out(active, active) if active else None}
 
 
@@ -87,7 +87,7 @@ async def create_timeblock(body: TimeblockIn, session: AsyncSession = Depends(ge
     session.add(row)
     await session.commit()
     queue_engine.wake()
-    return _out(row, timeblocks.active_block(await _all(session)))
+    return _out(row, timeblocks.active_block(await _all(session), schedules.local_now(await schedules.themis_zone(session))))
 
 
 @router.patch("/{block_id}", summary="Update a priority timeblock", response_model=TimeblockOut,
@@ -102,7 +102,7 @@ async def update_timeblock(block_id: int, body: TimeblockPatch, session: AsyncSe
         setattr(row, key, sorted(set(value)) if key == "days" else value)
     await session.commit()
     queue_engine.wake()
-    return _out(row, timeblocks.active_block(await _all(session)))
+    return _out(row, timeblocks.active_block(await _all(session), schedules.local_now(await schedules.themis_zone(session))))
 
 
 @router.delete("/{block_id}", summary="Delete a priority timeblock", response_model=DeletedOut,

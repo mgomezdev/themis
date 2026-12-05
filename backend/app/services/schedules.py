@@ -110,15 +110,19 @@ def is_safety_paused(printer: Printer) -> bool:
         not printer.queue_paused_reason.startswith(OFF_SCHEDULE_PREFIX)
 
 
+def event_values(printer: Printer, schedule: AvailabilitySchedule, queue_on: bool) -> dict[str, object] | None:
+    """The queue fields a schedule event sets on this printer, or None when it is left alone (a safety pause stands)."""
+    if queue_on:
+        return None if is_safety_paused(printer) else {"queue_on": True, "queue_paused_reason": None}
+    return {"queue_on": False, "queue_paused_reason": f"{OFF_SCHEDULE_PREFIX}: {schedule.name}"[:255]}
+
+
 def apply_state(printer: Printer, schedule: AvailabilitySchedule, queue_on: bool) -> bool:
     """Set the printer's queue processing as a schedule event would. False = left alone (a safety pause stands)."""
-    if queue_on:
-        if is_safety_paused(printer):
-            return False
-        printer.queue_on, printer.queue_paused_reason = True, None
-    else:
-        printer.queue_on, printer.queue_paused_reason = False, f"{OFF_SCHEDULE_PREFIX}: {schedule.name}"[:255]
-    return True
+    values = event_values(printer, schedule, queue_on)
+    for key, value in (values or {}).items():
+        setattr(printer, key, value)
+    return values is not None
 
 
 def attach(printer: Printer, schedule: AvailabilitySchedule, tz: tzinfo, enforce_now: bool, now: datetime | None = None) -> None:

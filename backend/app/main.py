@@ -60,6 +60,7 @@ from .api.routes.webhooks import router as webhooks_router
 from .api.routes.plugin_install import router as plugin_install_router
 from .api.routes.tags import router as tags_router
 from .api.routes.timeblocks import router as timeblocks_router
+from .api.routes.schedules import router as schedules_router
 from .api.websocket import connection_manager, websocket_endpoint
 from .database import SessionLocal, init_db
 from .services.printer_manager import printer_manager
@@ -292,6 +293,7 @@ async def _capability_unavailable(_: Request, exc: CapabilityUnavailable) -> JSO
     return JSONResponse(status_code=409, content={"error": "capability_unavailable", "capability": exc.capability_id, "feature": exc.feature})
 app.include_router(tags_router)
 app.include_router(timeblocks_router)
+app.include_router(schedules_router)
 
 
 @app.get("/api/v1/health", response_model=HealthOut, dependencies=[Depends(_api_key_header)])

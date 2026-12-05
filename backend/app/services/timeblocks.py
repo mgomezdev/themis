@@ -1,6 +1,6 @@
 """Priority timeblocks (BIZ-402): recurring windows in which the queue claims long jobs first.
 
-A block lists weekdays (0 = Monday) and a start/end time on the server-local clock (the same clock as printer quiet hours).
+A block lists weekdays (0 = Monday) and a start/end time in the Themis timezone (`queue_config.timezone`, the same clock as availability schedules).
 A block whose end is at or before its start wraps past midnight: "Mon 22:00-06:00" runs from Monday 22:00 to Tuesday 06:00,
 so the weekday is the day the block STARTS. While a block is active, a job whose estimate is at least the block's
 `long_job_minutes` is claimed ahead of queue order; short jobs keep their order behind it and still run when no long job fits.
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..enums import EstimateStatus
 from ..models import Job, Timeblock, UploadedFile
+from . import schedules
 from .scheduling import parse_hhmm
 
 
@@ -32,14 +33,16 @@ def is_active(block: Timeblock, now_local: datetime) -> bool:
     return (today in days and minutes >= s) or ((today - 1) % 7 in days and minutes < e)
 
 
-def active_block(blocks: Iterable[Timeblock], now_local: datetime | None = None) -> Timeblock | None:
-    """The active block with the lowest long-job threshold (the most generous boost), or None. Ties go to the lowest id."""
-    now = now_local or datetime.now().astimezone()
-    live = [b for b in blocks if is_active(b, now)]
+def active_block(blocks: Iterable[Timeblock], now_local: datetime) -> Timeblock | None:
+    """The active block at `now_local` (Themis timezone) with the lowest long-job threshold (the most generous boost), or None.
+    Ties go to the lowest id."""
+    live = [b for b in blocks if is_active(b, now_local)]
     return min(live, key=lambda b: (b.long_job_minutes, b.id)) if live else None
 
 
 async def current(session: AsyncSession, now_local: datetime | None = None) -> Timeblock | None:
+    if now_local is None:                       # the Themis timezone (Settings → Print defaults), as availability schedules use
+        now_local = schedules.local_now(await schedules.themis_zone(session))
     return active_block((await session.execute(select(Timeblock))).scalars().all(), now_local)
 
 

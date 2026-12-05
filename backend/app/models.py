@@ -53,7 +53,7 @@ class Printer(Base):
     # BIZ-403: the availability schedule whose start/end events switch this printer's queue on/off (services/schedules.py);
     # `schedule_paused` = a person switched the queue off, so events are ignored until they resume it; the last event applied
     # (UTC ISO) is how missed events are caught up after a restart.
-    schedule_id: Mapped[Optional[int]] = mapped_column(ForeignKey("availability_schedules.id", ondelete="SET NULL"), nullable=True)
+    schedule_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # no DB FK (SQLite cannot drop one); deleting a schedule detaches its printers
     schedule_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     schedule_last_event_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     lifetime_job_count: Mapped[int] = mapped_column(Integer, default=0)

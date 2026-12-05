@@ -17,6 +17,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ..database import rows_affected
 from ..models import (
     AvailabilitySchedule,
     GcodeFile,
@@ -453,19 +454,29 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
 
     async def _availability_pass(self) -> None:
         """BIZ-403: fire each scheduled printer's due availability event (switch its queue on/off), catching up events missed
-        while Themis was down: only the latest one since the last applied event matters (they alternate)."""
+        while Themis was down: only the latest one since the last applied event matters (they alternate). Each write is
+        conditional on the row still being what was read, so a person pausing or re-assigning the printer meanwhile wins."""
         now = schedules.utcnow()
         async with self._factory() as session:
             tz = await schedules.themis_zone(session)
             for printer, schedule in await self._scheduled_printers(session):
-                if printer.schedule_last_event_at is None:          # never attached through the API: start from now
-                    printer.schedule_last_event_at = now.isoformat()
-                    continue
-                event = schedules.latest_event(schedule, tz, datetime.fromisoformat(printer.schedule_last_event_at), now)
-                if event is None:
-                    continue
-                printer.schedule_last_event_at = event.at.isoformat()
-                if schedules.apply_state(printer, schedule, event.queue_on):
+                seen = printer.schedule_last_event_at
+                values: dict[str, object] = {"schedule_last_event_at": now.isoformat()}
+                event = None
+                if seen is not None:                                 # None: never attached through the API, start from now
+                    event = schedules.latest_event(schedule, tz, datetime.fromisoformat(seen), now)
+                    if event is None:
+                        continue
+                    values = {"schedule_last_event_at": event.at.isoformat(),
+                              **(schedules.event_values(printer, schedule, event.queue_on) or {})}
+                where = [Printer.id == printer.id, Printer.schedule_id == schedule.id, Printer.schedule_paused.is_(False),
+                         Printer.schedule_last_event_at.is_(None) if seen is None else Printer.schedule_last_event_at == seen]
+                if "queue_on" in values:
+                    where.append(Printer.queue_on.is_(printer.queue_on))
+                    where.append(Printer.queue_paused_reason.is_(None) if printer.queue_paused_reason is None
+                                 else Printer.queue_paused_reason == printer.queue_paused_reason)
+                applied = rows_affected(await session.execute(update(Printer).where(*where).values(**values)))
+                if applied and event is not None and "queue_on" in values:
                     logger.info("Printer %s queue %s by schedule %r", printer.id, "on" if event.queue_on else "off", schedule.name)
             await session.commit()
 

@@ -4455,6 +4455,68 @@ export interface paths {
         patch: operations["update_timeblock_api_v1_timeblocks__block_id__patch"];
         trace?: never;
     };
+    "/api/v1/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List availability schedules
+         * @description Every schedule with its printers, whether the current time is inside its window, and its next event.
+         */
+        get: operations["list_schedules_api_v1_schedules_get"];
+        put?: never;
+        /** Create an availability schedule */
+        post: operations["create_schedule_api_v1_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an availability schedule
+         * @description Unassigns its printers (each keeps its current queue on/off state) and deletes the schedule.
+         */
+        delete: operations["delete_schedule_api_v1_schedules__schedule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update an availability schedule */
+        patch: operations["update_schedule_api_v1_schedules__schedule_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/schedule/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a printer's paused availability schedule
+         * @description A person switching a scheduled printer's queue off pauses its schedule; this hands control back to it.
+         */
+        post: operations["resume_schedule_api_v1_printers__printer_id__schedule_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -5721,10 +5783,10 @@ export interface components {
             awaiting_plate_clear: boolean;
             /** No Snapshots While Idle */
             no_snapshots_while_idle: boolean;
-            /** Quiet Start */
-            quiet_start: string | null;
-            /** Quiet End */
-            quiet_end: string | null;
+            /** Schedule Id */
+            schedule_id: number | null;
+            /** Schedule Paused */
+            schedule_paused: boolean;
             /** Loaded Filaments */
             loaded_filaments: components["schemas"]["JsonValue"][];
             /** Topology */
@@ -8655,10 +8717,10 @@ export interface components {
             bed_y_mm: number;
             /** Bed Z Mm */
             bed_z_mm: number | null;
-            /** Quiet Start */
-            quiet_start: string | null;
-            /** Quiet End */
-            quiet_end: string | null;
+            /** Schedule Id */
+            schedule_id: number | null;
+            /** Schedule Paused */
+            schedule_paused: boolean;
             /** Machine Rate Per Hour */
             machine_rate_per_hour: number | null;
             /** Preferred Slicer Plugin Id */
@@ -8771,10 +8833,6 @@ export interface components {
             bed_z_mm?: number | null;
             /** Machine Rate Per Hour */
             machine_rate_per_hour?: number | null;
-            /** Quiet Start */
-            quiet_start?: string | null;
-            /** Quiet End */
-            quiet_end?: string | null;
             /** Preferred Slicer Plugin Id */
             preferred_slicer_plugin_id?: string | null;
             /** Default Process Profile */
@@ -9309,6 +9367,8 @@ export interface components {
             estimates_enabled?: boolean | null;
             /** Slice Cache Use Latest Settings */
             slice_cache_use_latest_settings?: boolean | null;
+            /** Timezone */
+            timezone?: string | null;
         };
         /** QueueConfigOut */
         QueueConfigOut: {
@@ -9349,6 +9409,8 @@ export interface components {
             estimates_enabled: boolean;
             /** Slice Cache Use Latest Settings */
             slice_cache_use_latest_settings: boolean;
+            /** Timezone */
+            timezone: string;
         };
         /**
          * QueueJobOut
@@ -9562,6 +9624,15 @@ export interface components {
             /** Remaining G */
             remaining_g?: number | null;
         };
+        /** ResumeIn */
+        ResumeIn: {
+            /**
+             * Apply Now
+             * @description true: set each affected printer's queue to what the window says right now; false: change nothing now, only the next start/end event acts
+             * @default false
+             */
+            apply_now?: boolean;
+        };
         /** ResumeTrackingOut */
         ResumeTrackingOut: {
             /** Provider */
@@ -9607,6 +9678,89 @@ export interface components {
             configured: boolean;
             /** Config Error */
             config_error: string | null;
+        };
+        /** ScheduleEventOut */
+        ScheduleEventOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "end";
+            /** At */
+            at: string;
+        };
+        /** ScheduleIn */
+        ScheduleIn: {
+            /** Name */
+            name: string;
+            /**
+             * Start Time
+             * @description HH:MM in the Themis timezone: the assigned printers' queue switches on
+             */
+            start_time: string;
+            /**
+             * End Time
+             * @description HH:MM: the queue switches off; before start_time runs past midnight
+             */
+            end_time: string;
+            /**
+             * Printer Ids
+             * @description Printers to assign (moved off any other schedule)
+             */
+            printer_ids?: PrinterId[];
+            /**
+             * Apply Now
+             * @description true: set each affected printer's queue to what the window says right now; false: change nothing now, only the next start/end event acts
+             * @default false
+             */
+            apply_now?: boolean;
+        };
+        /** ScheduleOut */
+        ScheduleOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Start Time */
+            start_time: string;
+            /** End Time */
+            end_time: string;
+            /** Printer Ids */
+            printer_ids: number[];
+            /** Available Now */
+            available_now: boolean;
+            next_event: components["schemas"]["ScheduleEventOut"];
+        };
+        /** SchedulePatch */
+        SchedulePatch: {
+            /** Name */
+            name?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /**
+             * Printer Ids
+             * @description The full set of assigned printers (replaces it)
+             */
+            printer_ids?: PrinterId[] | null;
+            /**
+             * Apply Now
+             * @description true: set each affected printer's queue to what the window says right now; false: change nothing now, only the next start/end event acts (affects printers added, or every printer when the times change)
+             * @default false
+             */
+            apply_now?: boolean;
+        };
+        /** ScheduleResumeOut */
+        ScheduleResumeOut: {
+            /** Printer Id */
+            printer_id: number;
+            /** Schedule Id */
+            schedule_id: number;
+            /** Queue On */
+            queue_on: boolean;
+            /** Schedule Paused */
+            schedule_paused: boolean;
         };
         /** SessionCustomerOut */
         SessionCustomerOut: {
@@ -10134,7 +10288,7 @@ export interface components {
             days: number[];
             /**
              * Start Time
-             * @description HH:MM, server-local clock
+             * @description HH:MM, Themis timezone (Settings → Print defaults)
              */
             start_time: string;
             /**
@@ -20578,6 +20732,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimeblockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_schedules_api_v1_schedules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOut"][];
+                };
+            };
+        };
+    };
+    create_schedule_api_v1_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_schedule_api_v1_schedules__schedule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_schedule_api_v1_schedules__schedule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_schedule_api_v1_printers__printer_id__schedule_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResumeOut"];
                 };
             };
             /** @description Validation Error */

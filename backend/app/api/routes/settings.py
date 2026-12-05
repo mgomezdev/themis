@@ -7,8 +7,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -17,13 +17,14 @@ from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
-from ...services import printer_setup, slicer_profiles, webhook_service
+from ...services import printer_setup, schedules, slicer_profiles, webhook_service
 from ...services import printer_model_registry as model_registry
 from ...services import catalog_service
 from ...services.inventory import refs as inventory_refs
 from ...services.printer_client_factory import client_class
 from ...services.printer_identity import IdentityError, LEGACY_IDENTITY, resolve_legacy
 from ...services.printer_manager import printer_manager
+from ...services.queue_engine import queue_engine
 from ...plugins import get_plugin
 from ...services.print_artifacts import MODEL_INPUTS, PRINT_OUTPUTS
 from ...services.providers.contract import ArtifactKind, InputKind
@@ -136,6 +137,8 @@ class QueueConfigOut(BaseModel):
     estimates_enabled: bool
     # Slicing cache (BIZ-191): reslice a cached version whose presets/slicer changed (True) or still print it (False).
     slice_cache_use_latest_settings: bool
+    # IANA zone for availability schedules and priority timeblocks (BIZ-403).
+    timezone: str
 
 
 class QueueConfigIn(BaseModel):
@@ -153,6 +156,14 @@ class QueueConfigIn(BaseModel):
     snapshot_interval_seconds: int | None = None
     estimates_enabled: bool | None = None
     slice_cache_use_latest_settings: bool | None = None
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, v: str | None) -> str | None:
+        if v is not None and not schedules.valid_zone(v):
+            raise ValueError(f"Unknown timezone {v!r}; use an IANA name such as Europe/Berlin")
+        return v
 
 
 class CostConfigModel(BaseModel):
@@ -245,8 +256,16 @@ async def update_queue_config(
             )
     if body.slice_cache_use_latest_settings is not None:
         row.slice_cache_use_latest_settings = body.slice_cache_use_latest_settings
+    zone_changed = body.timezone is not None and body.timezone != row.timezone
+    if body.timezone is not None and zone_changed:
+        row.timezone = body.timezone
+        # Schedule times now mean another instant: only events after this change fire (none is "caught up" retroactively).
+        await session.execute(update(Printer).where(Printer.schedule_id.is_not(None))
+                              .values(schedule_last_event_at=schedules.utcnow().isoformat()))
     await session.commit()
     await session.refresh(row)
+    if zone_changed:
+        queue_engine.wake()
     return row
 
 

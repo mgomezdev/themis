@@ -194,8 +194,9 @@
       "printer_type": "bambu",
       "queue_on": 1,
       "queue_paused_reason": null,
-      "quiet_end": null,
-      "quiet_start": null,
+      "schedule_id": null,
+      "schedule_last_event_at": null,
+      "schedule_paused": 0,
       "slice_overrides": null
     }
   ],
