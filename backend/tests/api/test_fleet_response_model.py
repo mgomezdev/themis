@@ -5,7 +5,7 @@ from app.api.schemas.fleet import FleetPrinterOut
 _NO_LIVE_STATUS = {
     "id": 1, "name": "P", "printer_type": "mock", "enabled": True, "queue_on": False, "queue_paused_reason": None,
     "configured": True, "config_error": None, "awaiting_plate_clear": False, "no_snapshots_while_idle": False,
-    "quiet_start": None, "quiet_end": None, "loaded_filaments": [], "topology": None, "topology_revision": 1,
+    "schedule_id": None, "schedule_paused": False, "loaded_filaments": [], "topology": None, "topology_revision": 1,
     "topology_error": None, "plugin_id": "mock", "dormant": False, "dormant_reason": None, "connected": True,
     "capabilities": {"gcode": True}, "alarm_count": 0, "alarm_severity": None, "waived_parts": 0, "waiver_flag": False,
     "waiver_stopped": False,

@@ -13,6 +13,7 @@ dependencies = [
     "websocket-client>=1.7",
     "httpx>=0.27.0",
     "defusedxml>=0.7.1",
+    "tzdata>=2024.1",   # IANA zones for the Themis timezone (BIZ-403): slim images may ship no /usr/share/zoneinfo
 ]
 
 [project.optional-dependencies]

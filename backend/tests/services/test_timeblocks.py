@@ -81,7 +81,7 @@ async def _estimates(factory, seconds: dict[int, int]) -> None:
 
 
 async def _active_block_now(factory, minutes=240, enabled=True) -> None:
-    now = datetime.now().astimezone()
+    now = datetime.now(timezone.utc)          # the Themis timezone defaults to UTC
     async with factory() as s:
         s.add(Timeblock(name="Overnight", days=ALL_DAYS, start_time=(now - timedelta(minutes=30)).strftime("%H:%M"),
                         end_time=(now + timedelta(minutes=30)).strftime("%H:%M"), long_job_minutes=minutes, enabled=enabled,

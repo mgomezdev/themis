@@ -12,6 +12,10 @@ async def up(conn: AsyncConnection) -> None:
     if "not_before" not in job_cols:
         await conn.execute(text("ALTER TABLE jobs ADD COLUMN not_before TEXT"))
     printer_cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
+    superseded = (await conn.execute(text(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'availability_schedules'"))).first() is not None
+    if superseded:              # v089 replaced quiet hours with availability schedules and dropped these columns
+        return
     if "quiet_start" not in printer_cols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN quiet_start TEXT"))
     if "quiet_end" not in printer_cols:
@@ -19,6 +23,8 @@ async def up(conn: AsyncConnection) -> None:
 
 
 async def down(conn: AsyncConnection) -> None:
-    await conn.execute(text("ALTER TABLE printers DROP COLUMN quiet_end"))
-    await conn.execute(text("ALTER TABLE printers DROP COLUMN quiet_start"))
+    printer_cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
+    for col in ("quiet_end", "quiet_start"):
+        if col in printer_cols:
+            await conn.execute(text(f"ALTER TABLE printers DROP COLUMN {col}"))
     await conn.execute(text("ALTER TABLE jobs DROP COLUMN not_before"))

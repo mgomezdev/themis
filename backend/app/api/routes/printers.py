@@ -5,10 +5,10 @@ import os
 from contextlib import nullcontext
 from types import SimpleNamespace
 
-from typing import Literal, Optional, Self
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import AliasChoices, BaseModel, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -36,7 +36,7 @@ from ...services.printer_client_factory import (
 from ...services import printer_model_registry as registry
 from ...services.printer_identity import IdentityError, declared_model, dormant_reason, printer_model_catalog, resolve_legacy
 from ...services import printer_ownership
-from ...services import filament_matching, print_start, printer_setup, scheduling, slice_overrides, slicer_profiles
+from ...services import filament_matching, print_start, printer_setup, slice_overrides, slicer_profiles
 from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
@@ -140,8 +140,6 @@ class PrinterUpdate(BaseModel):
     bed_y_mm: float | None = Field(default=None, gt=0)
     bed_z_mm: float | None = Field(default=None, gt=0, le=5000)   # explicit null clears (use the machine profile's height)
     machine_rate_per_hour: float | None = Field(default=None, ge=0, le=100_000)  # null clears (use the shop rate)
-    quiet_start: str | None = None
-    quiet_end: str | None = None
     # The `gcode.produce` plugin this printer slices with (BIZ-291); null clears it (use the capability default).
     preferred_slicer_plugin_id: str | None = None
     default_process_profile: str | None = None      # explicit null (or "") clears it
@@ -151,18 +149,6 @@ class PrinterUpdate(BaseModel):
     # BIZ-365: flag / stop the printer at this many waived parts (0 = off)
     waiver_flag_at: int | None = Field(default=None, ge=0, le=1000)
     waiver_stop_at: int | None = Field(default=None, ge=0, le=1000)
-
-    @model_validator(mode="after")
-    def _quiet_hours_pair(self) -> Self:
-        for v in (self.quiet_start, self.quiet_end):
-            if v is not None:
-                try:
-                    scheduling.parse_hhmm(v)
-                except ValueError as e:
-                    raise ValueError(str(e))
-        if (self.quiet_start is None) != (self.quiet_end is None):
-            raise ValueError("quiet_start and quiet_end must be set together (or both null)")
-        return self
 
 
 class PartResult(BaseModel):
@@ -282,8 +268,8 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
         "bed_x_mm": p.bed_x_mm,
         "bed_y_mm": p.bed_y_mm,
         "bed_z_mm": p.bed_z_mm,
-        "quiet_start": p.quiet_start,
-        "quiet_end": p.quiet_end,
+        "schedule_id": p.schedule_id,
+        "schedule_paused": bool(p.schedule_paused),
         "machine_rate_per_hour": p.machine_rate_per_hour,
         "preferred_slicer_plugin_id": p.preferred_slicer_plugin_id,
         "slice_overrides": p.slice_overrides or {},
@@ -852,6 +838,8 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
     if body.queue_on is not None:
         printer.queue_on = body.queue_on
         printer.queue_paused_reason = None                # a person decided: Themis' own reason no longer applies
+        if not body.queue_on and printer.schedule_id is not None:
+            printer.schedule_paused = True                # BIZ-403: switched off by hand, so its schedule never re-adds it
     if body.loaded_filaments is not None:
         # whole-list replace from the client: resolve each slot against what is stored (dual-write, see inventory/refs.py)
         updated = inventory_refs.normalize_slots(body.loaded_filaments, printer.loaded_filaments)
@@ -870,8 +858,6 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
         printer.bed_y_mm = body.bed_y_mm
     if "bed_z_mm" in body.model_fields_set:
         printer.bed_z_mm = body.bed_z_mm
-    if "quiet_start" in body.model_fields_set or "quiet_end" in body.model_fields_set:
-        printer.quiet_start, printer.quiet_end = body.quiet_start, body.quiet_end
     if "machine_rate_per_hour" in body.model_fields_set:
         printer.machine_rate_per_hour = body.machine_rate_per_hour
     if "preferred_slicer_plugin_id" in body.model_fields_set:

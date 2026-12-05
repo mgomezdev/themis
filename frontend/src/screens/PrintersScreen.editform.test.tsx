@@ -24,8 +24,8 @@ const PRINTER = apiPrinter({
   preferred_slicer_plugin_id: null, slice_overrides: {},
   default_process_profile: null,
   single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null,
-  quiet_start: null,
-  quiet_end: null,
+  schedule_id: null,
+  schedule_paused: false,
 });
 
 const row = (id: number, d: number, flow: string, profile: string, is_default = false) =>

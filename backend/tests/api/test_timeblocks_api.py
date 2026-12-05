@@ -1,5 +1,5 @@
 """Priority timeblocks API (BIZ-402)."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -8,7 +8,7 @@ from app.models import Timeblock
 
 
 def _window_around_now() -> tuple[str, str]:
-    now = datetime.now().astimezone()
+    now = datetime.now(timezone.utc)          # the Themis timezone defaults to UTC
     return (now - timedelta(minutes=30)).strftime("%H:%M"), (now + timedelta(minutes=30)).strftime("%H:%M")
 
 
@@ -51,3 +51,12 @@ async def test_a_patch_cannot_null_a_field(client):
     assert (await client.patch(f"/api/v1/timeblocks/{block['id']}", json={"days": None})).status_code == 422
     assert (await client.patch(f"/api/v1/timeblocks/{block['id']}", json={"start_time": "25:00"})).status_code == 422
     assert (await client.get("/api/v1/timeblocks")).json()[0]["days"] == [0]
+
+
+async def test_blocks_run_on_the_themis_timezone(client):
+    start, end = _window_around_now()                                   # around now in UTC, the default
+    await client.post("/api/v1/timeblocks", json={"name": "Now", "days": [0, 1, 2, 3, 4, 5, 6], "start_time": start, "end_time": end})
+    assert (await client.get("/api/v1/timeblocks/active")).json()["active"]["name"] == "Now"
+    await client.put("/api/v1/settings/queue", json={"timezone": "Asia/Kathmandu"})     # UTC+5:45
+    assert (await client.get("/api/v1/timeblocks/active")).json()["active"] is None
+    assert (await client.get("/api/v1/timeblocks")).json()[0]["active"] is False

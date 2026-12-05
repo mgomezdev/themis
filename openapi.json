@@ -12934,6 +12934,218 @@
         }
       }
     },
+    "/api/v1/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "List availability schedules",
+        "description": "Every schedule with its printers, whether the current time is inside its window, and its next event.",
+        "operationId": "list_schedules_api_v1_schedules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Schedules Api V1 Schedules Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Create an availability schedule",
+        "operationId": "create_schedule_api_v1_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/schedules/{schedule_id}": {
+      "patch": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Update an availability schedule",
+        "operationId": "update_schedule_api_v1_schedules__schedule_id__patch",
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Schedule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchedulePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Delete an availability schedule",
+        "description": "Unassigns its printers (each keeps its current queue on/off state) and deletes the schedule.",
+        "operationId": "delete_schedule_api_v1_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Schedule Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/schedule/resume": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Resume a printer's paused availability schedule",
+        "description": "A person switching a scheduled printer's queue off pauses its schedule; this hands control back to it.",
+        "operationId": "resume_schedule_api_v1_printers__printer_id__schedule_resume_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResumeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "summary": "Health",
@@ -16886,27 +17098,20 @@
             "type": "boolean",
             "title": "No Snapshots While Idle"
           },
-          "quiet_start": {
+          "schedule_id": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Quiet Start"
+            "title": "Schedule Id"
           },
-          "quiet_end": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quiet End"
+          "schedule_paused": {
+            "type": "boolean",
+            "title": "Schedule Paused"
           },
           "loaded_filaments": {
             "items": {
@@ -17212,8 +17417,8 @@
           "config_error",
           "awaiting_plate_clear",
           "no_snapshots_while_idle",
-          "quiet_start",
-          "quiet_end",
+          "schedule_id",
+          "schedule_paused",
           "loaded_filaments",
           "topology",
           "topology_revision",
@@ -27397,27 +27602,20 @@
             ],
             "title": "Bed Z Mm"
           },
-          "quiet_start": {
+          "schedule_id": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Quiet Start"
+            "title": "Schedule Id"
           },
-          "quiet_end": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quiet End"
+          "schedule_paused": {
+            "type": "boolean",
+            "title": "Schedule Paused"
           },
           "machine_rate_per_hour": {
             "anyOf": [
@@ -27526,8 +27724,8 @@
           "bed_x_mm",
           "bed_y_mm",
           "bed_z_mm",
-          "quiet_start",
-          "quiet_end",
+          "schedule_id",
+          "schedule_paused",
           "machine_rate_per_hour",
           "preferred_slicer_plugin_id",
           "slice_overrides",
@@ -27890,28 +28088,6 @@
               }
             ],
             "title": "Machine Rate Per Hour"
-          },
-          "quiet_start": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quiet Start"
-          },
-          "quiet_end": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quiet End"
           },
           "preferred_slicer_plugin_id": {
             "anyOf": [
@@ -30028,6 +30204,19 @@
               }
             ],
             "title": "Slice Cache Use Latest Settings"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
           }
         },
         "type": "object",
@@ -30109,6 +30298,10 @@
           "slice_cache_use_latest_settings": {
             "type": "boolean",
             "title": "Slice Cache Use Latest Settings"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
           }
         },
         "type": "object",
@@ -30126,7 +30319,8 @@
           "operator_name",
           "snapshot_interval_seconds",
           "estimates_enabled",
-          "slice_cache_use_latest_settings"
+          "slice_cache_use_latest_settings",
+          "timezone"
         ],
         "title": "QueueConfigOut"
       },
@@ -30855,6 +31049,18 @@
         "type": "object",
         "title": "ResumeBody"
       },
+      "ResumeIn": {
+        "properties": {
+          "apply_now": {
+            "type": "boolean",
+            "title": "Apply Now",
+            "description": "true: set each affected printer's queue to what the window says right now; false: change nothing now, only the next start/end event acts",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ResumeIn"
+      },
       "ResumeTrackingOut": {
         "properties": {
           "provider": {
@@ -30999,6 +31205,206 @@
           "config_error"
         ],
         "title": "SavedPrinterTestOut"
+      },
+      "ScheduleEventOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end"
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "ScheduleEventOut"
+      },
+      "ScheduleIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "start_time": {
+            "type": "string",
+            "title": "Start Time",
+            "description": "HH:MM in the Themis timezone: the assigned printers' queue switches on"
+          },
+          "end_time": {
+            "type": "string",
+            "title": "End Time",
+            "description": "HH:MM: the queue switches off; before start_time runs past midnight"
+          },
+          "printer_ids": {
+            "items": {
+              "type": "integer",
+              "x-id-kind": "printer"
+            },
+            "type": "array",
+            "title": "Printer Ids",
+            "description": "Printers to assign (moved off any other schedule)"
+          },
+          "apply_now": {
+            "type": "boolean",
+            "title": "Apply Now",
+            "description": "true: set each affected printer's queue to what the window says right now; false: change nothing now, only the next start/end event acts",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "start_time",
+          "end_time"
+        ],
+        "title": "ScheduleIn"
+      },
+      "ScheduleOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_time": {
+            "type": "string",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "title": "End Time"
+          },
+          "printer_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Printer Ids"
+          },
+          "available_now": {
+            "type": "boolean",
+            "title": "Available Now"
+          },
+          "next_event": {
+            "$ref": "#/components/schemas/ScheduleEventOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "start_time",
+          "end_time",
+          "printer_ids",
+          "available_now",
+          "next_event"
+        ],
+        "title": "ScheduleOut"
+      },
+      "SchedulePatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "printer_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "x-id-kind": "printer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Ids",
+            "description": "The full set of assigned printers (replaces it)"
+          },
+          "apply_now": {
+            "type": "boolean",
+            "title": "Apply Now",
+            "description": "true: set each affected printer's queue to what the window says right now; false: change nothing now, only the next start/end event acts (affects printers added, or every printer when the times change)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "SchedulePatch"
+      },
+      "ScheduleResumeOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "schedule_id": {
+            "type": "integer",
+            "title": "Schedule Id"
+          },
+          "queue_on": {
+            "type": "boolean",
+            "title": "Queue On"
+          },
+          "schedule_paused": {
+            "type": "boolean",
+            "title": "Schedule Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "schedule_id",
+          "queue_on",
+          "schedule_paused"
+        ],
+        "title": "ScheduleResumeOut"
       },
       "SessionCustomerOut": {
         "properties": {
@@ -32734,7 +33140,7 @@
           "start_time": {
             "type": "string",
             "title": "Start Time",
-            "description": "HH:MM, server-local clock"
+            "description": "HH:MM, Themis timezone (Settings \u2192 Print defaults)"
           },
           "end_time": {
             "type": "string",

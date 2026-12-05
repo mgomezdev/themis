@@ -505,7 +505,7 @@ export function JobDetailScreen() {
               <div className="tiny muted" style={{ marginTop: 8 }}>
                 {startsIn(job.not_before)
                   ? `The queue won't start this job ${startsIn(job.not_before)} (${new Date(job.not_before!).toLocaleString()}); jobs behind it can still run.`
-                  : 'No earliest start: the job runs as soon as a compatible printer is free (and outside its quiet hours).'}
+                  : 'No earliest start: the job runs as soon as a compatible printer is free (and taking queue work under its availability schedule).'}
               </div>
             </div>
           )}
