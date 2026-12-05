@@ -21,7 +21,7 @@ from ...models import GcodeFile, Job, JobItemFailure, JobModelTarget, JobPrinter
 from ...services import completion_events, slice_saver
 from ...eventing.hub import hub as event_hub
 from ...services.library_scanner import is_presliced_file
-from ...services import filament_matching, model_targets, slicer_profiles
+from ...services import filament_matching, model_targets, planned_printer, slicer_profiles
 from ...services.queue_engine import _slice_params, build_slice_request
 from ...services.slicer_service import SliceError, SliceRequest
 from ._filament_ask import ask_columns
@@ -617,6 +617,45 @@ async def set_job_schedule(
     if job.status not in (JobStatus.QUEUED, JobStatus.BLOCKED):
         raise HTTPException(409, f"Job is {job.status}; only queued or blocked jobs can be rescheduled")
     job.not_before = body.not_before
+    job.updated_at = datetime.now(timezone.utc).isoformat()
+    await session.commit()
+    await session.refresh(job)
+    _jobs.queue_engine.wake()
+    return _to_dict(job)
+
+
+class JobPlannedPrinterPut(BaseModel):
+    printer_id: PrinterId | None = None
+
+
+@router.put(
+    "/{job_id}/planned-printer",
+    summary="Plan a queued job for one printer (fleet timeline)",
+    response_model=JobOut,
+    responses={
+        404: {"description": "Job or printer not found"},
+        409: {"description": "The job is no longer waiting in the queue"},
+        422: {"description": "That printer can't take this job (the detail says why)"},
+    },
+    dependencies=[Depends(require_scope("jobs:write"))],
+)
+async def set_job_planned_printer(
+    job_id: JobId,
+    body: JobPlannedPrinterPut,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """BIZ-397: while the planned printer is eligible the queue gives the job only to it; null clears the plan."""
+    job = await _get_or_404(job_id, session)
+    if job.status not in (JobStatus.QUEUED, JobStatus.BLOCKED):
+        raise HTTPException(409, f"Job is {job.status}; only a job still waiting in the queue can be moved")
+    if body.printer_id is not None:
+        printer = await session.get(Printer, body.printer_id)
+        if printer is None:
+            raise HTTPException(404, "Printer not found")
+        reason = await planned_printer.ineligible_reason(session, job, printer)
+        if reason:
+            raise HTTPException(422, reason)
+    job.planned_printer_id = body.printer_id
     job.updated_at = datetime.now(timezone.utc).isoformat()
     await session.commit()
     await session.refresh(job)

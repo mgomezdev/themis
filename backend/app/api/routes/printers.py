@@ -955,6 +955,7 @@ async def delete_printer(
     await session.execute(
         update(Job).where(Job.printed_on_printer_id == printer_id).values(printed_on_printer_id=None)
     )
+    await session.execute(update(Job).where(Job.planned_printer_id == printer_id).values(planned_printer_id=None))  # BIZ-397
 
     if affected_job_ids:
         remaining = set((await session.execute(

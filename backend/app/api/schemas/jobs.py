@@ -26,6 +26,7 @@ class JobOut(ApiModel):
     overrides: JsonObject | None
     min_bed_mm: JsonObject | None
     printer_preference: JsonObject | None
+    planned_printer_id: PrinterId | None = None     # BIZ-397: fleet timeline plan
     source_app: str | None
     send_id: str | None
     outcome: str | None
