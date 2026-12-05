@@ -92,6 +92,23 @@ def _events_around(start_time: str, end_time: str, tz: tzinfo, a: datetime, b: d
     return events
 
 
+def off_intervals(schedule: AvailabilitySchedule, tz: tzinfo, a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+    """The parts of [a, b) outside the schedule's window (BIZ-397's forecast shows them as unavailable)."""
+    events = sorted((e for e in _events_around(schedule.start_time, schedule.end_time, tz, a, b) if a < e.at < b),
+                    key=lambda e: e.at)
+    out: list[tuple[datetime, datetime]] = []
+    off_since = None if available_at(schedule.start_time, schedule.end_time, local_now(tz, a)) else a
+    for e in events:
+        if e.kind == "end" and off_since is None:
+            off_since = e.at
+        elif e.kind == "start" and off_since is not None:
+            out.append((off_since, e.at))
+            off_since = None
+    if off_since is not None:
+        out.append((off_since, b))
+    return out
+
+
 def latest_event(schedule: AvailabilitySchedule, tz: tzinfo, after: datetime, upto: datetime) -> Event | None:
     """The last event in (after, upto], or None."""
     after = max(after, upto - timedelta(days=_CATCH_UP_DAYS))

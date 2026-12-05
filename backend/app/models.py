@@ -259,6 +259,7 @@ class Job(Base):
     __tablename__ = "jobs"
     min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     printer_preference: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    planned_printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # BIZ-397: fleet timeline plan (no DB FK)
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     # Never reuse an id: events, webhooks and logs name a job by it (v054).

@@ -122,6 +122,7 @@
       "order_id": 1,
       "outcome": null,
       "overrides": null,
+      "planned_printer_id": null,
       "plate_number": 1,
       "printed_on_printer_id": null,
       "project_id": 1,

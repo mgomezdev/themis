@@ -5,7 +5,7 @@ from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number, OpenModel
 from .literals import Severity
-from ...ids import PrinterId
+from ...ids import JobId, PrinterId
 
 
 class FleetPrinterOut(OpenModel):
@@ -89,3 +89,41 @@ class FleetAnalyticsOut(ApiModel):
     totals: AnalyticsTotals
     printers: list[AnalyticsPrinter]
     materials: list[AnalyticsMaterial]
+
+
+class ForecastBlockOut(ApiModel):
+    start: str
+    end: str
+    reason: str
+
+
+class ForecastItemOut(ApiModel):
+    job_id: JobId
+    name: str
+    status: str
+    start: str
+    end: str
+    estimated: bool                # no print-time estimate: a placeholder length
+    draggable: bool                # false while the job holds its printer (slicing, uploading, printing, paused)
+    planned: bool                  # placed here because it is planned for this printer
+
+
+class ForecastLaneOut(ApiModel):
+    printer_id: PrinterId
+    name: str
+    online: bool
+    unavailable: list[ForecastBlockOut]
+    items: list[ForecastItemOut]
+
+
+class ForecastUnplacedOut(ApiModel):
+    job_id: JobId
+    name: str
+    reason: str
+
+
+class FleetForecastOut(ApiModel):
+    generated_at: str
+    horizon_end: str
+    lanes: list[ForecastLaneOut]
+    unplaced: list[ForecastUnplacedOut]

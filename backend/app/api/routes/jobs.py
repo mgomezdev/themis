@@ -346,6 +346,7 @@ def _to_dict(j: Job) -> dict:
         "overrides": j.overrides,
         "min_bed_mm": j.min_bed_mm,
         "printer_preference": j.printer_preference,
+        "planned_printer_id": j.planned_printer_id,
         "source_app": j.source_app,
         "send_id": j.send_id,
         "outcome": j.outcome,

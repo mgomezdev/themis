@@ -1348,6 +1348,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fleet/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fleet timeline forecast
+         * @description One lane per enabled printer for the next 48 h: its current job, the queued jobs where they are expected to run,
+         *     and the time it can't start work (off schedule, queue off). An estimate, rebuilt on each call: see
+         *     `app/services/forecast.py`.
+         */
+        get: operations["fleet_forecast_api_v1_fleet_forecast_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fleet/analytics": {
         parameters: {
             query?: never;
@@ -2183,6 +2205,26 @@ export interface paths {
          * @description Hold a queued/blocked job until `not_before` (UTC ISO; null clears it and releases the job now).
          */
         patch: operations["set_job_schedule_api_v1_jobs__job_id__schedule_patch"];
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/planned-printer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Plan a queued job for one printer (fleet timeline)
+         * @description BIZ-397: while the planned printer is eligible the queue gives the job only to it; null clears the plan.
+         */
+        put: operations["set_job_planned_printer_api_v1_jobs__job_id__planned_printer_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/jobs/{job_id}/project": {
@@ -5747,6 +5789,17 @@ export interface components {
             /** Materials */
             materials: components["schemas"]["AnalyticsMaterial"][];
         };
+        /** FleetForecastOut */
+        FleetForecastOut: {
+            /** Generated At */
+            generated_at: string;
+            /** Horizon End */
+            horizon_end: string;
+            /** Lanes */
+            lanes: components["schemas"]["ForecastLaneOut"][];
+            /** Unplaced */
+            unplaced: components["schemas"]["ForecastUnplacedOut"][];
+        };
         /** FleetImportReport */
         FleetImportReport: {
             /** Imported */
@@ -5887,6 +5940,56 @@ export interface components {
         FootprintOut: {
             /** Polygon */
             polygon: number[][];
+        };
+        /** ForecastBlockOut */
+        ForecastBlockOut: {
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Reason */
+            reason: string;
+        };
+        /** ForecastItemOut */
+        ForecastItemOut: {
+            /** Job Id */
+            job_id: JobId;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Estimated */
+            estimated: boolean;
+            /** Draggable */
+            draggable: boolean;
+            /** Planned */
+            planned: boolean;
+        };
+        /** ForecastLaneOut */
+        ForecastLaneOut: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Name */
+            name: string;
+            /** Online */
+            online: boolean;
+            /** Unavailable */
+            unavailable: components["schemas"]["ForecastBlockOut"][];
+            /** Items */
+            items: components["schemas"]["ForecastItemOut"][];
+        };
+        /** ForecastUnplacedOut */
+        ForecastUnplacedOut: {
+            /** Job Id */
+            job_id: JobId;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
         };
         /** FromHeldRequest */
         FromHeldRequest: {
@@ -6471,6 +6574,8 @@ export interface components {
             printer_preference: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Planned Printer Id */
+            planned_printer_id?: PrinterId | null;
             /** Source App */
             source_app: string | null;
             /** Send Id */
@@ -6603,6 +6708,8 @@ export interface components {
             printer_preference: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Planned Printer Id */
+            planned_printer_id?: PrinterId | null;
             /** Source App */
             source_app: string | null;
             /** Send Id */
@@ -6699,6 +6806,8 @@ export interface components {
             printer_preference: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Planned Printer Id */
+            planned_printer_id?: PrinterId | null;
             /** Source App */
             source_app: string | null;
             /** Send Id */
@@ -6795,6 +6904,8 @@ export interface components {
             printer_preference: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Planned Printer Id */
+            planned_printer_id?: PrinterId | null;
             /** Source App */
             source_app: string | null;
             /** Send Id */
@@ -6882,6 +6993,8 @@ export interface components {
             printer_preference: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Planned Printer Id */
+            planned_printer_id?: PrinterId | null;
             /** Source App */
             source_app: string | null;
             /** Send Id */
@@ -6941,6 +7054,11 @@ export interface components {
             } | null;
             /** Failures */
             failures: components["schemas"]["OutcomeFailureOut"][];
+        };
+        /** JobPlannedPrinterPut */
+        JobPlannedPrinterPut: {
+            /** Printer Id */
+            printer_id?: PrinterId | null;
         };
         /** JobPlateOut */
         JobPlateOut: {
@@ -14006,6 +14124,26 @@ export interface operations {
             };
         };
     };
+    fleet_forecast_api_v1_fleet_forecast_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetForecastOut"];
+                };
+            };
+        };
+    };
     fleet_analytics_summary_api_v1_fleet_analytics_get: {
         parameters: {
             query?: {
@@ -15591,6 +15729,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    set_job_planned_printer_api_v1_jobs__job_id__planned_printer_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: JobId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobPlannedPrinterPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Job or printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The job is no longer waiting in the queue */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That printer can't take this job (the detail says why) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

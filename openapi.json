@@ -3862,6 +3862,28 @@
         }
       }
     },
+    "/api/v1/fleet/forecast": {
+      "get": {
+        "tags": [
+          "fleet"
+        ],
+        "summary": "Fleet timeline forecast",
+        "description": "One lane per enabled printer for the next 48 h: its current job, the queued jobs where they are expected to run,\nand the time it can't start work (off schedule, queue off). An estimate, rebuilt on each call: see\n`app/services/forecast.py`.",
+        "operationId": "fleet_forecast_api_v1_fleet_forecast_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetForecastOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fleet/analytics": {
       "get": {
         "tags": [
@@ -6058,6 +6080,59 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/planned-printer": {
+      "put": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Plan a queued job for one printer (fleet timeline)",
+        "description": "BIZ-397: while the planned printer is eligible the queue gives the job only to it; null clears the plan.",
+        "operationId": "set_job_planned_printer_api_v1_jobs__job_id__planned_printer_put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobPlannedPrinterPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job or printer not found"
+          },
+          "409": {
+            "description": "The job is no longer waiting in the queue"
+          },
+          "422": {
+            "description": "That printer can't take this job (the detail says why)"
           }
         }
       }
@@ -17015,6 +17090,40 @@
         ],
         "title": "FleetAnalyticsOut"
       },
+      "FleetForecastOut": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "horizon_end": {
+            "type": "string",
+            "title": "Horizon End"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastLaneOut"
+            },
+            "type": "array",
+            "title": "Lanes"
+          },
+          "unplaced": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastUnplacedOut"
+            },
+            "type": "array",
+            "title": "Unplaced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "horizon_end",
+          "lanes",
+          "unplaced"
+        ],
+        "title": "FleetForecastOut"
+      },
       "FleetImportReport": {
         "properties": {
           "imported": {
@@ -17536,6 +17645,142 @@
           "polygon"
         ],
         "title": "FootprintOut"
+      },
+      "ForecastBlockOut": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "reason"
+        ],
+        "title": "ForecastBlockOut"
+      },
+      "ForecastItemOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated"
+          },
+          "draggable": {
+            "type": "boolean",
+            "title": "Draggable"
+          },
+          "planned": {
+            "type": "boolean",
+            "title": "Planned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "name",
+          "status",
+          "start",
+          "end",
+          "estimated",
+          "draggable",
+          "planned"
+        ],
+        "title": "ForecastItemOut"
+      },
+      "ForecastLaneOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "online": {
+            "type": "boolean",
+            "title": "Online"
+          },
+          "unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastBlockOut"
+            },
+            "type": "array",
+            "title": "Unavailable"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "name",
+          "online",
+          "unavailable",
+          "items"
+        ],
+        "title": "ForecastLaneOut"
+      },
+      "ForecastUnplacedOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "name",
+          "reason"
+        ],
+        "title": "ForecastUnplacedOut"
       },
       "FromHeldRequest": {
         "properties": {
@@ -19434,6 +19679,18 @@
             ],
             "title": "Printer Preference"
           },
+          "planned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Printer Id"
+          },
           "source_app": {
             "anyOf": [
               {
@@ -20035,6 +20292,18 @@
             ],
             "title": "Printer Preference"
           },
+          "planned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Printer Id"
+          },
           "source_app": {
             "anyOf": [
               {
@@ -20505,6 +20774,18 @@
             ],
             "title": "Printer Preference"
           },
+          "planned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Printer Id"
+          },
           "source_app": {
             "anyOf": [
               {
@@ -20963,6 +21244,18 @@
             ],
             "title": "Printer Preference"
           },
+          "planned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Printer Id"
+          },
           "source_app": {
             "anyOf": [
               {
@@ -21397,6 +21690,18 @@
             ],
             "title": "Printer Preference"
           },
+          "planned_printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Printer Id"
+          },
           "source_app": {
             "anyOf": [
               {
@@ -21726,6 +22031,24 @@
           "failures"
         ],
         "title": "JobOutcomeOut"
+      },
+      "JobPlannedPrinterPut": {
+        "properties": {
+          "printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Id"
+          }
+        },
+        "type": "object",
+        "title": "JobPlannedPrinterPut"
       },
       "JobPlateOut": {
         "properties": {
