@@ -3,7 +3,7 @@ from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String,
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
 from .enums import EstimateStatus, JobStatus
-from .ids import CustomerId, FileId, JobId, OrderId, PrinterId, ProjectId
+from .ids import CustomerId, FileId, GroupId, JobId, OrderId, PaymentId, PrinterId, ProjectId, ProjectItemId, SlicedVersionId, TagId
 
 
 class SlicerSend(Base):
@@ -189,7 +189,7 @@ class SlicedVersion(Base):
     # Never reuse an id: jobs.sliced_version_id must not silently start pointing at a newer, unrelated version.
     __table_args__ = {"sqlite_autoincrement": True}
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[SlicedVersionId] = mapped_column(primary_key=True)
     file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), unique=True)
     source_file_id: Mapped[Optional[FileId]] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -219,7 +219,7 @@ class SlicedVersion(Base):
 class Tag(Base):
     __tablename__ = "tags"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[TagId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     color: Mapped[str] = mapped_column(String(20), default="#64748b")
     category: Mapped[str] = mapped_column(String(50), default="")
@@ -232,7 +232,7 @@ class FileTag(Base):
     file_id: Mapped[FileId] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="CASCADE"), primary_key=True
     )
-    tag_id: Mapped[int] = mapped_column(
+    tag_id: Mapped[TagId] = mapped_column(
         ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True
     )
 
@@ -284,7 +284,7 @@ class Job(Base):
     outcome: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     project_item_quantities: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # BIZ-362: the pool (print group) this plate was packed from at claim time; plain int, no FK (the group may be deleted).
-    pool_group_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    pool_group_id: Mapped[Optional[GroupId]] = mapped_column(Integer, nullable=True, index=True)
     # --- Actual values (set at production slice time, before GcodeFile deleted) ---
     actual_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     actual_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -319,7 +319,7 @@ class Job(Base):
     # The cached version this job prints / printed. Plain int (an FK column can't be dropped by SQLite's ALTER, so
     # v033 couldn't be rolled back); safe because sliced_versions never reuses an id (AUTOINCREMENT) — a deleted
     # version leaves a pointer that resolves to nothing, never to a newer, unrelated version.
-    sliced_version_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    sliced_version_id: Mapped[Optional[SlicedVersionId]] = mapped_column(Integer, nullable=True)
     # Latest cache decision + save outcome, for debugging (shape: services/slice_cache.py).
     slice_cache_info: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # --- Plate closeout (BIZ-404) ---
@@ -563,7 +563,7 @@ class ProjectItem(Base):
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[ProjectItemId] = mapped_column(primary_key=True)
     project_id: Mapped[ProjectId] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE")
     )
@@ -600,7 +600,7 @@ class ProjectItem(Base):
     # The print group this item belongs to (BIZ-360); NULL only transiently (an item is always put in the Default Group). Plain
     # integer, no FK (like job_printer_configs.model_target_id): SQLite can't DROP a column a foreign key names, and deleting a
     # group moves its items to the Default Group explicitly.
-    group_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    group_id: Mapped[Optional[GroupId]] = mapped_column(Integer, nullable=True, index=True)
 
 
 class PartSize(Base):
@@ -638,7 +638,7 @@ class ProjectGroup(Base):
     __tablename__ = "project_groups"
     __table_args__ = (Index("ux_project_groups_one_default", "project_id", unique=True, sqlite_where=text("is_default = 1")),)
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[GroupId] = mapped_column(primary_key=True)
     project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -667,7 +667,7 @@ class ProjectGroupTarget(Base):
     __table_args__ = (UniqueConstraint("group_id", "target_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    group_id: Mapped[int] = mapped_column(ForeignKey("project_groups.id", ondelete="CASCADE"), index=True)
+    group_id: Mapped[GroupId] = mapped_column(ForeignKey("project_groups.id", ondelete="CASCADE"), index=True)
     target_key: Mapped[str] = mapped_column(String(64))
     process_profile: Mapped[str] = mapped_column(String(512), default="", server_default="")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -726,7 +726,7 @@ class ProjectPayment(Base):
     `payment_status` are derived from these rows (see services/payments.py)."""
     __tablename__ = "project_payments"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[PaymentId] = mapped_column(primary_key=True)
     project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     amount: Mapped[float] = mapped_column(Float)
     received_on: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD — the day the money arrived
@@ -768,7 +768,7 @@ class JobItemFailure(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
-    project_item_id: Mapped[int] = mapped_column(ForeignKey("project_items.id", ondelete="CASCADE"))
+    project_item_id: Mapped[ProjectItemId] = mapped_column(ForeignKey("project_items.id", ondelete="CASCADE"))
     quantity_failed: Mapped[int] = mapped_column(Integer)
     quantity_on_plate: Mapped[int] = mapped_column(Integer)
     # BIZ-364 failure log: the printer it printed on (plain int: a deleted printer keeps its history), when it was reported, and

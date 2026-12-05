@@ -2,6 +2,8 @@
 Slice settings stay Themis-owned (docs/architecture/laminus-contract.md); this plugin is connection/engine config only."""
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
@@ -26,7 +28,7 @@ class TranslationRulesOut(BaseModel):
 
 @router.get("/translation-rules", summary="Setting translations for settings carried from uploaded 3MFs",
             response_model=TranslationRulesOut, dependencies=[Depends(require_scope("settings:read"))])
-async def get_translation_rules() -> dict:
+async def get_translation_rules() -> dict[str, Any]:
     shipped = list(parse_rules(defaults_of("laminus").settings.get("translation_rules")))
     saved = plugin_host.settings("laminus").get("translation_rules")
     rules = list(parse_rules(saved)) if saved is not None else shipped

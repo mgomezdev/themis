@@ -15,7 +15,7 @@ from ..schemas.common import DeletedOut
 from ..schemas.literals import PaymentMethod
 from ..schemas.payments import PaymentOut
 from ...services.payments import adopt_manual_amount, payment_dict, sync_project_totals
-from ...ids import ProjectId
+from ...ids import PaymentId, ProjectId
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/payments", tags=["payments"])
 
@@ -61,7 +61,7 @@ async def _project_or_404(project_id: ProjectId, session: AsyncSession) -> Proje
     return proj
 
 
-async def _payment_or_404(project_id: ProjectId, payment_id: int, session: AsyncSession) -> ProjectPayment:
+async def _payment_or_404(project_id: ProjectId, payment_id: PaymentId, session: AsyncSession) -> ProjectPayment:
     pay = await session.get(ProjectPayment, payment_id)
     if pay is None or pay.project_id != project_id:
         raise HTTPException(404, f"Payment {payment_id} not found in project {project_id}")
@@ -107,7 +107,7 @@ async def add_payment(project_id: ProjectId, body: PaymentCreate, session: Async
               response_model_exclude_unset=True,
               responses={404: {"description": "Project or payment not found"}},
               dependencies=[Depends(require_scope("projects:write"))])
-async def update_payment(project_id: ProjectId, payment_id: int, body: PaymentPatch,
+async def update_payment(project_id: ProjectId, payment_id: PaymentId, body: PaymentPatch,
                          session: AsyncSession = Depends(get_session)) -> dict:
     proj = await _project_or_404(project_id, session)
     pay = await _payment_or_404(project_id, payment_id, session)
@@ -129,7 +129,7 @@ async def update_payment(project_id: ProjectId, payment_id: int, body: PaymentPa
 @router.delete("/{payment_id}", summary="Delete a payment", response_model=DeletedOut,
                responses={404: {"description": "Project or payment not found"}},
                dependencies=[Depends(require_scope("projects:write"))])
-async def delete_payment(project_id: ProjectId, payment_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_payment(project_id: ProjectId, payment_id: PaymentId, session: AsyncSession = Depends(get_session)) -> dict:
     """Removes the payment and re-derives the project's totals. Deleting the last payment returns the
     project to unpaid / no amount (the legacy manual fields are then editable again)."""
     proj = await _project_or_404(project_id, session)

@@ -7,7 +7,7 @@ import type { BuilderAction } from '../../lib/projectBuilderState';
 import type { ProjectItem } from '../../api/projects';
 import type { LibraryFile } from '../../data/types';
 import { stubFetch } from '../../test/fetchStub';
-import { asFileId } from '../../api/ids';
+import { asFileId, asProjectItemId } from '../../api/ids';
 
 const ITEM: LocalItem = {
   localId: 'a', file_id: asFileId(1), file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
@@ -81,7 +81,7 @@ describe('ItemRow', () => {
   });
 
   it('locks the source of a saved item, and infers the file kind from the item when the file is unknown', () => {
-    setup({ item: { ...ITEM, serverId: 50 }, file: undefined });
+    setup({ item: { ...ITEM, serverId: asProjectItemId(50) }, file: undefined });
     expect(screen.getByLabelText('Plate or object')).toBeDisabled();
     expect(Array.from((screen.getByLabelText<HTMLSelectElement>('Plate or object')).options).map(o => o.value)).toEqual(['p:1']);
   });
@@ -92,7 +92,7 @@ describe('ItemRow', () => {
     [progress(2, 0), '2/2 ok'],
     [progress(1, 2), '1/3 ok · 2 failed'],
   ])('shows print progress %j as %j', (serverItem, text) => {
-    setup({ serverItem, item: { ...ITEM, serverId: 50 } });
+    setup({ serverItem, item: { ...ITEM, serverId: asProjectItemId(50) } });
     const el = screen.queryByText(/ ok/);
     expect(el?.textContent ?? null).toBe(text);
     if (el) expect(el.style.color).toBe(text!.includes('failed') ? 'var(--err)' : 'var(--text-3)');

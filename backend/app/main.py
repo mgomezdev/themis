@@ -62,6 +62,7 @@ from .api.routes.tags import router as tags_router
 from .api.routes.timeblocks import router as timeblocks_router
 from .api.routes.schedules import router as schedules_router
 from .api.websocket import connection_manager, websocket_endpoint
+from .api.ws_openapi import install_ws_schemas
 from .database import SessionLocal, init_db
 from .services.printer_manager import printer_manager
 from .services.queue_engine import QueueEngine, queue_engine
@@ -228,6 +229,7 @@ app = FastAPI(
 )
 
 app.add_api_websocket_route("/ws", websocket_endpoint)
+install_ws_schemas(app)
 app.include_router(admin_account_router)
 app.include_router(api_keys_router)
 app.include_router(cameras_router)

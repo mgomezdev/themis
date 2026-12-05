@@ -1,6 +1,6 @@
 import { api, makeRequest, statusAndText, uploadForm } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
-import type { JobId, PrinterId } from './ids';
+import type { JobId, PrinterId, ProjectItemId } from './ids';
 import { asPrinterId } from './ids';
 
 const BASE = '/api/v1/printers';
@@ -251,7 +251,7 @@ export function markPlateCleared(id: string | number, results?: PlateResultsIn):
 }
 
 /** One object on the plate that didn't succeed (BIZ-404): red = failed, yellow = did not print. */
-export interface ObjectMark { label: string; state: 'failed' | 'not_printed'; project_item_id?: number | null }
+export interface ObjectMark { label: string; state: 'failed' | 'not_printed'; project_item_id?: ProjectItemId | null }
 
 /** A plate-map closeout: the objects that didn't succeed, or the whole plate failed. Everything else succeeded. */
 export interface Closeout { objects: ObjectMark[]; whole_plate_failed: boolean }
@@ -259,7 +259,7 @@ export interface Closeout { objects: ObjectMark[]; whole_plate_failed: boolean }
 /** What printed on the plate being cleared: a plate-map closeout (BIZ-404), or per-part failed counts (BIZ-364, API callers). */
 export interface PlateResultsIn extends Partial<Closeout> {
   job_id: JobId;
-  results?: { project_item_id: number; quantity_failed: number }[];
+  results?: { project_item_id: ProjectItemId; quantity_failed: number }[];
   clear_waiver?: boolean;          // BIZ-365: a test print that came out fine clears its printer's waiver
 }
 

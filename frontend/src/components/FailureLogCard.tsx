@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { closeoutSnapshotUrl } from '../api/queue';
 import { createProjectFromHeld, listProjectFailures, resolveHeldParts, type ProjectFailure, type ProjectItem } from '../api/projects';
-import type { ProjectId } from '../api/ids';
+import type { ProjectId, ProjectItemId } from '../api/ids';
 
 const RESOLUTION: Record<string, string> = {
   requeued: 'Back in the queue', held: 'Held', reprinted: 'Reprinted', dropped: 'Dropped', moved: 'Moved',
@@ -20,8 +20,8 @@ export function FailureLogCard({ projectId, items, onChanged }: {
 }) {
   const [log, setLog] = useState<ProjectFailure[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
-  const [unpicked, setUnpicked] = useState<Set<number>>(new Set());   // held items left out of "New project" (all picked by default)
+  const [busy, setBusy] = useState<ProjectItemId | null>(null);
+  const [unpicked, setUnpicked] = useState<Set<ProjectItemId>>(new Set());   // held items left out of "New project" (all picked by default)
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
 
@@ -33,7 +33,7 @@ export function FailureLogCard({ projectId, items, onChanged }: {
   const held = items.filter(i => (i.quantity_held ?? 0) > 0);
   if (log.length === 0 && held.length === 0) return null;
 
-  async function act(itemId: number, action: 'reprint' | 'drop') {
+  async function act(itemId: ProjectItemId, action: 'reprint' | 'drop') {
     setBusy(itemId);
     setError(null);
     try { await resolveHeldParts(projectId, itemId, action); load(); onChanged?.(); }

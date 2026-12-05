@@ -53,7 +53,7 @@ from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
 from .queue import preference
 from ..enums import JobStatus
-from ..ids import JobId, PrinterId
+from ..ids import GroupId, JobId, PrinterId
 from ..models import ProjectGroup
 
 # Collaborators the mixins call as `_qe.<name>` rather than importing themselves: tests swap them out on THIS module
@@ -780,7 +780,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:                              # noqa: BLE001 - bookkeeping never breaks the caller's failure handling
             logger.warning("pool plate %s: could not note the drop", job_id, exc_info=True)
 
-    async def _pack_pool_plate(self, gid: int, printer_id: PrinterId, constructor: ProjectConstructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
+    async def _pack_pool_plate(self, gid: GroupId, printer_id: PrinterId, constructor: ProjectConstructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
         job_id = None
         try:
             job_id = await pools.pack_plate(self._factory, gid, printer_id, constructor, skip_items=skip)

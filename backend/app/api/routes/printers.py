@@ -41,7 +41,7 @@ from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
 from ...enums import JobStatus
-from ...ids import FileId, JobId, PrinterId
+from ...ids import FileId, JobId, PrinterId, ProjectItemId
 from ...services.abstract_printer_client import AbstractPrinterClient, PrinterFile
 from ...plugins.manifest import PrinterModel
 from ...services.discovery_net import Network
@@ -152,7 +152,7 @@ class PrinterUpdate(BaseModel):
 
 
 class PartResult(BaseModel):
-    project_item_id: int
+    project_item_id: ProjectItemId
     quantity_failed: int = Field(ge=0)
 
 

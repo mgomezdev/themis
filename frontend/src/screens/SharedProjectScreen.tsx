@@ -76,9 +76,6 @@ export function SharedProjectScreen() {
         <h1 style={{ margin: '0 0 4px', fontSize: 20, fontWeight: 700, color: 'var(--text-1)' }}>
           {project.name}
         </h1>
-        {project.customer && (
-          <div style={{ fontSize: 14, color: 'var(--text-3)', marginBottom: 4 }}>{project.customer}</div>
-        )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-4)', marginBottom: 16 }}>
           {dueStr && <span>Due {dueStr}</span>}
           {project.on_hold && <span className="text-warn">On hold</span>}

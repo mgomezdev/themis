@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_DELETIONS, projectFieldsOf, syncProject, type SyncEvent } from './projectSync';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { LocalItem, LocalLink, LocalPart, ProjectDraft } from '../lib/projectDraft';
-import { asCustomerId, asFileId, asProjectId } from './ids';
+import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from './ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
   localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
@@ -56,7 +56,7 @@ describe('syncProject - new project', () => {
     const api = stubFetch(routes);
     const d = {
       ...DRAFT,
-      items: [item('a', 1, { sort_order: 5, quantity: 3, group_id: 9 }),
+      items: [item('a', 1, { sort_order: 5, quantity: 3, group_id: asGroupId(9) }),
               item('b', 2, { sort_order: 0, filament_color: '#FF0000', kind: '3mf_plate', source_ref: '2', pack_rule: 'together' })],
       links: [link('c', 'https://x.test', { label: 'Spec' }), link('d', 'https://y.test')],
       parts: [part('e', 'magnet', { unitCost: '0.25', allocated: true }), part('f', 'screw')],
@@ -105,7 +105,7 @@ describe('syncProject - new project', () => {
 
   it('ignores pending deletions (a new project has no saved rows)', async () => {
     const api = stubFetch(routes);
-    await syncProject(null, DRAFT, { itemIds: [1], linkIds: [2], partIds: [3] });
+    await syncProject(null, DRAFT, { itemIds: [asProjectItemId(1)], linkIds: [2], partIds: [3] });
     expect(writes(api)).toEqual(['POST /api/v1/projects']);
   });
 });
@@ -123,12 +123,12 @@ describe('syncProject - existing project', () => {
     'PUT /api/v1/projects/7/parts/80': { id: 80 },
     'POST /api/v1/projects/7/parts': { id: 82 },
   };
-  const DELETED = { itemIds: [51], linkIds: [71], partIds: [81] };
+  const DELETED = { itemIds: [asProjectItemId(51)], linkIds: [71], partIds: [81] };
   const EDITED: ProjectDraft = {
     ...DRAFT,
     // A new item listed before a saved one: saved rows are still updated first.
-    items: [item('n', 2, { sort_order: 4, group_id: 3, kind: 'gcode', source_ref: '1', pack_rule: 'locked' }),
-            item('s', 1, { serverId: 50, quantity: 2, sort_order: 0, pack_rule: 'solo', kind: '3mf_object', source_ref: 'o1' })],
+    items: [item('n', 2, { sort_order: 4, group_id: asGroupId(3), kind: 'gcode', source_ref: '1', pack_rule: 'locked' }),
+            item('s', 1, { serverId: asProjectItemId(50), quantity: 2, sort_order: 0, pack_rule: 'solo', kind: '3mf_object', source_ref: 'o1' })],
     // New links/parts listed first: unlike items, they are updated or added row by row, in order.
     links: [link('n', 'https://new.test'), link('s', 'https://old.test', { serverId: 70, label: 'Spec' })],
     parts: [part('n', 'screw', { unitCost: '1.5' }), part('s', 'magnet', { serverId: 80, unitCost: '' })],
@@ -155,14 +155,14 @@ describe('syncProject - existing project', () => {
     });
     expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toEqual({
       file_id: 2, quantity: 1, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 4,
-      kind: 'gcode', source_ref: '1', pack_rule: 'locked', group_id: 3,
+      kind: 'gcode', source_ref: '1', pack_rule: 'locked', group_id: asGroupId(3),
     });
   });
 
   it('sends a saved item\'s group when it has one', async () => {
     const api = stubFetch(routes);
-    await syncProject(P, { ...EDITED, items: [item('s', 1, { serverId: 50, group_id: 2 })] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toMatchObject({ group_id: 2 });
+    await syncProject(P, { ...EDITED, items: [item('s', 1, { serverId: asProjectItemId(50), group_id: asGroupId(2) })] }, NO_DELETIONS);
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toMatchObject({ group_id: asGroupId(2) });
   });
 
   it('does not report a create whose reply has no numeric id', async () => {

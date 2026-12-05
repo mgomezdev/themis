@@ -1,6 +1,8 @@
 """The event catalog: core events plus every registered plugin's `defines_events` (BIZ-249). Publication is validated against it."""
 from __future__ import annotations
 
+from pydantic import ValidationError
+
 from .core_payloads import JobAttemptEndedPayload, JobCompletePayload, JobStartedPayload, ProjectPayload
 from .definitions import EventDef
 from .envelope import EventEnvelope, EventError
@@ -77,6 +79,6 @@ def validate_publication(envelope: EventEnvelope, *, as_plugin: str | None = Non
         try:
             d.payload_model.model_validate(envelope.payload)
         except Exception as e:
-            fields = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in getattr(e, "errors", lambda: [])()) or str(e)
+            fields = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in (e.errors() if isinstance(e, ValidationError) else [])) or str(e)
             raise EventError(f"{envelope.name}: invalid payload ({fields})") from None
     return d

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LibraryFile, FolderNode } from '../data/types';
 import { api, errorInfo, makeRequest, statusAndText, uploadForm, urlSearchQuery } from './client';
 import type { Refine, Schemas } from './schemaTypes';
-import type { FileId } from './ids';
+import type { FileId, TagId } from './ids';
 
 const request = makeRequest(statusAndText);
 
@@ -67,9 +67,9 @@ export async function deleteFile(id: FileId, versions?: 'delete' | 'keep'): Prom
   if (!response.ok) throw statusAndText(errorInfo(response));
   return data as DeleteFileResult;
 }
-export const addFileTag = (id: FileId, tagId: number) =>
+export const addFileTag = (id: FileId, tagId: TagId) =>
   request<unknown>(api.POST('/api/v1/files/{file_id}/tags', { params: { path: { file_id: id } }, body: { tag_id: tagId } }));
-export const removeFileTag = (id: FileId, tagId: number) =>
+export const removeFileTag = (id: FileId, tagId: TagId) =>
   request<unknown>(api.DELETE('/api/v1/files/{file_id}/tags/{tag_id}', { params: { path: { file_id: id, tag_id: tagId } } }));
 export const rescanLibrary = () =>
   request<Schemas['app__api__schemas__files__RescanOut']>(api.POST('/api/v1/files/rescan'));

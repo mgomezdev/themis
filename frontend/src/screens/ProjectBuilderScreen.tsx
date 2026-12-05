@@ -32,8 +32,8 @@ import {
   type ProjectGroup, type ProjectReview,
   pooledGroups, generateWarnings,
 } from '../api/projects';
-import { asCustomerId, asProjectId } from '../api/ids';
-import type { ProjectId } from '../api/ids';
+import { asCustomerId, asGroupId, asProjectId } from '../api/ids';
+import type { GroupId, ProjectId } from '../api/ids';
 
 // ---------------------------------------------------------------------------
 // ProjectBuilderScreen
@@ -90,7 +90,7 @@ export function ProjectBuilderScreen() {
   const compact = useMediaQuery('(max-width: 1100px)');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<{
-    file: LibraryFile; groupId: number | null; source: ReturnType<typeof initialSource>;
+    file: LibraryFile; groupId: GroupId | null; source: ReturnType<typeof initialSource>;
   } | null>(null);
   const [focusItem, setFocusItem] = useState<string>();
 
@@ -229,7 +229,7 @@ export function ProjectBuilderScreen() {
 
   const ORDER: BuilderTab[] = ['details', 'items', 'groups', 'review'];
   const at = ORDER.indexOf(tab);
-  const counts = new Map<number | 'all', { items: number; parts: number }>([['all', { items: items.length, parts: 0 }]]);
+  const counts = new Map<GroupId | 'all', { items: number; parts: number }>([['all', { items: items.length, parts: 0 }]]);
   for (const it of items) {
     const g = it.group_id ?? defaultGroupId;
     if (g == null) continue;
@@ -302,7 +302,7 @@ export function ProjectBuilderScreen() {
                 <label className="col gap-1 small">
                   Print group
                   <select className="select" value={pendingFile.groupId ?? ''}
-                          onChange={e => setPendingFile({ ...pendingFile, groupId: Number(e.target.value) || null })}>
+                          onChange={e => setPendingFile({ ...pendingFile, groupId: Number(e.target.value) ? asGroupId(Number(e.target.value)) : null })}>
                     {groups.length === 0 && <option value="">Default Group</option>}
                     {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                   </select>

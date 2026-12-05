@@ -26,6 +26,7 @@ from .. import config
 from ..models import Job
 from . import plate_map
 from .artifact_store import ArtifactNotFound, LocalDiskArtifactStore
+from ..ids import ProjectItemId
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ STATES = [
 class Mark:
     label: str
     state: str
-    project_item_id: int | None = None
+    project_item_id: ProjectItemId | None = None
 
 
 @dataclass
