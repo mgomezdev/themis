@@ -70,7 +70,7 @@ class EventEnvelope(BaseModel):
 
     @field_validator("entities")
     @classmethod
-    def _entities(cls, v: dict) -> dict:
+    def _entities(cls, v: dict[str, Any]) -> dict[str, Any]:
         bad = sorted(set(v) - ENTITY_KEYS)
         if bad:
             raise ValueError(f"unknown entity reference(s) {bad}; allowed: {sorted(ENTITY_KEYS)}")
@@ -78,7 +78,7 @@ class EventEnvelope(BaseModel):
 
     @field_validator("payload")
     @classmethod
-    def _payload(cls, v: dict) -> dict:
+    def _payload(cls, v: dict[str, Any]) -> dict[str, Any]:
         try:
             size = len(json.dumps(v, separators=(",", ":")).encode())
         except (TypeError, ValueError) as e:

@@ -35,8 +35,8 @@ FLOWS: tuple[Flow, ...] = get_args(Flow)
 class Preset:
     ref: str
     name: str
-    compatible_printers: list[str] = field(default_factory=list)
-    raw: dict = field(default_factory=dict)
+    compatible_printers: list[str] = field(default_factory=list[str])
+    raw: dict[str, Any] = field(default_factory=dict[str, Any])
     height_mm: float | None = None        # machine presets: printable height (bed Z), when the provider reports it (BIZ-363)
 
 
@@ -70,12 +70,12 @@ class NozzleVariantOption:
 
 @dataclass
 class Catalog:
-    machines: list[Preset] = field(default_factory=list)
-    processes: list[Preset] = field(default_factory=list)
-    filaments: list[Preset] = field(default_factory=list)
+    machines: list[Preset] = field(default_factory=list[Preset])
+    processes: list[Preset] = field(default_factory=list[Preset])
+    filaments: list[Preset] = field(default_factory=list[Preset])
     # Legacy vendor payload ({"machine": [...], "process": [...], "filament": [...]}), kept so routes can
     # re-serialize the exact shape they always returned.
-    raw: dict = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict[str, Any])
     provider_identity: tuple[type, str] | None = field(default=None, compare=False, repr=False)
 
     def presets_of(self, kind: str) -> list[Preset]:
@@ -105,7 +105,7 @@ class SliceSpec:
     process_ref: str
     filament_refs: list[str]
     export_3mf: bool = False
-    extra_config: dict = field(default_factory=dict)
+    extra_config: dict[str, Any] = field(default_factory=dict[str, Any])
     prepared: bool = False   # source_file is a ready-to-slice project (needs PREPARED_PROJECT)
 
 
@@ -129,7 +129,7 @@ class SlicingProvider(ABC):
         raise SlicingProviderError(f"{type(self).__name__} cannot list nozzle variants")
 
     def apply_tool_mapping(self, source_3mf: Path, *, tool_index: int | None = None,
-                           filament_map: list[dict] | None = None) -> None:
+                           filament_map: list[dict[str, Any]] | None = None) -> None:
         """Rewrite the prepared 3MF at `source_3mf` in place so its filament(s) print on the chosen physical tool(s) of a
         tool-changer printer. `tool_index` (0-based) puts every object on one tool; `filament_map` is
         `[{model_filament (1-based), tool_index (0-based)}]`. They are mutually exclusive; neither is a no-op."""
@@ -141,7 +141,7 @@ class SlicingProvider(ABC):
         """Stable id of this provider instance (e.g. the base URL); keys per-provider memoization."""
 
     @abstractmethod
-    def health(self, timeout: float | None = None) -> dict: ...
+    def health(self, timeout: float | None = None) -> dict[str, Any]: ...
 
     @abstractmethod
     def get_catalog(self) -> Catalog: ...
@@ -149,10 +149,10 @@ class SlicingProvider(ABC):
     @abstractmethod
     def merged_config(
         self, machine_ref: str, process_ref: str, filament_refs: list[str], timeout: float | None = None,
-    ) -> dict: ...
+    ) -> dict[str, Any]: ...
 
     @abstractmethod
-    def catalog_health(self, timeout: float = 5.0) -> dict:
+    def catalog_health(self, timeout: float = 5.0) -> dict[str, Any]:
         """Catalog readiness: {catalog_loaded, catalog_building, catalog_profile_count?}. A provider that is
         still building reports catalog_building=True instead of raising; raises SlicingProviderError when
         unreachable/unhealthy."""
@@ -285,7 +285,7 @@ def get_format_provider(provider_id: str | None = None) -> FormatProvider:
     Unlike `get_slicing_provider()` it never returns None and never needs a configured server: it is a different
     object from the slicing provider (no URL, no network). `compatible_presets` needs a catalog, so it stays on
     `SlicingProvider` (use `get_slicing_provider()`)."""
-    from . import laminus  # noqa: F401  (registers the adapter)
+    from . import laminus  # noqa: F401  # pyright: ignore[reportUnusedImport] -- imported to register the adapter
 
     cls = _FORMAT_REGISTRY.get(provider_id or default_provider_id() or "") or _FORMAT_REGISTRY[_FORMAT_PLUGIN]
     return cls()
