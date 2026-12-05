@@ -1,5 +1,5 @@
 """Outbound webhook destinations (BIZ-172; docs/companion-apps.md). Each destination has its own URL, secret, event filter and enabled
-flag. Scopes `settings:read` / `settings:write`. The secret is write-only (`has_secret` tells whether one is set)."""
+flag. Scopes `settings:read` / `settings:write`. The secret is write-only (`has_secret` tells whether one is set); the URL is returned masked (query values / userinfo -> `***`)."""
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -75,8 +75,15 @@ class DestinationPatch(BaseModel):
         return _check_events(v)
 
 
+def _check_write(stored: str | None, sent: str | None) -> None:
+    try:
+        webhook_service.check_url_write(stored, sent)
+    except webhook_service.MaskedUrlError as e:
+        raise HTTPException(422, str(e)) from None
+
+
 def _out(d: WebhookDestination) -> dict:
-    return {"id": d.id, "name": d.name, "url": d.url, "has_secret": d.secret is not None, "events": list(d.events or []),
+    return {"id": d.id, "name": d.name, "url": webhook_service.mask_url(d.url), "has_secret": d.secret is not None, "events": list(d.events or []),
             "enabled": bool(d.enabled), "created_at": d.created_at, "updated_at": d.updated_at, "last_attempt_at": d.last_attempt_at,
             "last_success_at": d.last_success_at, "last_status": d.last_status, "last_error": d.last_error}
 
@@ -97,6 +104,7 @@ async def list_destinations(session: AsyncSession = Depends(get_session)) -> lis
              responses={409: {"description": "A destination with this name exists"}},
              dependencies=[Depends(require_scope("settings:write"))])
 async def create_destination(body: DestinationIn, session: AsyncSession = Depends(get_session)) -> dict:
+    _check_write(None, body.url)
     now = _now()
     row = WebhookDestination(name=body.name, url=body.url, secret=body.secret or None, events=body.events, enabled=body.enabled,
                              created_at=now, updated_at=now)
@@ -122,9 +130,11 @@ async def get_destination(destination_id: int, session: AsyncSession = Depends(g
 async def patch_destination(destination_id: int, body: DestinationPatch, session: AsyncSession = Depends(get_session)) -> dict:
     row = await _get_or_404(destination_id, session)
     fields = body.model_fields_set
+    if "url" in fields:
+        _check_write(row.url, body.url)
     if "name" in fields and body.name is not None:
         row.name = body.name
-    if "url" in fields:
+    if "url" in fields and not webhook_service.url_unchanged(row.url, body.url):   # the masked URL echoed back keeps the stored one
         row.url = body.url
     if "secret" in fields and body.secret is not None:
         row.secret = body.secret or None

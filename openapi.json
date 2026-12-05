@@ -29559,10 +29559,6 @@
             "type": "string",
             "title": "Name"
           },
-          "customer": {
-            "type": "string",
-            "title": "Customer"
-          },
           "due_date": {
             "anyOf": [
               {
@@ -29629,7 +29625,6 @@
         "type": "object",
         "required": [
           "name",
-          "customer",
           "due_date",
           "on_hold",
           "items",

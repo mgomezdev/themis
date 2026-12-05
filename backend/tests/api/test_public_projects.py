@@ -25,7 +25,6 @@ async def test_public_project_returns_trimmed_shape(client: AsyncClient):
     assert resp.status_code == 200
     body = resp.json()
     assert body["name"] == "Public Project"
-    assert body["customer"] == "Acme Co"
     assert body["due_date"] == "2026-12-01"
     assert body["on_hold"] is False
     assert body["items"] == []
@@ -35,6 +34,15 @@ async def test_public_project_returns_trimmed_shape(client: AsyncClient):
     assert body["jobs_complete"] == 0
     assert body["estimate_seconds_remaining"] is None
     assert "updated_at" in body
+
+
+async def test_public_project_never_exposes_the_customer(client: AsyncClient):
+    _, token = await _create_shared_project(client)
+
+    resp = await client.get(f"/api/v1/public/projects/{token}")
+
+    assert "customer" not in resp.json()
+    assert "Acme Co" not in resp.text
 
 
 async def test_public_project_excludes_internal_fields(client: AsyncClient):
