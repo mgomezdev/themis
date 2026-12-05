@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { api, makeRequest, openLiveSocket, statusAndText, parseFrame } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
 import type { OrderId } from './ids';
 
@@ -93,9 +94,9 @@ export function useOrders(): { orders: ApiOrder[]; refetch: () => void } {
     const reload = () => { getOrders().then(d => { if (alive) setOrders(d); }).catch(() => {}); };
     const close = openLiveSocket((e) => {
       try {
-        const msg = parseFrame(e) as { type: string };
+        const msg = parseWsMessage(e);
         // Order progress is derived server-side, so refetch rather than patch locally.
-        if (msg.type === 'job_update' || msg.type === 'queue_update') reload();
+        if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) reload();
       } catch { /* ignore malformed frames */ }
     }, reload);   // and once more after a reconnect, for whatever changed while the socket was down
     return () => { alive = false; close(); };

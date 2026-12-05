@@ -23,7 +23,6 @@ class PublicLinkOut(ApiModel):
 
 class PublicProjectOut(ApiModel):
     name: str
-    customer: str
     due_date: str | None
     on_hold: bool
     items: list[PublicItemOut]

@@ -52,7 +52,7 @@ from .jobs import (  # noqa: I001
 from ...enums import EstimateStatus, JobStatus
 from ..schemas.closeout import ObjectMark, PlateResultsOut
 from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut, VerifySliceOut
-from ...ids import JobId, PrinterId, ProjectId
+from ...ids import JobId, PrinterId, ProjectId, ProjectItemId
 
 
 @router.post(
@@ -805,7 +805,7 @@ async def set_job_cost(
 
 
 class OutcomeFailureItem(BaseModel):
-    project_item_id: int
+    project_item_id: ProjectItemId
     quantity_failed: int
 
 

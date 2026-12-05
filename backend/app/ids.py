@@ -20,6 +20,11 @@ ProjectId = NewType("ProjectId", int)
 FileId = NewType("FileId", int)
 OrderId = NewType("OrderId", int)
 CustomerId = NewType("CustomerId", int)
+GroupId = NewType("GroupId", int)
+ProjectItemId = NewType("ProjectItemId", int)
+SlicedVersionId = NewType("SlicedVersionId", int)
+PaymentId = NewType("PaymentId", int)
+TagId = NewType("TagId", int)
 
 
 def _tag_int_id(new_type: object, kind: str) -> None:
@@ -41,6 +46,11 @@ for _new_type, _kind in (
     (FileId, "file"),
     (OrderId, "order"),
     (CustomerId, "customer"),
+    (GroupId, "group"),
+    (ProjectItemId, "project-item"),
+    (SlicedVersionId, "sliced-version"),
+    (PaymentId, "payment"),
+    (TagId, "tag"),
 ):
     _tag_int_id(_new_type, _kind)
 

@@ -75,7 +75,7 @@ def _patch_model_settings_extruder(model_settings: bytes, extruder_1based: int) 
     return ('<?xml version="1.0" encoding="UTF-8"?>\n' + body).encode("utf-8")
 
 
-def _patch_model_settings_filament_map(model_settings: bytes, mapping: dict) -> bytes:
+def _patch_model_settings_filament_map(model_settings: bytes, mapping: dict[int, int]) -> bytes:
     """Remap each <object>'s base extruder per the filament mapping.
 
     For each object's extruder value ``e`` (1-based filament):
@@ -110,7 +110,7 @@ def remap_3mf(
     prepared_3mf: str | Path,
     *,
     tool_index: int | None = None,
-    filament_map: list | None = None,
+    filament_map: list[dict[str, int]] | None = None,
 ) -> None:
     """Apply tool routing to an already-built prepared 3MF in-place.
 

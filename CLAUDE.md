@@ -124,7 +124,9 @@ Recipes live in `docs/agent/conventions.md` (§ Tests) and the two review checkl
   body field. Routes it can't type (multipart uploads, a blob download, plugin-named routes) stay on `apiFetch`/`uploadForm`;
   `src/api/contract.test.ts` checks only those URLs against `openapi.json`. Regenerate `openapi.json`
   (`python scripts/export_openapi.py`, from the repo root) when routes, params or response models change (CI diffs it), then
-  `npm run gen:api` (a test fails while `schema.gen.ts` or `schema.request.gen.ts` is stale). Free-form (`unknown`) fields are narrowed with `Refine`.
+  `npm run gen:api` (a test fails while `schema.gen.ts` or `schema.request.gen.ts` is stale). Free-form (`unknown`) fields are narrowed with `Refine`. `/ws` frames are models too (`backend/app/api/schemas/ws.py`,
+  the `WsMessage` union, added to `openapi.json` by `api/ws_openapi.py`; the frontend reads them via `parseWsMessage`): a new or changed
+  event is a model change plus an `EVENT_SCOPE_MAP` entry, and `tests/test_ws_messages.py` fails otherwise.
 - **Coverage floors are ratchets** (`fail_under` in `backend/pyproject.toml`, thresholds in
   `frontend/vitest.config.ts`): raise them when coverage grows, never lower one to make a change pass.
 - **Hardware-dependent protocols:** implement against the *documented* protocol, drive the gate/action tests with a
@@ -164,8 +166,8 @@ Review a change against the checklist(s) for what it touches — `docs/agent/bac
 `docs/agent/frontend-review.md` (frontend) — covering this codebase's systemic gotchas (recurring ID
 confusions, hand-synced non-API contracts, the queue loop's blocking-I/O constraint). For a
 cross-cutting change, verify a shared API field's key matches byte-for-byte between the backend route that
-returns it and the frontend code that reads it. Generated types cover routes with a `response_model`; fields narrowed
-with `Refine` and WebSocket payloads are still hand-typed, so grep both sides for those.
+returns it and the frontend code that reads it. Generated types cover routes with a `response_model` and the `/ws` frames
+(`WsMessage`, from `backend/app/api/schemas/ws.py`); fields narrowed with `Refine` are still hand-typed, so grep both sides for those.
 
 ## Spec & Plans
 - Design spec: `docs/superpowers/specs/2026-05-20-themis-print-farm-manager-design.md`

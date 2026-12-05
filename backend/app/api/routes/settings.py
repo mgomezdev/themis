@@ -286,7 +286,7 @@ class WebhookConfigIn(BaseModel):
 
 
 def _webhook_out(row: WebhookDestination | None) -> WebhookConfigOut:
-    return WebhookConfigOut(url=row.url if row else None, has_secret=bool(row and row.secret is not None),
+    return WebhookConfigOut(url=webhook_service.mask_url(row.url) if row else None, has_secret=bool(row and row.secret is not None),
                             events=list(row.events or []) if row else [])
 
 
@@ -307,7 +307,11 @@ async def update_webhook_config(
     """Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
     empty string for `secret` clears it."""
     row = await webhook_service.default_destination(session, create=True)
-    if body.url is not None:
+    try:
+        webhook_service.check_url_write(row.url, body.url)
+    except webhook_service.MaskedUrlError as e:
+        raise HTTPException(422, str(e)) from None
+    if body.url is not None and not webhook_service.url_unchanged(row.url, body.url):   # the masked URL echoed back keeps the stored one
         row.url = body.url or None
     if body.secret is not None:
         row.secret = body.secret or None

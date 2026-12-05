@@ -53,7 +53,7 @@ from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
 from .queue import preference
 from ..enums import JobStatus
-from ..ids import JobId, PrinterId
+from ..ids import GroupId, JobId, PrinterId
 from ..models import ProjectGroup
 
 # Collaborators the mixins call as `_qe.<name>` rather than importing themselves: tests swap them out on THIS module
@@ -539,8 +539,9 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                 async with self._factory() as session:
                     printer = await session.get(Printer, printer_id)
                     if printer is not None and schedules.is_off_schedule(printer) and not printer.awaiting_plate_clear:
-                        # BIZ-403: outside its schedule a printer starts nothing but slices its next job ahead
-                        if not await self._has_pending_sliced_job(session, printer_id):
+                        # BIZ-403: outside its schedule a printer starts nothing, but slices its next job just before its start
+                        if await schedules.slice_ahead_due(session, printer) \
+                                and not await self._has_pending_sliced_job(session, printer_id):
                             await self._try_claim_for_printer(session, printer_id, slice_only=True)
                         continue
                     if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
@@ -782,7 +783,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:                              # noqa: BLE001 - bookkeeping never breaks the caller's failure handling
             logger.warning("pool plate %s: could not note the drop", job_id, exc_info=True)
 
-    async def _pack_pool_plate(self, gid: int, printer_id: PrinterId, constructor: ProjectConstructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
+    async def _pack_pool_plate(self, gid: GroupId, printer_id: PrinterId, constructor: ProjectConstructor, snapshot: tuple, skip: frozenset = frozenset()) -> None:
         job_id = None
         try:
             job_id = await pools.pack_plate(self._factory, gid, printer_id, constructor, skip_items=skip)

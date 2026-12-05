@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
-import { api, makeRequest, openLiveSocket, parseFrame } from './client';
+import { api, makeRequest, openLiveSocket } from './client';
+import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
-import type { PrinterId } from './ids';
 
 // `loaded_filaments` and `temperatures` are free-form in the OpenAPI schema, so they are narrowed here.
 export type FleetPrinter = Refine<Schemas['FleetPrinterOut'], {
@@ -132,28 +132,30 @@ export function useFleetRaw(): [FleetPrinter[], () => void] {
     // After a reconnect, refetch: printer states pushed while the socket was down are gone.
     return openLiveSocket((e) => {
       try {
-        const msg = parseFrame(e) as { type: string; data: FleetPrinter };
+        const msg = parseWsMessage(e);
+        if (!msg) return;
         if (msg.type === 'printer_topology') {
           refetch();
           return;
         }
-        if (msg.type === 'printer_configured') {
+        if (msg.type === 'printer_configured' && typeof msg.data.printer_id === 'number') {
           // a connection test finished or the first live connection confirmed the setup (BIZ-369)
-          const d = msg.data as unknown as { printer_id: PrinterId; configured: boolean; config_error: string | null };
+          const d = msg.data;
           setRaw(prev => prev.map(p => (p.id === d.printer_id ? { ...p, configured: d.configured, config_error: d.config_error } : p)));
           return;
         }
-        if (msg.type === 'printer_state' && typeof msg.data?.id === 'number') {
+        if (msg.type === 'printer_state' && typeof msg.data.id === 'number') {
           // A live frame is only vendor telemetry (no name, loaded_filaments, enabled…), so an unknown
           // printer can't be built from it: fetch the full row once instead of rendering the fragment.
-          if (!knownIds.current.has(msg.data.id)) {
-            if (!requested.has(msg.data.id)) {
-              requested.add(msg.data.id);
+          const live = msg.data;
+          if (!knownIds.current.has(live.id)) {
+            if (!requested.has(live.id)) {
+              requested.add(live.id);
               refetch();
             }
             return;
           }
-          setRaw(prev => prev.map(p => (p.id === msg.data.id ? { ...p, ...msg.data } : p)));
+          setRaw(prev => prev.map(p => (p.id === live.id ? { ...p, ...(live as Partial<FleetPrinter>) } : p)));
         }
       } catch {
         // ignore malformed frames

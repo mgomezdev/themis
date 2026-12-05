@@ -2,7 +2,7 @@
 // brand stops distinguishing the ID kinds (e.g. the generator stops emitting them, or a field falls back to `number`).
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './schemaTypes';
-import { asJobId, asPrinterId, type JobId, type PrinterId } from './ids';
+import { asGroupId, asJobId, asPrinterId, asProjectItemId, asTagId, type GroupId, type JobId, type PrinterId, type ProjectItemId } from './ids';
 import { cancelJob } from './queue';
 
 describe('branded ids', () => {
@@ -27,5 +27,17 @@ describe('branded ids', () => {
     // @ts-expect-error JobOut.id is a JobId, not a PrinterId
     const wrongIdOf = (out: Schemas['JobOut']): PrinterId => out.id;
     expect([idOf, wrongIdOf, cancelWrong]).toHaveLength(3);
+  });
+
+  it('brand the remaining id kinds (group, project item, tag) apart', () => {
+    // @ts-expect-error a raw number is not a GroupId
+    const rawGroup: GroupId = 1;
+    // @ts-expect-error a GroupId is not a ProjectItemId
+    const wrongItem: ProjectItemId = asGroupId(1);
+    // generated response fields carry the brand (type-checked only: never called)
+    const itemIdOf = (out: Schemas['ProjectItemOut']): ProjectItemId => out.id;
+    // @ts-expect-error TagOut.id is a TagId, not a GroupId
+    const wrongTag = (out: Schemas['TagOut']): GroupId => out.id;
+    expect([rawGroup, wrongItem, itemIdOf, wrongTag, asProjectItemId(2), asTagId(3)]).toHaveLength(6);
   });
 });

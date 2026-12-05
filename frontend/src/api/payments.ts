@@ -1,6 +1,6 @@
 import { api, makeRequest, validationDetailOrStatus } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
-import type { CustomerId, ProjectId } from './ids';
+import type { CustomerId, PaymentId, ProjectId } from './ids';
 
 export const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -30,7 +30,7 @@ export const listPayments = (projectId: ProjectId) =>
 export const addPayment = (projectId: ProjectId, body: NewPayment) =>
   request<ProjectPayment>(api.POST('/api/v1/projects/{project_id}/payments', { params: { path: { project_id: projectId } }, body }));
 
-export const deletePayment = (projectId: ProjectId, paymentId: number) =>
+export const deletePayment = (projectId: ProjectId, paymentId: PaymentId) =>
   request<Schemas['DeletedOut']>(api.DELETE('/api/v1/projects/{project_id}/payments/{payment_id}', { params: { path: { project_id: projectId, payment_id: paymentId } } }));
 
 export const getCustomerPayments = (customerId: CustomerId) =>

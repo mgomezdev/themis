@@ -57,12 +57,31 @@ def test_events_use_the_themis_timezone():
     assert (nxt.kind, nxt.at) == ("start", _utc(1, "23:00"))                                         # 08:00 Tokyo next day
 
 
-def test_a_start_event_leaves_a_safety_pause_alone_but_an_end_event_still_applies():
+def test_neither_event_touches_a_safety_pause():
     s = _sched()
-    p = Printer(queue_on=False, queue_paused_reason="Paused after 3 failed prints in a row")
+    p = Printer(schedule_id=1, queue_on=False, queue_paused_reason="Paused after 3 failed prints in a row")
     assert schedules.apply_state(p, s, True) is False and p.queue_on is False
-    assert schedules.apply_state(p, s, False) is True and p.queue_paused_reason == "Off schedule: Day shift"
-    assert schedules.apply_state(p, s, True) is True and (p.queue_on, p.queue_paused_reason) == (True, None)
+    assert schedules.apply_state(p, s, False) is False                     # the end event keeps Themis's reason...
+    assert p.queue_paused_reason == "Paused after 3 failed prints in a row"
+    assert schedules.apply_state(p, s, True) is False and p.queue_on is False   # ...so the next start can't switch it back on
+
+
+def test_restamp_moves_the_event_baseline_but_leaves_a_paused_schedule_paused():
+    s = _sched()
+    p = Printer(schedule_id=1, queue_on=True, queue_paused_reason=None, schedule_paused=True, schedule_last_event_at="old")
+    schedules.restamp(p, s, UTC, enforce_now=True, now=_utc(1, "20:00"))
+    assert (p.schedule_paused, p.queue_on, p.schedule_last_event_at) == (True, True, "old")
+    p.schedule_paused = False
+    schedules.restamp(p, s, UTC, enforce_now=True, now=_utc(1, "20:00"))
+    assert (p.queue_on, p.queue_paused_reason) == (False, "Off schedule: Day shift")
+    assert p.schedule_last_event_at == _utc(1, "20:00").isoformat()
+
+
+def test_off_schedule_needs_a_schedule():
+    p = Printer(schedule_id=None, queue_on=False, queue_paused_reason="Off schedule: Day shift")
+    assert schedules.is_off_schedule(p) is False
+    p.schedule_id = 1
+    assert schedules.is_off_schedule(p) is True
 
 
 def test_attach_only_enforces_the_current_window_when_asked():
@@ -258,3 +277,46 @@ async def test_a_queue_switched_off_by_hand_does_not_slice_ahead(engine, world, 
     await cycle(engine)
     assert (await job_state(session_factory, job)).status == "queued"
     world.slicer.slice.assert_not_called()
+
+
+async def test_off_schedule_a_printer_slices_ahead_only_shortly_before_its_start(engine, world, session_factory, clock):
+    (job,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _schedule(session_factory, queue_on=False, queue_paused_reason="Off schedule: Day shift", last=_utc(1, "05:00"))
+    world.online = {1}
+    clock["t"] = _utc(1, "06:59")                                         # 61 min before the start: the job stays free
+    await cycle(engine)
+    assert (await job_state(session_factory, job)).status == "queued"
+    world.slicer.slice.assert_not_called()
+    clock["t"] = _utc(1, "07:00")                                         # 60 min before
+    await cycle(engine)
+    assert (await job_state(session_factory, job)).status == "sliced"
+
+
+async def test_off_schedule_a_printer_awaiting_plate_clear_does_not_slice_ahead(engine, world, session_factory, clock):
+    (job,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _schedule(session_factory, queue_on=False, queue_paused_reason="Off schedule: Day shift", awaiting_plate_clear=True)
+    world.online = {1}
+    await cycle(engine)
+    assert (await job_state(session_factory, job)).status == "queued"
+    world.slicer.slice.assert_not_called()
+
+
+async def test_a_person_switching_the_queue_on_mid_pass_wins_over_an_end_event(engine, world, session_factory, clock, monkeypatch):
+    await seed(session_factory, {1: {}}, [])
+    await _schedule(session_factory, queue_on=True, last=_utc(1, "09:00"))
+    clock["t"] = _utc(1, "18:00")                                         # the end event
+    real = engine._scheduled_printers
+
+    async def read_then_someone_edits(session):
+        rows = await real(session)
+        async with session_factory() as other:
+            p = await other.get(Printer, 1)
+            p.queue_paused_reason = "Paused after 3 failed prints in a row"
+            p.queue_on = False
+            await other.commit()
+        return rows
+
+    monkeypatch.setattr(engine, "_scheduled_printers", read_then_someone_edits)
+    await engine._availability_pass()
+    p = await _printer(session_factory)
+    assert (p.queue_on, p.queue_paused_reason) == (False, "Paused after 3 failed prints in a row")

@@ -85,6 +85,21 @@ async def test_retiming_resets_every_printer_and_apply_now_enforces_it(client, c
     assert p.schedule_last_event_at > "2026" and (p.queue_on, p.queue_paused_reason) == (False, "Off schedule: Day")
 
 
+async def test_retiming_leaves_a_paused_schedule_paused(client, create_printer, session_factory):
+    pid = await create_printer()
+    sid = (await client.post("/api/v1/schedules", json={"name": "Day", "start_time": "08:00", "end_time": "18:00",
+                                                        "printer_ids": [pid]})).json()["id"]
+    async with session_factory() as s:
+        p = await s.get(Printer, pid)
+        p.schedule_paused, p.queue_on = True, True
+        await s.commit()
+    start, end = _window(inside=False)
+    r = await client.patch(f"/api/v1/schedules/{sid}", json={"start_time": start, "end_time": end, "apply_now": True})
+    assert r.status_code == 200, r.text
+    p = await _printer(session_factory, pid)
+    assert (p.schedule_paused, p.queue_on, p.queue_paused_reason) == (True, True, None)
+
+
 async def test_a_rename_alone_leaves_the_printers_alone(client, create_printer, session_factory):
     pid = await create_printer()
     sid = (await client.post("/api/v1/schedules", json={"name": "Day", "start_time": "08:00", "end_time": "18:00",

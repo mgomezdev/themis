@@ -10,11 +10,11 @@ from pydantic import JsonValue
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
 from .literals import ItemKind, OrderType, PackRule, PaymentStatus, ProjectStage, ReviewLevel, ReviewTab
-from ...ids import CustomerId, FileId, JobId, PrinterId, ProjectId
+from ...ids import CustomerId, FileId, GroupId, JobId, PrinterId, ProjectId, ProjectItemId
 
 
 class ProjectItemOut(ApiModel):
-    id: int
+    id: ProjectItemId
     project_id: ProjectId
     file_id: FileId
     file_name: str
@@ -26,7 +26,7 @@ class ProjectItemOut(ApiModel):
     filament_subtype: str | None
     filament_color: str | None
     sort_order: int
-    group_id: int | None
+    group_id: GroupId | None
     quantity_held: int
     kind: ItemKind
     source_ref: str | None
@@ -137,7 +137,7 @@ class GroupPoolOut(ApiModel):
 
 class GroupOut(ApiModel):
     """A print group. `printer_preference` is absent when the group has none; `pool` / `pool_warning` are null for a fixed group."""
-    id: int
+    id: GroupId
     project_id: ProjectId
     name: str
     sort_order: int
@@ -156,7 +156,7 @@ class GroupOut(ApiModel):
 
 class GenerateJobOut(ApiModel):
     id: JobId
-    group_id: int
+    group_id: GroupId
     uploaded_file_id: FileId
     plate_number: int
     queue_position: Number | None
@@ -175,7 +175,7 @@ class GenerateFileOut(ApiModel):
 class GenerateGroupOut(ApiModel):
     """One print group's outcome. A pool that left nothing to pack has only `id`, `pool`, `pool_parts` (and `warning`); a packed group
     has `pack_bed_x` / `pack_bed_y` (and `pool_parts` when it also had a pool, `warning` when no printer can take its jobs)."""
-    id: int
+    id: GroupId
     pool: bool | None = None
     pool_parts: Number | None = None
     pack_bed_x: Number | None = None
@@ -197,8 +197,8 @@ class ReviewCheckOut(ApiModel):
     level: ReviewLevel
     tab: ReviewTab
     message: str
-    group_id: int | None
-    item_id: int | None
+    group_id: GroupId | None
+    item_id: ProjectItemId | None
 
 
 class ReviewOut(ApiModel):
@@ -208,7 +208,7 @@ class ReviewOut(ApiModel):
 
 class FailureOut(ApiModel):
     id: int
-    project_item_id: int
+    project_item_id: ProjectItemId
     file_name: str | None
     job_id: JobId
     printer_id: PrinterId | None

@@ -24,7 +24,7 @@ from . import filament_matching, part_waivers, project_groups
 from .library_store import get_library_store
 from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter, ProjectConstructor
 from ..enums import JobStatus
-from ..ids import JobId, PrinterId
+from ..ids import GroupId, JobId, PrinterId
 from typing import Any
 from .artifact_store import ArtifactStore
 
@@ -41,7 +41,7 @@ async def items_of(session: AsyncSession, group: ProjectGroup) -> list[ProjectIt
     return [i for i in rows if poolable(i)]
 
 
-async def _reserved(session: AsyncSession, group_id: int, live_only: bool) -> dict[int, int]:
+async def _reserved(session: AsyncSession, group_id: GroupId, live_only: bool) -> dict[int, int]:
     stmt = select(Job).where(Job.pool_group_id == group_id, Job.status != JobStatus.CANCELLED)
     if live_only:
         stmt = stmt.where(Job.status.not_in([JobStatus.COMPLETE, JobStatus.FAILED]))
@@ -138,7 +138,7 @@ def _next_plate(store: ArtifactStore, constructor: ProjectConstructor, wanted: l
         return artifact.path.read_bytes(), copies
 
 
-async def pack_plate(factory: async_sessionmaker[AsyncSession], group_id: int, printer_id: PrinterId, constructor: ProjectConstructor, skip_items: frozenset = frozenset()) -> JobId | None:
+async def pack_plate(factory: async_sessionmaker[AsyncSession], group_id: GroupId, printer_id: PrinterId, constructor: ProjectConstructor, skip_items: frozenset = frozenset()) -> JobId | None:
     """Pack `printer`'s next plate from the pool and queue it as a job for that printer alone; the job id, or None when the
     pool has nothing this printer can take any more. Raises `NothingFits` / `ProviderError` from the constructor. The pack call
     runs in a worker thread with no session open; the caller serialises packs per pool, so nothing is reserved twice."""

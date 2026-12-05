@@ -197,6 +197,48 @@ async def dispatch(session: AsyncSession, event: str, job_id: int | None = None,
     return len(destinations)
 
 
+MASK = "***"
+_PATH_SECRET_LEN = 16
+
+
+class MaskedUrlError(ValueError):
+    """A write carried `***` that is not the unchanged masked read of the stored URL, so it would store a literal mask."""
+
+
+def _mask_segment(seg: str) -> str:
+    name, *params = seg.split(";")
+    if len(name) >= _PATH_SECRET_LEN or any(c.isdigit() for c in name):
+        name = MASK
+    return ";".join([name, *(f"{p.partition('=')[0]}={MASK}" if "=" in p else MASK for p in params)])
+
+
+def mask_url(url: str | None) -> str | None:
+    """Read-side view of a destination URL: scheme/host/port and the first path segment kept; later path segments (and `;params`) that are
+    16+ chars or hold a digit -> `***`; userinfo -> `***@`; each query value -> `***`; fragment dropped. The stored URL is never changed;
+    a client echoing this back unchanged keeps the stored one (`url_unchanged`), any other URL containing `***` is refused."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = f"{MASK}@{netloc.rpartition('@')[2]}"
+    segs = parts.path.split("/")                      # ['', 'first', 'second', ...] for an absolute path
+    path = "/".join(seg if i <= 1 else _mask_segment(seg) for i, seg in enumerate(segs))
+    query = "&".join((f"{seg.partition('=')[0]}={MASK}" if "=" in seg else MASK) for seg in parts.query.split("&")) if parts.query else ""
+    return urlunsplit((parts.scheme, netloc, path, query, ""))
+
+
+def url_unchanged(stored: str | None, sent: str | None) -> bool:
+    """True when a client's `url` is just the masked read of the stored one (so it must not overwrite the stored URL)."""
+    return sent == mask_url(stored)
+
+
+def check_url_write(stored: str | None, sent: str | None) -> None:
+    """Raise `MaskedUrlError` when `sent` contains `***` yet is not the unchanged masked read of `stored`."""
+    if sent and MASK in sent and not url_unchanged(stored, sent):
+        raise MaskedUrlError("url contains '***' (a masked placeholder): re-enter the full URL")
+
+
 @overload
 async def default_destination(session: AsyncSession, *, create: Literal[True]) -> WebhookDestination: ...
 @overload

@@ -145,8 +145,10 @@ async def update_schedule(schedule_id: int, body: SchedulePatch, session: AsyncS
             if p.id not in wanted_ids:
                 schedules.detach(p)
         for p in wanted:
-            if p.id not in current_ids or retimed:     # new here, or the window moved: only events from now on fire
+            if p.id not in current_ids:                # new here: only events from now on fire
                 schedules.attach(p, row, tz, body.apply_now)
+            elif retimed:                              # the window moved: same, but a paused schedule stays paused
+                schedules.restamp(p, row, tz, body.apply_now)
         await session.commit()
     queue_engine.wake()
     return await _out(session, row)

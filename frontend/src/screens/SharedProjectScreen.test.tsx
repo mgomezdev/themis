@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 
 describe('SharedProjectScreen', () => {
-  it('renders project name, customer, and progress on success', async () => {
+  it('renders project name and progress on success, never the customer', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({
       name: 'Public Project', customer: 'Acme Co', due_date: '2026-12-01', on_hold: false,
       items: [{ name: 'part.3mf', quantity: 3, quantity_completed: 1 }],
@@ -31,7 +31,7 @@ describe('SharedProjectScreen', () => {
     renderAtToken('valid-token');
 
     await waitFor(() => expect(screen.getByText('Public Project')).toBeTruthy());
-    expect(screen.getByText('Acme Co')).toBeTruthy();
+    expect(screen.queryByText('Acme Co')).toBeNull();   // even a stale server still sending it is not rendered
     expect(screen.getByText(/part\.3mf/)).toBeTruthy();
     expect(screen.getByText(/M3 bolt/)).toBeTruthy();
     expect(screen.getByText(/Spec sheet/)).toBeTruthy();
@@ -56,7 +56,7 @@ describe('SharedProjectScreen', () => {
 
   it('does not send an X-Api-Key header', async () => {
     const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(JSON.stringify({
-      name: 'P', customer: '', due_date: null, on_hold: false,
+      name: 'P', due_date: null, on_hold: false,
       items: [], parts: [], links: [], jobs_total: 0, jobs_complete: 0,
       estimate_seconds_remaining: null, updated_at: '2026-09-06T00:00:00Z',
     }), { status: 200 })));
