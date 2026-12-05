@@ -87,7 +87,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         ...printerSlicerPatch(slicing, apiPrinter),
         no_snapshots_while_idle: noSnapshotsWhileIdle,
         machine_rate_per_hour: machineRate.trim() === '' ? null : Number(machineRate),
-        // Both or neither: a half-filled window is treated as none.
       });
       onSaved();
     } catch (e) {

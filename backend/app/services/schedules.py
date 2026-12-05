@@ -104,9 +104,25 @@ def next_event(schedule: AvailabilitySchedule, tz: tzinfo, now: datetime) -> Eve
                 if e.at > now), key=lambda e: e.at)
 
 
+SLICE_AHEAD = timedelta(minutes=60)   # an online off-schedule printer slices its next job only this close to its start
+
+
+async def slice_ahead_due(session: AsyncSession, printer: Printer, now: datetime | None = None) -> bool:
+    """An off-schedule printer's next start event is within SLICE_AHEAD (earlier, it would hold a job others could print)."""
+    if printer.schedule_id is None:
+        return False
+    schedule = await session.get(AvailabilitySchedule, printer.schedule_id)
+    if schedule is None:
+        return False
+    now = now or utcnow()
+    nxt = next_event(schedule, await themis_zone(session), now)
+    return nxt.kind == "start" and nxt.at - now <= SLICE_AHEAD
+
+
 def is_off_schedule(printer: Printer) -> bool:
     """Queue off because its schedule's end event switched it off (it still slices ahead, as quiet hours did)."""
-    return not printer.queue_on and (printer.queue_paused_reason or "").startswith(OFF_SCHEDULE_PREFIX)
+    return (printer.schedule_id is not None and not printer.queue_on
+            and (printer.queue_paused_reason or "").startswith(OFF_SCHEDULE_PREFIX))
 
 
 def is_safety_paused(printer: Printer) -> bool:
@@ -117,8 +133,10 @@ def is_safety_paused(printer: Printer) -> bool:
 
 def event_values(printer: Printer, schedule: AvailabilitySchedule, queue_on: bool) -> dict[str, object] | None:
     """The queue fields a schedule event sets on this printer, or None when it is left alone (a safety pause stands)."""
+    if is_safety_paused(printer):
+        return None                     # Themis paused it (e.g. failed prints in a row): neither event touches it
     if queue_on:
-        return None if is_safety_paused(printer) else {"queue_on": True, "queue_paused_reason": None}
+        return {"queue_on": True, "queue_paused_reason": None}
     return {"queue_on": False, "queue_paused_reason": f"{OFF_SCHEDULE_PREFIX}: {schedule.name}"[:255]}
 
 
@@ -134,6 +152,16 @@ def attach(printer: Printer, schedule: AvailabilitySchedule, tz: tzinfo, enforce
     """Assign / resume / re-time: only later events fire, unless `enforce_now` applies the current window immediately."""
     now = now or utcnow()
     printer.schedule_id, printer.schedule_paused = schedule.id, False
+    printer.schedule_last_event_at = now.isoformat()
+    if enforce_now:
+        apply_state(printer, schedule, available_at(schedule.start_time, schedule.end_time, local_now(tz, now)))
+
+
+def restamp(printer: Printer, schedule: AvailabilitySchedule, tz: tzinfo, enforce_now: bool, now: datetime | None = None) -> None:
+    """The window of a printer's current schedule moved: only later events fire (a paused schedule stays paused)."""
+    if printer.schedule_paused:
+        return
+    now = now or utcnow()
     printer.schedule_last_event_at = now.isoformat()
     if enforce_now:
         apply_state(printer, schedule, available_at(schedule.start_time, schedule.end_time, local_now(tz, now)))

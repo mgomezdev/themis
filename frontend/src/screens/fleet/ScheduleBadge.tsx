@@ -5,6 +5,7 @@ import { resumeSchedule, type Schedule } from '../../api/schedules';
 import { fmtTime } from '../../data/helpers';
 import type { Printer } from '../../data/types';
 
+/** The event time in this browser's timezone (the schedule window itself is in the Themis timezone). */
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
@@ -52,7 +53,7 @@ export function ScheduleBadge({ printer: p, schedule, onChanged, now = Date.now(
   }
   return (
     <span className="row gap-1" style={{ alignItems: 'center' }}>
-      <span className="pill" title={`${schedule.start_time}–${schedule.end_time}; queue ${next.kind === 'start' ? 'on' : 'off'} at ${clock(next.at)}`}>
+      <span className="pill" title={`${schedule.start_time}–${schedule.end_time}; queue ${next.kind === 'start' ? 'on' : 'off'} at ${clock(next.at)} (your time)`}>
         On schedule: {schedule.name}
       </span>
       {runsPastEnd && (

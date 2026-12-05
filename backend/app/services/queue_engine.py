@@ -539,8 +539,9 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                 async with self._factory() as session:
                     printer = await session.get(Printer, printer_id)
                     if printer is not None and schedules.is_off_schedule(printer) and not printer.awaiting_plate_clear:
-                        # BIZ-403: outside its schedule a printer starts nothing but slices its next job ahead
-                        if not await self._has_pending_sliced_job(session, printer_id):
+                        # BIZ-403: outside its schedule a printer starts nothing, but slices its next job just before its start
+                        if await schedules.slice_ahead_due(session, printer) \
+                                and not await self._has_pending_sliced_job(session, printer_id):
                             await self._try_claim_for_printer(session, printer_id, slice_only=True)
                         continue
                     if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
