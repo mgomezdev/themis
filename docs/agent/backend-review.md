@@ -98,6 +98,8 @@ schema. If a caller needs to reuse the *saved* secret without re-entering it (e.
 have it omit the field and let the route fall back to the row's value, rather than trying to round-trip
 a masked placeholder. Apply this to any new secret field.
 
+A URL that embeds a secret (webhook destinations) is returned masked (`webhook_service.mask_url`: userinfo, query values and token-like path segments -> `***`). On write, an echo of the masked read (or an omitted `url`) keeps the stored URL, `""` clears it, and any other value containing `***` is a `422` (`check_url_write`) - never store a literal mask. The frontend omits `url` unless the field was edited.
+
 ## 8. Existing invariants
 
 Don't violate anything in `conventions.md` § Invariants (blocked vs failed, `awaiting_plate_clear`,

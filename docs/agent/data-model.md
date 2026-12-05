@@ -442,7 +442,7 @@ price: float? (v023), payment_status: str="unpaid"` (`unpaid|partial|paid`), `st
   `projects:write` — see `docs/agent/conventions.md` § Invariants). `PUT` always generates a fresh
   token (create and regenerate are the same operation); `DELETE` clears it (revoke). Read via the
   unauthenticated `GET /api/v1/public/projects/{token}` in `app/api/routes/public.py`, which returns
-  exactly: `name, customer, due_date, on_hold, items[{name, quantity, quantity_completed}],
+  exactly: `name, due_date, on_hold, items[{name, quantity, quantity_completed}],
   parts[{name, quantity}], links[{url, label}], jobs_total, jobs_complete,
   estimate_seconds_remaining, updated_at` — nothing else. If a review of `public.py` finds a field in
   its response not in this list, that's a leak, not a stale doc; update this list only when the route's
