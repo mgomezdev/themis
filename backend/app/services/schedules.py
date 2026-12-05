@@ -154,7 +154,11 @@ def event_values(printer: Printer, schedule: AvailabilitySchedule, queue_on: boo
         return None                     # Themis paused it (e.g. failed prints in a row): neither event touches it
     if queue_on:
         return {"queue_on": True, "queue_paused_reason": None}
-    return {"queue_on": False, "queue_paused_reason": f"{OFF_SCHEDULE_PREFIX}: {schedule.name}"[:255]}
+    return {"queue_on": False, "queue_paused_reason": off_schedule_reason(schedule)}
+
+
+def off_schedule_reason(schedule: AvailabilitySchedule) -> str:
+    return f"{OFF_SCHEDULE_PREFIX}: {schedule.name}"[:255]
 
 
 def apply_state(printer: Printer, schedule: AvailabilitySchedule, queue_on: bool) -> bool:

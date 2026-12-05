@@ -2,6 +2,7 @@
 Slice settings stay Themis-owned (docs/architecture/laminus-contract.md); this plugin is connection/engine config only."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -17,6 +18,7 @@ from ..manifest import HOST_API, PluginManifest, Provide, UiContribution, UiTab
 # BIZ-385: the setting-translation rules for the "Setting translations" tab, mounted under /api/v1/plugins/laminus. Saving uses
 # the generic `PUT /api/v1/plugins/laminus` (`settings.translation_rules`; null = the shipped defaults).
 router = APIRouter(tags=["laminus"])
+logger = logging.getLogger(__name__)
 
 
 
@@ -29,10 +31,20 @@ class TranslationRulesOut(BaseModel):
 @router.get("/translation-rules", summary="Setting translations for settings carried from uploaded 3MFs",
             response_model=TranslationRulesOut, dependencies=[Depends(require_scope("settings:read"))])
 async def get_translation_rules() -> dict[str, Any]:
-    shipped = list(parse_rules(defaults_of("laminus").settings.get("translation_rules")))
+    """A rule list that no longer parses (a shipped file edited by hand, a saved list from an older version) reads as
+    empty rather than failing the page; slicing treats it the same way (`format._translation_rules`)."""
+    shipped = _parsed(defaults_of("laminus").settings.get("translation_rules"), "shipped")
     saved = plugin_host.settings("laminus").get("translation_rules")
-    rules = list(parse_rules(saved)) if saved is not None else shipped
+    rules = _parsed(saved, "saved") if saved is not None else shipped
     return {"rules": rules, "defaults": shipped, "customized": saved is not None}
+
+
+def _parsed(raw: Any, which: str) -> list[TranslationRule]:
+    try:
+        return list(parse_rules(raw))
+    except Exception:
+        logger.warning("Ignoring the %s Laminus translation rules: they no longer parse", which)
+        return []
 
 
 MANIFEST = PluginManifest(

@@ -48,17 +48,21 @@ export function FleetTimeline() {
     };
   }, [load]);
 
-  async function drop(printerId: number) {
-    const jobId = dragJob;
-    setDragJob(null);
-    if (jobId === null) return;
+  async function plan(jobId: number, printerId: number | null) {
     try {
       await setPlannedPrinter(jobId, printerId);
       setNotice(null);
       load();
     } catch (e) {
-      setNotice(`Can't move it there: ${e instanceof Error ? e.message : String(e)}`);
+      const msg = e instanceof Error ? e.message : String(e);
+      setNotice(printerId === null ? `Can't clear the plan: ${msg}` : `Can't move it there: ${msg}`);
     }
+  }
+
+  async function drop(printerId: number) {
+    const jobId = dragJob;
+    setDragJob(null);
+    if (jobId !== null) await plan(jobId, printerId);
   }
 
   if (error && !data) return <div className="muted small" role="alert">Couldn't load the forecast: {error}</div>;
@@ -71,7 +75,7 @@ export function FleetTimeline() {
   return (
     <div className="card" style={{ padding: 12 }}>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-        <div className="muted small">Forecast for the next {hours} h — an estimate from the queue order, print-time estimates and printer availability. Drag a queued job to plan it on another printer.</div>
+        <div className="muted small">Forecast for the next {hours} h — an estimate from the queue order, print-time estimates and printer availability. Drag a queued job to plan it on another printer; click its 📌 to clear the plan.</div>
       </div>
       {notice && <div className="pill warn" role="alert" style={{ marginBottom: 8 }}>{notice}</div>}
       <div style={{ display: 'flex' }}>
@@ -115,7 +119,12 @@ export function FleetTimeline() {
                                   cursor: i.draggable ? 'grab' : 'default',
                                   background: i.draggable ? 'var(--accent-tint)' : 'var(--accent-lo)',
                                   border: `1px ${i.estimated ? 'dashed' : 'solid'} var(--border-2)` }}>
-                      {i.planned && '📌 '}{i.name}{i.estimated && ' ~'}
+                      {i.planned && (i.draggable
+                        ? <button type="button" draggable={false} aria-label={`Clear the plan for ${i.name}`}
+                                  title="Planned here — click to let the queue choose the printer again"
+                                  onClick={e => { e.stopPropagation(); void plan(i.job_id, null); }}
+                                  style={{ border: 'none', background: 'none', padding: 0, marginRight: 4, cursor: 'pointer', fontSize: 11 }}>📌</button>
+                        : '📌 ')}{i.name}{i.estimated && ' ~'}
                     </div>
                   );
                 })}

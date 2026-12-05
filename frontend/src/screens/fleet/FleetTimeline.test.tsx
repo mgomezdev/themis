@@ -54,6 +54,32 @@ describe('FleetTimeline (BIZ-397)', () => {
     await waitFor(() => expect(api.to('GET', '/api/v1/fleet/forecast')).toHaveLength(2));
   });
 
+  it('clicking the pin of a planned job clears its plan and reloads', async () => {
+    const planned = { ...FORECAST, lanes: [{ ...FORECAST.lanes[0], items: [item(11, { planned: true })] }, FORECAST.lanes[1]] };
+    const api = stubFetch({ 'GET /api/v1/fleet/forecast': planned, 'PUT /api/v1/jobs/11/planned-printer': { id: 11 } });
+    render(<FleetTimeline />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear the plan for job11.3mf · plate 1' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/11/planned-printer')[0]?.body).toEqual({ printer_id: null }));
+    await waitFor(() => expect(api.to('GET', '/api/v1/fleet/forecast')).toHaveLength(2));
+  });
+
+  it('shows the reason when clearing the plan is refused', async () => {
+    const planned = { ...FORECAST, lanes: [{ ...FORECAST.lanes[0], items: [item(11, { planned: true })] }, FORECAST.lanes[1]] };
+    stubFetch({ 'GET /api/v1/fleet/forecast': planned,
+      'PUT /api/v1/jobs/11/planned-printer': new Reply(409, { detail: 'Job 11 is already printing' }) });
+    render(<FleetTimeline />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear the plan for job11.3mf · plate 1' }));
+    expect((await screen.findByRole('alert')).textContent).toContain("Can't clear the plan: Job 11 is already printing");
+  });
+
+  it('a planned job that is no longer movable has no clear button', async () => {
+    const planned = { ...FORECAST, lanes: [{ ...FORECAST.lanes[0], items: [item(11, { planned: true, draggable: false })] }, FORECAST.lanes[1]] };
+    stubFetch({ 'GET /api/v1/fleet/forecast': planned });
+    render(<FleetTimeline />);
+    expect((await screen.findByTestId('item-11')).textContent).toContain('📌');
+    expect(screen.queryByRole('button', { name: /Clear the plan/ })).toBeNull();
+  });
+
   it('shows the reason when the printer refuses the job', async () => {
     stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST,
       'PUT /api/v1/jobs/11/planned-printer': new Reply(422, { detail: "Boreas isn't one of this job's printers (model or compatibility)" }) });

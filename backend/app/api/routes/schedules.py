@@ -149,6 +149,8 @@ async def update_schedule(schedule_id: int, body: SchedulePatch, session: AsyncS
                 schedules.attach(p, row, tz, body.apply_now)
             elif retimed:                              # the window moved: same, but a paused schedule stays paused
                 schedules.restamp(p, row, tz, body.apply_now)
+            if schedules.is_off_schedule(p):           # a rename: the reason names the schedule
+                p.queue_paused_reason = schedules.off_schedule_reason(row)
         await session.commit()
     queue_engine.wake()
     return await _out(session, row)

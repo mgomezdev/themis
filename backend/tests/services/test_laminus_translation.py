@@ -112,8 +112,23 @@ def test_the_new_job_check_reports_what_was_translated_or_dropped(tmp_path):
     assert found.translations == (
         c.SettingTranslation("raft_first_layer_expansion", "clamp", "-1", "raft_first_layer_expansion", "0"),
         c.SettingTranslation("bambu_only", "drop", "x", None, None))
-    assert found.has_findings                                                   # nothing changes silently
-    assert not overrides.inspect_overrides(path, {"wall_loops": "4"}, 1).has_findings
+    assert not found.has_findings                    # translations are shown, but alone they need no decision
+
+
+def test_a_setting_renamed_into_a_curated_key_is_compared_as_that_key(tmp_path):
+    path = _orca_3mf(tmp_path, {"bambu_rafts": "2"}, ["bambu_rafts"])
+    found = overrides.inspect_overrides(path, {"raft_layers": "0"}, 1, (R(key="bambu_rafts", action="rename", to_key="raft_layers"),))
+    assert found.setting_changes == (c.SettingChange("raft_layers", "2", "0"),)
+
+
+def test_a_curated_setting_with_a_rule_is_compared_by_its_translated_value_and_reported_once(tmp_path):
+    path = _orca_3mf(tmp_path, {"raft_layers": "-2"}, ["raft_layers"])
+    clamp = (R(key="raft_layers", action="clamp", min=0),)
+    found = overrides.inspect_overrides(path, {"raft_layers": "0"}, 1, clamp)
+    assert [t.key for t in found.translations] == ["raft_layers"]
+    assert found.setting_changes == ()                  # the translated value equals the printer's: no change
+    dropped = overrides.inspect_overrides(path, {"raft_layers": "0"}, 1, (R(key="raft_layers", action="drop"),))
+    assert dropped.setting_changes == () and [t.key for t in dropped.translations] == ["raft_layers"]
 
 
 def test_the_producer_sends_the_translated_3mf_settings_and_the_job_still_wins(sidecar, primed, tmp_path):  # noqa: F811

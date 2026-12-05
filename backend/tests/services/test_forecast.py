@@ -130,3 +130,32 @@ async def test_a_blocked_job_is_placed_and_movable(session_factory):
     await _edit(session_factory, Job, a, status="blocked")
     (item,) = _lane(await _build(session_factory), 1)["items"]
     assert (item["job_id"], item["draggable"]) == (a, True)
+
+
+PLA = [{"slot": 0, "type": "PLA", "color": "#FFFFFF"}]
+PETG = [{"slot": 0, "type": "PETG", "color": "#FFFFFF"}]
+
+
+async def test_a_job_goes_only_to_a_printer_whose_loaded_filament_fits(session_factory):
+    (j,) = await seed(session_factory, {1: {"loaded": PLA}, 2: {"loaded": PETG}},
+                      [{"position": 1.0, "printers": [1, 2], "type": "PETG", "color": "#FFFFFF"}])
+    out = await _build(session_factory)
+    assert _lane(out, 1)["items"] == [] and [i["job_id"] for i in _lane(out, 2)["items"]] == [j]
+
+
+async def test_a_job_goes_only_to_a_printer_whose_bed_holds_the_plate(session_factory):
+    (j,) = await seed(session_factory, {1: {}, 2: {}}, [{"position": 1.0, "printers": [1, 2]}])
+    await _edit(session_factory, Printer, 1, bed_x_mm=180, bed_y_mm=180)
+    await _edit(session_factory, Printer, 2, bed_x_mm=300, bed_y_mm=300)
+    await _edit(session_factory, Job, j, min_bed_mm={"x": 250, "y": 250})
+    out = await _build(session_factory)
+    assert _lane(out, 1)["items"] == [] and [i["job_id"] for i in _lane(out, 2)["items"]] == [j]
+
+
+async def test_a_job_no_printer_fits_is_unplaced_with_the_reason(session_factory):
+    a, b = await seed(session_factory, {1: {"loaded": PLA}}, [
+        {"position": 1.0, "printers": [1], "type": "PETG", "color": "#FFFFFF"}, {"position": 2.0, "printers": [1]}])
+    out = await _build(session_factory)
+    assert out["unplaced"] == [{"job_id": a, "name": "a.3mf · plate 1",
+                                "reason": "No available printer has a bed or loaded filament that fits it"}]
+    assert [i["job_id"] for i in _lane(out, 1)["items"]] == [b]          # the next job is not held up behind it

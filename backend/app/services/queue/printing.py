@@ -20,7 +20,7 @@ from ...models import (
     Printer,
     QueueConfig,
 )
-from .. import completion_events, job_details, print_start
+from .. import completion_events, job_details, print_start, schedules
 from ...eventing.hub import hub as event_hub
 from .. import filament_matching
 
@@ -404,7 +404,9 @@ class PrintingMixin(EngineContract):
                 cfg = await session.get(QueueConfig, 1)
                 limit = int(cfg.pause_after_failed_prints) if cfg is not None and cfg.pause_after_failed_prints is not None else 3  # pyright: ignore[reportUnnecessaryComparison] -- defensive: a legacy row may hold NULL despite the non-null column type
                 printer = await session.get(Printer, printer_id)
-                if limit <= 0 or printer is None or not printer.queue_on:
+                # A queue its schedule switched off still counts (BIZ-403): the print ran under the schedule, and the safety
+                # reason replaces "Off schedule" so the next start event leaves the printer off.
+                if limit <= 0 or printer is None or (not printer.queue_on and not schedules.is_off_schedule(printer)):
                     return False
                 # Only prints that STARTED count (they carry the print-start detail): an upload or start error is a failed job,
                 # not a failed print.

@@ -7,8 +7,9 @@ claimed for a printer (sliced) or planned for one that still holds it (`planned_
 waits for `not_before` and for the printer's next available time (outside its schedule's window, or never while its queue
 is switched off by hand or paused by Themis); a print may run past the window's end, as on the printer. Length is the
 job's estimate, else PLACEHOLDER marked `estimated`; a running job's length is the printer's reported remaining time
-(else its whole estimate). Filament and bed fit, and BIZ-402 priority timeblocks reordering long jobs, are left to the
-queue: the forecast doesn't re-run them for every job and printer."""
+(else its whole estimate). A candidate must also fit the job: its bed holds the plate (`bed_requirement`) and its loaded
+filament matches (`filament_matching`, inventory conflicts read once per printer). BIZ-402 priority timeblocks reordering
+long jobs are left to the queue."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -21,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..enums import JobStatus
 from ..models import AvailabilitySchedule, Job, JobPrinterConfig, Printer, Project, UploadedFile
-from . import planned_printer, schedules
+from . import bed_requirement, filament_matching, planned_printer, schedules
 from .printer_identity import dormant_reason
 from .queue import preference
 
@@ -117,15 +118,33 @@ async def build(session: AsyncSession, now: datetime, live: Callable[[int], dict
 
     unplaced: list[dict[str, Any]] = []
     memo: dict[Any, Any] = {}
+
+    async def fits(j: Job, c: JobPrinterConfig, p: Printer) -> bool:
+        """The bed and filament checks of the claim (`planned_printer.ineligible_reason`), cached per printer."""
+        if j.min_bed_mm:
+            bkey = ("bed", p.id, tuple(sorted(j.min_bed_mm.items())))
+            if bkey not in memo:
+                memo[bkey] = await bed_requirement.reason(session, j.min_bed_mm, p) is None
+            if not memo[bkey]:
+                return False
+        ckey = ("conflicts", p.id)
+        if ckey not in memo:
+            memo[ckey] = await filament_matching.conflicts_for(list(p.loaded_filaments or []))
+        return filament_matching.evaluate_for_printer(c, p, memo[ckey]).eligible
+
     for j in waiting:
         if j.status == JobStatus.SLICED and j.assigned_printer_id is not None:
             candidates = [lanes[j.assigned_printer_id]] if j.assigned_printer_id in lanes else []
         elif j.planned_printer_id in lanes and await planned_printer.holds(session, j, is_dead, memo):
             candidates = [lanes[j.planned_printer_id]]
         else:
-            candidates = [lanes[c.printer_id] for c in configs.get(j.id, [])
-                          if not c.slice_failed and c.printer_id in lanes
-                          and preference.allowed(j.printer_preference, lanes[c.printer_id].printer)]
+            allowed = [c for c in configs.get(j.id, []) if not c.slice_failed and c.printer_id in lanes
+                       and not lanes[c.printer_id].never and preference.allowed(j.printer_preference, lanes[c.printer_id].printer)]
+            candidates = [lanes[c.printer_id] for c in allowed if await fits(j, c, lanes[c.printer_id].printer)]
+            if allowed and not candidates:
+                unplaced.append({"job_id": j.id, "name": label(j),
+                                 "reason": "No available printer has a bed or loaded filament that fits it"})
+                continue
         candidates = [lane for lane in candidates if not lane.never]
         if not candidates:
             unplaced.append({"job_id": j.id, "name": label(j), "reason": "No printer that can take it is available"})
