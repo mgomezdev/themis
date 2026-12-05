@@ -327,7 +327,9 @@ class OverrideInspection:
 
     @property
     def has_findings(self) -> bool:
-        return bool(self.setting_changes or self.slot_warning or self.translations)
+        """Something the person should decide on before submitting. `translations` are informational (the provider applies
+        them automatically every time), so a file they touch doesn't, on its own, make an API client stop and ask."""
+        return bool(self.setting_changes or self.slot_warning)
 
 
 OverrideKind = Literal["bool", "enum", "text"]

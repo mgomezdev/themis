@@ -200,7 +200,7 @@ class SettingTranslationOut(ApiModel):
 class OverrideCheckOut(ApiModel):
     """`error` is absent unless the check could not run (serve with `response_model_exclude_unset=True`)."""
     has_embedded_settings: bool
-    has_findings: bool
+    has_findings: bool = Field(description="A setting change or slot warning needs a decision; translations alone don't count")
     setting_changes: list[SettingChangeOut]
     slot_warning: SlotWarningOut | None
     translations: list[SettingTranslationOut] = []   # absent when nothing was rewritten

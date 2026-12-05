@@ -131,12 +131,23 @@ def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_sl
     embedded, model_xml = _read_embedded(source_3mf)
 
     _s = lambda v: ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+    # What the translation rules did to the file's carried settings: renamed, mapped, clamped or dropped (BIZ-385). A
+    # curated setting is compared AFTER translation, so a rewrite is reported once (as a translation), and a change is
+    # only what Themis's own config does on top of it.
+    translated, notes = translate(_carried(embedded), rules)
+    rewritten = {n.key for n in notes}
     setting_changes: list[SettingChange] = []
     if embedded:
         for key in CURATED_KEYS:
-            if key not in embedded or key not in generated_config:
+            if key not in generated_config:
                 continue
-            was, now = _s(embedded[key]), _s(generated_config[key])
+            if key in translated:                       # also a key another setting was renamed into
+                was = _s(translated[key])
+            elif key in embedded and key not in rewritten:
+                was = _s(embedded[key])
+            else:
+                continue                                # renamed away or dropped: the translation note says so
+            now = _s(generated_config[key])
             if was != now:
                 setting_changes.append(SettingChange(key, was, now))
 
@@ -146,8 +157,6 @@ def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_sl
     if used_slots > printer_slots:
         slot_warning = SlotWarning(used_slots, printer_slots)
 
-    # What the translation rules did to the file's carried settings: renamed, mapped, clamped or dropped (BIZ-385).
-    _, notes = translate(_carried(embedded), rules)
     return OverrideInspection(
         has_embedded_settings=embedded is not None,
         setting_changes=tuple(setting_changes),

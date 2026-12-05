@@ -16,7 +16,7 @@ from ...services import printer_ownership
 from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
 from ...auth import require_scope
 from ...database import get_session
-from ...models import BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
+from ...models import AvailabilitySchedule, BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
 from ...services import printer_setup, schedules, slicer_profiles, webhook_service
 from ...services import printer_model_registry as model_registry
 from ...services import catalog_service
@@ -24,6 +24,7 @@ from ...services.inventory import refs as inventory_refs
 from ...services.printer_client_factory import client_class
 from ...services.printer_identity import IdentityError, LEGACY_IDENTITY, resolve_legacy
 from ...services.printer_manager import printer_manager
+from ...services.scheduling import parse_hhmm
 from ...services.queue_engine import queue_engine
 from ...plugins import get_plugin
 from ...services.print_artifacts import MODEL_INPUTS, PRINT_OUTPUTS
@@ -376,6 +377,9 @@ async def fleet_backup(
          "is_default": r.is_default}
         for r in await slicer_profiles.mapping_rows(session) if r.model_uuid in models]
 
+    sched_rows = (await session.execute(select(AvailabilitySchedule).order_by(AvailabilitySchedule.id))).scalars().all()
+    sched_names = {s.id: s.name for s in sched_rows}
+
     data = {
         "themis_backup_version": _BACKUP_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -401,9 +405,13 @@ async def fleet_backup(
                 "enabled": p.enabled,
                 "queue_on": p.queue_on,
                 "queue_paused_reason": p.queue_paused_reason,
+                # BIZ-403: the schedule by name (ids are local to this install); restored with its window by fleet-import
+                "schedule": sched_names.get(p.schedule_id) if p.schedule_id is not None else None,
+                "schedule_paused": p.schedule_paused,
             }
             for p in printers
         ],
+        "schedules": [{"name": s.name, "start_time": s.start_time, "end_time": s.end_time} for s in sched_rows],
         "slicer_profiles": mappings,
         "model_slicer_defaults": [
             {"plugin_id": m.plugin_id, "manufacturer_id": m.manufacturer_id, "model_id": m.model_id,
@@ -517,6 +525,36 @@ async def fleet_import(
         if model.default_slicer_plugin_id is None:
             model.default_slicer_plugin_id = provider_id
 
+    # Availability schedules (BIZ-403), matched by name: an existing schedule of that name on this install wins (its window is
+    # kept); a missing one is created from the file.
+    by_name: dict[str, AvailabilitySchedule] = {}
+    for s in (await session.execute(select(AvailabilitySchedule).order_by(AvailabilitySchedule.id))).scalars():
+        if s.name in by_name:
+            warnings.append(f"Schedule '{s.name}' exists more than once here — imported printers use the oldest")
+        else:
+            by_name[s.name] = s
+    seen_in_file: set[str] = set()
+    for item in data.get("schedules") or []:
+        try:
+            name, start, end = item["name"], item["start_time"], item["end_time"]
+            name = name.strip() if isinstance(name, str) else name
+            if not isinstance(name, str) or not 0 < len(name) <= 80 or start == end:
+                raise ValueError("invalid schedule")
+            parse_hhmm(start)
+            parse_hhmm(end)
+        except (KeyError, TypeError, ValueError):
+            warnings.append("Schedule skipped because it is invalid")
+            continue
+        if name in seen_in_file:
+            warnings.append(f"Schedule '{name}' appears more than once in the backup — only the first was used")
+            continue
+        seen_in_file.add(name)
+        if name not in by_name:
+            row = AvailabilitySchedule(name=name, start_time=start, end_time=end, created_at=schedules.utcnow().isoformat())
+            session.add(row)
+            await session.flush()
+            by_name[name] = row
+
     for pr in data.get("printers", []):
         pname = pr.get("name") or "Unnamed Printer"
         ptype = pr.get("printer_type", "")
@@ -594,6 +632,15 @@ async def fleet_import(
             queue_paused_reason=pr.get("queue_paused_reason") if not pr.get("queue_on", True) else None,
             configured=False,                   # BIZ-369: re-tested here, never trusted from the backup
         )
+        sched_name = pr.get("schedule").strip() if isinstance(pr.get("schedule"), str) else None
+        schedule = by_name.get(sched_name) if isinstance(sched_name, str) else None
+        if sched_name and schedule is None:
+            warnings.append(f"'{pname}': schedule '{sched_name}' not in this backup — printer left unscheduled")
+        if schedule is not None:                 # only events from now on fire; the queue state is kept as backed up
+            printer.schedule_id, printer.schedule_paused = schedule.id, bool(pr.get("schedule_paused"))
+            printer.schedule_last_event_at = schedules.utcnow().isoformat()
+        elif (printer.queue_paused_reason or "").startswith(schedules.OFF_SCHEDULE_PREFIX):
+            printer.queue_paused_reason = None   # no schedule to name: the queue stays off, without a stale reason
         other = await printer_ownership.conflict(session, printer.connection_config)
         if other is not None:
             warnings.append(f"'{pname}': skipped — {printer_ownership.reason(other)}")

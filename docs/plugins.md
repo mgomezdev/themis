@@ -205,7 +205,7 @@ A plugin **never reads the process environment** and adds no plugin-specific env
 fails on `os.environ`/`getenv` anywhere under `app/plugins/` except the core installer's pip-subprocess env, which is host code, and
 under `app/services/providers/laminus/`). Anything the environment decides reaches the plugin through core:
 
-* **`defaults.toml`** next to `themis-plugin.toml` (bundled: packaged via `package-data`; installed: shipped in the zip). Optional.
+* **`defaults.toml`** next to `themis-plugin.toml` (bundled: packaged via `package-data`; installed: shipped in the zip). Optional; at most 256 KiB (a larger or malformed file is ignored with a warning); parsed once per file version (mtime + size), so an edit is picked up without a restart.
   ```toml
   enabled = false              # replaces the manifest's default_enabled
   [settings]                   # shipped defaults for your settings model
