@@ -36,7 +36,7 @@ from .providers.contract import CancelToken, NothingFits, ProjectConstructor
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
-from . import filament_matching, pools, scheduling, bed_requirement
+from . import filament_matching, pools, scheduling, bed_requirement, timeblocks
 from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
@@ -258,6 +258,8 @@ def _notification_text(event: str, job_id: JobId, file_name: str, printer_name: 
 NO_MATCH_PREFIX = "no eligible printer"
 
 
+_UNSET: Any = object()          # "not computed for this cycle"
+
 class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, EventsMixin):
     def __init__(
         self,
@@ -282,6 +284,9 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # BIZ-362 pools: group id -> printer it is packing for (one pack per pool at a time), group id -> monotonic time its
         # error backoff ends, (group id, printer id) -> the parts that printer was offered when nothing fitted its bed.
         self._pool_busy: dict[int, int] = {}
+        # BIZ-402: the priority timeblock and the jobs found long, worked out once per `_process_queue` cycle (not per printer).
+        self._cycle_block: Any = _UNSET
+        self._cycle_long: dict[int, bool] = {}
         self._pool_backoff: dict[int, float] = {}
         self._pool_nofit: dict[tuple[int, int], tuple] = {}
         # (group id, printer id) -> (item ids of plates that could not be sliced / started there, monotonic time they may be tried again)
@@ -451,6 +456,23 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         return max(1, minutes) * 60.0
 
     async def _process_queue(self) -> None:
+        try:
+            async with self._factory() as session:
+                self._cycle_block, self._cycle_long = await timeblocks.current(session), {}
+        except Exception:
+            logger.exception("Failed to read priority timeblocks")
+            self._cycle_block, self._cycle_long = None, {}
+        try:
+            await self._process_queue_cycle()
+        finally:
+            self._cycle_block = _UNSET
+
+    async def _is_boosted(self, session: AsyncSession, job: Job, block: Any) -> bool:
+        if job.id not in self._cycle_long:
+            self._cycle_long[job.id] = await timeblocks.is_long(session, job, block)
+        return self._cycle_long[job.id]
+
+    async def _process_queue_cycle(self) -> None:
         await self._liveness_pass()
         await self._reconcile_printing_jobs()
         all_ids = sorted(self._mgr.get_all_printer_ids())
@@ -533,8 +555,19 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         # background) and the printer waits for it; any pool problem is a skip, never a block.
         pools_left = [] if only_job is not None or slice_only else [     # an offline printer never reserves pool parts
             g for g in await pools.active_pools(session) if await pools.eligible_on(session, g, printer)]
-        for cand_job, cand_config in candidates:
-            while pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):  # pyright: ignore[reportOperatorIssue] -- queue_position is nullable only for rows outside the queue; every queued job and active pool has one
+        # BIZ-402: inside an active priority timeblock, long jobs are tried first (in queue order); the regular pass below then
+        # walks everything else in queue order, pools included. Short jobs are deprioritized, never blocked.
+        # Only a job claimable here at its own place is boosted: a blocked one, or one whose slice already failed on this printer,
+        # stays where it is (head-of-line blocking then applies at its real queue position, not ahead of every short job).
+        block = None if only_job is not None else (
+            await timeblocks.current(session) if self._cycle_block is _UNSET else self._cycle_block)
+        boosted = [(j, c) for j, c in candidates
+                   if j is not None and c is not None and block is not None and j.status == JobStatus.QUEUED
+                   and not c.slice_failed and await self._is_boosted(session, j, block)]
+        boosted_ids = {j.id for j, _ in boosted}
+        ordered = [(j, c, True) for j, c in boosted] + [(j, c, False) for j, c in candidates if j is None or j.id not in boosted_ids]
+        for cand_job, cand_config, is_boosted in ordered:
+            while not is_boosted and pools_left and (cand_job is None or pools_left[0].queue_position <= cand_job.queue_position):  # pyright: ignore[reportOperatorIssue] -- queue_position is nullable only for rows outside the queue; every queued job and active pool has one
                 if await self._pool_turn(session, pools_left.pop(0), printer, conflicts):
                     return
             if cand_job is None or cand_config is None:

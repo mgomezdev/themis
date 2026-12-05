@@ -80,6 +80,7 @@ export function Sidebar({ queueCounts, operatorName, printerCount, alarmCount = 
   const settingsSubItems = [
     { to: '/settings/tags',             label: 'Tags' },
     { to: '/settings/print',            label: 'Print defaults' },
+    { to: '/settings/timeblocks',       label: 'Priority timeblocks' },
     { to: '/settings/costs',            label: 'Costs' },
     { to: '/settings/maintenance',       label: 'Maintenance' },
     { to: '/settings/inventory',        label: 'Filament inventory' },

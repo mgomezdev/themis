@@ -10,6 +10,7 @@ import { CapabilitiesPage } from './CapabilitiesPage';
 import { navigablePlugins, usePlugins } from '../api/plugins';
 import { TagsPage } from './settings/TagsPage';
 import { PrintDefaultsPage } from './settings/PrintDefaultsPage';
+import { TimeblocksPage } from './settings/TimeblocksPage';
 import { AboutPage } from './settings/AboutPage';
 import { FleetBackupPage } from './settings/FleetBackupPage';
 import { WebhookPage } from './settings/WebhookPage';
@@ -32,7 +33,7 @@ function PrinterModelsPage() {
   );
 }
 
-type PageId = 'tags' | 'print' | 'costs' | 'printer-models' | 'maintenance' | 'inventory' | 'plugins' | 'capabilities' | 'webhook' | 'fleet-backup' | 'api-keys' | 'admin-account' | 'about';
+type PageId = 'tags' | 'print' | 'timeblocks' | 'costs' | 'printer-models' | 'maintenance' | 'inventory' | 'plugins' | 'capabilities' | 'webhook' | 'fleet-backup' | 'api-keys' | 'admin-account' | 'about';
 
 interface NavItem {
   id: PageId;
@@ -46,7 +47,7 @@ interface NavSection {
   items: NavItem[];
 }
 
-const PAGE_IDS: PageId[] = ['tags', 'print', 'costs', 'printer-models', 'maintenance', 'inventory', 'plugins', 'capabilities', 'webhook', 'fleet-backup', 'api-keys', 'admin-account', 'about'];
+const PAGE_IDS: PageId[] = ['tags', 'print', 'timeblocks', 'costs', 'printer-models', 'maintenance', 'inventory', 'plugins', 'capabilities', 'webhook', 'fleet-backup', 'api-keys', 'admin-account', 'about'];
 
 function pageFromPath(pathname: string): PageId {
   const seg = pathname.replace(/^\/settings\/?/, '').split('/')[0]!;
@@ -69,6 +70,7 @@ export function SettingsScreen() {
       items: [
         { id: 'tags',          label: 'Tags',           icon: SettingsIcons.tag,     sub: 'Manage labels across files & jobs' },
         { id: 'print',         label: 'Print defaults', icon: Icons.printer,         sub: 'Queue interval & profile rescan' },
+        { id: 'timeblocks',    label: 'Priority timeblocks', icon: Icons.printer,     sub: 'Long jobs first when nobody is around' },
         { id: 'costs',         label: 'Costs',          icon: Icons.layers,          sub: 'Machine & labour rates' },
         { id: 'printer-models', label: 'Printer models', icon: Icons.printer,       sub: 'Which models appear when adding a printer' },
         { id: 'maintenance',   label: 'Maintenance',    icon: SettingsIcons.maintenance, sub: 'Recurring printer upkeep & schedules' },
@@ -137,6 +139,7 @@ export function SettingsScreen() {
       {/* page content */}
       {activePage === 'tags'              && <TagsPage />}
       {activePage === 'print'             && <PrintDefaultsPage />}
+      {activePage === 'timeblocks'        && <TimeblocksPage />}
       {activePage === 'costs'             && <CostSettings />}
       {activePage === 'printer-models'    && <PrinterModelsPage />}
       {activePage === 'maintenance'        && <MaintenancePage />}
