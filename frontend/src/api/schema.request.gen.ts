@@ -3,7 +3,7 @@
  * Do not make direct changes to the file.
  */
 
-import type { PrinterId, JobId, ProjectId, FileId, OrderId, CustomerId } from "./ids";
+import type { PrinterId, JobId, ProjectId, FileId, OrderId, CustomerId, GroupId, ProjectItemId, SlicedVersionId, PaymentId, TagId } from "./ids";
 export interface paths {
     "/api/v1/admin-account": {
         parameters: {
@@ -5531,7 +5531,7 @@ export interface components {
             /** Id */
             id: number;
             /** Project Item Id */
-            project_item_id: number;
+            project_item_id: ProjectItemId;
             /** File Name */
             file_name: string | null;
             /** Job Id */
@@ -5646,7 +5646,7 @@ export interface components {
             /** File Id */
             file_id: FileId;
             /** Tag Id */
-            tag_id: number;
+            tag_id: TagId;
         };
         /** FinancialWindowOut */
         FinancialWindowOut: {
@@ -5855,7 +5855,7 @@ export interface components {
          */
         GenerateGroupOut: {
             /** Id */
-            id: number;
+            id: GroupId;
             /** Pool */
             pool?: boolean | null;
             /** Pool Parts */
@@ -5872,7 +5872,7 @@ export interface components {
             /** Id */
             id: JobId;
             /** Group Id */
-            group_id: number;
+            group_id: GroupId;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -5950,7 +5950,7 @@ export interface components {
         /** GroupOrder */
         GroupOrder: {
             /** Group Ids */
-            group_ids: number[];
+            group_ids: GroupId[];
         };
         /**
          * GroupOut
@@ -5958,7 +5958,7 @@ export interface components {
          */
         GroupOut: {
             /** Id */
-            id: number;
+            id: GroupId;
             /** Project Id */
             project_id: ProjectId;
             /** Name */
@@ -6088,7 +6088,7 @@ export interface components {
         /** HeldPart */
         HeldPart: {
             /** Project Item Id */
-            project_item_id: number;
+            project_item_id: ProjectItemId;
             /** Quantity */
             quantity: number;
         };
@@ -6097,7 +6097,7 @@ export interface components {
             /** Project Id */
             project_id: ProjectId;
             /** Item Id */
-            item_id: number;
+            item_id: ProjectItemId;
         };
         /** HeldResolvedOut */
         HeldResolvedOut: {
@@ -6457,7 +6457,7 @@ export interface components {
             /** Allow Cached Slice */
             allow_cached_slice: boolean;
             /** Sliced Version Id */
-            sliced_version_id: number | null;
+            sliced_version_id: SlicedVersionId | null;
             /** Slice Cache Info */
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -6589,7 +6589,7 @@ export interface components {
             /** Allow Cached Slice */
             allow_cached_slice: boolean;
             /** Sliced Version Id */
-            sliced_version_id: number | null;
+            sliced_version_id: SlicedVersionId | null;
             /** Slice Cache Info */
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -6685,7 +6685,7 @@ export interface components {
             /** Allow Cached Slice */
             allow_cached_slice: boolean;
             /** Sliced Version Id */
-            sliced_version_id: number | null;
+            sliced_version_id: SlicedVersionId | null;
             /** Slice Cache Info */
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -6781,7 +6781,7 @@ export interface components {
             /** Allow Cached Slice */
             allow_cached_slice: boolean;
             /** Sliced Version Id */
-            sliced_version_id: number | null;
+            sliced_version_id: SlicedVersionId | null;
             /** Slice Cache Info */
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -6868,7 +6868,7 @@ export interface components {
             /** Allow Cached Slice */
             allow_cached_slice: boolean;
             /** Sliced Version Id */
-            sliced_version_id: number | null;
+            sliced_version_id: SlicedVersionId | null;
             /** Slice Cache Info */
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -7461,7 +7461,7 @@ export interface components {
              */
             state: "failed" | "not_printed";
             /** Project Item Id */
-            project_item_id?: number | null;
+            project_item_id?: ProjectItemId | null;
         };
         /** OkOut */
         OkOut: {
@@ -7643,14 +7643,14 @@ export interface components {
         /** OutcomeFailureItem */
         OutcomeFailureItem: {
             /** Project Item Id */
-            project_item_id: number;
+            project_item_id: ProjectItemId;
             /** Quantity Failed */
             quantity_failed: number;
         };
         /** OutcomeFailureOut */
         OutcomeFailureOut: {
             /** Project Item Id */
-            project_item_id: number;
+            project_item_id: ProjectItemId;
             /** Quantity Failed */
             quantity_failed: number;
         };
@@ -7708,7 +7708,7 @@ export interface components {
         /** PartResult */
         PartResult: {
             /** Project Item Id */
-            project_item_id: number;
+            project_item_id: ProjectItemId;
             /** Quantity Failed */
             quantity_failed: number;
         };
@@ -7735,7 +7735,7 @@ export interface components {
         /** PaymentOut */
         PaymentOut: {
             /** Id */
-            id: number;
+            id: PaymentId;
             /** Project Id */
             project_id: ProjectId;
             /** Amount */
@@ -7914,7 +7914,7 @@ export interface components {
         /** PlatePart */
         PlatePart: {
             /** Project Item Id */
-            project_item_id: number;
+            project_item_id: ProjectItemId;
             /** File Name */
             file_name: string;
             /** Quantity */
@@ -8895,12 +8895,12 @@ export interface components {
             /** Pack Rule */
             pack_rule?: ("split" | "together" | "solo" | "locked") | null;
             /** Group Id */
-            group_id?: number | null;
+            group_id?: GroupId | null;
         };
         /** ProjectItemOut */
         ProjectItemOut: {
             /** Id */
-            id: number;
+            id: ProjectItemId;
             /** Project Id */
             project_id: ProjectId;
             /** File Id */
@@ -8924,7 +8924,7 @@ export interface components {
             /** Sort Order */
             sort_order: number;
             /** Group Id */
-            group_id: number | null;
+            group_id: GroupId | null;
             /** Quantity Held */
             quantity_held: number;
             /**
@@ -8967,7 +8967,7 @@ export interface components {
             /** Sort Order */
             sort_order?: number | null;
             /** Group Id */
-            group_id?: number | null;
+            group_id?: GroupId | null;
             /** Pack Rule */
             pack_rule?: ("split" | "together" | "solo" | "locked") | null;
         };
@@ -9388,13 +9388,13 @@ export interface components {
             /** Allow Cached Slice */
             allow_cached_slice: boolean;
             /** Sliced Version Id */
-            sliced_version_id: number | null;
+            sliced_version_id: SlicedVersionId | null;
             /** Slice Cache Info */
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Pool Group Id */
-            pool_group_id: number | null;
+            pool_group_id: GroupId | null;
             /** Materials */
             materials: string[];
             /** Eligible Printers */
@@ -9406,7 +9406,7 @@ export interface components {
         /** QueuePoolOut */
         QueuePoolOut: {
             /** Group Id */
-            group_id: number;
+            group_id: GroupId;
             /** Name */
             name: string;
             /** Project Id */
@@ -9507,7 +9507,7 @@ export interface components {
         /** ReorderEntry */
         ReorderEntry: {
             /** Id */
-            id: number;
+            id: ProjectItemId;
             /** Sort Order */
             sort_order: number;
         };
@@ -9584,9 +9584,9 @@ export interface components {
             /** Message */
             message: string;
             /** Group Id */
-            group_id: number | null;
+            group_id: GroupId | null;
             /** Item Id */
-            item_id: number | null;
+            item_id: ProjectItemId | null;
         };
         /** ReviewOut */
         ReviewOut: {
@@ -9680,7 +9680,7 @@ export interface components {
         /** SlicedVersionOut */
         SlicedVersionOut: {
             /** Id */
-            id: number;
+            id: SlicedVersionId;
             /** File Id */
             file_id: FileId;
             /** Name */
@@ -9729,7 +9729,7 @@ export interface components {
         /** SlicedVersionSummaryOut */
         SlicedVersionSummaryOut: {
             /** Id */
-            id: number;
+            id: SlicedVersionId;
             /** Source File Id */
             source_file_id: FileId | null;
             /** Source Filename */
@@ -9778,11 +9778,11 @@ export interface components {
             /** File Id */
             file_id?: FileId | null;
             /** Item Ids */
-            item_ids?: number[] | null;
+            item_ids?: ProjectItemId[] | null;
             /** Project Id */
             project_id?: ProjectId | null;
             /** Group Id */
-            group_id?: number | null;
+            group_id?: GroupId | null;
             /** Job Ids */
             job_ids?: JobId[] | null;
         } & {
@@ -10035,7 +10035,7 @@ export interface components {
         /** TagAssign */
         TagAssign: {
             /** Tag Id */
-            tag_id: number;
+            tag_id: TagId;
         };
         /** TagCreate */
         TagCreate: {
@@ -10055,7 +10055,7 @@ export interface components {
         /** TagOut */
         TagOut: {
             /** Id */
-            id: number;
+            id: TagId;
             /** Name */
             name: string;
             /** Color */
@@ -10075,7 +10075,7 @@ export interface components {
         /** TagWithUsageOut */
         TagWithUsageOut: {
             /** Id */
-            id: number;
+            id: TagId;
             /** Name */
             name: string;
             /** Color */
@@ -10409,6 +10409,248 @@ export interface components {
             /** Machine Presets */
             machine_presets: number;
         };
+        /**
+         * WsAlarmsChanged
+         * @description `printer_id` is null when the change spans every printer (acknowledge all).
+         */
+        WsAlarmsChanged: {
+            /** Printer Id */
+            printer_id: PrinterId | null;
+        };
+        /** WsAlarmsChangedMessage */
+        WsAlarmsChangedMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "alarms_changed";
+            data: components["schemas"]["WsAlarmsChanged"];
+        };
+        /** WsJobRef */
+        WsJobRef: {
+            /** Job Id */
+            job_id: JobId;
+        };
+        /** WsJobUpdate */
+        WsJobUpdate: {
+            /** Id */
+            id: JobId;
+            status: components["schemas"]["JobStatus"];
+            /** Assigned Printer Id */
+            assigned_printer_id: PrinterId | null;
+            /** Queue Position */
+            queue_position: number | null;
+            /** Project Id */
+            project_id: ProjectId | null;
+        };
+        /** WsJobUpdateMessage */
+        WsJobUpdateMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "job_update";
+            data: components["schemas"]["WsJobUpdate"];
+        };
+        /** WsJobUpdatedMessage */
+        WsJobUpdatedMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "job_updated";
+            data: components["schemas"]["WsJobRef"];
+        };
+        /** WsPlateClearRequiredMessage */
+        WsPlateClearRequiredMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "plate_clear_required";
+            data: components["schemas"]["WsPrinterRef"];
+        };
+        /** WsPrinterConfigured */
+        WsPrinterConfigured: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Configured */
+            configured: boolean;
+            /** Config Error */
+            config_error: string | null;
+        };
+        /** WsPrinterConfiguredMessage */
+        WsPrinterConfiguredMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "printer_configured";
+            data: components["schemas"]["WsPrinterConfigured"];
+        };
+        /** WsPrinterRef */
+        WsPrinterRef: {
+            /** Printer Id */
+            printer_id: PrinterId;
+        };
+        /**
+         * WsPrinterState
+         * @description A printer's live telemetry (the client's normalized state): only `id` is guaranteed. A vendor adds keys of its own, which
+         *     pass through. The frontend merges it into the fleet row it already holds.
+         */
+        WsPrinterState: {
+            /** Id */
+            id: PrinterId;
+            /**
+             * Printer Type
+             * @default null
+             */
+            printer_type?: string | null;
+            /**
+             * Connected
+             * @default null
+             */
+            connected?: boolean | null;
+            /**
+             * State
+             * @default null
+             */
+            state?: string | null;
+            /**
+             * Progress
+             * @default null
+             */
+            progress?: number | null;
+            /**
+             * Remaining Time
+             * @default null
+             */
+            remaining_time?: number | null;
+            /**
+             * Layer Num
+             * @default null
+             */
+            layer_num?: number | null;
+            /**
+             * Total Layers
+             * @default null
+             */
+            total_layers?: number | null;
+            /**
+             * Temperatures
+             * @default null
+             */
+            temperatures?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * Capabilities
+             * @default null
+             */
+            capabilities?: {
+                [key: string]: boolean;
+            } | null;
+            /**
+             * Current Print
+             * @default null
+             */
+            current_print?: string | null;
+            /**
+             * Fan Model
+             * @default null
+             */
+            fan_model?: number | null;
+            /**
+             * Fan Aux
+             * @default null
+             */
+            fan_aux?: number | null;
+            /**
+             * Fan Box
+             * @default null
+             */
+            fan_box?: number | null;
+            /**
+             * Speed Factor
+             * @default null
+             */
+            speed_factor?: number | null;
+            /**
+             * Klippy State
+             * @default null
+             */
+            klippy_state?: string | null;
+            /**
+             * Cover Url
+             * @default null
+             */
+            cover_url?: string | null;
+            /**
+             * Awaiting Plate Clear
+             * @default null
+             */
+            awaiting_plate_clear?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** WsPrinterStateMessage */
+        WsPrinterStateMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "printer_state";
+            data: components["schemas"]["WsPrinterState"];
+        };
+        /**
+         * WsPrinterTopology
+         * @description A topology refresh finished: `topology` + `revision` on success, `error` + `revision` when it failed.
+         */
+        WsPrinterTopology: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** @default null */
+            topology?: components["schemas"]["JsonValue"];
+            /**
+             * Error
+             * @default null
+             */
+            error?: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** WsPrinterTopologyMessage */
+        WsPrinterTopologyMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "printer_topology";
+            data: components["schemas"]["WsPrinterTopology"];
+        };
+        /** WsQueueEntry */
+        WsQueueEntry: {
+            /** Id */
+            id: JobId;
+            status: components["schemas"]["JobStatus"];
+            /** Queue Position */
+            queue_position: number | null;
+        };
+        /** WsQueueUpdateMessage */
+        WsQueueUpdateMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "queue_update";
+            /** Data */
+            data: components["schemas"]["WsQueueEntry"][];
+        };
+        /**
+         * WsMessage
+         * @description A frame of the live /ws feed.
+         */
+        WsMessage: components["schemas"]["WsPrinterStateMessage"] | components["schemas"]["WsPlateClearRequiredMessage"] | components["schemas"]["WsPrinterConfiguredMessage"] | components["schemas"]["WsPrinterTopologyMessage"] | components["schemas"]["WsAlarmsChangedMessage"] | components["schemas"]["WsJobUpdatedMessage"] | components["schemas"]["WsJobUpdateMessage"] | components["schemas"]["WsQueueUpdateMessage"];
     };
     responses: never;
     parameters: never;
@@ -14066,7 +14308,7 @@ export interface operations {
             header?: never;
             path: {
                 file_id: FileId;
-                tag_id: number;
+                tag_id: TagId;
             };
             cookie?: never;
         };
@@ -16317,7 +16559,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                group_id: number;
+                group_id: GroupId;
             };
             cookie?: never;
         };
@@ -16354,7 +16596,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                group_id: number;
+                group_id: GroupId;
             };
             cookie?: never;
         };
@@ -16944,7 +17186,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                item_id: number;
+                item_id: ProjectItemId;
             };
             cookie?: never;
         };
@@ -16987,7 +17229,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                item_id: number;
+                item_id: ProjectItemId;
             };
             cookie?: never;
         };
@@ -17483,7 +17725,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                item_id: number;
+                item_id: ProjectItemId;
             };
             cookie?: never;
         };
@@ -17651,7 +17893,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                payment_id: number;
+                payment_id: PaymentId;
             };
             cookie?: never;
         };
@@ -17690,7 +17932,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: ProjectId;
-                payment_id: number;
+                payment_id: PaymentId;
             };
             cookie?: never;
         };
@@ -20368,7 +20610,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                tag_id: number;
+                tag_id: TagId;
             };
             cookie?: never;
         };
@@ -20406,7 +20648,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                tag_id: number;
+                tag_id: TagId;
             };
             cookie?: never;
         };

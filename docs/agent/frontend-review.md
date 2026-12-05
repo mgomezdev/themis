@@ -11,8 +11,8 @@ Response types are generated: backend `response_model` -> `openapi.json` -> `npm
 (a test fails while it is stale); `src/api/*.ts` alias them (`Schemas['XOut']`), so a renamed field fails `tsc -b`. Check that
 a new/changed type aliases the generated one rather than re-declaring it, and that `Refine` overrides (free-form `unknown`
 fields, plain-`string` enums) are narrow and honest. Still hand-synced: `api/apiKeys.ts`'s `SCOPES` (mirrors `app/auth.py`),
-`Sidebar.tsx`'s `settingsSubItems` (mirrors `SettingsScreen.tsx`'s own nav), WebSocket payloads, plugin-owned schemas
-(`uiSchema.ts`, the Laminus catalog passthrough). Requests go through `api.GET/POST/...` (`src/api/client.ts`, openapi-fetch typed by
+`Sidebar.tsx`'s `settingsSubItems` (mirrors `SettingsScreen.tsx`'s own nav), plugin-owned schemas
+(`uiSchema.ts`, the Laminus catalog passthrough). `/ws` frames are generated (`WsMessage`, via `parseWsMessage` in `src/api/wsMessages.ts`, which returns null for a malformed envelope): read them through it, not with a local `{ type, data }` cast. Requests go through `api.GET/POST/...` (`src/api/client.ts`, openapi-fetch typed by
 `schema.request.gen.ts`): a new call should use it, so path, params and body are checked by `tsc -b`; a body type is an alias of
 `RequestSchemas['XIn']`, not a copy. Calls left on `apiFetch`/`uploadForm` (multipart, blob, plugin-named routes) are checked by
 `src/api/contract.test.ts` (URL/method exists in `openapi.json`); the typed client cannot see excess properties on a non-literal body.

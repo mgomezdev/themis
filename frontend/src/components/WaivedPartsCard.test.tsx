@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { WaivedPartsCard } from './WaivedPartsCard';
 import { PrintResultsModal } from './PrintResultsModal';
 import { Reply, stubFetch } from '../test/fetchStub';
-import { asJobId, asPrinterId, asProjectId } from '../api/ids';
+import { asJobId, asPrinterId, asProjectId, asProjectItemId } from '../api/ids';
 
 const WAIVERS = [
   { id: 4, part_key: 'h:stl:', file_name: 'Bracket.stl', failures: 2, last_failure_at: '2026-11-03T10:00:00+00:00', projects: ['Kit A', 'Kit B'] },
@@ -51,7 +51,7 @@ describe('WaivedPartsCard (BIZ-365)', () => {
 
 describe('PrintResultsModal on a test print (BIZ-365)', () => {
   const pending = { job_id: asJobId(9), project_id: asProjectId(7), test_print_waiver_id: 4, print_failed: false, project_job: true, bed: null, objects: [],
-                   parts: [{ project_item_id: 50, file_name: 'Bracket.stl', quantity: 1 }] };
+                   parts: [{ project_item_id: asProjectItemId(50), file_name: 'Bracket.stl', quantity: 1 }] };
 
   it('clears the waiver when nothing failed, and not when the test failed', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/plate-cleared': { ok: true } });

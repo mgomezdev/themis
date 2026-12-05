@@ -5,7 +5,7 @@ import {
 } from './projectBuilderState';
 import { draftSnapshot, type LocalItem, type LocalLink, type LocalPart } from './projectDraft';
 import type { Project } from '../api/projects';
-import { asCustomerId, asFileId, asProjectId } from '../api/ids';
+import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from '../api/ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
   localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
@@ -25,9 +25,9 @@ function savedState(): BuilderState {
     draft: {
       ...s.draft, name: 'Shelf',
       items: [
-        item('i1', 1, { serverId: 50 }),
-        item('i2', 2, { serverId: 51, sort_order: 1, kind: '3mf_plate', source_ref: '1', group_id: 2 }),
-        item('i3', 3, { serverId: 52, sort_order: 2 }),
+        item('i1', 1, { serverId: asProjectItemId(50) }),
+        item('i2', 2, { serverId: asProjectItemId(51), sort_order: 1, kind: '3mf_plate', source_ref: '1', group_id: asGroupId(2) }),
+        item('i3', 3, { serverId: asProjectItemId(52), sort_order: 2 }),
       ],
       links: [link('l1', { serverId: 70, url: 'https://x.test', label: 'Spec' })],
       parts: [part('p1', { serverId: 80, name: 'magnet' })],
@@ -86,7 +86,7 @@ describe('loaded', () => {
     const before = run(savedState(), { type: 'remove', kind: 'link', localId: 'l1' });
     const s = run(before, { type: 'loaded', project: PROJECT });
     expect(s.draft.name).toBe('Gridfinity');
-    expect(s.draft.items[0]).toMatchObject({ serverId: 50, group_id: 1 });
+    expect(s.draft.items[0]).toMatchObject({ serverId: asProjectItemId(50), group_id: 1 });
     expect(s.cleanSnap).toBe(draftSnapshot(s.draft));
     expect(s.deleted).toEqual({ itemIds: [], linkIds: [], partIds: [] });
     expect(s.lastRemoved).toBeNull();
@@ -112,7 +112,7 @@ describe('header fields', () => {
 
 describe('addFile', () => {
   it('adds a new last row in the given group with no filament ask', () => {
-    const s = run(savedState(), { type: 'addFile', file: FILE, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: FILE, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
     expect(s.draft.items[3]).toEqual({
       localId: expect.any(String) as string, file_id: asFileId(9), file_name: 'New.stl', quantity: 1, sort_order: 3, group_id: 2,
@@ -125,28 +125,28 @@ describe('addFile', () => {
     ['3mf', { kind: '3mf_plate', source_ref: '1', pack_rule: 'split' }],
     ['gcode', { kind: 'gcode', source_ref: '1', pack_rule: 'locked' }],
   ] as const)('takes a %s file\'s source and rule from its kind', (kind, expected) => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, kind }, groupId: null, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, kind }, groupId: null, defaultGroupId: asGroupId(1) });
     expect(s.draft.items[3]).toMatchObject(expected);
   });
 
   it('bumps an STL already in the same group instead of adding it again', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: null, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: null, defaultGroupId: asGroupId(1) });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 1, 2]);
   });
 
   it('treats the Default Group by id and as null alike', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: 1, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: asGroupId(1), defaultGroupId: asGroupId(1) });
     expect(s.draft.items.map(i => i.quantity)).toEqual([1, 1, 2]);
   });
 
   it('adds a new row for the same STL in another group', () => {
-    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { ...FILE, id: asFileId(3) }, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
     expect(s.draft.items[2]!.quantity).toBe(1);
   });
 
   it('always adds a 3MF or gcode pick as its own row', () => {
-    const s = run(savedState(), { type: 'addFile', file: { id: asFileId(2), original_filename: '2.3mf', kind: '3mf' }, groupId: 2, defaultGroupId: 1 });
+    const s = run(savedState(), { type: 'addFile', file: { id: asFileId(2), original_filename: '2.3mf', kind: '3mf' }, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
   });
 });
@@ -168,7 +168,7 @@ describe('item edits', () => {
 
   it.each<[string, BuilderAction, (it: LocalItem) => unknown, unknown[]]>([
     ['sets the ask of', { type: 'setItemsAsk', localIds: ['i1', 'i3'], ask: ASK }, it => it.filament_type, ['PLA', null, 'PLA']],
-    ['moves', { type: 'moveItems', localIds: ['i1', 'i3'], groupId: 5 }, it => it.group_id, [5, 2, 5]],
+    ['moves', { type: 'moveItems', localIds: ['i1', 'i3'], groupId: asGroupId(5) }, it => it.group_id, [5, 2, 5]],
     ['moves to the Default Group', { type: 'moveItems', localIds: ['i2'], groupId: null }, it => it.group_id, [null, null, null]],
     ['sets the quantity of', { type: 'setItemsQuantity', localIds: ['i2'], quantity: 7 }, it => it.quantity, [1, 7, 1]],
   ])('%s only the picked rows', (_what, action, field, expected) => {
@@ -183,7 +183,7 @@ describe('item edits', () => {
   });
 
   it('moves the items of a group that no longer exists to the Default Group', () => {
-    const s = run(savedState(), { type: 'moveItems', localIds: ['i3'], groupId: 9 }, { type: 'groupsListed', groupIds: [1, 9] });
+    const s = run(savedState(), { type: 'moveItems', localIds: ['i3'], groupId: asGroupId(9) }, { type: 'groupsListed', groupIds: [asGroupId(1), asGroupId(9)] });
     expect(s.draft.items.map(i => i.group_id)).toEqual([null, null, 9]);
   });
 

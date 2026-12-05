@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectGroup } from '../../api/projects';
 import { RULES, type ItemKind, type PackRule } from '../ItemSourcePicker';
 import { DRAG_ITEMS, groupColour, type BannerSelection } from './GroupBanner';
-import type { FileId } from '../../api/ids';
+import { asGroupId, type FileId, type GroupId } from '../../api/ids';
 
 /** What the item list needs of a Builder row. */
 export interface SectionItem {
@@ -11,11 +11,11 @@ export interface SectionItem {
   file_name: string;
   kind: ItemKind;
   quantity: number;
-  group_id: number | null;
+  group_id: GroupId | null;
 }
 
 export type BulkAction =
-  | { kind: 'group'; groupId: number }
+  | { kind: 'group'; groupId: GroupId }
   | { kind: 'rule'; rule: PackRule }
   | { kind: 'qty'; quantity: number }
   | { kind: 'ask' }                       // the caller opens its filament editor for the selection
@@ -67,7 +67,7 @@ export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHi
   }, [visible]);
 
   const sections = useMemo(() => {
-    const out = new Map<string, { title: string; rows: SectionItem[]; groupId?: number | null }>();
+    const out = new Map<string, { title: string; rows: SectionItem[]; groupId?: GroupId | null }>();
     for (const it of visible) {
       const key = view === 'group' ? `g:${groupOf(it)}` : it.kind === 'stl' ? 'stl' : `f:${it.file_id}`;
       const title = view === 'group' ? (groups.find(g => g.id === groupOf(it))?.name ?? 'Default Group')
@@ -109,7 +109,7 @@ export function ItemSections({ items, groups, filter, renderRow, onBulk, emptyHi
              style={{ flexWrap: 'wrap', alignItems: 'center', padding: '8px 12px', borderRadius: 6, border: '1px solid var(--accent)' }}>
           <b className="small">{chosen.length} selected</b>
           <select className="select" aria-label="Move selected to group" value=""
-                  onChange={e => { if (e.target.value) onBulk(ids, { kind: 'group', groupId: Number(e.target.value) }); }}>
+                  onChange={e => { if (e.target.value) onBulk(ids, { kind: 'group', groupId: asGroupId(Number(e.target.value)) }); }}>
             <option value="">Move to group…</option>
             {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>

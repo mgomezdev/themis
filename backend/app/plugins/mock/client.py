@@ -9,7 +9,7 @@ Usage — register via the Themis API:
     {"name": "Mock Printer", "printer_type": "mock", "connection_config": {}}
 """
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .._protocols.gcode_controls import GcodeControls
 
@@ -28,9 +28,9 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
     def __init__(self, **_ignored: object) -> None:
         self._printing = False
 
-    def refresh_topology(self, configuration: dict) -> PrinterTopology:
+    def refresh_topology(self, configuration: dict[str, Any]) -> PrinterTopology:
         from ..printer_topology import PrinterTopology
-        declared = configuration.get('topology') or {
+        declared: dict[str, Any] = configuration.get('topology') or {
             'tools': [{'id': 'T0', 'nozzle_mm': .4}],
             'positions': [{'id': 'S0', 'filament': {'type': 'PLA'}}], 'swapping': False}
         sizes = configuration.get('nozzle_sizes_mm')

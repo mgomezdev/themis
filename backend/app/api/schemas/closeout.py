@@ -7,14 +7,14 @@ from pydantic import BaseModel, Field
 
 from .common import ApiModel
 from .printers import PlatePart
-from ...ids import JobId, ProjectId
+from ...ids import JobId, ProjectId, ProjectItemId
 
 
 class ObjectMark(BaseModel):
     """One object that did not succeed. Objects not listed succeeded."""
     label: str = Field(min_length=1, max_length=512)
     state: Literal["failed", "not_printed"]
-    project_item_id: Optional[int] = None    # which part it was: required on a project job (unless the whole plate failed)
+    project_item_id: Optional[ProjectItemId] = None    # which part it was: required on a project job (unless the whole plate failed)
 
 
 class OriginOut(ApiModel):

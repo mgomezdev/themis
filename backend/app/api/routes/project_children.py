@@ -13,7 +13,7 @@ from ._filament_ask import ask_columns, normalize as _normalize_ask
 from ...auth import require_scope
 from ...database import get_session
 from ...models import ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
-from ...ids import ProjectId
+from ...ids import ProjectId, ProjectItemId
 from ..schemas.common import DeletedOut
 from ..schemas.projects import ProjectItemOut, ProjectLinkOut, ProjectPartOut
 
@@ -151,7 +151,7 @@ async def reorder_items(
 )
 async def update_item(
     project_id: ProjectId,
-    item_id: int,
+    item_id: ProjectItemId,
     body: ProjectItemUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -205,7 +205,7 @@ async def update_item(
 )
 async def delete_item(
     project_id: ProjectId,
-    item_id: int,
+    item_id: ProjectItemId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _get_project_or_404(project_id, session)

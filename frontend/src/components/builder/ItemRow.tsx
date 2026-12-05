@@ -8,6 +8,7 @@ import type { BuilderAction } from '../../lib/projectBuilderState';
 import type { ProjectGroup, ProjectItem } from '../../api/projects';
 import type { InvMaterial } from '../../api/inventory';
 import type { LibraryFile } from '../../data/types';
+import { asGroupId } from '../../api/ids';
 
 export function ItemRow({ item: it, file, serverItem, materials, catalogEnabled, canApplyToAll, groups = [], dispatch }: {
   item: LocalItem;
@@ -38,7 +39,7 @@ export function ItemRow({ item: it, file, serverItem, materials, catalogEnabled,
             <span>Move to group</span>
             <select className="select" aria-label={`Move ${it.file_name} to group`}
                     value={it.group_id ?? groups.find(g => g.is_default)?.id ?? ''}
-                    onChange={e => dispatch({ type: 'moveItems', localIds: [it.localId], groupId: Number(e.target.value) })}>
+                    onChange={e => dispatch({ type: 'moveItems', localIds: [it.localId], groupId: asGroupId(Number(e.target.value)) })}>
               {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </label>

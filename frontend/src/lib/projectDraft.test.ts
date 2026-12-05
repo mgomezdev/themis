@@ -3,11 +3,11 @@ import {
   GENERATE_ERRORS, askOf, draftSnapshot, newLocalId, parseGenerateError, projectToDraft, unitCostValue,
   type LoadedProject, type ProjectDraft,
 } from './projectDraft';
-import { asCustomerId, asFileId, asProjectId } from '../api/ids';
+import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from '../api/ids';
 
 const ITEM = {
-  localId: 'L1', serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 0,
-  kind: 'stl' as const, source_ref: null, pack_rule: 'split' as const, group_id: 1,
+  localId: 'L1', serverId: asProjectItemId(50), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 0,
+  kind: 'stl' as const, source_ref: null, pack_rule: 'split' as const, group_id: asGroupId(1),
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null,
 };
 const LINK = { localId: 'L2', serverId: 70, url: 'https://example.test', label: 'Spec' };
@@ -55,9 +55,9 @@ describe('draftSnapshot', () => {
   });
 
   it('counts saved items pending deletion (removing then re-adding a file is still a change)', () => {
-    expect(draftSnapshot(DRAFT, [51])).not.toBe(draftSnapshot(DRAFT));
+    expect(draftSnapshot(DRAFT, [asProjectItemId(51)])).not.toBe(draftSnapshot(DRAFT));
     expect(draftSnapshot(DRAFT, [])).toBe(draftSnapshot(DRAFT));
-    expect(draftSnapshot(DRAFT, [51])).not.toBe(draftSnapshot(DRAFT, [52]));
+    expect(draftSnapshot(DRAFT, [asProjectItemId(51)])).not.toBe(draftSnapshot(DRAFT, [asProjectItemId(52)]));
   });
 
   it.each<[string, Partial<ProjectDraft>]>([
@@ -77,7 +77,7 @@ describe('draftSnapshot', () => {
     ['item colour', { items: [{ ...ITEM, filament_color: '#FF0000' }] }],
     ['item order', { items: [{ ...ITEM, sort_order: 1 }] }],
     ['item packing rule', { items: [{ ...ITEM, pack_rule: 'solo' }] }],
-    ['item group', { items: [{ ...ITEM, group_id: 2 }] }],
+    ['item group', { items: [{ ...ITEM, group_id: asGroupId(2) }] }],
     ['item moved to the Default Group', { items: [{ ...ITEM, group_id: null }] }],
     ['an added item', { items: [ITEM, { ...ITEM, localId: 'L9', file_id: asFileId(2) }] }],
     ['a removed item', { items: [] }],
@@ -103,8 +103,8 @@ describe('draftSnapshot', () => {
     const byHand: ProjectDraft = {
       name: 'Gridfinity', customer: 'typed name', customerId: null, orderType: 'internal', onHold: true,
       dueDate: '2026-12-01', notes: 'rush', price: '40',
-      items: [{ localId: 'a', serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
-                kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
+      items: [{ localId: 'a', serverId: asProjectItemId(50), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
+                kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
                 filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000' }],
       links: [{ localId: 'b', serverId: 70, url: 'https://example.test', label: '' }],
       parts: [
@@ -122,7 +122,7 @@ const LOADED: LoadedProject = {
   items: [{
     id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
     filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000', sort_order: 3,
-    kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
+    kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
   } as LoadedProject['items'][number]],
   links: [{ id: 70, project_id: asProjectId(7), url: 'https://example.test', label: null, sort_order: 0, created_at: '' }],
   parts: [
@@ -140,7 +140,7 @@ describe('projectToDraft', () => {
     });
     expect(d.items).toEqual([{
       localId: expect.any(String) as string, serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
-      kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: 4,
+      kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
       filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000',
     }]);
     expect(d.links).toEqual([{ localId: expect.any(String) as string, serverId: 70, url: 'https://example.test', label: '' }]);

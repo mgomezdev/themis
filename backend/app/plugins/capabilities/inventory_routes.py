@@ -36,7 +36,7 @@ class LowStock(BaseModel):
         return v
 
 
-def low_stock_out(row: InventoryConfig | None, provider_id: str | None) -> dict:
+def low_stock_out(row: InventoryConfig | None, provider_id: str | None) -> dict[str, Any]:
     return {"default_g": row.low_stock_default_g if row else None,
             "overrides": inventory_config.overrides_for(row, provider_id) if provider_id else {}}
 
