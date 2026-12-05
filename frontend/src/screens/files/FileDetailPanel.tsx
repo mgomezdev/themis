@@ -8,7 +8,7 @@ import type { SlicedVersion } from '../../api/files';
 import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
-import type { FileId } from '../../api/ids';
+import { asTagId, type FileId, type TagId } from '../../api/ids';
 
 // Files: the selected file's detail drawer (thumbnail, plates, eligibility, sliced versions).
 
@@ -57,8 +57,8 @@ interface FileDetailPanelProps {
   onRename: (f: LibraryFile) => void;
   onMove: (f: LibraryFile) => void;
   onDelete: (f: LibraryFile) => void;
-  onAddTag: (f: LibraryFile, tagId: number) => void;
-  onRemoveTag: (f: LibraryFile, tagId: number) => void;
+  onAddTag: (f: LibraryFile, tagId: TagId) => void;
+  onRemoveTag: (f: LibraryFile, tagId: TagId) => void;
   onUseInJob: (f: LibraryFile) => void;
   onEligibilitySaved?: () => void;
 }
@@ -191,7 +191,7 @@ export function FileDetailPanel({
                   value=""
                   onChange={e => {
                     const id = Number(e.target.value);
-                    if (id) onAddTag(file, id);
+                    if (id) onAddTag(file, asTagId(id));
                     e.target.value = '';
                   }}>
             <option value="">Add tag…</option>

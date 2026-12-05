@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Printer, PrinterModelRecord, ProjectGroup, ProjectGroupTarget, ProjectItem, QueueConfig
+from ..ids import GroupId
 
 DEFAULT_GROUP_NAME = "Default Group"
 ANY_KEY = "any"
@@ -48,7 +49,7 @@ async def groups_of(session: AsyncSession, project_id: int) -> list[ProjectGroup
                                        .order_by(ProjectGroup.sort_order, ProjectGroup.id))).scalars().all())
 
 
-async def targets_of(session: AsyncSession, group_id: int) -> list[ProjectGroupTarget]:
+async def targets_of(session: AsyncSession, group_id: GroupId) -> list[ProjectGroupTarget]:
     return list((await session.execute(select(ProjectGroupTarget).where(ProjectGroupTarget.group_id == group_id)
                                        .order_by(ProjectGroupTarget.sort_order, ProjectGroupTarget.id))).scalars().all())
 

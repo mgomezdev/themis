@@ -24,7 +24,7 @@ import { FacetGroup, FilterCard } from './files/FilterCard';
 import { FileDetailPanel, FileThumb } from './files/FileDetailPanel';
 import { versionSummary } from './files/palette';
 import { DeleteVersionsDialog, FolderPicker } from './files/dialogs';
-import type { FileId } from '../api/ids';
+import type { FileId, TagId } from '../api/ids';
 
 // -------------------------------------------------------------------------
 // helpers
@@ -251,12 +251,12 @@ export function FilesScreen() {
     }
   }
 
-  async function handleAddTag(f: LibraryFile, tagId: number) {
+  async function handleAddTag(f: LibraryFile, tagId: TagId) {
     try { await addFileTag(f.id, tagId); refetch(); }
     catch (err) { window.alert(String(err)); }
   }
 
-  async function handleRemoveTag(f: LibraryFile, tagId: number) {
+  async function handleRemoveTag(f: LibraryFile, tagId: TagId) {
     try { await removeFileTag(f.id, tagId); refetch(); }
     catch (err) { window.alert(String(err)); }
   }

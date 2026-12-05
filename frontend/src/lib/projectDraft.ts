@@ -3,12 +3,12 @@
 import type { FilamentAsk } from './filamentAsk';
 import type { Project } from '../api/projects';
 import type { ItemKind, PackRule } from '../components/ItemSourcePicker';
-import type { CustomerId, FileId } from '../api/ids';
+import type { CustomerId, FileId, GroupId, ProjectItemId } from '../api/ids';
 
 /** An item (a model source × quantity + filament ask) as edited before saving. `serverId` is set once it exists server-side. */
 export interface LocalItem extends FilamentAsk {
   localId: string;
-  serverId?: number;
+  serverId?: ProjectItemId;
   file_id: FileId;
   file_name: string;
   quantity: number;
@@ -16,7 +16,7 @@ export interface LocalItem extends FilamentAsk {
   kind: ItemKind;                 // BIZ-356: STL, a 3MF plate or object, or gcode
   source_ref: string | null;
   pack_rule: PackRule;
-  group_id: number | null;        // BIZ-363: its print group (null = the Default Group)
+  group_id: GroupId | null;      // BIZ-363: its print group (null = the Default Group)
 }
 
 export interface LocalLink {

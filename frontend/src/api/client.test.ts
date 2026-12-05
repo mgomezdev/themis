@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api, apiFetch, errorInfo, makeRequest, setForbiddenHandler, setUnauthorizedHandler, urlSearchQuery } from './client';
-import { asPrinterId } from './ids';
+import { asPrinterId, asTagId } from './ids';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -106,7 +106,7 @@ describe('typed api client', () => {
     await expect(request(api.GET('/api/v1/tags'))).rejects.toThrow('500:boom');
 
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))));
-    expect(await request(api.DELETE('/api/v1/tags/{tag_id}', { params: { path: { tag_id: 1 } } }))).toBeUndefined();
+    expect(await request(api.DELETE('/api/v1/tags/{tag_id}', { params: { path: { tag_id: asTagId(1) } } }))).toBeUndefined();
   });
 
   it('sends calls to fetch in the order they were made', async () => {

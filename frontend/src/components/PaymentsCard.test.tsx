@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsCard } from './PaymentsCard';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { ProjectPayment } from '../api/payments';
-import { asProjectId } from '../api/ids';
+import { asPaymentId, asProjectId } from '../api/ids';
 
 const URL = '/api/v1/projects/7/payments';
 const pay = (id: number, over: Partial<ProjectPayment> = {}): ProjectPayment => ({
-  id, project_id: asProjectId(7), amount: 30, received_on: '2026-09-01', method: 'card', note: null, created_at: '', ...over,
+  id: asPaymentId(id), project_id: asProjectId(7), amount: 30, received_on: '2026-09-01', method: 'card', note: null, created_at: '', ...over,
 });
 
 const renderCard = (onChanged = vi.fn(), price: number | null = 100) =>

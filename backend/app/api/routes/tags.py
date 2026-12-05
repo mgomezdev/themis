@@ -11,6 +11,7 @@ from ...database import get_session
 from ...models import Tag, FileTag
 from ..schemas.common import DeletedOut
 from ..schemas.files import TagWithUsageOut
+from ...ids import TagId
 
 router = APIRouter(prefix="/api/v1/tags", tags=["tags"])
 
@@ -79,7 +80,7 @@ async def create_tag(body: TagCreate, session: AsyncSession = Depends(get_sessio
     },
     dependencies=[Depends(require_scope("tags:write"))],
 )
-async def update_tag(tag_id: int, body: TagPatch, session: AsyncSession = Depends(get_session)) -> dict:
+async def update_tag(tag_id: TagId, body: TagPatch, session: AsyncSession = Depends(get_session)) -> dict:
     tag = await session.get(Tag, tag_id)
     if tag is None:
         raise HTTPException(404, f"Tag {tag_id} not found")
@@ -106,7 +107,7 @@ async def update_tag(tag_id: int, body: TagPatch, session: AsyncSession = Depend
     },
     dependencies=[Depends(require_scope("tags:write"))],
 )
-async def delete_tag(tag_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_tag(tag_id: TagId, session: AsyncSession = Depends(get_session)) -> dict:
     tag = await session.get(Tag, tag_id)
     if tag is None:
         raise HTTPException(404, f"Tag {tag_id} not found")

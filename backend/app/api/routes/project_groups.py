@@ -16,7 +16,7 @@ from ..schemas.projects import GroupOut
 from ...services import project_groups as pg
 from ...services.providers.slicing import get_format_provider
 from ...services.slicer_intent import OverrideFields, PrinterPreference, validate_preference
-from ...ids import ProjectId
+from ...ids import GroupId, ProjectId
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 
@@ -64,7 +64,7 @@ class GroupPatch(BaseModel):
 
 
 class GroupOrder(BaseModel):
-    group_ids: list[int]
+    group_ids: list[GroupId]
 
 
 def _dict(g: ProjectGroup, targets: list[ProjectGroupTarget]) -> dict:
@@ -101,7 +101,7 @@ async def _project(session: AsyncSession, project_id: ProjectId) -> Project:
     return proj
 
 
-async def _group(session: AsyncSession, project_id: ProjectId, group_id: int) -> ProjectGroup:
+async def _group(session: AsyncSession, project_id: ProjectId, group_id: GroupId) -> ProjectGroup:
     g = await session.get(ProjectGroup, group_id)
     if g is None or g.project_id != project_id:
         raise HTTPException(404, f"Group {group_id} not found in project {project_id}")
@@ -134,7 +134,7 @@ async def create_group(project_id: ProjectId, body: GroupCreate, session: AsyncS
               description="Only the fields sent change. `targets` replaces the whole list; `envelope_x`/`envelope_y` null = auto "
                           "(the smallest bed among the printers the targets cover).",
               dependencies=[Depends(require_scope("projects:write"))])
-async def patch_group(project_id: ProjectId, group_id: int, body: GroupPatch, session: AsyncSession = Depends(get_session)) -> dict:
+async def patch_group(project_id: ProjectId, group_id: GroupId, body: GroupPatch, session: AsyncSession = Depends(get_session)) -> dict:
     g = await _group(session, project_id, group_id)
     sent = body.model_fields_set
     if "printer_preference" in sent:
@@ -190,7 +190,7 @@ async def order_groups(project_id: ProjectId, body: GroupOrder, session: AsyncSe
 @router.delete("/{project_id}/groups/{group_id}", status_code=204, summary="Delete a print group (its items move to the Default Group)",
                responses={409: {"description": "The Default Group can't be deleted"}},
                dependencies=[Depends(require_scope("projects:write"))])
-async def delete_group(project_id: ProjectId, group_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def delete_group(project_id: ProjectId, group_id: GroupId, session: AsyncSession = Depends(get_session)) -> Response:
     g = await _group(session, project_id, group_id)
     if g.is_default:
         raise HTTPException(409, "The Default Group can't be deleted; rename it instead")

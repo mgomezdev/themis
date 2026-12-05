@@ -105,6 +105,21 @@ describe('useQueue', () => {
     expect(result.current.jobs.map(j => j.id)).toEqual([1]);
   });
 
+  it('survives frames whose envelope or fields are the wrong shape, and still applies the next good frame', async () => {
+    stubFetch({ 'GET /api/v1/queue': [job(1)] });
+    const { result } = renderHook(() => useQueue());
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+
+    for (const bad of [null, 7, 'x', [], {}, { type: 5, data: {} }, { type: 'job_update' }, { type: 'job_update', data: 'x' },
+                       { type: 'job_update', data: {} }, { type: 'queue_update', data: [null, { id: 1, status: 'printing', queue_position: 1 }] }]) {
+      act(() => sock()!.send(bad));
+    }
+    // the stray null entry is skipped, the valid one in the same frame applies
+    expect(result.current.jobs.map(j => [j.id, j.status])).toEqual([[1, 'printing']]);
+    act(() => sock()!.send({ type: 'job_update', data: { id: 1, status: 'complete' } }));
+    expect(result.current.jobs).toEqual([]);
+  });
+
   it('closes its socket on unmount', () => {
     stubFetch({ 'GET /api/v1/queue': [] });
     const { unmount } = renderHook(() => useQueue());
@@ -164,6 +179,18 @@ describe('useFleetData', () => {
     act(() => sock()!.send({ type: 'printer_topology', data: { printer_id: 1, revision: 2 } }));
     await waitFor(() => expect(result.current[0][0]!.name).toBe('Updated topology'));
     expect(api.calls.filter(c => c.url === '/api/v1/fleet')).toHaveLength(2);
+  });
+
+  it('ignores a printer_configured frame with no printer id and keeps applying valid ones', async () => {
+    stubFetch({ 'GET /api/v1/fleet': [fleetPrinter(1, { configured: false })] });
+    const { result } = renderHook(() => useFleetData());
+    await waitFor(() => expect(result.current[0]).toHaveLength(1));
+
+    act(() => sock()!.send({ type: 'printer_configured', data: {} }));
+    act(() => sock()!.send({ type: 'printer_configured', data: null }));
+    expect(result.current[0][0]).toMatchObject({ configured: false });
+    act(() => sock()!.send({ type: 'printer_configured', data: { printer_id: 1, configured: true, config_error: null } }));
+    expect(result.current[0][0]).toMatchObject({ configured: true });
   });
 
   it('a printer_configured frame updates that printer\'s setup status (BIZ-369)', async () => {

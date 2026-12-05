@@ -10,11 +10,11 @@ from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number
 from .literals import EligibilitySource, LibraryFileKind, SlicedKind, StaleReason
-from ...ids import FileId
+from ...ids import FileId, SlicedVersionId, TagId
 
 
 class TagOut(ApiModel):
-    id: int
+    id: TagId
     name: str
     color: str
     category: str
@@ -26,11 +26,11 @@ class TagWithUsageOut(TagOut):
 
 class FileTagLinkOut(ApiModel):
     file_id: FileId
-    tag_id: int
+    tag_id: TagId
 
 
 class SlicedVersionSummaryOut(ApiModel):
-    id: int
+    id: SlicedVersionId
     source_file_id: FileId | None
     source_filename: str | None
     plate_number: int
@@ -109,7 +109,7 @@ class RescanOut(ApiModel):
 
 
 class SlicedVersionOut(ApiModel):
-    id: int
+    id: SlicedVersionId
     file_id: FileId
     name: str
     kind: SlicedKind                    # the version's stored artifact_kind (`print_artifacts.sliced_kind`), not the file name's extension
