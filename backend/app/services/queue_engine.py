@@ -538,6 +538,11 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             try:
                 async with self._factory() as session:
                     printer = await session.get(Printer, printer_id)
+                    if printer is not None and schedules.is_off_schedule(printer) and not printer.awaiting_plate_clear:
+                        # BIZ-403: outside its schedule a printer starts nothing but slices its next job ahead
+                        if not await self._has_pending_sliced_job(session, printer_id):
+                            await self._try_claim_for_printer(session, printer_id, slice_only=True)
+                        continue
                     if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
                         continue
                     if not await self._try_resume_sliced_job(session, printer_id):
@@ -560,7 +565,8 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
 
     async def _try_claim_for_printer(self, session: AsyncSession, printer_id: PrinterId, slice_only: bool = False) -> None:
         printer = await session.get(Printer, printer_id)
-        if printer is None or not printer.queue_on or not printer.configured or printer.topology is None or printer.topology_error:
+        if printer is None or not (printer.queue_on or (slice_only and schedules.is_off_schedule(printer))) \
+                or not printer.configured or printer.topology is None or printer.topology_error:
             return                   # BIZ-369: only a printer a connection has confirmed takes work
         if printer_id in self._pool_busy.values():
             return                   # BIZ-362: its pool plate is being packed; it claims that plate next

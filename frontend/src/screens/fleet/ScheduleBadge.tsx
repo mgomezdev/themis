@@ -14,12 +14,21 @@ export function ScheduleBadge({ printer: p, schedule, onChanged, now = Date.now(
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (p.scheduleId == null || !schedule) return null;
+  const [choosing, setChoosing] = useState(false);
+  if (p.scheduleId == null) return <span className="pill" style={{ color: 'var(--text-3)' }}>No schedule</span>;
+  if (!schedule) return null;
 
   const next = schedule.next_event;
   const minutesToNext = (new Date(next.at).getTime() - now) / 60000;     // timeRemaining is in minutes
   const printing = p.status === 'printing' || p.status === 'paused';
   const runsPastEnd = !p.schedulePaused && printing && next.kind === 'end' && p.timeRemaining > minutesToNext;
+
+  async function resume(applyNow: boolean) {
+    setBusy(true); setError(null);
+    try { await resumeSchedule(Number(p.id), applyNow); setChoosing(false); onChanged(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Resume failed'); }
+    finally { setBusy(false); }
+  }
 
   if (p.schedulePaused) {
     return (
@@ -27,13 +36,16 @@ export function ScheduleBadge({ printer: p, schedule, onChanged, now = Date.now(
         <span className="pill warn" title={`Queue switched off by hand: "${schedule.name}" no longer switches it on or off`}>
           Schedule paused
         </span>
-        <button className="btn ghost sm" disabled={busy} title={`Hand the queue back to "${schedule.name}" and apply its current window`}
-                onClick={() => void (async () => {
-                  setBusy(true); setError(null);
-                  try { await resumeSchedule(Number(p.id), true); onChanged(); }
-                  catch (e) { setError(e instanceof Error ? e.message : 'Resume failed'); }
-                  finally { setBusy(false); }
-                })()}>Resume schedule</button>
+        {!choosing ? (
+          <button className="btn ghost sm" onClick={() => setChoosing(true)}>Resume schedule</button>
+        ) : (
+          <>
+            <button className="btn ghost sm" disabled={busy} onClick={() => void resume(true)}
+                    title={`Set the queue to what "${schedule.name}" says right now`}>Apply window now</button>
+            <button className="btn ghost sm" disabled={busy} onClick={() => void resume(false)}
+                    title="Leave the queue as it is; the next start or end acts">From next event</button>
+          </>
+        )}
         {error && <span className="tiny" role="alert" style={{ color: 'var(--err)' }}>{error}</span>}
       </span>
     );

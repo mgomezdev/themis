@@ -923,6 +923,7 @@ describe('FleetScreen — availability schedule (BIZ-403)', () => {
     fireEvent.click(await screen.findByText('Forge'));
     await screen.findByText(/capable:/i);
     expect(screen.queryByText(/On schedule/)).toBeNull();
+    expect(screen.getByText('No schedule')).toBeTruthy();
     expect(calls.some(c => c.url === '/api/v1/schedules')).toBe(false);
   });
 });

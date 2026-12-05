@@ -14,9 +14,9 @@ const P = { id: '1', status: 'idle', timeRemaining: 0, scheduleId: 2, schedulePa
 afterEach(() => vi.restoreAllMocks());
 
 describe('ScheduleBadge (BIZ-403)', () => {
-  it('shows nothing for an unscheduled printer', () => {
+  it('says so for an unscheduled printer', () => {
     const { container } = render(<ScheduleBadge printer={{ ...P, scheduleId: null }} schedule={SCHED} onChanged={() => {}} now={NOW} />);
-    expect(container.textContent).toBe('');
+    expect(container.textContent).toBe('No schedule');
   });
 
   it('names the schedule, and warns only when the current print outlasts the window', () => {
@@ -32,20 +32,25 @@ describe('ScheduleBadge (BIZ-403)', () => {
     expect(screen.queryByText('Runs past schedule end')).toBeNull();                  // next event turns the queue on
   });
 
-  it('a paused schedule offers Resume, which applies the window now', async () => {
+  it('a paused schedule offers Resume, asking whether to apply the window now or from the next event', async () => {
     const api = stubFetch({ 'POST /api/v1/printers/1/schedule/resume': { printer_id: 1, schedule_id: 2, queue_on: true, schedule_paused: false } });
     const onChanged = vi.fn();
     render(<ScheduleBadge printer={{ ...P, schedulePaused: true }} schedule={SCHED} onChanged={onChanged} now={NOW} />);
     expect(screen.getByText('Schedule paused')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Resume schedule' }));
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(api.to('POST', '/api/v1/printers/1/schedule/resume')[0]?.body).toEqual({ apply_now: true });
+    fireEvent.click(screen.getByRole('button', { name: 'From next event' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume schedule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply window now' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+    expect(api.to('POST', '/api/v1/printers/1/schedule/resume').map(c => c.body)).toEqual([{ apply_now: false }, { apply_now: true }]);
   });
 
   it('shows a refused resume', async () => {
     stubFetch({ 'POST /api/v1/printers/1/schedule/resume': new Reply(409, { detail: 'This printer has no availability schedule' }) });
     render(<ScheduleBadge printer={{ ...P, schedulePaused: true }} schedule={SCHED} onChanged={() => {}} now={NOW} />);
     fireEvent.click(screen.getByRole('button', { name: 'Resume schedule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply window now' }));
     expect((await screen.findByRole('alert')).textContent).toContain('no availability schedule');
   });
 });

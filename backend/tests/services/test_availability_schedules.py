@@ -101,6 +101,15 @@ async def _schedule(factory, printer_id=1, start="08:00", end="18:00", last=None
         await s.commit()
 
 
+async def _cycle_with_uploads(qe) -> None:
+    """A queue pass plus the slice and upload tasks it spawned (a pre-sliced job starts through an upload task)."""
+    import asyncio
+    await qe._process_queue()
+    tasks = [t for t in asyncio.all_tasks() if t.get_name().startswith(("slice-", "upload-"))]
+    if tasks:
+        await asyncio.gather(*tasks)
+
+
 async def _printer(factory, pid=1) -> Printer:
     async with factory() as s:
         return await s.get(Printer, pid)
@@ -112,10 +121,10 @@ async def test_the_start_and_end_events_switch_the_queue(engine, world, session_
     world.online = {1}
 
     await cycle(engine)                                                                  # 07:00: before the start event
-    assert (await job_state(session_factory, job)).status == "queued"
+    assert (await job_state(session_factory, job)).status == "sliced"                   # sliced ahead, not started
 
     clock["t"] = _utc(1, "08:00")
-    await cycle(engine)
+    await _cycle_with_uploads(engine)
     p = await _printer(session_factory)
     assert (p.queue_on, p.queue_paused_reason, p.schedule_last_event_at) == (True, None, _utc(1, "08:00").isoformat())
     assert (await job_state(session_factory, job)).status == "printing"
@@ -225,3 +234,27 @@ async def test_a_printer_never_stamped_starts_from_now_instead_of_replaying_old_
     await engine._availability_pass()
     p = await _printer(session_factory)
     assert (p.queue_on, p.schedule_last_event_at) == (True, _utc(1, "20:00").isoformat())
+
+
+async def test_off_schedule_a_ready_printer_slices_ahead_but_starts_nothing(engine, world, session_factory, clock):
+    (job,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _schedule(session_factory, queue_on=False, queue_paused_reason="Off schedule: Day shift")
+    world.online = {1}
+
+    await cycle(engine)                                                   # 07:00: off schedule
+    assert (await job_state(session_factory, job)).status == "sliced"
+    world.slicer.slice.assert_called_once()
+
+    clock["t"] = _utc(1, "08:00")                                         # the start event: the sliced job starts
+    await _cycle_with_uploads(engine)
+    assert (await job_state(session_factory, job)).status == "printing"
+    world.slicer.slice.assert_called_once()                               # not sliced again
+
+
+async def test_a_queue_switched_off_by_hand_does_not_slice_ahead(engine, world, session_factory, clock):
+    (job,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _schedule(session_factory, queue_on=False, schedule_paused=True)
+    world.online = {1}
+    await cycle(engine)
+    assert (await job_state(session_factory, job)).status == "queued"
+    world.slicer.slice.assert_not_called()

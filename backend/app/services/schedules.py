@@ -104,6 +104,11 @@ def next_event(schedule: AvailabilitySchedule, tz: tzinfo, now: datetime) -> Eve
                 if e.at > now), key=lambda e: e.at)
 
 
+def is_off_schedule(printer: Printer) -> bool:
+    """Queue off because its schedule's end event switched it off (it still slices ahead, as quiet hours did)."""
+    return not printer.queue_on and (printer.queue_paused_reason or "").startswith(OFF_SCHEDULE_PREFIX)
+
+
 def is_safety_paused(printer: Printer) -> bool:
     """Queue off for a reason Themis set other than this schedule (a start event leaves such a printer off)."""
     return not printer.queue_on and bool(printer.queue_paused_reason) and \
