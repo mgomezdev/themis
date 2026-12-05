@@ -69,7 +69,8 @@ def load_defaults(root: Path | None) -> PluginDefaults:
 
 @functools.lru_cache(maxsize=64)
 def _parse_defaults(path: str, mtime_ns: int, size: int) -> PluginDefaults:
-    """Parsed once per file version (keyed by mtime and size): `defaults_of` is read on every settings lookup."""
+    """Parsed once per file version (keyed by mtime and size): `defaults_of` is read on every settings lookup. A same-size edit
+    within the filesystem's mtime granularity is missed until restart; acceptable for a shipped file."""
     del mtime_ns                                    # part of the cache key only
     if size > MAX_DEFAULTS_BYTES:
         raise ValueError(f"file too large ({size} bytes, limit {MAX_DEFAULTS_BYTES})")

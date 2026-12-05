@@ -527,10 +527,17 @@ async def fleet_import(
 
     # Availability schedules (BIZ-403), matched by name: an existing schedule of that name on this install wins (its window is
     # kept); a missing one is created from the file.
-    by_name = {s.name: s for s in (await session.execute(select(AvailabilitySchedule))).scalars()}
+    by_name: dict[str, AvailabilitySchedule] = {}
+    for s in (await session.execute(select(AvailabilitySchedule).order_by(AvailabilitySchedule.id))).scalars():
+        if s.name in by_name:
+            warnings.append(f"Schedule '{s.name}' exists more than once here — imported printers use the oldest")
+        else:
+            by_name[s.name] = s
+    seen_in_file: set[str] = set()
     for item in data.get("schedules") or []:
         try:
             name, start, end = item["name"], item["start_time"], item["end_time"]
+            name = name.strip() if isinstance(name, str) else name
             if not isinstance(name, str) or not 0 < len(name) <= 80 or start == end:
                 raise ValueError("invalid schedule")
             parse_hhmm(start)
@@ -538,6 +545,10 @@ async def fleet_import(
         except (KeyError, TypeError, ValueError):
             warnings.append("Schedule skipped because it is invalid")
             continue
+        if name in seen_in_file:
+            warnings.append(f"Schedule '{name}' appears more than once in the backup — only the first was used")
+            continue
+        seen_in_file.add(name)
         if name not in by_name:
             row = AvailabilitySchedule(name=name, start_time=start, end_time=end, created_at=schedules.utcnow().isoformat())
             session.add(row)
@@ -621,7 +632,7 @@ async def fleet_import(
             queue_paused_reason=pr.get("queue_paused_reason") if not pr.get("queue_on", True) else None,
             configured=False,                   # BIZ-369: re-tested here, never trusted from the backup
         )
-        sched_name = pr.get("schedule")
+        sched_name = pr.get("schedule").strip() if isinstance(pr.get("schedule"), str) else None
         schedule = by_name.get(sched_name) if isinstance(sched_name, str) else None
         if sched_name and schedule is None:
             warnings.append(f"'{pname}': schedule '{sched_name}' not in this backup — printer left unscheduled")

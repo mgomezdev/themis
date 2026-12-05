@@ -330,6 +330,16 @@ async def test_a_saved_rule_list_that_no_longer_parses_is_ignored_not_a_500(clie
     assert "no longer parse" in caplog.text
 
 
+async def test_a_shipped_rule_list_that_no_longer_parses_is_ignored_not_a_500(client, monkeypatch, caplog):
+    from app.plugins import laminus as laminus_plugin
+    from app.plugins.defaults import PluginDefaults
+    monkeypatch.setattr(laminus_plugin, "defaults_of",
+                        lambda pid: PluginDefaults(None, {"translation_rules": [{"key": "k", "action": "map"}]}, {}))
+    resp = await client.get("/api/v1/plugins/laminus/translation-rules")
+    assert resp.status_code == 200 and resp.json()["defaults"] == [] and resp.json()["rules"] == []
+    assert "shipped Laminus translation rules" in caplog.text
+
+
 async def test_customized_rules_salt_the_slice_cache_key_and_the_shipped_ones_do_not(client):
     from app.services.providers.slicing import provider_cache_salt
     await client.put("/api/v1/plugins/laminus", json={"settings": {"url": SAVED_URL}})

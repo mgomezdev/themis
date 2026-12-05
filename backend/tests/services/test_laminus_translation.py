@@ -115,6 +115,12 @@ def test_the_new_job_check_reports_what_was_translated_or_dropped(tmp_path):
     assert not found.has_findings                    # translations are shown, but alone they need no decision
 
 
+def test_a_setting_renamed_into_a_curated_key_is_compared_as_that_key(tmp_path):
+    path = _orca_3mf(tmp_path, {"bambu_rafts": "2"}, ["bambu_rafts"])
+    found = overrides.inspect_overrides(path, {"raft_layers": "0"}, 1, (R(key="bambu_rafts", action="rename", to_key="raft_layers"),))
+    assert found.setting_changes == (c.SettingChange("raft_layers", "2", "0"),)
+
+
 def test_a_curated_setting_with_a_rule_is_compared_by_its_translated_value_and_reported_once(tmp_path):
     path = _orca_3mf(tmp_path, {"raft_layers": "-2"}, ["raft_layers"])
     clamp = (R(key="raft_layers", action="clamp", min=0),)

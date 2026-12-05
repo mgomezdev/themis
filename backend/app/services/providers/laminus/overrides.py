@@ -139,14 +139,14 @@ def inspect_overrides(source_3mf: str | Path, generated_config: dict, printer_sl
     setting_changes: list[SettingChange] = []
     if embedded:
         for key in CURATED_KEYS:
-            if key not in embedded or key not in generated_config:
+            if key not in generated_config:
                 continue
-            if key in rewritten:
-                if key not in translated:
-                    continue                            # renamed or dropped: the translation note says so
+            if key in translated:                       # also a key another setting was renamed into
                 was = _s(translated[key])
-            else:
+            elif key in embedded and key not in rewritten:
                 was = _s(embedded[key])
+            else:
+                continue                                # renamed away or dropped: the translation note says so
             now = _s(generated_config[key])
             if was != now:
                 setting_changes.append(SettingChange(key, was, now))
