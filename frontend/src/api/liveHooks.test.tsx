@@ -29,14 +29,14 @@ function watchTimers() { return vi.spyOn(globalThis, 'setTimeout'); }
 /** Drop the socket, run the 1 s back-off timer it scheduled, and open the replacement, as a restarted server would allow. */
 async function reconnect(timers: ReturnType<typeof watchTimers>) {
   const before = FakeWS.instances.length;
-  await act(async () => {
-    sock().onclose!();
+  await act(() => {
+    sock()!.onclose!();
     const retry = timers.mock.calls.filter(([, ms]) => ms === 1000).pop();
     expect(retry).toBeTruthy();
     (retry![0] as () => void)();
-  });
+   return Promise.resolve(); });
   expect(FakeWS.instances).toHaveLength(before + 1);
-  await act(async () => { sock().onopen!(); });
+  await act(() => { sock()!.onopen!();  return Promise.resolve(); });
 }
 
 describe('useQueue', () => {
@@ -72,10 +72,10 @@ describe('useQueue', () => {
     const { result } = renderHook(() => useQueue());
     await waitFor(() => expect(result.current.jobs).toHaveLength(2));
 
-    act(() => sock().send({ type: 'queue_update', data: [{ id: 2, status: 'printing', queue_position: 1 }, { id: 3, status: 'queued', queue_position: 2 }] }));
+    act(() => sock()!.send({ type: 'queue_update', data: [{ id: 2, status: 'printing', queue_position: 1 }, { id: 3, status: 'queued', queue_position: 2 }] }));
 
     expect(result.current.jobs.map(j => [j.id, j.status])).toEqual([[2, 'printing'], [3, 'queued']]);   // job 1 gone, job 3 new
-    expect(result.current.jobs[0].materials).toEqual(['PLA']);                                          // enriched field survived
+    expect(result.current.jobs[0]!.materials).toEqual(['PLA']);                                          // enriched field survived
   });
 
   it('a job_update patches a known job, adds an unknown one, and removes finished or cancelled ones', async () => {
@@ -83,12 +83,12 @@ describe('useQueue', () => {
     const { result } = renderHook(() => useQueue());
     await waitFor(() => expect(result.current.jobs).toHaveLength(3));
 
-    act(() => sock().send({ type: 'job_update', data: job(1, 'printing') }));
+    act(() => sock()!.send({ type: 'job_update', data: job(1, 'printing') }));
     expect(result.current.jobs.find(j => j.id === 1)).toMatchObject({ status: 'printing', materials: ['PLA'] });
-    act(() => sock().send({ type: 'job_update', data: job(4) }));
+    act(() => sock()!.send({ type: 'job_update', data: job(4) }));
     expect(result.current.jobs.map(j => j.id)).toEqual([1, 2, 3, 4]);
-    act(() => sock().send({ type: 'job_update', data: job(2, 'complete') }));
-    act(() => sock().send({ type: 'job_update', data: job(3, 'cancelled') }));
+    act(() => sock()!.send({ type: 'job_update', data: job(2, 'complete') }));
+    act(() => sock()!.send({ type: 'job_update', data: job(3, 'cancelled') }));
 
     expect(result.current.jobs.map(j => j.id)).toEqual([1, 4]);
   });
@@ -98,22 +98,37 @@ describe('useQueue', () => {
     const { result } = renderHook(() => useQueue());
     await waitFor(() => expect(result.current.jobs).toHaveLength(1));
 
-    act(() => sock().send('not json'));
-    act(() => sock().send({ type: 'printer_state', data: { id: 9 } }));
-    act(() => sock().send({ type: 'queue_update', data: 'nope' }));
+    act(() => sock()!.send('not json'));
+    act(() => sock()!.send({ type: 'printer_state', data: { id: 9 } }));
+    act(() => sock()!.send({ type: 'queue_update', data: 'nope' }));
 
     expect(result.current.jobs.map(j => j.id)).toEqual([1]);
   });
 
-  it('closes its socket on unmount', async () => {
+  it('survives frames whose envelope or fields are the wrong shape, and still applies the next good frame', async () => {
+    stubFetch({ 'GET /api/v1/queue': [job(1)] });
+    const { result } = renderHook(() => useQueue());
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+
+    for (const bad of [null, 7, 'x', [], {}, { type: 5, data: {} }, { type: 'job_update' }, { type: 'job_update', data: 'x' },
+                       { type: 'job_update', data: {} }, { type: 'queue_update', data: [null, { id: 1, status: 'printing', queue_position: 1 }] }]) {
+      act(() => sock()!.send(bad));
+    }
+    // the stray null entry is skipped, the valid one in the same frame applies
+    expect(result.current.jobs.map(j => [j.id, j.status])).toEqual([[1, 'printing']]);
+    act(() => sock()!.send({ type: 'job_update', data: { id: 1, status: 'complete' } }));
+    expect(result.current.jobs).toEqual([]);
+  });
+
+  it('closes its socket on unmount', () => {
     stubFetch({ 'GET /api/v1/queue': [] });
     const { unmount } = renderHook(() => useQueue());
     const socket = sock();
 
     unmount();
 
-    expect(socket.closed).toBe(true);
-  });
+    expect(socket!.closed).toBe(true);
+   return Promise.resolve(); });
 
   it('after the connection drops and returns, reloads the queue to pick up what it missed', async () => {
     const timers = watchTimers();
@@ -128,7 +143,7 @@ describe('useQueue', () => {
     await waitFor(() => expect(result.current.jobs.map(j => j.id)).toEqual([1, 2]));
     expect(api.to('GET', '/api/v1/queue')).toHaveLength(2);
     expect(FakeWS.instances).toHaveLength(2);
-    act(() => sock().send({ type: 'job_update', data: job(2, 'complete') }));   // and live updates flow on the new socket
+    act(() => sock()!.send({ type: 'job_update', data: job(2, 'complete') }));   // and live updates flow on the new socket
     expect(result.current.jobs.map(j => j.id)).toEqual([1]);
   });
 });
@@ -145,13 +160,13 @@ describe('useFleetData', () => {
     const { result } = renderHook(() => useFleetData());
     await waitFor(() => expect(result.current[0]).toHaveLength(2));
 
-    act(() => sock().send({ type: 'printer_state', data: { id: 2, state: 'RUNNING', progress: 41.6 } }));
+    act(() => sock()!.send({ type: 'printer_state', data: { id: 2, state: 'RUNNING', progress: 41.6 } }));
 
     const printers = result.current[0];
     expect(printers.map(p => p.id)).toEqual(['1', '2']);
     expect(printers[1]).toMatchObject({ status: 'printing', progress: 42, name: 'P2' });
-    act(() => sock().send({ type: 'printer_state', data: { state: 'RUNNING' } }));            // no id: ignored
-    act(() => sock().send('garbage'));
+    act(() => sock()!.send({ type: 'printer_state', data: { state: 'RUNNING' } }));            // no id: ignored
+    act(() => sock()!.send('garbage'));
     expect(result.current[0]).toHaveLength(2);
   });
 
@@ -161,9 +176,21 @@ describe('useFleetData', () => {
     const { result } = renderHook(() => useFleetData());
     await waitFor(() => expect(result.current[0]).toHaveLength(1));
     fleet = [fleetPrinter(1, { name: 'Updated topology' })];
-    act(() => sock().send({ type: 'printer_topology', data: { printer_id: 1, revision: 2 } }));
-    await waitFor(() => expect(result.current[0][0].name).toBe('Updated topology'));
+    act(() => sock()!.send({ type: 'printer_topology', data: { printer_id: 1, revision: 2 } }));
+    await waitFor(() => expect(result.current[0][0]!.name).toBe('Updated topology'));
     expect(api.calls.filter(c => c.url === '/api/v1/fleet')).toHaveLength(2);
+  });
+
+  it('ignores a printer_configured frame with no printer id and keeps applying valid ones', async () => {
+    stubFetch({ 'GET /api/v1/fleet': [fleetPrinter(1, { configured: false })] });
+    const { result } = renderHook(() => useFleetData());
+    await waitFor(() => expect(result.current[0]).toHaveLength(1));
+
+    act(() => sock()!.send({ type: 'printer_configured', data: {} }));
+    act(() => sock()!.send({ type: 'printer_configured', data: null }));
+    expect(result.current[0][0]).toMatchObject({ configured: false });
+    act(() => sock()!.send({ type: 'printer_configured', data: { printer_id: 1, configured: true, config_error: null } }));
+    expect(result.current[0][0]).toMatchObject({ configured: true });
   });
 
   it('a printer_configured frame updates that printer\'s setup status (BIZ-369)', async () => {
@@ -173,7 +200,7 @@ describe('useFleetData', () => {
     expect(result.current[0][0]).toMatchObject({ configured: false, configError: 'Missing Access Code' });
     expect(result.current[0][1]).toMatchObject({ configured: true, configError: null });     // an older server omits it
 
-    act(() => sock().send({ type: 'printer_configured', data: { printer_id: 1, configured: true, config_error: null } }));
+    act(() => sock()!.send({ type: 'printer_configured', data: { printer_id: 1, configured: true, config_error: null } }));
 
     expect(result.current[0][0]).toMatchObject({ configured: true, configError: null, name: 'P1' });
     expect(result.current[0][1]).toMatchObject({ configured: true });
@@ -189,11 +216,11 @@ describe('useFleetData', () => {
     fleet = [fleetPrinter(1), fleetPrinter(3)];
 
     const frame = { id: 3, printer_type: 'elegoo_centauri', connected: true, state: 'IDLE', progress: 0, temperatures: {} };
-    act(() => sock().send({ type: 'printer_state', data: frame }));
-    act(() => sock().send({ type: 'printer_state', data: frame }));
+    act(() => sock()!.send({ type: 'printer_state', data: frame }));
+    act(() => sock()!.send({ type: 'printer_state', data: frame }));
 
     await waitFor(() => expect(result.current[0].map(p => p.id)).toEqual(['1', '3']));
-    expect(result.current[0][1].name).toBe('P3');
+    expect(result.current[0][1]!.name).toBe('P3');
     expect(api.to('GET', '/api/v1/fleet')).toHaveLength(2);                                   // one refetch, not one per frame
   });
 
@@ -207,11 +234,11 @@ describe('useFleetData', () => {
 
     await reconnect(timers);
 
-    await waitFor(() => expect(result.current[0][0].status).toBe('printing'));
+    await waitFor(() => expect(result.current[0][0]!.status).toBe('printing'));
     expect(api.to('GET', '/api/v1/fleet')).toHaveLength(2);
     const live = sock();
     unmount();
-    expect(live.closed).toBe(true);
+    expect(live!.closed).toBe(true);
   });
 });
 
@@ -225,14 +252,14 @@ describe('useOrders', () => {
     await waitFor(() => expect(result.current.orders).toHaveLength(1));
     orders = [order(1, 0.5)];
 
-    act(() => sock().send({ type: 'printer_state', data: {} }));
-    act(() => sock().send('garbage'));
+    act(() => sock()!.send({ type: 'printer_state', data: {} }));
+    act(() => sock()!.send('garbage'));
     expect(api.to('GET', '/api/v1/orders')).toHaveLength(1);
-    act(() => sock().send({ type: 'job_update', data: {} }));
+    act(() => sock()!.send({ type: 'job_update', data: {} }));
 
     await waitFor(() => expect((result.current.orders[0] as unknown as { progress: number }).progress).toBe(0.5));
     orders = [order(1, 1)];
-    act(() => sock().send({ type: 'queue_update', data: [] }));
+    act(() => sock()!.send({ type: 'queue_update', data: [] }));
     await waitFor(() => expect((result.current.orders[0] as unknown as { progress: number }).progress).toBe(1));
   });
 
@@ -250,6 +277,6 @@ describe('useOrders', () => {
     expect(api.to('GET', '/api/v1/orders')).toHaveLength(2);
     const live = sock();
     unmount();
-    expect(live.closed).toBe(true);
+    expect(live!.closed).toBe(true);
   });
 });

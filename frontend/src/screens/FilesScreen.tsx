@@ -24,6 +24,7 @@ import { FacetGroup, FilterCard } from './files/FilterCard';
 import { FileDetailPanel, FileThumb } from './files/FileDetailPanel';
 import { versionSummary } from './files/palette';
 import { DeleteVersionsDialog, FolderPicker } from './files/dialogs';
+import type { FileId, TagId } from '../api/ids';
 
 // -------------------------------------------------------------------------
 // helpers
@@ -62,8 +63,8 @@ export function FilesScreen() {
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
   const [folderExpanded, setFolderExpanded] = useState(true);
   const [filterExpanded, setFilterExpanded] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [movePicker, setMovePicker] = useState<{ ids: number[] } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<FileId>>(new Set());
+  const [movePicker, setMovePicker] = useState<{ ids: FileId[] } | null>(null);
 
   const filter = useMemo(() => ({
     folder: currentFolder || undefined,
@@ -187,12 +188,12 @@ export function FilesScreen() {
 
   // -- bulk selection ----------------------------------------------------
 
-  const toggleSelect = (id: number) => setSelectedIds(prev => {
+  const toggleSelect = (id: FileId) => setSelectedIds(prev => {
     const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n;
   });
   const clearSelection = () => setSelectedIds(new Set());
   const selectAll = () => setSelectedIds(new Set(sorted.map(f => f.id)));
-  const nameOf = (id: number) => files.find(f => f.id === id)?.original_filename ?? `#${id}`;
+  const nameOf = (id: FileId) => files.find(f => f.id === id)?.original_filename ?? `#${id}`;
 
   // drop selections for files that vanished after a refetch
   useEffect(() => {
@@ -250,12 +251,12 @@ export function FilesScreen() {
     }
   }
 
-  async function handleAddTag(f: LibraryFile, tagId: number) {
+  async function handleAddTag(f: LibraryFile, tagId: TagId) {
     try { await addFileTag(f.id, tagId); refetch(); }
     catch (err) { window.alert(String(err)); }
   }
 
-  async function handleRemoveTag(f: LibraryFile, tagId: number) {
+  async function handleRemoveTag(f: LibraryFile, tagId: TagId) {
     try { await removeFileTag(f.id, tagId); refetch(); }
     catch (err) { window.alert(String(err)); }
   }
@@ -297,7 +298,7 @@ export function FilesScreen() {
   return (
     <div>
       <FilesTabBar tab={activeTab} setTab={selectTab} />
-      <div style={{
+      <div className="files-layout" style={{
         display: 'grid',
         gridTemplateColumns: folderExpanded ? '240px 1fr' : 'auto 1fr',
         gap: 18,
@@ -314,37 +315,37 @@ export function FilesScreen() {
           tree={tree}
           openFolders={openFolders}
           toggleFolder={toggleFolder}
-          onNewFolder={handleNewFolder}
-          onDeleteFolder={handleDeleteFolder}
+          onNewFolder={() => void handleNewFolder()}
+          onDeleteFolder={() => void handleDeleteFolder()}
         />
 
         {/* RIGHT: header + toolbar + filters + grid */}
         <div className="col gap-4 min-0">
           {/* Header + toolbar */}
-          <div className="row between" style={{ gap: 12, flexWrap: 'wrap' }}>
+          <div className="row between files-toolbar" style={{ gap: 12, flexWrap: 'wrap' }}>
             <div className="col" style={{ minWidth: 0, flex: 1 }}>
               <span className="tag-key">{currentFolder === '' ? 'Workshop' : 'Folder'}</span>
               <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', marginTop: 2 }}>
                 {breadcrumb}
               </div>
-              <div className="tiny muted" style={{ marginTop: 2, whiteSpace: 'nowrap' }}>
+              <div className="tiny muted files-count" style={{ marginTop: 2, whiteSpace: 'nowrap' }}>
                 {sorted.length} {sorted.length === 1 ? 'file' : 'files'}
                 {activeTags.length > 0 && (
                   <span> matching {activeTags.length} tag{activeTags.length > 1 ? 's' : ''}</span>
                 )}
               </div>
             </div>
-            <div className="row gap-2" style={{ flexShrink: 0, flexWrap: 'wrap' }}>
+            <div className="row gap-2 files-toolbar-actions" style={{ flexShrink: 0, flexWrap: 'wrap' }}>
               <label className="btn ghost sm" style={{ cursor: 'pointer' }}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.upload}</span>
                 Upload
-                <input type="file" style={{ display: 'none' }} onChange={handleUpload} />
+                <input type="file" style={{ display: 'none' }} onChange={e => void handleUpload(e)} />
               </label>
-              <button className="btn ghost sm" onClick={handleNewFolder}>
+              <button className="btn ghost sm" onClick={() => void handleNewFolder()}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.plus}</span>
                 New folder
               </button>
-              <button className="btn ghost sm" onClick={handleRescan}>
+              <button className="btn ghost sm" onClick={() => void handleRescan()}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.refresh}</span>
                 Rescan
               </button>
@@ -387,7 +388,7 @@ export function FilesScreen() {
                   <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.files}</span>
                   Move
                 </button>
-                <button className="btn ghost sm" onClick={bulkDelete}>
+                <button className="btn ghost sm" onClick={() => void bulkDelete()}>
                   <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.trash}</span>
                   Delete
                 </button>
@@ -490,11 +491,11 @@ export function FilesScreen() {
           file={selectedLive}
           tags={tags}
           onClose={closeDetails}
-          onRename={handleRename}
+          onRename={f => void handleRename(f)}
           onMove={handleMove}
-          onDelete={handleDelete}
-          onAddTag={handleAddTag}
-          onRemoveTag={handleRemoveTag}
+          onDelete={f => void handleDelete(f)}
+          onAddTag={(f, tagId) => void handleAddTag(f, tagId)}
+          onRemoveTag={(f, tagId) => void handleRemoveTag(f, tagId)}
           onUseInJob={handleUseInJob}
           onEligibilitySaved={refetch}
         />
@@ -503,7 +504,7 @@ export function FilesScreen() {
       {movePicker && (
         <FolderPicker
           count={movePicker.ids.length}
-          onPick={applyMove}
+          onPick={folder => void applyMove(folder)}
           onClose={() => setMovePicker(null)}
         />
       )}
@@ -512,7 +513,7 @@ export function FilesScreen() {
         <DeleteVersionsDialog
           file={deleteChoice.file}
           versions={deleteChoice.versions}
-          onChoose={finishDelete}
+          onChoose={choice => void finishDelete(choice)}
           onCancel={() => setDeleteChoice(null)}
         />
       )}

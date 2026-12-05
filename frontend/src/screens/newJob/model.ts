@@ -5,6 +5,7 @@ import { type ApiPlate } from '../../api/queue';
 import { apiFetch } from '../../api/client';
 import { type PerPrinterCfg } from '../../components/PerPrinterConfig';
 import { type FileKind } from '../../lib/fileKind';
+import type { FileId, ProjectId } from '../../api/ids';
 
 export interface Plate {
   id: string;
@@ -13,13 +14,13 @@ export interface Plate {
   estTime: number;
   thumbColor: string;
   thumbnailPath: string | null;
-  fileId: number | null;
+  fileId: FileId | null;
 }
 
 export interface PlateConfig {
   selected: boolean;
   jobName: string;
-  projectId: number | null;
+  projectId: ProjectId | null;
   selectedPrinters: string[];
   perPrinter: Record<string, PerPrinterCfg>;
   confirmedOverrides: Record<string, string>;
@@ -55,19 +56,19 @@ export function usePrinterList(): ApiPrinter[] {
 // Small sub-components
 // ============================================================
 
-export function platesToLocal(apiPlates: ApiPlate[], fileId: number): Plate[] {
+export function platesToLocal(apiPlates: ApiPlate[], fileId: FileId): Plate[] {
   return apiPlates.map(p => ({
     id: `plate-${p.plate_number}`,
     index: p.plate_number,
     name: `Plate ${p.plate_number}`,
-    estTime: Math.round(p.estimated_time / 60),
+    estTime: Math.round((p.estimated_time ?? 0) / 60),
     thumbColor: '#2a3552',
-    thumbnailPath: p.thumbnail_path,
+    thumbnailPath: p.thumbnail_path ?? null,
     fileId,
   }));
 }
 
-export function defaultConfigForPlate(plate: Plate, projectId: number | null = null): PlateConfig {
+export function defaultConfigForPlate(plate: Plate, projectId: ProjectId | null = null): PlateConfig {
   return {
     selected: true,
     jobName: plate.name,

@@ -1,3 +1,4 @@
+import { fleetPrinter } from '../test/apiFixtures';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,6 +7,7 @@ import { PrinterConsoleScreen } from './PrinterConsoleScreen';
 import type { FleetPrinter } from '../api/fleet';
 import * as fleetApi from '../api/fleet';
 import * as printersApi from '../api/printers';
+import { asPrinterId } from '../api/ids';
 
 vi.mock('../api/fleet', async (orig) => ({ ...(await orig<typeof fleetApi>()), useFleetRaw: vi.fn() }));
 vi.mock('../api/printers', async (orig) => {
@@ -20,13 +22,13 @@ vi.mock('../api/printers', async (orig) => {
 const ALL_CAPS = { axis_jog: true, home_axes: true, nozzle_temp: true, temp_control: true, chamber_temp: true, direct_upload: true };
 
 function printer(over: Partial<FleetPrinter> = {}): FleetPrinter {
-  return {
-    id: 1, name: 'Atlas', printer_type: 'bambu', plugin_id: 'bambu', enabled: true, queue_on: true, connected: true,
+  return fleetPrinter({
+    id: asPrinterId(1), name: 'Atlas', printer_type: 'bambu', plugin_id: 'bambu', enabled: true, queue_on: true, connected: true,
     awaiting_plate_clear: false, no_snapshots_while_idle: false, loaded_filaments: [], state: 'IDLE', progress: 0,
     remaining_time: 0, layer_num: null, total_layers: null,
     temperatures: { nozzle: 25, nozzle_target: 0, bed: 24, bed_target: 0, chamber: 22 },
     capabilities: ALL_CAPS, current_print: null, fan_model: 0, fan_aux: 0, fan_box: 0, ...over,
-  };
+  });
 }
 
 function show(fleet: FleetPrinter[], path = '/fleet/1/console') {
@@ -102,16 +104,16 @@ describe('PrinterConsoleScreen — motion', () => {
     expect(printersApi.homePrinter).toHaveBeenNthCalledWith(2, 1, 'Y');
   });
 
-  it.each([['printing', 'RUNNING'], ['paused', 'PAUSE']])('locks motion while %s', async (_n, state) => {
+  it.each([['printing', 'RUNNING'], ['paused', 'PAUSE']])('locks motion while %s', (_n, state) => {
     show([printer({ state })]);
-    for (const name of ['X+', 'Z−', 'Home all']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    for (const name of ['X+', 'Z−', 'Home all']) expect((screen.getByRole<HTMLButtonElement>('button', { name })).disabled).toBe(true);
     expect(screen.getByText(/motion is locked/)).toBeTruthy();
     expect(printersApi.jogAxis).not.toHaveBeenCalled();
-  });
+   return Promise.resolve(); });
 
   it('locks everything while offline', () => {
     show([printer({ connected: false })]);
-    expect((screen.getByRole('button', { name: 'Z+' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Z+' })).disabled).toBe(true);
     expect(screen.getByText('offline')).toBeTruthy();
   });
 
@@ -136,7 +138,7 @@ describe('PrinterConsoleScreen — temperatures', () => {
     await user.click(set);
     expect(printersApi.setNozzleTemp).toHaveBeenCalledWith(1, 210);
 
-    await user.click(row.parentElement!.querySelectorAll('button')[1]);               // Off
+    await user.click(row.parentElement!.querySelectorAll('button')[1]!);               // Off
     expect(printersApi.setNozzleTemp).toHaveBeenLastCalledWith(1, 0);
   });
 
@@ -144,9 +146,9 @@ describe('PrinterConsoleScreen — temperatures', () => {
     const user = userEvent.setup();
     show([printer()]);
     await user.type(screen.getByLabelText('Bed setpoint'), '60');
-    await user.click(screen.getByLabelText('Bed setpoint').parentElement!.querySelectorAll('button')[0]);
+    await user.click(screen.getByLabelText('Bed setpoint').parentElement!.querySelectorAll('button')[0]!);
     await user.type(screen.getByLabelText('Chamber setpoint'), '35');
-    await user.click(screen.getByLabelText('Chamber setpoint').parentElement!.querySelectorAll('button')[0]);
+    await user.click(screen.getByLabelText('Chamber setpoint').parentElement!.querySelectorAll('button')[0]!);
     expect(printersApi.setBedTemp).toHaveBeenCalledWith('1', 60);
     expect(printersApi.setChamberTemp).toHaveBeenCalledWith(1, 35);
   });
@@ -165,10 +167,10 @@ describe('PrinterConsoleScreen — temperatures', () => {
 
   it('does not carry a half-typed setpoint over to the next printer', async () => {
     const user = userEvent.setup();
-    show([printer({ id: 1 }), printer({ id: 2, name: 'Borealis' })]);
+    show([printer({ id: asPrinterId(1) }), printer({ id: asPrinterId(2), name: 'Borealis' })]);
     await user.type(screen.getByLabelText('Nozzle setpoint'), '200');
     await user.click(screen.getByRole('button', { name: 'Next printer' }));
-    expect((screen.getByLabelText('Nozzle setpoint') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText<HTMLInputElement>('Nozzle setpoint')).value).toBe('');
   });
 
   it('shows current → target readings', () => {
@@ -188,7 +190,7 @@ describe('PrinterConsoleScreen — upload', () => {
   it('needs a file, then uploads without starting', async () => {
     const user = userEvent.setup();
     show([printer()]);
-    expect((screen.getByRole('button', { name: /upload only/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /upload only/i })).disabled).toBe(true);
 
     const file = pick();
     await user.click(screen.getByRole('button', { name: /upload only/i }));
@@ -217,8 +219,8 @@ describe('PrinterConsoleScreen — upload', () => {
   it('cannot start a print while one is running, but can still upload', () => {
     show([printer({ state: 'RUNNING' })]);
     pick();
-    expect((screen.getByRole('button', { name: /upload & print/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: /upload only/i }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /upload & print/i })).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: /upload only/i })).disabled).toBe(false);
   });
 
   it('reports a rejected upload', async () => {
@@ -232,7 +234,7 @@ describe('PrinterConsoleScreen — upload', () => {
 });
 
 describe('PrinterConsoleScreen — switching printers', () => {
-  const fleet = [printer({ id: 1, name: 'Atlas' }), printer({ id: 2, name: 'Borealis' }), printer({ id: 3, name: 'Cirrus' })];
+  const fleet = [printer({ id: asPrinterId(1), name: 'Atlas' }), printer({ id: asPrinterId(2), name: 'Borealis' }), printer({ id: asPrinterId(3), name: 'Cirrus' })];
 
   it('steps to the next and previous printer, wrapping at the ends', async () => {
     const user = userEvent.setup();
@@ -249,7 +251,7 @@ describe('PrinterConsoleScreen — switching printers', () => {
 
   it('has no switcher targets with a single printer', () => {
     show([printer()]);
-    expect((screen.getByRole('button', { name: 'Next printer' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Next printer' })).disabled).toBe(true);
   });
 
   it('says so for an unknown printer id', () => {

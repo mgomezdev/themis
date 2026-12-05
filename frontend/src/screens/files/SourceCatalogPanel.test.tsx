@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SourceCatalogPanel } from './SourceCatalogPanel';
 import { fetchCatalog, fetchSources, materializeEntry, syncSource, type CatalogEntry, type LibrarySource } from '../../api/library';
+import { asFileId } from '../../api/ids';
 
 vi.mock('../../api/library', () => ({ fetchCatalog: vi.fn(), fetchSources: vi.fn(), materializeEntry: vi.fn(), syncSource: vi.fn() }));
 const source: LibrarySource = { plugin_id: 'fixture', name: 'Fixture source', enabled: true, active: true, error: null, last_sync_at: null };
@@ -18,7 +19,7 @@ beforeEach(() => {
   sources.mockResolvedValue({ sources: [source] });
   catalog.mockResolvedValue({ items: [entry('one')], total: 1 });
   sync.mockResolvedValue({ entries: 1, full_scan: true });
-  prepare.mockResolvedValue({ file_id: 42, fresh: true, warning: null });
+  prepare.mockResolvedValue({ file_id: asFileId(42), fresh: true, warning: null });
 });
 
 describe('SourceCatalogPanel', () => {
@@ -60,7 +61,7 @@ describe('SourceCatalogPanel', () => {
   it('retains disabled-source metadata and warns before using an offline local copy', async () => {
     sources.mockResolvedValue({ sources: [{ ...source, enabled: false, active: false }] });
     catalog.mockResolvedValue({ items: [{ ...entry('one'), missing: true, cached_file_id: 42 }], total: 1 });
-    prepare.mockResolvedValue({ file_id: 42, fresh: false, warning: 'Using the last-known local copy.' });
+    prepare.mockResolvedValue({ file_id: asFileId(42), fresh: false, warning: 'Using the last-known local copy.' });
     mount(); await loaded();
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeDisabled();
     const row = screen.getByTestId('catalog-one');

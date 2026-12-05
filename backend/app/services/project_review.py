@@ -17,6 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import PartSize, Printer, Project, ProjectItem, UploadedFile
 from . import filament_matching, gcode_eligibility, part_waivers, project_groups
+from ..ids import FileId, GroupId, ProjectItemId
+from .artifact_store import ArtifactStore
+from .providers.contract import ProjectConstructor
+from typing import cast
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +31,8 @@ class Check:
     level: str                    # error | note | ok
     tab: str                      # details | items | groups
     message: str
-    group_id: int | None = None
-    item_id: int | None = None
+    group_id: GroupId | None = None
+    item_id: ProjectItemId | None = None
 
 
 def _name(item: ProjectItem, f: UploadedFile | None) -> str:
@@ -49,7 +54,7 @@ def _selection(item: ProjectItem) -> dict:
     return {}
 
 
-def _measure_files(store, constructor, wanted: dict[str, tuple[str, list[dict]]]) -> dict[str, list]:
+def _measure_files(store: ArtifactStore, constructor: ProjectConstructor, wanted: dict[str, tuple[str, list[dict]]]) -> dict[str, list]:
     """{file key: (library key, [selection])} -> {file key: [size | None]}. Blocking (worker thread)."""
     out = {}
     for fkey, (lib_key, sels) in wanted.items():
@@ -62,16 +67,16 @@ def _measure_files(store, constructor, wanted: dict[str, tuple[str, list[dict]]]
     return out
 
 
-async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dict[int, UploadedFile],
-                     constructor) -> dict[int, tuple[float, float, float] | None]:
+async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dict[FileId, UploadedFile],
+                     constructor: ProjectConstructor | None) -> dict[ProjectItemId, tuple[float, float, float] | None]:
     """{item id: (x, y, z) | None}: cached sizes, the rest measured (one call per file) and cached."""
     from .library_store import get_library_store
     keys = {i.id: part_waivers.part_key(i, files.get(i.file_id)) for i in items}
     cached = {r.part_key: r for r in (await session.execute(
         select(PartSize).where(PartSize.part_key.in_(set(keys.values()))))).scalars()} if keys else {}
-    out: dict[int, tuple | None] = {}
+    out: dict[ProjectItemId, tuple | None] = {}
     wanted: dict[str, tuple[str, list[dict]]] = {}
-    pending: dict[str, list[tuple[int, int]]] = {}
+    pending: dict[str, list[tuple[ProjectItemId, int]]] = {}
     for i in items:
         row = cached.get(keys[i.id])
         if row is not None:
@@ -85,7 +90,7 @@ async def part_sizes(session: AsyncSession, items: list[ProjectItem], files: dic
         pending.setdefault(str(f.id), []).append((i.id, len(sels)))
         sels.append(_selection(i))
     if wanted:
-        measured = await asyncio.to_thread(_measure_files, get_library_store(), constructor, wanted)
+        measured = await asyncio.to_thread(_measure_files, get_library_store(), cast("ProjectConstructor", constructor), wanted)  # `wanted` is only filled when it is set
         now = datetime.now(timezone.utc).isoformat()
         for fkey, slots in pending.items():
             for item_id, idx in slots:
@@ -114,23 +119,23 @@ async def bed_height(session: AsyncSession, printer: Printer) -> float | None:
     return next((p.height_mm for p in catalog.machines if p.name == name and p.height_mm), None)
 
 
-def fits(size, printer: Printer, height: float | None) -> bool:
+def fits(size: tuple[float, float, float], printer: Printer, height: float | None) -> bool:
     bx, by = float(printer.bed_x_mm), float(printer.bed_y_mm)
     sx, sy, sz = size
     flat = (sx <= bx and sy <= by) or (sy <= bx and sx <= by)
     return flat and (height is None or sz <= height)
 
 
-def _ask(item):
+def _ask(item: ProjectItem) -> SimpleNamespace:
     return SimpleNamespace(ask_manufacturer=item.ask_manufacturer, ask_type=item.ask_type, ask_subtype=item.ask_subtype,
                            ask_color=item.ask_color, filament_map=None, tool_index=None)
 
 
-def _names(printers) -> str:
+def _names(printers: Iterable[Printer]) -> str:
     return ", ".join(p.name for p in printers)
 
 
-async def review(session: AsyncSession, project: Project, constructor) -> list[Check]:
+async def review(session: AsyncSession, project: Project, constructor: ProjectConstructor | None) -> list[Check]:
     checks: list[Check] = []
     if project.stage == "draft":
         checks.append(Check("error", "details", "This project is a draft: promote it to planning before queueing"))
@@ -145,7 +150,7 @@ async def review(session: AsyncSession, project: Project, constructor) -> list[C
     default = next((g for g in groups if g.is_default), None)
     by_group: dict[int, list[ProjectItem]] = {}
     for i in items:
-        by_group.setdefault(i.group_id or (default.id if default else 0), []).append(i)
+        by_group.setdefault(i.group_id or (default.id if default else GroupId(0)), []).append(i)
 
     covered_of: dict[int, list[Printer]] = {}
     for g in groups:
@@ -180,7 +185,7 @@ async def review(session: AsyncSession, project: Project, constructor) -> list[C
                                               "there (set it on the printer)"))
     all_fit = True
     for i in items:
-        g_id = i.group_id or (default.id if default else 0)
+        g_id = i.group_id or (default.id if default else GroupId(0))
         covered = covered_of.get(g_id, [])
         name = _name(i, files.get(i.file_id))
         if (i.kind or "stl") == "gcode":

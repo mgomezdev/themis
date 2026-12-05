@@ -137,7 +137,7 @@ def _check_fields(fields: Any, where: str) -> None:
     keys = [f.get("key") for f in fields if isinstance(f, dict)]
     _need(len(keys) == len(set(keys)), where, "field keys must be unique")
     for i, f in enumerate(fields):
-        _check_field(f, f"{where}[{i}]", set(keys))
+        _check_field(f, f"{where}[{i}]", {k for k in keys if k is not None})
 
 
 def _check_block(b: Any, where: str) -> None:
@@ -230,13 +230,26 @@ def settings_kind(prop: dict, defs: dict | None = None) -> str | None:
     return kinds.pop() if len(kinds) == 1 else None
 
 
-def settings_diagnostics(model: type[BaseModel], secret_fields: frozenset[str]) -> list[Diagnostic]:
+EDITED_ON_TAB = "x-themis-tab"
+"""A setting's `json_schema_extra` key naming the plugin tab that edits it (a bundled plugin's `component` tab): the default
+settings form leaves the field out, so its type needn't be one the form can render."""
+
+
+def settings_diagnostics(model: type[BaseModel], secret_fields: frozenset[str],
+                         component_tabs: frozenset[str] = frozenset()) -> list[Diagnostic]:
     schema = model.model_json_schema()
     defs = schema.get("$defs", {})
     out = []
     for name, prop in schema.get("properties", {}).items():
         if name in secret_fields:
             continue                                   # secrets render as write-only password inputs whatever their type
+        tab = prop.get(EDITED_ON_TAB)
+        if tab in component_tabs:
+            continue                                   # a `component` tab edits it; the settings form leaves it out
+        if tab:                                        # names no component tab: nothing would edit it
+            out.append(Diagnostic(f"settings.{name}", f"setting {name!r} is marked as edited on tab {tab!r}, "
+                                                     f"which is not one of this plugin's component tabs"))
+            continue
         if settings_kind(prop, defs) is None:
             out.append(Diagnostic(f"settings.{name}", f"setting {name!r} uses a type the settings form cannot render; "
                                                      f"it is shown as not editable here (supported: {', '.join(SETTINGS_KINDS)})"))
@@ -250,7 +263,8 @@ def inspect_manifest(m: PluginManifest) -> UiReport:
     """Validate everything declarative about `m`. Never raises: a broken contribution is reported and left out."""
     report = UiReport()
     try:
-        report.diagnostics += settings_diagnostics(m.settings_model, m.secret_fields)
+        report.diagnostics += settings_diagnostics(
+            m.settings_model, m.secret_fields, frozenset(t.id for t in m.ui.tabs if t.renderer == "component"))
     except Exception as e:                              # a settings model whose JSON schema cannot even be generated
         report.diagnostics.append(Diagnostic("settings", f"settings schema could not be generated: {type(e).__name__}"))
     for tab in m.ui.tabs:

@@ -2,20 +2,26 @@ from __future__ import annotations
 
 import asyncio
 import os
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import AliasChoices, BaseModel, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 from ...auth import require_scope
+from ..schemas.closeout import ObjectMark
+from ..schemas.printers import (
+    AllPrinterFilesOut, DiscoverOut, OrcaMachineOut, PrinterOut, PrinterProfilesOut, PrinterTypeOut, RescanOut, SavedPrinterTestOut,
+    SlotConflictsOut, TestConnectionOut,
+)
 from ...database import get_session
-from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, UploadedFile
+from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
 from ...plugins import providers_of
 from ...services import catalog_service
 from ...services.print_artifacts import required_output
@@ -30,10 +36,15 @@ from ...services.printer_client_factory import (
 from ...services import printer_model_registry as registry
 from ...services.printer_identity import IdentityError, declared_model, dormant_reason, printer_model_catalog, resolve_legacy
 from ...services import printer_ownership
-from ...services import filament_matching, printer_setup, scheduling, slice_overrides, slicer_profiles
+from ...services import filament_matching, print_start, printer_setup, slice_overrides, slicer_profiles
 from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
+from ...enums import JobStatus
+from ...ids import FileId, JobId, PrinterId, ProjectItemId
+from ...services.abstract_printer_client import AbstractPrinterClient, PrinterFile
+from ...plugins.manifest import PrinterModel
+from ...services.discovery_net import Network
 
 async def _fetch_sidecar_catalog() -> Catalog | None:
     """Return the Themis-side catalog cache (never calls the slicing provider directly)."""
@@ -129,8 +140,6 @@ class PrinterUpdate(BaseModel):
     bed_y_mm: float | None = Field(default=None, gt=0)
     bed_z_mm: float | None = Field(default=None, gt=0, le=5000)   # explicit null clears (use the machine profile's height)
     machine_rate_per_hour: float | None = Field(default=None, ge=0, le=100_000)  # null clears (use the shop rate)
-    quiet_start: str | None = None
-    quiet_end: str | None = None
     # The `gcode.produce` plugin this printer slices with (BIZ-291); null clears it (use the capability default).
     preferred_slicer_plugin_id: str | None = None
     default_process_profile: str | None = None      # explicit null (or "") clears it
@@ -141,28 +150,20 @@ class PrinterUpdate(BaseModel):
     waiver_flag_at: int | None = Field(default=None, ge=0, le=1000)
     waiver_stop_at: int | None = Field(default=None, ge=0, le=1000)
 
-    @model_validator(mode="after")
-    def _quiet_hours_pair(self):
-        for v in (self.quiet_start, self.quiet_end):
-            if v is not None:
-                try:
-                    scheduling.parse_hhmm(v)
-                except ValueError as e:
-                    raise ValueError(str(e))
-        if (self.quiet_start is None) != (self.quiet_end is None):
-            raise ValueError("quiet_start and quiet_end must be set together (or both null)")
-        return self
-
 
 class PartResult(BaseModel):
-    project_item_id: int
+    project_item_id: ProjectItemId
     quantity_failed: int = Field(ge=0)
 
 
 class PlateResults(BaseModel):
-    """What printed on the plate being cleared (BIZ-364). Parts not listed all succeeded."""
-    job_id: Optional[int] = None
+    """What printed on the plate being cleared. Either the plate-map closeout (BIZ-404): `objects` that didn't succeed
+    (each with the part it was, on a project job) or `whole_plate_failed`; or per-part counts in `results` (BIZ-364, kept for
+    API callers). Anything not marked succeeded."""
+    job_id: Optional[JobId] = None
     results: list[PartResult] = []
+    objects: list[ObjectMark] = Field(default=[], max_length=10000)
+    whole_plate_failed: bool = False
     clear_waiver: bool = False        # BIZ-365: the job was a test print and it came out fine: clear its printer's waiver
 
 
@@ -267,8 +268,8 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
         "bed_x_mm": p.bed_x_mm,
         "bed_y_mm": p.bed_y_mm,
         "bed_z_mm": p.bed_z_mm,
-        "quiet_start": p.quiet_start,
-        "quiet_end": p.quiet_end,
+        "schedule_id": p.schedule_id,
+        "schedule_paused": bool(p.schedule_paused),
         "machine_rate_per_hour": p.machine_rate_per_hour,
         "preferred_slicer_plugin_id": p.preferred_slicer_plugin_id,
         "slice_overrides": p.slice_overrides or {},
@@ -281,14 +282,14 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
     }
 
 
-async def _get_or_404(printer_id: int, session: AsyncSession) -> Printer:
+async def _get_or_404(printer_id: PrinterId, session: AsyncSession) -> Printer:
     printer = await session.get(Printer, printer_id)
     if printer is None:
         raise HTTPException(404, f"Printer {printer_id} not found")
     return printer
 
 
-def _get_connected_client(printer_id: int):
+def _get_connected_client(printer_id: PrinterId) -> AbstractPrinterClient:
     try:
         client = printer_manager.get_client(printer_id)
     except ValueError as exc:
@@ -300,17 +301,32 @@ def _get_connected_client(printer_id: int):
     return client
 
 
-async def _save_printer(session: AsyncSession, *, flush_only: bool = False) -> None:
+async def _save_printer(session: AsyncSession, *, flush_only: bool = False, printer: Printer | None = None) -> None:
+    """Flush or commit a printer write. With `printer`, its nozzle variant is checked again under the write lock first
+    (GH #248): the variant was validated on an earlier read, and a concurrent delete of that mapping may have committed since."""
     try:
         if flush_only:
             await session.flush()
         else:
+            if printer is not None and printer.nozzle_variant:
+                await session.flush()               # the write transaction is open: no mapping delete can commit now
+                await _recheck_variant(session, printer)
             await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         if printer_ownership.ERROR in str(exc.orig):
             raise HTTPException(409, "This printer is already owned by another binding") from exc
         raise
+
+
+async def _recheck_variant(session: AsyncSession, printer: Printer) -> None:
+    variant = slicer_profiles.NozzleVariant.parse(printer.nozzle_variant)
+    rows = (await session.execute(select(PrinterModelSlicerProfile).where(PrinterModelSlicerProfile.model_uuid == printer.model_uuid)
+                                  .execution_options(populate_existing=True))).scalars().all() if printer.model_uuid else []
+    if variant is not None and not any(slicer_profiles.variant_of(r) == variant for r in rows):
+        await session.rollback()
+        raise HTTPException(409, f"The slicer profile mapping for the {variant.label} nozzle was removed while this printer was "
+                                 "being saved: choose another nozzle variant")
 
 
 def _factory_of(session: AsyncSession) -> async_sessionmaker:
@@ -326,7 +342,7 @@ def _ip_of(p: Printer) -> str | None:
     return None
 
 
-def _identity_for_create(body: PrinterCreate, registered=None):
+def _identity_for_create(body: PrinterCreate, registered: PrinterModelRecord | None = None) -> tuple[str, str, str, str, PrinterModel]:
     """(plugin_id, manufacturer_id, model_id, stored printer_type, declared model). A legacy printer_type is mapped; an
     explicit triple must be declared by its plugin. Raises IdentityError (-> 422) before anything is stored."""
     if body.model_uuid is not None and body.plugin_id is None and not body.manufacturer_id and not body.model_id:
@@ -349,7 +365,7 @@ def _identity_for_create(body: PrinterCreate, registered=None):
     return plugin_id, manufacturer_id, model_id, printer_type, model
 
 
-@router.get("/types", summary="List printer models every plugin declares", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("/types", summary="List printer models every plugin declares", response_model=list[PrinterTypeOut], dependencies=[Depends(require_scope("printers:read"))])
 async def list_printer_types(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Available printer driver types with display name and required connection config fields. Each entry carries the
     registry's stable `model_uuid` and whether the user has `model_enabled` it for setup (the add-printer flow offers only those)."""
@@ -371,7 +387,7 @@ def _stem(name: str) -> str:
     return base
 
 
-def _file_dict(f) -> dict:
+def _file_dict(f: PrinterFile) -> dict:
     return {
         "id": f.id, "name": f.name, "size": f.size, "modified_at": f.modified_at, "is_dir": f.is_dir,
         "metadata": f.metadata,
@@ -382,7 +398,7 @@ def _file_dict(f) -> dict:
 _LIST_TIMEOUT_S = 25
 
 
-async def _list_printer_files(client, directory: str) -> list[dict]:
+async def _list_printer_files(client: AbstractPrinterClient, directory: str) -> list[dict]:
     files = await asyncio.wait_for(asyncio.to_thread(client.list_files, directory), _LIST_TIMEOUT_S)
     return sorted((_file_dict(f) for f in files), key=lambda d: (not d["is_dir"], d["name"].lower()))
 
@@ -390,6 +406,7 @@ async def _list_printer_files(client, directory: str) -> list[dict]:
 @router.get(
     "/files/all",
     summary="Files stored on every printer",
+    response_model=AllPrinterFilesOut,
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def list_all_printer_files(session: AsyncSession = Depends(get_session)) -> dict:
@@ -423,7 +440,7 @@ async def list_all_printer_files(session: AsyncSession = Depends(get_session)) -
     return {"printers": [e for e in await asyncio.gather(*(one(p) for p in printers)) if e is not None]}
 
 
-@router.get("", summary="List printers", dependencies=[Depends(require_scope("printers:read"))])
+@router.get("", summary="List printers", response_model=list[PrinterOut], dependencies=[Depends(require_scope("printers:read"))])
 async def list_printers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All configured printers with their current connection status."""
     printers = list((await session.execute(select(Printer))).scalars().all())
@@ -435,6 +452,7 @@ async def list_printers(session: AsyncSession = Depends(get_session)) -> list[di
     "",
     status_code=201,
     summary="Create printer",
+    response_model=PrinterOut,
     responses={
         422: {"description": "Unknown printer_type"},
     },
@@ -491,7 +509,7 @@ async def create_printer(
     )
     printer.default_process_profile = await _check_default_process(session, printer, body.default_process_profile)
     session.add(printer)
-    await _save_printer(session)
+    await _save_printer(session, printer=printer)
     await session.refresh(printer)
     printer_manager.set_printer_plugin(printer.id, plugin_id)
     printer_manager.set_configured(printer.id, False)
@@ -499,7 +517,7 @@ async def create_printer(
     return _to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer))
 
 
-@router.get("/orca-presets", summary="List OrcaSlicer machine preset names",
+@router.get("/orca-presets", summary="List OrcaSlicer machine preset names", response_model=list[str],
            dependencies=[Depends(require_scope("printers:read"))])
 async def list_orca_printer_presets() -> list[str]:
     """Sorted list of all OrcaSlicer machine preset names available in the sidecar catalog."""
@@ -509,7 +527,7 @@ async def list_orca_printer_presets() -> list[str]:
     return sorted(cat.names("machine"))
 
 
-@router.get("/orca-machine-catalog", summary="OrcaSlicer machine catalog",
+@router.get("/orca-machine-catalog", summary="OrcaSlicer machine catalog", response_model=list[OrcaMachineOut],
            dependencies=[Depends(require_scope("printers:read"))])
 async def orca_machine_catalog(provider_plugin_id: str | None = None) -> list[dict]:
     """Selectable OrcaSlicer machine presets [{name, vendor, printer_model, nozzle,
@@ -537,6 +555,7 @@ async def orca_machine_catalog(provider_plugin_id: str | None = None) -> list[di
 @router.post(
     "/rescan-profiles",
     summary="Rescan OrcaSlicer profiles",
+    response_model=RescanOut,
     responses={
         502: {"description": "Laminus sidecar unreachable"},
     },
@@ -568,7 +587,7 @@ class DiscoverRequest(BaseModel):
 _discovery_lock = asyncio.Lock()
 
 
-def _discovery_network():
+def _discovery_network() -> Network:
     """Seam for tests: the network discovery runs over."""
     from ...services.discovery_net import RealNetwork
     return RealNetwork()
@@ -577,6 +596,7 @@ def _discovery_network():
 @router.post(
     "/discover",
     summary="Scan the network for printers",
+    response_model=DiscoverOut,
     responses={422: {"description": "Malformed, oversized or non-private range"}},
     dependencies=[Depends(require_scope("printers:write"))],
 )
@@ -645,6 +665,8 @@ async def discover_printers(body: DiscoverRequest, session: AsyncSession = Depen
 @router.post(
     "/test-connection",
     summary="Test printer connection",
+    response_model=TestConnectionOut,
+    response_model_exclude_unset=True,      # `error` is absent on success
     responses={
         422: {"description": "Unknown printer_type"},
     },
@@ -662,14 +684,15 @@ async def test_connection(body: TestConnectionRequest) -> dict:
 @router.get(
     "/{printer_id}/profiles",
     summary="Get printer profiles",
+    response_model=PrinterProfilesOut,
     responses={
         404: {"description": "Printer not found"},
     },
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def get_profiles(
-    printer_id: int,
-    file_id: int | None = None,
+    printer_id: PrinterId,
+    file_id: FileId | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Profiles for the selected converter and printer. A model file selects the applicable format rule."""
@@ -690,13 +713,14 @@ async def get_profiles(
 @router.get(
     "/{printer_id}",
     summary="Get printer",
+    response_model=PrinterOut,
     responses={
         404: {"description": "Printer not found"},
     },
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def get_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     printer = await _get_or_404(printer_id, session)
@@ -706,13 +730,14 @@ async def get_printer(
 @router.get(
     "/{printer_id}/slot-conflicts",
     summary="Slots whose bound spool differs from what the printer reports",
+    response_model=SlotConflictsOut,
     responses={
         404: {"description": "Printer not found"},
     },
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def slot_conflicts(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Indexes of the slots in conflict (a hardware-reported slot whose bound spool's material differs in a part known on both
@@ -725,19 +750,36 @@ async def slot_conflicts(
 @router.patch(
     "/{printer_id}",
     summary="Update printer",
+    response_model=PrinterOut,
     responses={
         404: {"description": "Printer not found"},
     },
     dependencies=[Depends(require_scope("printers:write"))],
 )
 async def update_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     body: PrinterUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Update one or more printer fields. Omitted fields are left unchanged.
     `machine_profile_override` and `nozzle_variant` support explicit null to clear them."""
+    async with print_start.lock_for(printer_id) if body.queue_on is not None else nullcontext():
+        printer, retest, topology_contents_changed = await _save_printer_edit(printer_id, body, session)
+    await session.refresh(printer)
+    if retest:
+        printer_manager.set_configured(printer.id, False)
+        printer_manager.disconnect_printer(printer.id)      # the old connection must not keep printing/claiming on stale settings
+        printer_setup.schedule(printer.id, _factory_of(session))
+    if topology_contents_changed and not retest:
+        await printer_manager.on_topology_change(printer.id)
+        await session.refresh(printer)
+    queue_engine.wake()                      # enabled, queue on or loaded filament changed: what the queue can match may have too
+    return _to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer))
+
+
+async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session: AsyncSession) -> tuple[Printer, bool, bool]:
     printer = await _get_or_404(printer_id, session)
+    old_model_uuid = printer.model_uuid
     topology_contents_changed = False
     if "plugin_id" in body.model_fields_set and body.plugin_id != printer.plugin_id:
         raise HTTPException(409, "A printer belongs to one plugin; delete its binding before choosing another plugin")
@@ -796,6 +838,8 @@ async def update_printer(
     if body.queue_on is not None:
         printer.queue_on = body.queue_on
         printer.queue_paused_reason = None                # a person decided: Themis' own reason no longer applies
+        if not body.queue_on and printer.schedule_id is not None:
+            printer.schedule_paused = True                # BIZ-403: switched off by hand, so its schedule never re-adds it
     if body.loaded_filaments is not None:
         # whole-list replace from the client: resolve each slot against what is stored (dual-write, see inventory/refs.py)
         updated = inventory_refs.normalize_slots(body.loaded_filaments, printer.loaded_filaments)
@@ -814,8 +858,6 @@ async def update_printer(
         printer.bed_y_mm = body.bed_y_mm
     if "bed_z_mm" in body.model_fields_set:
         printer.bed_z_mm = body.bed_z_mm
-    if "quiet_start" in body.model_fields_set or "quiet_end" in body.model_fields_set:
-        printer.quiet_start, printer.quiet_end = body.quiet_start, body.quiet_end
     if "machine_rate_per_hour" in body.model_fields_set:
         printer.machine_rate_per_hour = body.machine_rate_per_hour
     if "preferred_slicer_plugin_id" in body.model_fields_set:
@@ -836,27 +878,21 @@ async def update_printer(
         printer.waiver_stop_at = body.waiver_stop_at
     if topology_contents_changed:
         printer.topology_error = 'Filament contents changed; topology refresh required'
+    variant_touched = "nozzle_variant" in body.model_fields_set or old_model_uuid != printer.model_uuid
+    await _save_printer(session, printer=printer if variant_touched else None)
+    if topology_contents_changed:                # GH #259: in-memory state follows the edit only once it is committed
         printer_manager._topology_invalid.add(printer.id)
-    await _save_printer(session)
-    await session.refresh(printer)
-    if retest:
-        printer_manager.set_configured(printer.id, False)
-        printer_manager.disconnect_printer(printer.id)      # the old connection must not keep printing/claiming on stale settings
-        printer_setup.schedule(printer.id, _factory_of(session))
-    if topology_contents_changed and not retest:
-        await printer_manager.on_topology_change(printer.id)
-        await session.refresh(printer)
-    queue_engine.wake()                      # enabled, queue on or loaded filament changed: what the queue can match may have too
-    return _to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer))
+    return printer, retest, topology_contents_changed
 
 
 @router.post(
     "/{printer_id}/test",
     summary="Test a saved printer's connection",
+    response_model=SavedPrinterTestOut,
     responses={404: {"description": "Printer not found"}},
     dependencies=[Depends(require_scope("printers:control"))],
 )
-async def test_saved_printer(printer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def test_saved_printer(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
     """Connect the printer with its stored config. Success makes it `configured` (and leaves it connected); failure records why in
     `config_error`. A printer missing a required field is not contacted."""
     await _get_or_404(printer_id, session)
@@ -877,7 +913,7 @@ async def test_saved_printer(printer_id: int, session: AsyncSession = Depends(ge
     dependencies=[Depends(require_scope("printers:write"))],
 )
 async def delete_printer(
-    printer_id: int,
+    printer_id: PrinterId,
     session: AsyncSession = Depends(get_session),
 ) -> None:
     from datetime import datetime, timezone
@@ -889,7 +925,7 @@ async def delete_printer(
     active = (await session.execute(
         select(Job.id).where(
             Job.assigned_printer_id == printer_id,
-            Job.status.in_(["printing", "paused", "uploading"]),
+            Job.status.in_([JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING]),
         ).limit(1)
     )).first()
     if active is not None:
@@ -919,6 +955,7 @@ async def delete_printer(
     await session.execute(
         update(Job).where(Job.printed_on_printer_id == printer_id).values(printed_on_printer_id=None)
     )
+    await session.execute(update(Job).where(Job.planned_printer_id == printer_id).values(planned_printer_id=None))  # BIZ-397
 
     if affected_job_ids:
         remaining = set((await session.execute(
@@ -932,9 +969,9 @@ async def delete_printer(
         if orphaned_ids:
             await session.execute(
                 update(Job)
-                .where(Job.id.in_(orphaned_ids), Job.status.in_(["queued", "blocked"]))
+                .where(Job.id.in_(orphaned_ids), Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED]))
                 .values(
-                    status="blocked",
+                    status=JobStatus.BLOCKED,
                     block_reason="No printer configured for this job",
                     updated_at=datetime.now(timezone.utc).isoformat(),
                 )
@@ -962,7 +999,6 @@ from .printer_plate import (  # noqa: E402,F401,I001
 )
 from .printer_controls import (  # noqa: E402,F401,I001
     _CONSOLE_RESPONSES,  # noqa: F401
-    _direct_start_locks,  # noqa: F401
     _ok_or_502,  # noqa: F401
     _require_capability,  # noqa: F401
     _require_not_printing,  # noqa: F401
@@ -986,8 +1022,6 @@ from .printer_files import (  # noqa: E402,F401,I001
     _MAX_DIRECT_UPLOAD_BYTES,  # noqa: F401
     _UPLOAD_EXTENSIONS,  # noqa: F401
     _direct_start,  # noqa: F401
-    _set_plate_gate,  # noqa: F401
-    _start_stored_file,  # noqa: F401
     copy_stored_file_to_library,  # noqa: F401
     delete_stored_file,  # noqa: F401
     list_files_on_printer,  # noqa: F401
@@ -1000,4 +1034,5 @@ from .printer_camera import (  # noqa: E402,F401,I001
     stream_camera,  # noqa: F401
 )
 
+from . import printer_image  # noqa: E402,F401
 from . import printer_topology  # noqa: E402,F401

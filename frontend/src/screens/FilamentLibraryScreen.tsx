@@ -34,7 +34,7 @@ function MaterialForm({ initial, onSave, onCancel }: { initial?: InvMaterial; on
       </div>
       <div className="row gap-2">
         <button className="btn primary sm" disabled={!v.name.trim()}
-                onClick={() => onSave({ name: v.name, material: v.material || null, subtype: v.material.trim() ? (v.subtype.trim() || null) : null, vendor: v.vendor || null, color_hex: v.color_hex || null, density: num(v.density), diameter: num(v.diameter) })}>
+                onClick={() => void onSave({ name: v.name, material: v.material || null, subtype: v.material.trim() ? (v.subtype.trim() || null) : null, vendor: v.vendor || null, color_hex: v.color_hex || null, density: num(v.density), diameter: num(v.diameter) })}>
           {initial ? 'Save material' : 'Add material'}
         </button>
         <button className="btn ghost sm" onClick={onCancel}>Cancel</button>
@@ -67,7 +67,7 @@ function SpoolForm({ initial, materials, canWeigh, onSave, onCancel }: {
       </div>
       <div className="row gap-2">
         <button className="btn primary sm" disabled={!initial && !v.material_ref}
-                onClick={() => onSave(initial
+                onClick={() => void onSave(initial
                   ? { label: v.label || null, location: v.location || null }
                   : { material_ref: v.material_ref, label: v.label || null, location: v.location || null, initial_g: num(v.initial_g), remaining_g: num(v.remaining_g) })}>
           {initial ? 'Save spool' : 'Add spool'}
@@ -147,7 +147,7 @@ export function FilamentLibraryScreen() {
                   <td style={{ textAlign: 'center' }}>{spoolCount(m.ref)}</td>
                   <td className="row gap-2" style={{ justifyContent: 'flex-end' }}>
                     <button className="btn ghost sm" onClick={() => { setEditing(`m:${m.ref}`); setAdding(false); }}>Edit</button>
-                    <button className="btn ghost sm" onClick={() => act(() => archiveMaterial(m.ref, !m.archived))}>{m.archived ? 'Restore' : 'Archive'}</button>
+                    <button className="btn ghost sm" onClick={() => void act(() => archiveMaterial(m.ref, !m.archived))}>{m.archived ? 'Restore' : 'Archive'}</button>
                   </td>
                 </tr>
               ))}
@@ -155,7 +155,7 @@ export function FilamentLibraryScreen() {
           </table>
           {materials.filter(m => editing === `m:${m.ref}`).map(m => (
             <MaterialForm key={m.ref} initial={m} onCancel={() => setEditing(null)}
-                          onSave={v => act(() => updateMaterial(m.ref, v as never))} />
+                          onSave={v => act(() => updateMaterial(m.ref, v))} />
           ))}
         </>
       )}
@@ -178,7 +178,7 @@ export function FilamentLibraryScreen() {
                         <input className="input" type="number" min="0" aria-label={`New weight for spool ${s.ref}`} style={{ width: 90 }}
                                value={weighing.value} onChange={e => setWeighing({ ref: s.ref, value: e.target.value })} />
                         <button className="btn sm" disabled={num(weighing.value) == null}
-                                onClick={() => act(() => setSpoolWeight(s.ref, num(weighing.value) as number))}>Set</button>
+                                onClick={() => void act(() => setSpoolWeight(s.ref, num(weighing.value) as number))}>Set</button>
                       </span>
                     ) : (
                       <span className="num">{s.remaining_g != null ? `${Math.round(s.remaining_g)} g` : '—'}{s.initial_g ? ` / ${Math.round(s.initial_g)} g` : ''}</span>
@@ -187,7 +187,7 @@ export function FilamentLibraryScreen() {
                   <td className="row gap-2" style={{ justifyContent: 'flex-end' }}>
                     {canWeigh && <button className="btn ghost sm" onClick={() => setWeighing({ ref: s.ref, value: s.remaining_g != null ? String(Math.round(s.remaining_g)) : '' })}>Set weight</button>}
                     <button className="btn ghost sm" onClick={() => { setEditing(`s:${s.ref}`); setAdding(false); }}>Edit</button>
-                    <button className="btn ghost sm" onClick={() => act(() => archiveSpool(s.ref, !s.archived))}>{s.archived ? 'Restore' : 'Archive'}</button>
+                    <button className="btn ghost sm" onClick={() => void act(() => archiveSpool(s.ref, !s.archived))}>{s.archived ? 'Restore' : 'Archive'}</button>
                   </td>
                 </tr>
               ))}
@@ -195,7 +195,7 @@ export function FilamentLibraryScreen() {
           </table>
           {spools.filter(s => editing === `s:${s.ref}`).map(s => (
             <SpoolForm key={s.ref} initial={s} materials={materials} canWeigh={canWeigh} onCancel={() => setEditing(null)}
-                       onSave={v => act(() => updateSpool(s.ref, v as never))} />
+                       onSave={v => act(() => updateSpool(s.ref, v))} />
           ))}
         </>
       )}

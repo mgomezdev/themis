@@ -14,17 +14,20 @@ import json
 import tempfile
 import uuid as _uuid
 from pathlib import Path
-from typing import Literal, Optional
+from collections.abc import Awaitable, Callable, Iterable
+from typing import Any, Literal, Optional
 from fastapi import Depends, Header, HTTPException, Response
-from pydantic import BaseModel
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ._filament_ask import row_tuple, tuple_columns
 from ...services.filament_tuple import FilamentTuple
 from ...auth import require_scope
+from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ProjectOut, ReviewOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, SlicedVersion, UploadedFile
-from ...services import idempotency, model_targets, print_results, project_events, project_groups, slice_cache, bed_requirement
+from ...services import idempotency, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
 from ...services.three_mf_parser import plate_numbers
 from ...services.artifact_store import ArtifactError, ArtifactStore
 from ...services.library_scanner import (
@@ -46,6 +49,10 @@ from .projects import (  # noqa: I001
     logger,
     router,
 )
+from ...enums import EstimateStatus, JobStatus
+from ...ids import ProjectId, ProjectItemId
+from ...services.project_groups import ResolvedTargets
+from ...services.providers.contract import PlateManifest
 
 
 # ---------------------------------------------------------------------------
@@ -70,7 +77,7 @@ def _parse_plate_nums(path: Path) -> list[int]:
         return []
 
 
-PACK_FOLDER = "Job Pack 3MFs"
+PACK_FOLDER = pack_staging.PACK_FOLDER
 
 
 async def _stored(store: ArtifactStore, key: str) -> bool:
@@ -81,13 +88,13 @@ async def _stored(store: ArtifactStore, key: str) -> bool:
         return False
 
 
-def _round_robin_quantities(group_items, num_plates: int) -> list[dict[str, int]]:
+def _round_robin_quantities(group_items: Iterable[ProjectItem], num_plates: int) -> list[dict[str, int]]:
     """The pre-manifest guess: each item's quantity spread evenly over the plates, the remainder on the first ones."""
     return [{str(item.id): item.quantity // num_plates + (1 if i < item.quantity % num_plates else 0) for item in group_items}
             for i in range(num_plates)]
 
 
-def _plate_item_quantities(manifest, wanted: list[tuple[str, int, str]], group_items, plate_nums: list[int]) -> list[dict[str, int]] | None:
+def _plate_item_quantities(manifest: PlateManifest | None, wanted: list[tuple[str, int, str]], group_items: Iterable[ProjectItem], plate_nums: list[int]) -> list[dict[str, int]] | None:
     """Per plate (in `plate_nums` order), how many of each project item it holds, from the constructor's `PlateManifest`
     (BIZ-359). `wanted[i]` is pack input i = (key, total qty, file id); items sharing a file are filled in item order. None when
     there is no manifest or it disagrees with the request (plates, input indexes or per-input totals): never half-trusted."""
@@ -127,8 +134,10 @@ def _plate_item_quantities(manifest, wanted: list[tuple[str, int, str]], group_i
     return out
 
 
-def _stored_manifest(store: ArtifactStore, key: str, constructor: ProjectConstructor):
-    """The constructor's manifest for a stored pack (the reader needs a path, so the artifact is materialized)."""
+def _stored_manifest(store: ArtifactStore, key: str, constructor: ProjectConstructor | None) -> PlateManifest | None:
+    """The constructor's manifest for a stored pack (the reader needs a path, so the artifact is materialized); None without one."""
+    if constructor is None:
+        return None
     try:
         with store.materialize(key) as local:
             return constructor.plate_manifest(Path(local))
@@ -143,7 +152,11 @@ def _stored_plate_nums(store: ArtifactStore, key: str) -> list[int]:
         return _parse_plate_nums(local)
 
 
-def _construct_stored_models(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str]],
+# One pack input: (key, quantity, ref), plus a per-input selection (`object_id` / `plate` / `rule`) for a 3MF item.
+_Wanted = tuple[str, int, str] | tuple[str, int, str, dict[str, Any]]
+
+
+def _construct_stored_models(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[_Wanted],
                              target: TargetPrinter, cancel: CancelToken | None = None) -> bytes:
     """Build one project from the stored STLs `wanted` = (key, quantity, ref), each passed once. The constructor takes paths,
     so each artifact is materialized for the duration of the call. Blocking: call from a worker thread."""
@@ -155,15 +168,18 @@ def _construct_stored_models(store: ArtifactStore, constructor: ProjectConstruct
         return constructor.construct(ConstructRequest(inputs, target), out_dir, cancel=cancel).path.read_bytes()
 
 
-async def _require_ready(constructor: ProjectConstructor) -> None:
+async def _require_ready(constructor: ProjectConstructor | None) -> ProjectConstructor:
     """The readiness half of `resolve_construct`: probed only when a group actually has to be built (a reused pack needs no
-    provider), at most once per request."""
+    provider), at most once per request. Returns the constructor, narrowed (a caller with no provider gets a 503)."""
+    if constructor is None:
+        raise HTTPException(503, "The project builder is unavailable: no provider is configured")
     status = await asyncio.to_thread(constructor.status)
     if resolve_construct(constructor, status).action is Action.BLOCKED:
         raise HTTPException(503, f"The project builder is unavailable: {status.detail or status.state.value}")
+    return constructor
 
 
-async def _construct_in_thread(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str]],
+async def _construct_in_thread(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[_Wanted],
                                target: TargetPrinter) -> bytes:
     """`_construct_stored_models` in a worker thread. If the request is cancelled meanwhile, the thread runs on, so the
     provider is told to stop (and discard its result) through the cancel token."""
@@ -214,6 +230,8 @@ def _filament_label(ask: FilamentTuple) -> str:
 @router.post(
     "/{project_id}/generate",
     summary="Pack STLs and queue jobs",
+    response_model=GenerateOut,
+    response_model_exclude_unset=True,      # a group entry carries only the keys that apply to it
     responses={
         404: {"description": "Project not found or a referenced file is missing"},
         422: {"description": "Project has no items or contains non-STL files"},
@@ -225,7 +243,7 @@ def _filament_label(ask: FilamentTuple) -> str:
     dependencies=[Depends(require_scope("projects:write"))],
 )
 async def generate_project(
-    project_id: int,
+    project_id: ProjectId,
     body: GenerateRequest,
     response: Response,
     session: AsyncSession = Depends(get_session),
@@ -238,22 +256,47 @@ async def generate_project(
     (`Idempotent-Replay: true`) and creates no further files or jobs."""
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
     scope = f"POST /api/v1/projects/{project_id}/generate"
+    jobs_before = await _job_count(factory, project_id) if idempotency_key else 0
+    owner = idempotency.new_owner()
     if idempotency_key:
-        replay = await idempotency.claim(factory, scope, idempotency_key, idempotency.request_hash(project_id, body.model_dump()))
+        async def committed_since(baseline: dict) -> str | None:
+            # A stale claim whose first attempt already committed jobs must not generate them again (GH #225).
+            created = await _job_count(factory, project_id) - baseline.get("jobs_before", jobs_before)
+            return (f"An earlier request with this Idempotency-Key created {created} job(s) for project {project_id}: check the "
+                    "project's jobs, then retry with a new Idempotency-Key") if created > 0 else None
+
+        replay = await idempotency.claim(factory, scope, idempotency_key, idempotency.request_hash(project_id, body.model_dump()),
+                                         baseline={"jobs_before": jobs_before}, committed_since=committed_since,
+                                         owner=owner)
         if replay is not None:
             response.status_code, response.headers["Idempotent-Replay"] = replay.status_code, "true"
             return replay.response
-    jobs_before = await _job_count(factory, project_id) if idempotency_key else 0
+    record_pack: Callable[[AsyncSession, dict], Awaitable[None]] | None = None
+    packs_done = {"n": 0}
+    if idempotency_key:
+
+        async def _record_pack(sess: AsyncSession, _packed: dict) -> None:
+            # GH #258: each pack's jobs commit with a note on the key, so a stale takeover re-checks progress made after
+            # it read the claim, and a request whose claim was taken over (409 here) rolls this pack back.
+            await idempotency.note_progress(sess, scope, idempotency_key, owner,
+                                            {"jobs_before": jobs_before, "packs_committed": packs_done["n"] + 1})
+            packs_done["n"] += 1
+
+        record_pack = _record_pack
+
     try:
-        result = await _generate_project(project_id, body, session)
+        result = await _generate_project(project_id, body, session, on_pack_jobs=record_pack)
     except BaseException:
         if idempotency_key:
-            created = await _job_count(factory, project_id) - jobs_before
+            await session.rollback()   # release the request's own write transaction (a refused pack) before the key's own
+            # This request's own committed packs, not the project's job count: after a takeover that count includes the
+            # retry's jobs, and a request that committed nothing must not mark the retry's key partial.
+            created = await _job_count(factory, project_id) - jobs_before if packs_done["n"] else 0
             if created > 0:       # some groups were committed: a retry under this key would generate them again
                 await idempotency.partial(factory, scope, idempotency_key, f"This request created {created} job(s) for project {project_id} "
                                           "before it failed: check the project's jobs, then retry with a new Idempotency-Key")
             else:
-                await idempotency.release(factory, scope, idempotency_key)
+                await idempotency.release(factory, scope, idempotency_key, owner=owner)
         raise
     if idempotency_key:
         await _remember(factory, scope, idempotency_key, 200, result)
@@ -264,38 +307,64 @@ class HeldAction(BaseModel):
     action: Literal["reprint", "drop"]
 
 
-@router.get("/{project_id}/review", summary="Project Builder review checks (BIZ-363)",
+@router.get("/{project_id}/review", summary="Project Builder review checks (BIZ-363)", response_model=ReviewOut,
             description="What would stop the project queueing well, each naming the Builder tab that fixes it (`details`, `items`, "
                         "`groups`): `error` blocks queueing, `note` informs, `ok` confirms. `open` counts the errors. Checks: draft "
                         "stage, groups without eligible printers, \"Printer default\" on a printer with no default process profile, "
                         "parts that fit no eligible bed (X/Y either way round, and Z when known), loaded colours, gcode eligibility.",
             dependencies=[Depends(require_scope("projects:read"))])
-async def project_review(project_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def project_review(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> dict:
     from ...services import project_review as pr
     proj = await _get_project_or_404(project_id, session)
     return pr.as_response(await pr.review(session, proj, _projects.get_project_constructor()))
 
 
-@router.get("/{project_id}/failures", summary="The project's failure log (BIZ-364)",
+@router.get("/{project_id}/failures", summary="The project's failure log (BIZ-364)", response_model=list[FailureOut],
             description="Every reported failure, oldest first: part, job, printer, when, and what happened to the failed parts "
-                        "(`requeued`, `held`, `reprinted`, `dropped`).",
+                        "(`requeued`, `held`, `reprinted`, `dropped`, `moved` — `moved_to_project_id` names the project that took them).",
             dependencies=[Depends(require_scope("projects:read"))])
-async def project_failures(project_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def project_failures(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _get_project_or_404(project_id, session)
     return await print_results.failure_log(session, project_id)
 
 
-@router.post("/{project_id}/items/{item_id}/held", summary="Reprint or drop an item's held parts (BIZ-364)",
+@router.post("/{project_id}/items/{item_id}/held", summary="Reprint or drop an item's held parts (BIZ-364)", response_model=HeldResolvedOut,
              responses={409: {"description": "Nothing of this item is held"}},
              dependencies=[Depends(require_scope("projects:write"))])
-async def resolve_held_parts(project_id: int, item_id: int, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:
+async def resolve_held_parts(project_id: ProjectId, item_id: ProjectItemId, body: HeldAction, session: AsyncSession = Depends(get_session)) -> dict:
     await _get_project_or_404(project_id, session)
     out = await print_results.resolve_held(session, project_id, item_id, body.action)
     await session.commit()
     return out
 
 
-async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved):
+class HeldPick(BaseModel):
+    project_id: ProjectId
+    item_id: ProjectItemId
+
+
+class FromHeldRequest(BaseModel):
+    items: list[HeldPick] = Field(min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=255)
+
+
+@router.post("/from-held", status_code=201, summary="Create a project from held parts (BIZ-353)", response_model=ProjectOut,
+             description="Turns the held parts of the picked items (one project or several) into a new `planning` project: each "
+                         "item with its held quantity, its print group's settings copied, customer/order kept when every source "
+                         "shares them. On the source the held parts are released as `moved` (the failure log's "
+                         "`moved_to_project_id` names the new project).",
+             responses={404: {"description": "Unknown project or item"}, 409: {"description": "An item has nothing held"}},
+             dependencies=[Depends(require_scope("projects:write"))])
+async def create_project_from_held(body: FromHeldRequest, session: AsyncSession = Depends(get_session)) -> dict:
+    from ...services import held_projects
+    proj = await held_projects.create_from_held(session, [(p.project_id, p.item_id) for p in body.items], body.name)
+    await session.commit()
+    await session.refresh(proj)
+    await project_events.publish("project.created", proj)
+    return await _projects._project_dict(proj, session)
+
+
+async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved: ResolvedTargets) -> ResolvedTargets:
     """A gcode item's eligibility within its group: only printers that take the file as is (format + machine eligibility,
     BIZ-188/263), as job creation enforces; model targets are re-checked per printer when they materialize. 422 (409 when only
     unknown eligibility stands in the way) when no printer of the group could print it."""
@@ -322,7 +391,7 @@ async def _gcode_targets(session: AsyncSession, f: UploadedFile, resolved):
 
 
 async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_items: list, targets: list[tuple[str, str]],
-                            library) -> tuple[list[dict], dict, list[Printer]]:
+                            library: ArtifactStore) -> tuple[list[dict], dict, list[Printer]]:
     """The packs one print group needs for `pg_items` (one per filament ask), its response entry, and the explicit printers its
     targets resolve to. `pg_items` are project items, or stand-ins carrying a smaller `quantity` (a requeue of failed parts)."""
     packs: list[dict] = []
@@ -345,7 +414,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
     # Resolve model keys per ask (+ what each pack is made from, for pack reuse). BIZ-356: Locked plates and gcode are fixed
     # jobs; a plain split STL merges with other copies of its file; every other item is its own input (object / plate + rule).
     for ask, ask_items in by_ask.items():
-        wanted: dict[str, tuple] = {}
+        wanted: dict[str, _Wanted] = {}
         recipe: list[tuple] = []
         packed: list = []
         for item in ask_items:
@@ -376,7 +445,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
                 recipe.append((content, item.quantity))
             else:
                 select = {"object_id": item.source_ref if kind == "3mf_object" else None,
-                          "plate": int(item.source_ref) if kind == "3mf_plate" else None, "rule": rule}
+                          "plate": int(item.source_ref or 1) if kind == "3mf_plate" else None, "rule": rule}
                 wanted[f"item-{item.id}"] = (f.relative_path, item.quantity, f"item-{item.id}", select)
                 recipe.append((content, item.quantity, kind, item.source_ref, rule))
         if packed:
@@ -386,12 +455,65 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
     return packs, out, [p for p, _ in resolved.printers]
 
 
-async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], constructor, *, allow_cached: bool,
-                      save_slice: bool, artifact_cleanup: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+async def _move_pack_best_effort(session: AsyncSession, pack_store: ArtifactStore, new_file: UploadedFile, tmp_key: str, final_key: str,
+                                 folder: str, project_id: ProjectId) -> None:
+    """Move a committed pack from its staging key to its job-ID folder (GH #261). The jobs are already committed and the file
+    is valid where it is, so a failure is logged, never raised: the pack's remaining steps still run. The row is updated in
+    its own short session, so the caller's session is never rolled back (that would expire everything it still uses); if
+    that update fails after the move, the file is moved back so the row and the disk always agree."""
+    try:
+        moved = await asyncio.to_thread(pack_store.move, tmp_key, final_key)
+    except Exception:
+        logger.exception("project %s: moving pack %s to %s failed; it stays at %s", project_id, new_file.id, final_key, tmp_key)
+        return
+    try:
+        async with async_sessionmaker(session.bind, expire_on_commit=False)() as side:
+            await side.execute(update(UploadedFile).where(UploadedFile.id == new_file.id)
+                               .values(relative_path=moved.key, mtime=moved.mtime, folder=folder))
+            await side.commit()
+    except Exception:
+        logger.exception("project %s: recording the move of pack %s failed; moving it back to %s", project_id, new_file.id, tmp_key)
+        try:
+            await asyncio.to_thread(pack_store.move, moved.key, tmp_key)
+        except Exception:
+            logger.exception("project %s: pack %s is at %s but recorded at %s; a library scan re-links it", project_id,
+                             new_file.id, moved.key, tmp_key)
+        return
+    for attr, value in (("relative_path", moved.key), ("mtime", moved.mtime), ("folder", folder)):
+        set_committed_value(new_file, attr, value)
+
+
+async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor | None, *, allow_cached: bool,
+                      save_slice: bool, artifact_cleanup: list[str] | None = None,
+                      on_pack_jobs: print_results.PackJobsHook | None = None) -> tuple[list[dict], list[dict]]:
     """Build (or reuse) each planned pack, store it, and queue one job per plate with the pack's printer configs and model
-    targets, in `packs` order. Returns (jobs, files) for the response."""
+    targets, in `packs` order. Returns (jobs, files) for the response. `on_pack_jobs(session, {project_item_id: quantity})`,
+    if given, runs inside the transaction that commits each pack's jobs (GH #227: a repack records its progress atomically).
+    A pack staged but whose jobs never commit is discarded (GH #269) unless something references it."""
+    staged: list = []          # [tmp_key, file_id or None] of the pack staged but whose jobs are not committed yet
+    try:
+        return await _queue_packs_unguarded(session, proj, packs, constructor, allow_cached=allow_cached,
+                                            save_slice=save_slice, artifact_cleanup=artifact_cleanup,
+                                            on_pack_jobs=on_pack_jobs, staged=staged)
+    except BaseException:
+        # Not shielded: a cancellation that lands in this cleanup skips it, and the startup sweep removes the pack instead.
+        # The slicer-send path is one atomic transaction: its row rolls back and `artifact_cleanup` removes the file.
+        if staged and not session.info.get("slicer_transaction"):
+            try:
+                await session.rollback()        # release this session's write lock before the side session deletes
+                await pack_staging.discard_if_unreferenced(async_sessionmaker(session.bind, expire_on_commit=False),
+                                                           _projects.get_library_store(prune_empty=True), *staged)
+            except Exception:
+                logger.exception("project %s: could not discard staged pack %s; a startup sweep removes it", proj.id,
+                                 staged[0])
+        raise
+
+
+async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: list[dict], constructor: ProjectConstructor | None, *, allow_cached: bool,
+                                 save_slice: bool, artifact_cleanup: list[str] | None, on_pack_jobs: print_results.PackJobsHook | None,
+                                 staged: list) -> tuple[list[dict], list[dict]]:
     library = _projects.get_library_store()
-    checked_ready = False
+    ready: ProjectConstructor | None = None     # the constructor once `_require_ready` has passed (at most one probe per request)
     # Pack output is staged under a throwaway folder and moved to its job-ID folder once the IDs are known; this store
     # prunes the emptied staging folder (the library store keeps folders, which are user-visible objects).
     pack_store = _projects.get_library_store(prune_empty=True)
@@ -402,6 +524,9 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
     for pack in packs:
         ask, stl_wanted, group_items, target = pack["ask"], pack["wanted"], pack["items"], pack["target"]
         fixed = pack.get("fixed")     # BIZ-356: a Locked plate or gcode item prints its own file as is, one job per copy
+        recipe_hash: str | None = None                  # set only when this pack is built or reused (not a fixed file)
+        out_filename: str | None = None
+        tmp_key: str | None = None
         if fixed is not None:
             reused = new_file = fixed["file"]          # never packed, moved or deleted
             plate_nums = [fixed["plate"]] * fixed["copies"]
@@ -419,12 +544,11 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
                 slice_cache.log_event("pack_reused", project_id=proj.id, recipe_hash=recipe_hash, pack_file_id=reused.id,
                                       pack_content_hash=reused.content_hash)
             else:
-                if not checked_ready:
-                    await _require_ready(constructor)
-                    checked_ready = True
+                if ready is None:
+                    ready = await _require_ready(constructor)
                 try:
                     # Geometry-only, whatever presets the project carries: slicing profiles are applied at dispatch time.
-                    packed_bytes = await _construct_in_thread(library, constructor, stl_wanted, target)
+                    packed_bytes = await _construct_in_thread(library, ready, stl_wanted, target)
                 except ArtifactError as exc:   # an STL vanished or became unreadable between the check and the pack
                     raise HTTPException(422, f"Could not read a model file for generation: {exc}") from exc
                 except ProviderError as exc:
@@ -433,8 +557,9 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
                 label = _filament_label(ask)
                 out_filename = f"project-{_slugify(proj.name)}-{label}.3mf"
                 # Write to a temp subdirectory; renamed to the job-ID subfolder once IDs are known.
-                tmp_key = f"{PACK_FOLDER}/_tmp_{_uuid.uuid4().hex[:10]}/{out_filename}"
+                tmp_key = f"{pack_staging.STAGING_PREFIX}{_uuid.uuid4().hex[:10]}/{out_filename}"
                 published = await asyncio.to_thread(pack_store.put, tmp_key, io.BytesIO(packed_bytes))
+                staged[:] = [tmp_key, None]
                 if artifact_cleanup is not None:
                     artifact_cleanup.append(tmp_key)
                 # A real content hash: the slicing cache keys versions on it (an empty one is uncacheable), and the
@@ -453,11 +578,14 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
                     content_hash=pack_hash,
                     mtime=published.mtime,
                     missing=False,
-                    pack_recipe_hash=recipe_hash,
+                    # Set with its jobs' commit, not here: a staged pack is not offered for reuse (GH #269), so discarding
+                    # it when its own pack fails can never pull it from under a concurrent generation.
+                    pack_recipe_hash=None,
                 )
                 session.add(new_file)
                 await session.commit()
                 await session.refresh(new_file)
+                staged[1] = new_file.id
                 slice_cache.log_event("pack_new", project_id=proj.id, recipe_hash=recipe_hash, pack_file_id=new_file.id,
                                       pack_content_hash=pack_hash)
 
@@ -482,7 +610,7 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
                 project_id=proj.id,
                 order_id=proj.order_id,
                 queue_position=next_pos,
-                status="queued",
+                status=JobStatus.QUEUED,
                 created_at=now,
                 updated_at=now,
                 project_item_quantities=json.dumps(plate_item_qtys[plate_idx]),
@@ -494,39 +622,9 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
             session.add(job)
             new_jobs.append(job)
             next_pos += 1.0
-        # Commit jobs so the DB assigns their autoincrement IDs.
-        await session.commit()
-        # Refresh each job so j.id is populated.
-        for j in new_jobs:
-            await session.refresh(j)
-
-        if reused is None:
-            # Rename temp dir to the job-ID subfolder now that IDs are known.
-            job_id_label = str(new_jobs[0].id) if len(new_jobs) == 1 else f"{new_jobs[0].id}-{new_jobs[-1].id}"
-            final_key = f"{PACK_FOLDER}/{job_id_label}/{out_filename}"
-            moved = await asyncio.to_thread(pack_store.move, tmp_key, final_key)
-            if artifact_cleanup is not None:
-                artifact_cleanup[-1] = moved.key
-            new_file.relative_path = moved.key
-            new_file.mtime = moved.mtime
-            new_file.folder = f"/{PACK_FOLDER}/{job_id_label}"
-            await session.commit()
-
-        if fixed is None:
-            cached_plates = (await session.execute(
-                select(func.count(func.distinct(SlicedVersion.plate_number)))
-                .join(UploadedFile, UploadedFile.id == SlicedVersion.file_id)
-                .where(SlicedVersion.source_file_id == new_file.id, UploadedFile.missing.is_(False))
-            )).scalar() or 0
-            files_out.append({
-                "id": new_file.id,
-                "original_filename": new_file.original_filename,
-                "folder": new_file.folder,
-                "plate_count": len(plate_nums),
-                # Slicing cache (informational — whether a version is used is decided when a printer claims each job).
-                "pack_reused": reused is not None,
-                "cached_plates": cached_plates,
-            })
+        # Flush, not commit: the jobs get their IDs, and they commit together with their configs/targets below, so a crash
+        # can never leave a job with no printer configs (which nothing would ever dispatch).
+        await session.flush()
 
         # Create printer configs for each of the group's eligible printers × job, each with its target's process profile
         # ("" = the printer's own default, BIZ-358). The machine preset is deliberately NOT set here — queue_engine reads it
@@ -535,7 +633,7 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
         intent = {t.target_key:t for t in await project_groups.targets_of(session,pack["group_id"])}
         pgroup = await session.get(ProjectGroup,pack["group_id"])
         for j in new_jobs:
-            j.printer_preference = pgroup.printer_preference
+            j.printer_preference = pgroup.printer_preference if pgroup is not None else None
             for p, profile in resolved.printers:
                 chosen = intent.get(str(p.id))
                 session.add(JobPrinterConfig(
@@ -560,7 +658,50 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
                 ))
             await session.flush()
             await model_targets.materialize_job(session, j.id)
+        if on_pack_jobs is not None:
+            packed: dict[int, int] = {}
+            for qtys in plate_item_qtys[:len(effective_plates)]:
+                for item_id, qty in qtys.items():
+                    packed[int(item_id)] = packed.get(int(item_id), 0) + int(qty)
+            await on_pack_jobs(session, packed)
+        if reused is None and fixed is None:
+            new_file.pack_recipe_hash = recipe_hash
         await session.commit()
+        staged.clear()                 # its jobs reference it now: never discarded
+
+        if reused is None:
+            assert out_filename is not None and tmp_key is not None   # a new pack always staged one
+            # Rename temp dir to the job-ID subfolder now that IDs are known.
+            job_id_label = str(new_jobs[0].id) if len(new_jobs) == 1 else f"{new_jobs[0].id}-{new_jobs[-1].id}"
+            final_key = f"{PACK_FOLDER}/{job_id_label}/{out_filename}"
+            if session.info.get("slicer_transaction"):
+                # One atomic send: a failure here must fail the whole send (its handler rolls back and cleans up).
+                moved = await asyncio.to_thread(pack_store.move, tmp_key, final_key)
+                if artifact_cleanup is not None:
+                    artifact_cleanup[-1] = moved.key
+                new_file.relative_path, new_file.mtime = moved.key, moved.mtime
+                new_file.folder = f"/{PACK_FOLDER}/{job_id_label}"
+                await session.commit()
+            else:
+                await _move_pack_best_effort(session, pack_store, new_file, tmp_key, final_key, f"/{PACK_FOLDER}/{job_id_label}",
+                                             proj.id)
+
+        if fixed is None:
+            cached_plates = (await session.execute(
+                select(func.count(func.distinct(SlicedVersion.plate_number)))
+                .join(UploadedFile, UploadedFile.id == SlicedVersion.file_id)
+                .where(SlicedVersion.source_file_id == new_file.id, UploadedFile.missing.is_(False))
+            )).scalar() or 0
+            files_out.append({
+                "id": new_file.id,
+                "original_filename": new_file.original_filename,
+                "folder": new_file.folder,
+                "plate_count": len(plate_nums),
+                # Slicing cache (informational — whether a version is used is decided when a printer claims each job).
+                "pack_reused": reused is not None,
+                "cached_plates": cached_plates,
+            })
+
 
         # Trigger estimates for each new job if enabled.
         queue_cfg = await session.get(QueueConfig, 1)
@@ -568,7 +709,7 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
         if est_enabled and not session.info.get("slicer_transaction"):
             for j in new_jobs:
                 j.estimate_token = (j.estimate_token or 0) + 1
-                j.estimate_status = "pending"
+                j.estimate_status = EstimateStatus.PENDING
             await session.commit()
             for j in new_jobs:
                 _projects.queue_engine.spawn_estimate(j.id)
@@ -585,7 +726,7 @@ async def _queue_packs(session: AsyncSession, proj: Project, packs: list[dict], 
     return jobs_out, files_out
 
 
-async def _generate_project(project_id: int, body: GenerateRequest, session: AsyncSession) -> dict:
+async def _generate_project(project_id: ProjectId, body: GenerateRequest, session: AsyncSession, *, on_pack_jobs: print_results.PackJobsHook | None = None) -> dict:
     proj = await _get_project_or_404(project_id, session)
     if proj.stage == "draft":
         raise HTTPException(409, "Promote the project to planning before creating jobs")
@@ -678,7 +819,7 @@ async def _generate_project(project_id: int, body: GenerateRequest, session: Asy
         proj.result_file_id = None
         await session.commit()
 
-    jobs_out, files_out = await _queue_packs(session, proj, packs, constructor,
+    jobs_out, files_out = await _queue_packs(session, proj, packs, constructor, on_pack_jobs=on_pack_jobs,
                                              allow_cached=body.allow_cached, save_slice=body.save_slice)
     packed_groups = [g for g in groups_out if not g.get("pool")]
 

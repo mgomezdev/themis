@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 from copy import deepcopy
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,16 +27,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..eventing import EventEnvelope
 from ..eventing.registry import CORE_EVENTS
 from ..eventing.hub import hub
+from ..database import rows_affected
 from ..models import Job, JobPrinterConfig, Printer
 from . import filament_matching, job_details
 from .inventory import subscribers as inventory_subscribers
+from ..enums import JobStatus
+from ..ids import JobId, PrinterId
+
+if TYPE_CHECKING:
+    from .queue_engine import QueueEngine
 
 logger = logging.getLogger("app")
 
 _engine = None            # the QueueEngine whose broadcast/webhook/notification senders `job_complete.notices` uses
 
 
-def bind_engine(engine) -> None:
+def bind_engine(engine: QueueEngine) -> None:
     global _engine
     _engine = engine
 
@@ -48,7 +55,7 @@ CANCEL_SETTLE_GRACE_S = 120.0
 HANDLER_TIMEOUT_S = 30.0
 
 
-async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: int, *, loaded_filaments: list[dict] | None,
+async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: PrinterId, *, loaded_filaments: list[dict[str, Any]] | None,
                               origin: str | None = "core") -> bool:
     """Add the durable `job.started` event to the caller's start transaction (no commit; call `hub.wake()` after it). One per
     physical start: the key carries the start time, so a job restarted after a failed attempt is a new event."""
@@ -74,8 +81,8 @@ async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: int, 
     return accepted
 
 
-async def enqueue_attempt_ended(session: AsyncSession, job_id: int, printer_id: int | None, *, result: str,
-                                loaded_filaments: list[dict] | None = None, origin: str | None = "core") -> bool:
+async def enqueue_attempt_ended(session: AsyncSession, job_id: JobId, printer_id: PrinterId | None, *, result: str,
+                                loaded_filaments: list[dict[str, Any]] | None = None, origin: str | None = "core") -> bool:
     """Add the durable `job.attempt_ended` event to the caller's transaction (no commit): a STARTED print ended without completing
     (`failed`, `cancelled` while printing, `requeued` after its printer died). Inventory settles that attempt's usage from it. One per
     attempt (keyed on the start context's attempt id); a job that never started an attempt publishes nothing."""
@@ -94,8 +101,8 @@ async def enqueue_attempt_ended(session: AsyncSession, job_id: int, printer_id: 
     return await hub.enqueue_durable(session, envelope, deliver_at=deliver_at)
 
 
-async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: int | None, *, source: str,
-                               loaded_filaments: list[dict] | None = None, origin: str | None = "core") -> bool:
+async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: PrinterId | None, *, source: str,
+                               loaded_filaments: list[dict[str, Any]] | None = None, origin: str | None = "core") -> bool:
     """Add the durable `job.complete` event to the caller's completion transaction (no commit; call `hub.wake()` after it).
     One logical event per job: `dedup_key = job.complete:<id>`. `loaded_filaments` = the printer's slots now (they may change after the print)."""
     entities: dict[str, int | str] = {"job_id": job.id}
@@ -115,9 +122,9 @@ async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: int 
 async def accrue_maintenance(envelope: EventEnvelope) -> None:
     job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
     async with hub.session_factory() as session:
-        claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == "complete", Job.maintenance_accrued == 0)
+        claim = await session.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.COMPLETE, Job.maintenance_accrued == 0)
                                       .values(maintenance_accrued=True))
-        if claim.rowcount == 0:                                  # redelivery (already counted) or the job no longer exists
+        if rows_affected(claim) == 0:                                  # redelivery (already counted) or the job no longer exists
             return
         job = await session.get(Job, job_id)
         printer = await session.get(Printer, printer_id) if printer_id is not None else None
@@ -134,7 +141,9 @@ async def notify_consumers(envelope: EventEnvelope) -> None:
     if queue_engine is None:
         logger.warning("Completion notices for job %s dropped: no queue engine is bound", envelope.entities.get("job_id"))
         return
-    job_id, printer_id = envelope.entities["job_id"], envelope.entities.get("printer_id")
+    # entity ids are loosely typed on the envelope (`int | str`); for a queue completion they are the job / printer row ids
+    job_id = cast(JobId, envelope.entities["job_id"])
+    printer_id = cast("PrinterId | None", envelope.entities.get("printer_id"))
     for name, send in (("broadcast", lambda: queue_engine._broadcast_job(job_id)),
                        ("webhooks", lambda: queue_engine._fire_webhooks(job_id, EVENT, event_id=envelope.id)),
                        ("notifications", lambda: queue_engine._fire_notifications(job_id, EVENT, printer_id=printer_id,

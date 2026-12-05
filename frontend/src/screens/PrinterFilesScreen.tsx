@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtBytes } from '../data/helpers';
-import { isPresliced } from '../lib/fileKind';
 import { Icons } from '../components/icons';
+import { AddToProjectDialog } from '../components/AddToProjectDialog';
+import { addFileToProject } from '../api/projects';
 import {
   listAllPrinterFiles, listPrinterFiles, printStoredFile, deleteStoredFile, copyStoredFileToLibrary,
   type MergedPrinterFiles, type PrinterFileEntry,
 } from '../api/printerFiles';
+import type { ProjectId } from '../api/ids';
 
 function fmtDuration(seconds: number): string {
   const m = Math.round(seconds / 60);
@@ -22,8 +24,8 @@ function metaText(f: PrinterFileEntry): string {
 }
 
 const parentOf = (dir: string) => dir.split('/').filter(Boolean).slice(0, -1).join('/') || '/';
-// Models only: a sliced .gcode.3mf ends in .3mf too, but the library refuses it from here (BIZ-196).
-const isLibraryType = (name: string) => /\.(3mf|stl)$/i.test(name) && !isPresliced(name);
+// Models (.3mf / .stl) and past sliced output (.gcode / .gcode.3mf, BIZ-392); not .bgcode or other files.
+const isLibraryType = (name: string) => /\.(3mf|stl|gcode)$/i.test(name);
 
 interface Section extends MergedPrinterFiles { dir: string; busy: boolean }
 
@@ -32,6 +34,8 @@ export function PrinterFilesScreen() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [toProject, setToProject] = useState<{ section: Section; file: PrinterFileEntry } | null>(null);
+  const createdProject = useRef<ProjectId | null>(null);      // a "new project" already created by a failed attempt: retry adds to it
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,7 +83,7 @@ export function PrinterFilesScreen() {
   return (
     <div data-testid="printer-files">
       <div className="row gap-3" style={{ alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
-        <input className="input" placeholder="Filter by file name…" aria-label="Filter files" style={{ maxWidth: 280 }}
+        <input className="input printer-files-filter" placeholder="Filter by file name…" aria-label="Filter files" style={{ maxWidth: 280 }}
                value={filter} onChange={e => setFilter(e.target.value)} />
         <button className="btn sm" onClick={() => void load()} disabled={loading}>{Icons.refresh} Refresh</button>
         <span className="small muted">Files stored on the printers themselves. Printing from here bypasses the queue.</span>
@@ -115,22 +119,22 @@ export function PrinterFilesScreen() {
               ) : rows.length === 0 ? (
                 <div className="small muted">{s.files.length === 0 ? 'No files.' : 'No files match the filter.'}</div>
               ) : (
-                <table className="tbl w-full">
+                <table className="tbl w-full printer-files-table">
                   <thead><tr><th>Name</th><th>Size</th><th>Print</th><th>Modified</th><th /></tr></thead>
                   <tbody>
                     {rows.map(f => (
                       <tr key={f.id}>
-                        <td>
+                        <td className="printer-file-name" data-label="Name">
                           {f.is_dir
                             ? <button className="btn ghost sm" disabled={s.busy} onClick={() => void open(s, f.id)}>📁 {f.name}</button>
                             : f.name}
                         </td>
-                        <td className="num small">{f.is_dir ? '' : fmtBytes(f.size)}</td>
-                        <td className="small">{f.is_dir ? '' : metaText(f)}</td>
-                        <td className="small muted">{f.modified_at ? f.modified_at.slice(0, 10) : ''}</td>
-                        <td>
+                        <td className="num small" data-label="Size">{f.is_dir ? '' : fmtBytes(f.size)}</td>
+                        <td className="small" data-label="Print">{f.is_dir ? '' : metaText(f)}</td>
+                        <td className="small muted" data-label="Modified">{f.modified_at ? f.modified_at.slice(0, 10) : ''}</td>
+                        <td className="printer-file-actions">
                           {!f.is_dir && (
-                            <span className="row gap-1">
+                            <span className="row gap-1 wrap">
                               {f.printable && (
                                 <button className="btn sm" disabled={s.busy} aria-label={`Print ${f.name}`}
                                         onClick={() => {
@@ -142,6 +146,12 @@ export function PrinterFilesScreen() {
                                 <button className="btn sm" disabled={s.busy} aria-label={`Add ${f.name} to library`}
                                         onClick={() => void act(s, `Added ${f.name} to the library`, () => copyStoredFileToLibrary(s.printer_id, f.id))}>
                                   {Icons.upload} To library
+                                </button>
+                              )}
+                              {s.can_download && isLibraryType(f.name) && (
+                                <button className="btn sm" disabled={s.busy} aria-label={`Add ${f.name} to a project`}
+                                        onClick={() => { createdProject.current = null; setToProject({ section: s, file: f }); }}>
+                                  {Icons.plus} To project
                                 </button>
                               )}
                               {s.can_delete && (
@@ -163,6 +173,22 @@ export function PrinterFilesScreen() {
           );
         })}
       </div>
+
+      {toProject && (
+        <AddToProjectDialog
+          fileName={toProject.file.name}
+          onClose={() => setToProject(null)}
+          onConfirm={async (target, quantity) => {
+            const { section, file } = toProject;
+            const rec = await copyStoredFileToLibrary(section.printer_id, file.id);
+            const into = createdProject.current != null && target.kind === 'new'
+              ? { kind: 'existing' as const, projectId: createdProject.current } : target;
+            await addFileToProject(rec.id, into, quantity, id => { createdProject.current = id; });
+            setToProject(null);
+            setNotice({ kind: 'ok', text: `Added ${file.name} to ${target.kind === 'new' ? `new project ${target.name.trim()}` : 'the project'} — ${section.printer_name}` });
+          }}
+        />
+      )}
     </div>
   );
 }

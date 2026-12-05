@@ -5,6 +5,7 @@ import { DiscoverPrinters } from './DiscoverPrinters';
 import type { ConnectionField, DiscoveredPrinter } from '../api/printers';
 import { stubFetch, Reply, type Call } from '../test/fetchStub';
 import { IP_FIELD, printerType } from '../test/printerTypes';
+import { asPrinterId } from '../api/ids';
 
 const quick = (name: string, label: string, over: Partial<ConnectionField> = {}): ConnectionField =>
   ({ ...IP_FIELD, name, label, quick_add: true, ...over });
@@ -45,7 +46,7 @@ async function openAndScan(user: ReturnType<typeof userEvent.setup>, range = '19
   if (range) await user.type(screen.getByLabelText('Network ranges'), range);
   await user.click(screen.getByRole('button', { name: 'Scan' }));
 }
-const rowOf = (ip: string, nth = 0) => screen.getAllByText(ip, { selector: 'td' })[nth].closest('tr')!;
+const rowOf = (ip: string, nth = 0) => screen.getAllByText(ip, { selector: 'td' })[nth]!.closest('tr')!;
 const posts = (calls: Call[]) => calls.filter(c => c.method === 'POST' && c.url === '/api/v1/printers');
 
 describe('DiscoverPrinters', () => {
@@ -64,12 +65,12 @@ describe('DiscoverPrinters', () => {
     render(<DiscoverPrinters />);
     await openAndScan(user, '192.168.7.0/24, 192.168.8.5');
 
-    expect(calls[0].body).toEqual({ ranges: ['192.168.7.0/24', '192.168.8.5'] });
+    expect(calls[0]!.body).toEqual({ ranges: ['192.168.7.0/24', '192.168.8.5'] });
     expect(await screen.findByRole('region', { name: 'Found Bambu Lab printers' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Found Elegoo printers' })).toBeTruthy();
-    expect((screen.getByLabelText('Nickname for 192.168.7.20') as HTMLInputElement).value).toBe('Bambu-P1S');
-    expect((screen.getByLabelText('Nickname for 192.168.7.40') as HTMLInputElement).value).toBe('Centauri Carbon 40');
-    expect((screen.getByLabelText('Model for 192.168.7.20') as HTMLInputElement).value).toBe('Bambu Lab P1S');
+    expect((screen.getByLabelText<HTMLInputElement>('Nickname for 192.168.7.20')).value).toBe('Bambu-P1S');
+    expect((screen.getByLabelText<HTMLInputElement>('Nickname for 192.168.7.40')).value).toBe('Centauri Carbon 40');
+    expect((screen.getByLabelText<HTMLInputElement>('Model for 192.168.7.20')).value).toBe('Bambu Lab P1S');
     expect(within(rowOf('192.168.7.40')).getByText('Firmware is old')).toBeTruthy();
     expect(screen.getByText(/Probed 254 addresses in 192.168.7.0\/24/)).toBeTruthy();
   });
@@ -79,7 +80,7 @@ describe('DiscoverPrinters', () => {
     const { calls } = stubFetch({ 'POST /api/v1/printers/discover': result(), 'GET /api/v1/printers/types': TYPES });
     render(<DiscoverPrinters />);
     await openAndScan(user, '');
-    expect(calls[0].body).toEqual({ ranges: [] });
+    expect(calls[0]!.body).toEqual({ ranges: [] });
     expect(await screen.findByTestId('discover-none')).toBeTruthy();
   });
 
@@ -90,9 +91,9 @@ describe('DiscoverPrinters', () => {
     await openAndScan(user);
 
     const bambu = rowOf('192.168.7.20');
-    expect((within(bambu).getByLabelText('Serial Number for 192.168.7.20') as HTMLInputElement).value).toBe('01P00A111111111');
+    expect((within(bambu).getByLabelText<HTMLInputElement>('Serial Number for 192.168.7.20')).value).toBe('01P00A111111111');
     expect(within(bambu).getByText('· from scan')).toBeTruthy();
-    expect((within(bambu).getByLabelText('Access Code for 192.168.7.20') as HTMLInputElement).type).toBe('password');
+    expect((within(bambu).getByLabelText<HTMLInputElement>('Access Code for 192.168.7.20')).type).toBe('password');
     expect(within(bambu).getByTestId('row-status').textContent).toBe('Missing Access Code');
     const elegoo = rowOf('192.168.7.40');
     expect(within(elegoo).getByText('Nothing to enter')).toBeTruthy();
@@ -139,10 +140,10 @@ describe('DiscoverPrinters', () => {
     expect(chip('192.168.7.41')).toBe('Added · configured');
     expect(chip('192.168.7.42')).toBe('Already added');
     expect(within(rowOf('192.168.7.43')).getByRole('alert').textContent).toBe('database is locked');
-    expect((within(rowOf('192.168.7.43')).getByLabelText('Select 192.168.7.43') as HTMLInputElement).checked).toBe(true);
+    expect((within(rowOf('192.168.7.43')).getByLabelText<HTMLInputElement>('Select 192.168.7.43')).checked).toBe(true);
     expect(chip('192.168.7.44')).toBe('Added · not configured: Couldn\'t reach 192.168.7.44:3030');
     expect(posts(calls)).toHaveLength(7);
-    expect(posts(calls)[0].body).toMatchObject({ plugin_id: 'elegoo_centauri', manufacturer_id: 'elegoo', model_id: 'centauri',
+    expect(posts(calls)[0]!.body).toMatchObject({ plugin_id: 'elegoo_centauri', manufacturer_id: 'elegoo', model_id: 'centauri',
       name: 'Centauri Carbon 41', connection_config: { ip_address: '192.168.7.41', port: 3030 } });
     expect(onAdded).toHaveBeenCalledTimes(5);
     expect(screen.getByTestId('discover-printers')).toBeTruthy();                             // nothing navigated away
@@ -180,14 +181,14 @@ describe('DiscoverPrinters', () => {
 
     await waitFor(() => expect(within(rowOf('192.168.7.20')).getByTestId('row-status').textContent)
       .toBe('Added · not configured: Missing Access Code'));
-    expect(posts(calls)[0].body).toMatchObject({ connection_config: { ip_address: '192.168.7.20', serial_number: '01P00A111111111' } });
-    expect((posts(calls)[0].body as { connection_config: object }).connection_config).not.toHaveProperty('access_code');
+    expect(posts(calls)[0]!.body).toMatchObject({ connection_config: { ip_address: '192.168.7.20', serial_number: '01P00A111111111' } });
+    expect((posts(calls)[0]!.body as { connection_config: object }).connection_config).not.toHaveProperty('access_code');
     expect(within(rowOf('192.168.7.20')).getByRole('button', { name: 'Save 192.168.7.20' })).toBeTruthy();   // finish setup in place
   });
 
   it('an IP-conflict row starts unchecked, "All new" skips it, and "Edit <name>" moves the existing printer', async () => {
     const user = userEvent.setup();
-    const conflict = found({ ...BAMBU, ip_in_use_by: { printer_id: 7, name: 'A1-Bay4', model: 'A1' } });
+    const conflict = found({ ...BAMBU, ip_in_use_by: { printer_id: asPrinterId(7), name: 'A1-Bay4', model: 'A1' } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(conflict, ELEGOO('192.168.7.40')), 'GET /api/v1/printers/types': TYPES,
       'GET /api/v1/printers/7': saved(7, { connection_config: { ip_address: '192.168.7.20', access_code: 'secret' } }),
@@ -198,10 +199,10 @@ describe('DiscoverPrinters', () => {
 
     const row = rowOf('192.168.7.20');
     expect(within(row).getByRole('note').textContent).toMatch(/192.168.7.20 is already used by A1-Bay4 \(A1\) — the address may have changed/);
-    expect((within(row).getByLabelText('Select 192.168.7.20') as HTMLInputElement).checked).toBe(false);
+    expect((within(row).getByLabelText<HTMLInputElement>('Select 192.168.7.20')).checked).toBe(false);
     await user.click(screen.getByRole('button', { name: 'None' }));
     await user.click(screen.getByRole('button', { name: 'All new' }));
-    expect((within(row).getByLabelText('Select 192.168.7.20') as HTMLInputElement).checked).toBe(false);
+    expect((within(row).getByLabelText<HTMLInputElement>('Select 192.168.7.20')).checked).toBe(false);
     expect(screen.getByRole('button', { name: 'Add 1 printer' })).toBeTruthy();
 
     await user.click(within(row).getByRole('button', { name: 'Edit A1-Bay4' }));
@@ -219,7 +220,7 @@ describe('DiscoverPrinters', () => {
   it('saving an already-added printer with nothing changed tests it as it is instead', async () => {
     const user = userEvent.setup();
     const added = found({ ...BAMBU, already_added: true,
-      added_printer: { printer_id: 5, name: 'Bay 2', configured: false, config_error: "Couldn't reach 192.168.7.20:8883" } });
+      added_printer: { printer_id: asPrinterId(5), name: 'Bay 2', configured: false, config_error: "Couldn't reach 192.168.7.20:8883" } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(added), 'GET /api/v1/printers/types': TYPES,
       'GET /api/v1/printers/5': saved(5, { connection_config: { ip_address: '192.168.7.20', serial_number: '01P00A111111111', access_code: 'X' } }),
@@ -238,7 +239,7 @@ describe('DiscoverPrinters', () => {
   it('an already-added printer sits in its own section and edits the saved printer by PATCH', async () => {
     const user = userEvent.setup();
     const added = found({ ...BAMBU, already_added: true,
-      added_printer: { printer_id: 5, name: 'Bay 2', configured: false, config_error: 'Missing Access Code' } });
+      added_printer: { printer_id: asPrinterId(5), name: 'Bay 2', configured: false, config_error: 'Missing Access Code' } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(added), 'GET /api/v1/printers/types': TYPES,
       'GET /api/v1/printers/5': () => calls.some(x => x.method === 'PATCH') ? saved(5)
@@ -274,7 +275,7 @@ describe('DiscoverPrinters', () => {
     expect(within(row).getByRole('button', { name: 'Add 192.168.7.20' })).toBeDisabled();
     expect(within(row).getByTestId('row-status').textContent).toBe('Missing model');
     expect(screen.getByText(/Choose a model for 192.168.7.20/)).toBeTruthy();
-    const model = within(row).getByLabelText('Model for 192.168.7.20') as HTMLInputElement;
+    const model = within(row).getByLabelText<HTMLInputElement>('Model for 192.168.7.20');
     expect([...document.querySelectorAll(`#${model.getAttribute('list')} option`)].map(o => (o as HTMLOptionElement).value))
       .toEqual(['Bambu Lab P1S', 'Bambu Lab A1']);                                          // only the plugin that found it
     await user.type(model, 'Bambu Lab A1');
@@ -340,6 +341,6 @@ describe('DiscoverPrinters', () => {
 
     render(<DiscoverPrinters />);
     await user.click(screen.getByRole('button', { name: /scan network/i }));
-    expect((screen.getByLabelText('Network ranges') as HTMLInputElement).value).toBe('192.168.7.0/24');
+    expect((screen.getByLabelText<HTMLInputElement>('Network ranges')).value).toBe('192.168.7.0/24');
   });
 });

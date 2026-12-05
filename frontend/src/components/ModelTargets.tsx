@@ -1,6 +1,7 @@
 import type { ApiPrinter } from '../api/printers';
 import type { ModelTargetInput, PrinterConfigInput } from '../api/queue';
 import type { PerPrinterCfg } from './PerPrinterConfig';
+import { asPrinterId } from '../api/ids';
 
 // Group selections ride in the same selection list as specific printers (`<printer id>`): "any printer of this model" is
 // `model:<model uuid>` (a printer's make/model is its registry model, BIZ-294) and "any printer at all" is `any` (BIZ-357).
@@ -57,7 +58,7 @@ export function buildEligibility(
   const printer_configs: PrinterConfigInput[] = [];
   const model_targets: ModelTargetInput[] = [];
   for (const key of selected) {
-    const pp = perPrinter[key];
+    const pp = perPrinter[key]!;
     // null = undefined = matches anything; a type always carries a subtype (the editor guarantees it, the server enforces it).
     const ask = {
       print_profile: pp.printProfile ?? '',   // gcode jobs have none
@@ -71,7 +72,7 @@ export function buildEligibility(
       model_targets.push({ model_uuid: modelUuidOf(key), ...ask });
     } else {
       printer_configs.push({
-        printer_id: Number(key), ...ask,
+        printer_id: asPrinterId(Number(key)), ...ask,
         tool_index: pp.toolIndex ?? null,
         filament_map: pp.filamentMap ?? null,
       });

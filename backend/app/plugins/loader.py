@@ -15,6 +15,7 @@ from pathlib import Path
 from . import PluginError, bundled_ids, register_plugin
 from .package import check_matches, entry_file_exists, read_toml
 from .manifest import ID_RE
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger("app")
 
@@ -22,6 +23,7 @@ logger = logging.getLogger("app")
 @dataclass
 class LoadReport:
     loaded: dict[str, str] = field(default_factory=dict)       # id -> version now running
+    at_boot: dict[str, str] = field(default_factory=dict)      # id -> version installed at boot (loaded or failed): GH #262
     errors: dict[str, str] = field(default_factory=dict)       # id -> why it did not load
     removed: list[str] = field(default_factory=list)           # ids whose code was deleted (pending_removal)
 
@@ -95,6 +97,7 @@ def load_installed(plugins_dir: Path, db_path: Path) -> LoadReport:
                 shutil.rmtree(plugins_dir / plugin_id, ignore_errors=True)
             report.removed.append(plugin_id)
             continue
+        report.at_boot[plugin_id] = version
         try:
             _load_one(plugins_dir, plugin_id, version, reserved)
             report.loaded[plugin_id] = version
@@ -104,7 +107,7 @@ def load_installed(plugins_dir: Path, db_path: Path) -> LoadReport:
     return report
 
 
-async def reconcile(session_factory, report: LoadReport, migration_errors: dict[str, str]) -> None:
+async def reconcile(session_factory: async_sessionmaker[AsyncSession], report: LoadReport, migration_errors: dict[str, str]) -> None:
     """After migrations: record each installed plugin's outcome (active / error), and drop the rows of removed ones."""
     from sqlalchemy import select
     from ..models import InstalledPlugin

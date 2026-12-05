@@ -14,15 +14,15 @@ afterEach(() => {
 
 describe('App - public share route', () => {
   it('renders the shared project page at /share/:token without going through AuthGate', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (typeof url === 'string' && url.includes('/api/v1/public/projects/')) {
-        return new Response(JSON.stringify({
-          name: 'Public Project', customer: '', due_date: null, on_hold: false,
+        return Promise.resolve(new Response(JSON.stringify({
+          name: 'Public Project', due_date: null, on_hold: false,
           items: [], parts: [], links: [], jobs_total: 0, jobs_complete: 0,
           estimate_seconds_remaining: null, updated_at: '2026-09-06T00:00:00Z',
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      return new Response('{}', { status: 200 });
+      return Promise.resolve(new Response('{}', { status: 200 }));
     }));
 
     window.history.pushState({}, '', '/share/some-token');

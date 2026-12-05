@@ -18,8 +18,8 @@ describe('AuthGate', () => {
   });
 
   it('lets a local-network device in without a key and never mints one', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 }))));
 
     const { AuthGate } = await import('./AuthGate');
     render(<AuthGate><div>protected content</div></AuthGate>);
@@ -31,8 +31,8 @@ describe('AuthGate', () => {
   });
 
   it('shows the sign-in form to a signed-out visitor', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }))));
 
     const { AuthGate } = await import('./AuthGate');
     render(<AuthGate><div>protected content</div></AuthGate>);
@@ -45,10 +45,10 @@ describe('AuthGate', () => {
   });
 
   it('signs in as admin and stores the session key', async () => {
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
       if (url === '/api/v1/auth/login')
-        return new Response(JSON.stringify({ key: 'thm_admin_session', customer: null, admin: true }), { status: 200 });
-      return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ key: 'thm_admin_session', customer: null, admin: true }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -68,10 +68,10 @@ describe('AuthGate', () => {
   });
 
   it('sign-in: a throttled login shows the server reason, not "unreachable"', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url === '/api/v1/auth/login')
-        return new Response(JSON.stringify({ detail: 'Too many failed sign-ins; try again later' }), { status: 429 });
-      return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'Too many failed sign-ins; try again later' }), { status: 429 }));
+      return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -88,12 +88,12 @@ describe('AuthGate', () => {
   });
 
   it('admin recovery: requests a log code, then sets a new password', async () => {
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
       if (url === '/api/v1/auth/recover')
-        return new Response(JSON.stringify({ detail: 'ok' }), { status: 202 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'ok' }), { status: 202 }));
       if (url === '/api/v1/auth/recover/confirm')
-        return new Response(JSON.stringify({ detail: 'ok' }), { status: 200 });
-      return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'ok' }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -111,16 +111,16 @@ describe('AuthGate', () => {
     await user.click(screen.getByRole('button', { name: /set admin password/i }));
 
     await waitFor(() => expect(screen.getByText(/Admin password set/i)).toBeTruthy());
-    expect((screen.getByPlaceholderText('Email or username') as HTMLInputElement).value).toBe('admin');
+    expect((screen.getByPlaceholderText<HTMLInputElement>('Email or username')).value).toBe('admin');
     const [, init] = fetchMock.mock.calls.find(([u]) => u === '/api/v1/auth/recover/confirm')! as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({ code: 'ABCDE-FGHJK', password: 'newpw' });
   });
 
   it('admin recovery: shows an error for a wrong or expired code', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url === '/api/v1/auth/recover/confirm')
-        return new Response(JSON.stringify({ detail: 'Invalid or expired recovery code' }), { status: 400 });
-      return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'Invalid or expired recovery code' }), { status: 400 }));
+      return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -137,10 +137,10 @@ describe('AuthGate', () => {
   });
 
   it('admin recovery: shows the server reason for a rejected password, not "unreachable"', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url === '/api/v1/auth/recover/confirm')
-        return new Response(JSON.stringify({ detail: 'Admin password must be at least 8 characters' }), { status: 422 });
-      return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'Admin password must be at least 8 characters' }), { status: 422 }));
+      return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -162,9 +162,9 @@ describe('AuthGate', () => {
     [502, '<html>bad gateway</html>', 'Server unreachable'],
     [422, JSON.stringify({ detail: [{ msg: 'field required' }] }), 'Request failed (422)'],
   ])('admin recovery: a %i without a string detail falls back by status', async (status, body, shown) => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/v1/auth/recover/confirm') return new Response(body, { status });
-      return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url === '/api/v1/auth/recover/confirm') return Promise.resolve(new Response(body, { status }));
+      return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -181,8 +181,8 @@ describe('AuthGate', () => {
   });
 
   it('shows the manual-entry form when the session check fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ detail: 'Missing or invalid API key' }), { status: 401 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Missing or invalid API key' }), { status: 401 }))));
 
     const { AuthGate } = await import('./AuthGate');
     render(<AuthGate><div>protected content</div></AuthGate>);
@@ -193,13 +193,13 @@ describe('AuthGate', () => {
   });
 
   it('accepts a valid key (200) via manual entry', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, _opts?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn((url: string, _opts?: RequestInit) => {
       // signed-out visitor → sign-in / key form
       if (url === '/api/v1/auth/me') {
-        return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
       }
       // manual key validation succeeds
-      return new Response(JSON.stringify({ id: 1 }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ id: 1 }), { status: 200 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -222,18 +222,18 @@ describe('AuthGate', () => {
     await waitFor(() => expect(screen.getByText('protected content')).toBeTruthy());
     expect(getApiKey()).toBe('thm_test_valid_key');
     // Validated with the header the backend actually reads.
-    const call = (fetch as any).mock.calls.find(([u]: [string]) => u === '/api/v1/api-keys');
-    expect(new Headers(call[1].headers).get('X-Api-Key')).toBe('thm_test_valid_key');
+    const call = vi.mocked(fetch).mock.calls.find(([u]) => u === '/api/v1/api-keys');
+    expect(new Headers(call![1]!.headers).get('X-Api-Key')).toBe('thm_test_valid_key');
   });
 
   it('accepts a valid key (403) via manual entry', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, _opts?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn((url: string, _opts?: RequestInit) => {
       // signed-out visitor → sign-in / key form
       if (url === '/api/v1/auth/me') {
-        return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
       }
       // 403: valid key, lacks apikeys:read scope
-      return new Response(JSON.stringify({}), { status: 403 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 403 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -255,13 +255,13 @@ describe('AuthGate', () => {
   });
 
   it('rejects invalid key (401) and shows error', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, _opts?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn((url: string, _opts?: RequestInit) => {
       // signed-out visitor → sign-in / key form
       if (url === '/api/v1/auth/me') {
-        return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
       }
       // Invalid key
-      return new Response(JSON.stringify({ detail: 'Unauthorized' }), { status: 401 });
+      return Promise.resolve(new Response(JSON.stringify({ detail: 'Unauthorized' }), { status: 401 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -287,13 +287,13 @@ describe('AuthGate', () => {
   });
 
   it('shows server error on network failure', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, _opts?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn((url: string, _opts?: RequestInit) => {
       // signed-out visitor → sign-in / key form
       if (url === '/api/v1/auth/me') {
-        return new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ local: false, role: null, customer: null }), { status: 200 }));
       }
       // Server error
-      return new Response(JSON.stringify({}), { status: 500 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 500 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -316,8 +316,8 @@ describe('AuthGate', () => {
   });
 
   it('session-check 500 shows error message and retry button', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ detail: 'Internal error' }), { status: 500 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Internal error' }), { status: 500 }))));
 
     const { AuthGate } = await import('./AuthGate');
     render(<AuthGate><div>protected content</div></AuthGate>);
@@ -328,14 +328,14 @@ describe('AuthGate', () => {
 
   it('clicking retry re-checks the session', async () => {
     let callCount = 0;
-    vi.stubGlobal('fetch', vi.fn(async () => {
+    vi.stubGlobal('fetch', vi.fn(() => {
       callCount++;
       // First two calls (network error, then retry) fail
       if (callCount <= 2) {
-        return new Response(JSON.stringify({ detail: 'Server error' }), { status: 500 });
+        return Promise.resolve(new Response(JSON.stringify({ detail: 'Server error' }), { status: 500 }));
       }
       // Third call succeeds (local-network admin)
-      return new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 }));
     }));
 
     const { AuthGate } = await import('./AuthGate');
@@ -366,8 +366,8 @@ describe('AuthGate', () => {
   });
 
   it('shows forbidden toast when apiFetch gets 403 from authenticated call', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 }))));
 
     const { AuthGate } = await import('./AuthGate');
     render(<AuthGate><div>protected content</div></AuthGate>);
@@ -376,8 +376,8 @@ describe('AuthGate', () => {
     await waitFor(() => expect(screen.getByText('protected content')).toBeTruthy());
 
     // Now simulate a 403 from apiFetch by changing fetch mock
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ detail: 'Missing files:write scope' }), { status: 403 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Missing files:write scope' }), { status: 403 }))));
 
     // Call apiFetch to trigger the forbiddenHandler
     const { apiFetch } = await import('../api/client');
@@ -388,8 +388,8 @@ describe('AuthGate', () => {
   });
 
   it('shows forbidden toast with generic message on 403 without detail', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ local: true, role: 'admin', customer: null }), { status: 200 }))));
 
     const { AuthGate } = await import('./AuthGate');
     render(<AuthGate><div>protected content</div></AuthGate>);
@@ -397,8 +397,8 @@ describe('AuthGate', () => {
     await waitFor(() => expect(screen.getByText('protected content')).toBeTruthy());
 
     // Mock 403 without detail
-    vi.stubGlobal('fetch', vi.fn(async () =>
-      new Response(JSON.stringify({}), { status: 403 })));
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 403 }))));
 
     const { apiFetch } = await import('../api/client');
     await apiFetch('/api/test');

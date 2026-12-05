@@ -4,12 +4,13 @@
 import type { InvMaterial } from '../api/inventory';
 import type { LoadedFilament } from '../api/printers';
 
-export interface FilamentAsk {
+// A `type`, not an `interface`: an interface has no implicit index signature, so it can't be sent as a generated `{ [key: string]: unknown }` body field.
+export type FilamentAsk = {
   filament_manufacturer: string | null;
   filament_type: string | null;
   filament_subtype: string | null;   // "any" is the wildcard (a real value, never "undefined"); plain filament is "standard"
   filament_color: string | null;
-}
+};
 
 export const NO_ASK: FilamentAsk = { filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null };
 export const ANY = 'any';
@@ -37,7 +38,7 @@ export function splitType(raw: string | null | undefined): { type: string | null
   if (!text) return { type: null, subtype: null };
   let base: string, suffix: string;
   if (text.endsWith('+')) { base = text.slice(0, -1).trim(); suffix = '+'; }
-  else { const m = text.split(/[\s_/-]+/); base = m[0]; suffix = m.slice(1).join(' ').trim(); }
+  else { const m = text.split(/[\s_/-]+/); base = m[0]!; suffix = m.slice(1).join(' ').trim(); }
   if (!base) return { type: text, subtype: STANDARD };
   if (!suffix) return { type: base, subtype: STANDARD };
   if (BASE_TYPES.has(base.toLowerCase()) && BASE_TYPES.has(suffix.toLowerCase())) return { type: text, subtype: STANDARD };   // a blend (PC-ABS) is one type

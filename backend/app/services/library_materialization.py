@@ -13,11 +13,15 @@ from sqlalchemy import select
 
 from .. import config
 from ..models import LibraryCatalogEntry, LibrarySourceRevision, UploadedFile
-from ..plugins.capabilities.library_source import LIBRARY_SOURCE, SourceDownload
-from .artifact_store import PART_SUFFIX, ArtifactNotFound, validate_key
+from ..plugins.capabilities.library_source import LIBRARY_SOURCE, SourceDownload, LibrarySource, SourceFile
+from .artifact_store import PART_SUFFIX, ArtifactNotFound, validate_key, ArtifactStore, ArtifactInfo
 from .library_catalog import CatalogSyncError, _lease, _renew, _validate
 from .library_scanner import LibraryScanner, folder_of
 from .library_store import get_filecache_store, get_library_store
+from typing import Any
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from ..plugins.host import PluginHost
+from collections.abc import Awaitable, Callable
 
 MAX_BYTES = 512 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 600
@@ -31,7 +35,7 @@ class CatalogEntryNotFound(MaterializationError):
     pass
 
 
-async def _io(fn, *args, **kwargs):
+async def _io(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     # Do not close/delete a file while a canceled worker is still writing it.
     task = asyncio.create_task(asyncio.to_thread(fn, *args, **kwargs))
     try:
@@ -41,7 +45,7 @@ async def _io(fn, *args, **kwargs):
         raise
 
 
-def _matches_download(store, key, info):
+def _matches_download(store: ArtifactStore, key: str, info: ArtifactInfo) -> bool:
     try:
         return store.stat(key).size == info.size and store.sha256(key) == info.sha256
     except ArtifactNotFound:
@@ -50,7 +54,7 @@ def _matches_download(store, key, info):
         )
 
 
-async def _cached(factory, entry_id, store):
+async def _cached(factory: async_sessionmaker[AsyncSession], entry_id: str, store: ArtifactStore) -> int | None:
     async with factory() as session:
         entry = await session.get(LibraryCatalogEntry, entry_id)
         if entry is None:
@@ -69,7 +73,7 @@ async def _cached(factory, entry_id, store):
     return None
 
 
-async def _remote(factory, host, provider, owner, fn):
+async def _remote(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str, owner: str, fn: Callable[[LibrarySource], Awaitable[Any]]) -> Any:
     from . import library_catalog
 
     task = asyncio.create_task(
@@ -94,7 +98,7 @@ async def _remote(factory, host, provider, owner, fn):
             await asyncio.gather(task, return_exceptions=True)
 
 
-async def materialize(factory, host, entry_id: str, *, max_bytes=MAX_BYTES):
+async def materialize(factory: async_sessionmaker[AsyncSession], host: PluginHost, entry_id: str, *, max_bytes: int = MAX_BYTES) -> dict[str, Any]:
     store = get_library_store()
     async with factory() as session:
         entry = await session.get(LibraryCatalogEntry, entry_id)
@@ -133,13 +137,13 @@ async def materialize(factory, host, entry_id: str, *, max_bytes=MAX_BYTES):
 
 
 async def _materialize(
-    factory, host, entry_id, provider, source_id, source_url, owner, store, max_bytes
-):
+    factory: async_sessionmaker[AsyncSession], host: PluginHost, entry_id: str, provider: str, source_id: str, source_url: str, owner: str, store: ArtifactStore, max_bytes: int
+) -> dict[str, Any]:
     scratch = f".source-{uuid4().hex}{PART_SUFFIX}"
     key, keep = None, False
     try:
 
-        async def download(source):
+        async def download(source: LibrarySource) -> tuple[SourceFile, str | None, ArtifactInfo | None]:
             descriptor = await source.describe(source_id)
             _validate(descriptor)
             if descriptor.revision is not None and (
@@ -263,7 +267,7 @@ async def _materialize(
                     and await _io(_matches_download, store, file.relative_path, info)
                 ):
                     entry = await session.get(LibraryCatalogEntry, entry_id)
-                    entry.cached_file_id, entry.descriptor, entry.missing = (
+                    entry.cached_file_id, entry.descriptor, entry.missing = (  # pyright: ignore[reportOptionalMemberAccess] -- the entry was just read in this task
                         file.id,
                         snapshot,
                         False,
@@ -303,7 +307,7 @@ async def _materialize(
                 )
             )
             entry = await session.get(LibraryCatalogEntry, entry_id)
-            entry.cached_file_id, entry.descriptor, entry.missing = (
+            entry.cached_file_id, entry.descriptor, entry.missing = (  # pyright: ignore[reportOptionalMemberAccess] -- the entry was just read in this task
                 file.id,
                 snapshot,
                 False,

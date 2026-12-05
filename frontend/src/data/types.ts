@@ -1,3 +1,4 @@
+import type { Refine, Schemas } from '../api/schemaTypes';
 export interface Material {
   name: string;
   type: string;
@@ -40,6 +41,8 @@ export interface Printer {
   queueOn: boolean;
   /** Why Themis switched the queue off by itself (e.g. failed prints in a row); null when a person did or it is on. */
   queuePausedReason?: string | null;
+  scheduleId?: number | null;           // BIZ-403: availability schedule (Settings → Schedules)
+  schedulePaused?: boolean;             // queue switched off by hand: the schedule waits for Resume
   /** BIZ-369: false until a connection confirms its setup; such a printer takes no work. Absent = configured. */
   configured?: boolean;
   /** Why setup is incomplete (last test failure / missing field). */
@@ -166,44 +169,14 @@ export type StatusKey =
   | 'paused' | 'error' | 'offline' | 'idle' | 'ready' | 'complete'
   | 'hold' | 'in_progress' | 'partial' | 'blocked' | 'failed' | 'cancelled';
 
-export interface LibraryFile {
-  id: number;
-  original_filename: string;
-  relative_path: string;
-  folder: string;
-  size_bytes: number;
-  plate_count: number;
-  uploaded_at: string;
-  missing: boolean;
-  tags: { id: number; name: string; color: string; category: string }[];
-  thumbnail_url: string | null;
-  plate_thumbnails: { plate_number: number; thumbnail_url: string }[];
-  /** 3mf / stl = sliceable model; gcode / gcode_3mf = pre-sliced (BIZ-190). */
-  kind: 'stl' | '3mf' | 'gcode' | 'gcode_3mf';
-  /** Slicing cache: how many cached versions this model has (BIZ-196). */
-  sliced_version_count: number;
-  /** Slicing cache: set when this file IS a cached version of a model. */
+// The cached version's `filament_presets` is JSON in the OpenAPI schema, so it is narrowed here.
+/** `kind`: 3mf / stl = sliceable model; gcode / gcode_3mf = pre-sliced (BIZ-190). `sliced_version_count`: how many cached versions this model has (BIZ-196).
+ *  `sliced_version`: set when this file IS a cached version of a model. `eligibility` (pre-sliced G-code only, BIZ-263): `known` false =
+ *  legacy/unknown machine eligibility; `model_uuids` = printer models it may be sent to (registry ids); null for model files. */
+export type LibraryFile = Refine<Schemas['LibraryFileOut'], {
   sliced_version: SlicedVersionSummary | null;
-  /** Pre-sliced G-code only (BIZ-263): `known` false = legacy/unknown machine eligibility; `model_uuids` = printer models it may be
-   *  sent to (registry ids). Null for model files, which the slicer targets at the printer. */
-  eligibility: { known: boolean; model_uuids: string[] } | null;
-}
+}>;
 
-export interface SlicedVersionSummary {
-  id: number;
-  source_file_id: number | null;
-  source_filename: string | null;
-  plate_number: number;
-  machine_preset: string;
-  process_preset: string;
-  filament_presets: string[];
-  filament_type: string;
-  filament_color: string;
-}
+export type SlicedVersionSummary = Refine<Schemas['SlicedVersionSummaryOut'], { filament_presets: string[] }>;
 
-export interface FolderNode {
-  name: string;
-  path: string;
-  count: number;
-  children: Record<string, FolderNode>;
-}
+export type FolderNode = Schemas['FolderNodeOut'];

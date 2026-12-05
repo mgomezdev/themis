@@ -192,7 +192,7 @@ async def test_a_printer_skipped_by_the_claim_loop_still_has_its_model_targets_m
     async with session_factory() as s:
         s.add(PrinterModelRecord(id="m1", plugin_id="bambu", manufacturer_id="bambu", model_id="m1", display_name="M1"))
         s.add(Printer(topology=declared_topology(PA_CF), configured=True, id=1, name="P1", printer_type="bambu", connection_config={}, orca_printer_profiles=[], loaded_filaments=PA_CF,
-                      model_uuid="m1", quiet_start="00:00", quiet_end="23:59"))             # quiet hours: the claim loop skips it
+                      model_uuid="m1", queue_on=False))             # queue off: the claim loop skips it
         await s.commit()
     env.mgr.register_client(1, client())
     async with session_factory() as s:

@@ -7,6 +7,8 @@ import {
   listCustomers, createCustomer, getUnlinkedProjects, linkProjects, portalStatus,
   type CustomerListItem, type UnlinkedProject,
 } from '../api/customers';
+import type { CustomerId } from '../api/ids';
+import { asCustomerId } from '../api/ids';
 
 const EMPTY_FORM = { name: '', email: '', phone: '', company: '', password: '' };
 
@@ -35,7 +37,7 @@ function NewCustomerForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
   }
 
   return (
-    <form className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={submit}>
+    <form className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={e => void submit(e)}>
       <div style={{ fontSize: 14, fontWeight: 600 }}>New customer</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
         <label className="col gap-1"><span className="label">Name *</span>
@@ -68,7 +70,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
   unlinked: UnlinkedProject[]; customers: CustomerListItem[]; onLinked: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<Record<number, number | null>>(
+  const [choice, setChoice] = useState<Record<number, CustomerId | null>>(
     () => Object.fromEntries(unlinked.map(u => [u.project_id, u.suggested_customer_id])));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +114,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
                     <td>
                       <select className="select" aria-label={`Customer for ${u.project_name}`}
                               value={choice[u.project_id] ?? ''}
-                              onChange={e => setChoice({ ...choice, [u.project_id]: e.target.value ? Number(e.target.value) : null })}>
+                              onChange={e => setChoice({ ...choice, [u.project_id]: e.target.value ? asCustomerId(Number(e.target.value)) : null })}>
                         <option value="">Don’t link</option>
                         {customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
                       </select>
@@ -127,7 +129,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
           </div>
           {error && <div className="small text-err">{error}</div>}
           <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
-            <button className="btn primary sm" disabled={saving || selected.length === 0} onClick={link}>
+            <button className="btn primary sm" disabled={saving || selected.length === 0} onClick={() => void link()}>
               {saving ? 'Linking…' : `Link ${selected.length} project${selected.length !== 1 ? 's' : ''}`}
             </button>
           </div>

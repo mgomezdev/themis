@@ -18,6 +18,7 @@ export function StlFolderTree({
   return (
     <div>
       <button
+        className="model-picker-folder-button"
         onClick={() => { onSelect(node.path); if (childKeys.length) setOpen(o => !o); }}
         style={{
           width: '100%',
@@ -43,7 +44,7 @@ export function StlFolderTree({
         </span>
       </button>
       {open && childKeys.map(k => (
-        <StlFolderTree key={k} node={node.children[k]} depth={depth + 1}
+        <StlFolderTree key={k} node={node.children[k]!} depth={depth + 1}
                    selected={selected} onSelect={onSelect} />
       ))}
     </div>

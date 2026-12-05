@@ -1,17 +1,22 @@
 """Shared topology/dispatch synchronization and neutral validation."""
 import asyncio
+from weakref import WeakValueDictionary
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import Printer, JobPrinterConfig, Job
+from ..enums import JobStatus
+from ..ids import PrinterId
+from typing import Any
 
-_locks: dict[int, asyncio.Lock] = {}
+_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int], asyncio.Lock] = WeakValueDictionary()
 _refresh_generations: dict[int, int] = {}
 
 
 def lock_for(printer_id: int) -> asyncio.Lock:
-    return _locks.setdefault(printer_id, asyncio.Lock())
+    return _locks.setdefault((asyncio.get_running_loop(), printer_id), asyncio.Lock())
 
 
-async def check_device(session, printer_id: int):
+async def check_device(session: AsyncSession, printer_id: int) -> Printer:
     printer = await session.get(Printer, printer_id)
     if printer is None:
         raise ValueError('Printer was removed')
@@ -31,7 +36,7 @@ async def check_device(session, printer_id: int):
     return printer
 
 
-async def check_assignment(session, job_id: int, printer_id: int):
+async def check_assignment(session: AsyncSession, job_id: int, printer_id: int) -> Printer:
     printer = await check_device(session, printer_id)
     config = (await session.execute(select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id, JobPrinterConfig.printer_id == printer_id))).scalar_one_or_none()
     if config is None:
@@ -44,8 +49,9 @@ async def check_assignment(session, job_id: int, printer_id: int):
         if problem:
             raise ValueError(problem)
     job = await session.get(Job, job_id)
-    if job is None or job.status != 'uploading' or job.assigned_printer_id != printer_id:
+    if job is None or job.status != JobStatus.UPLOADING or job.assigned_printer_id != printer_id:
         raise ValueError('Print assignment was cancelled or changed')
+    return printer
 
 
 
@@ -53,7 +59,7 @@ class TopologyRefreshError(ValueError):
     pass
 
 
-async def refresh_device(session, printer_id, configuration=None):
+async def refresh_device(session: AsyncSession, printer_id: PrinterId, configuration: dict[str, Any] | None = None) -> dict[str, Any]:
     from .printer_manager import printer_manager
     from .queue_engine import queue_engine
     from ..plugins.printer_topology import PrinterTopology

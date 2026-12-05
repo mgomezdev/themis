@@ -16,7 +16,7 @@ import inspect
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Generic, Literal, TypeVar
+from typing import Any, Awaitable, Callable, Generic, Literal, TypeVar, cast
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -64,10 +64,13 @@ class ActivePlugin:
     features: frozenset[str]
 
 
+# serving | waiting (unmet requires) | error (could not build) | disabled | none_selected | no_provider | dormant (definer gone)
+CapabilityState = Literal["serving", "waiting", "error", "disabled", "none_selected", "no_provider", "dormant"]
+
+
 @dataclass(frozen=True)
 class CapabilityStatus:
-    # serving | waiting (unmet requires) | error (could not build) | disabled | none_selected | no_provider | dormant (definer gone)
-    state: Literal["serving", "waiting", "error", "disabled", "none_selected", "no_provider", "dormant"]
+    state: CapabilityState
     plugin_id: str | None = None
     waiting_on: tuple[str, ...] = ()
     error: str | None = None
@@ -208,7 +211,7 @@ class PluginHost:
         shipped = defaults_of(m.id).enabled
         return m.default_enabled if shipped is None else shipped
 
-    def effective_settings(self, plugin_id: str, saved: dict | None = None) -> dict:
+    def effective_settings(self, plugin_id: str, saved: dict[str, Any] | None = None) -> dict[str, Any]:
         """The non-secret settings the plugin runs with: saved (non-blank) > core override inputs > defaults.toml. Resolved here
         so a plugin sees one merged dict and never the environment."""
         saved = self._configs[plugin_id].settings if saved is None and plugin_id in self._configs else (saved or {})
@@ -296,6 +299,7 @@ class PluginHost:
 
     async def _rebuild(self, plugin_id: str) -> None:
         manifest, cfg = get_plugin(plugin_id), self._configs[plugin_id]
+        assert manifest is not None                     # only enabled (hence registered) plugins are rebuilt
         previous = self._instances.get(plugin_id)
         migration_error = plugin_migrations.failed.get(plugin_id)
         try:
@@ -345,9 +349,11 @@ class PluginHost:
         if self._unselectable(cap):
             return None                                       # routed/fan-out: one provider per resource (or all), not one overall
         pid = self._selections.get(cap)
-        m = get_plugin(pid) if pid else None
+        if pid is None:
+            return None
+        m = get_plugin(pid)
         prov = m.provides.get(cap) if m else None
-        inst = self._instances.get(pid) if pid else None
+        inst = self._instances.get(pid)
         if m is None or prov is None or inst is None or cap not in capability_catalog() or not self._is_enabled(pid):
             return None
         if cap in self._rejected.get(pid, {}):
@@ -422,7 +428,7 @@ class PluginHost:
         cfg = self._configs.get(plugin_id)
         return dict(cfg.state) if cfg else {}
 
-    def settings(self, plugin_id: str) -> dict:
+    def settings(self, plugin_id: str) -> dict[str, Any]:
         """The plugin's stored non-secret settings (no model defaults applied)."""
         cfg = self._configs.get(plugin_id)
         return dict(cfg.settings) if cfg else {}
@@ -439,7 +445,7 @@ class PluginHost:
         messages built from a CallResult.exception or a failed connection test."""
         return self._redact(plugin_id, text, tuple(x for x in extra if x))
 
-    def build_candidate(self, plugin_id: str, settings: dict | None = None, secrets: dict | None = None) -> Any:
+    def build_candidate(self, plugin_id: str, settings: dict[str, Any] | None = None, secrets: dict[str, Any] | None = None) -> Any:
         """A throw-away provider instance for `plugin_id` built from the saved config overlaid with the given values
         (nothing is persisted; saved secrets never leave the host). Used to "test connection" before saving. Raises
         `PluginError` for an unknown plugin / invalid settings, and whatever the factory raises."""
@@ -464,7 +470,7 @@ class PluginHost:
             raise PluginError(self._describe(e)) from None
         return self._construct(manifest, model)
 
-    async def record_state(self, plugin_id: str, **patch) -> None:
+    async def record_state(self, plugin_id: str, **patch: object) -> None:
         """Merge keys into the plugin's persisted state (sync health, connection status...)."""
         await self._record(plugin_id, **patch)
 
@@ -505,7 +511,7 @@ class PluginHost:
         """What a selection UI may offer: the enabled, built providers that pass `eligible`."""
         return [pid for pid in self.active_providers(cap) if eligible(pid)]
 
-    async def call_choose(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R], *, preferred: str | None = None,
+    async def call_choose(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R | Awaitable[R]], *, preferred: str | None = None,
                           eligible: Callable[[str], bool] = lambda plugin_id: True,
                           timeout: float = DEFAULT_TIMEOUT_S) -> CallResult[R]:
         """`resolve` then `call_for`. A blocked resolution is `reason="inactive"` with the outcome in `error`."""
@@ -515,7 +521,7 @@ class PluginHost:
             return CallResult(False, error=f"{cap_id}: {r.outcome}" + (f" ({r.requested})" if r.requested else ""), reason="inactive")
         return await self.call_for(cap_id, r.plugin_id, fn, timeout=timeout)
 
-    async def fan_out(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R], *,
+    async def fan_out(self, cap: RoutedCapability[P] | str, fn: Callable[[P], R | Awaitable[R]], *,
                       timeout: float = DEFAULT_TIMEOUT_S, record: bool = True) -> dict[str, CallResult[R]]:
         """Deliver to every enabled provider of a fan-out capability concurrently. Each call is contained on its own, so a
         provider that fails or times out never blocks or fails the others. `record=False`: the caller records each provider's
@@ -542,7 +548,7 @@ class PluginHost:
                     out.append((m.id, sub))
         return out
 
-    def broken_subscriptions(self) -> list[dict]:
+    def broken_subscriptions(self) -> list[dict[str, Any]]:
         """Subscriptions of running plugins whose handler is missing or not `async` (reported to operators, never delivered to)."""
         out = []
         for m in registered_plugins():
@@ -553,7 +559,7 @@ class PluginHost:
                     if not inspect.iscoroutinefunction(getattr(inst, s.handler, None))]
         return out
 
-    async def deliver_event(self, plugin_id: str, handler: str, envelope: Any, *, timeout: float) -> CallResult:
+    async def deliver_event(self, plugin_id: str, handler: str, envelope: Any, *, timeout: float) -> CallResult[Any]:
         """Run one plugin's event handler with the same containment as any provider call (timeout, exceptions caught, redacted,
         recorded in the plugin's state). Never raises (except cancellation)."""
         inst = self._instances.get(plugin_id)
@@ -564,7 +570,7 @@ class PluginHost:
 
     # --- containment -------------------------------------------------------------------------------------------
 
-    async def call(self, cap: str, method: str, *args, timeout: float = DEFAULT_TIMEOUT_S, **kwargs) -> CallResult:
+    async def call(self, cap: str, method: str, *args: Any, timeout: float = DEFAULT_TIMEOUT_S, **kwargs: Any) -> CallResult:
         """Call `method` on the part of the active provider of `cap` that serves it. Never raises (except cancellation)."""
         active = self.active(cap)
         if active is None:
@@ -574,7 +580,7 @@ class PluginHost:
             return CallResult(False, error=f"{active.manifest.id} has no method {method!r}", reason="inactive")
         return await self._contained(active.manifest.id, active.instance, method, lambda: fn(*args, **kwargs), timeout)
 
-    async def call_for(self, cap: RoutedCapability[P] | str, plugin_id: str, fn: Callable[[P], R], *,
+    async def call_for(self, cap: RoutedCapability[P] | str, plugin_id: str, fn: Callable[[P], R | Awaitable[R]], *,
                        timeout: float = DEFAULT_TIMEOUT_S, record: bool = True) -> CallResult[R]:
         """Run `fn` against the routed capability `cap` as served by `plugin_id` (the provider bound to the resource).
 
@@ -589,7 +595,9 @@ class PluginHost:
 
         async def run() -> R:
             out = await asyncio.to_thread(fn, active.part)
-            return await out if inspect.isawaitable(out) else out
+            if inspect.isawaitable(out):         # TypeGuard[Awaitable[Any]] loses R, so state it
+                return await cast("Awaitable[R]", out)
+            return cast("R", out)
 
         return await self._contained(plugin_id, active.instance, cap_id, run, timeout, record=record)
 
@@ -618,7 +626,7 @@ class PluginHost:
             await self._record(plugin_id, last_error=message, last_error_at=_now())
         return CallResult(False, error=message, reason=reason, exception=exc)  # type: ignore[arg-type]
 
-    async def _record(self, plugin_id: str, **patch) -> None:
+    async def _record(self, plugin_id: str, **patch: object) -> None:
         """Persist state changes (DB first, then memory, under a lock so they cannot drift). Only writes when
         something changed: a healthy poll costs no DB write beyond the first success after an error."""
         async with self._state_lock:
@@ -692,7 +700,7 @@ class PluginHost:
                 return
             raise PluginError(f"unknown capability {cap!r}")
         if self._unselectable(cap):
-            raise PluginError(f"{cap} is {self._mode(cap).replace('_', '-')}: every enabled provider serves it; enable the plugin instead")
+            raise PluginError(f"{cap} is {(self._mode(cap) or '').replace('_', '-')}: every enabled provider serves it; enable the plugin instead")
         if plugin_id is not None:
             manifest = get_plugin(plugin_id)
             if manifest is None or cap not in manifest.provides:

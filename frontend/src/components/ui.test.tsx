@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { StatusPill, Progress, Card, Empty, Kv, VideoTile } from './ui';
+import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage } from './ui';
 import { Icons } from './icons';
 
 describe('StatusPill', () => {
@@ -128,5 +128,20 @@ describe('VideoTile', () => {
   it('leaves idle cameras alone when idle polling is disabled', () => {
     const { container } = render(<VideoTile printerId="42" status="idle" stream noSnapshotsWhileIdle />);
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+describe('PrinterImage', () => {
+  it('falls back to the printer icon when the image fails, and shows a new printer\'s image again', () => {
+    const { container, rerender } = render(<PrinterImage printerId="1" />);
+    fireEvent.error(container.querySelector('img')!);
+    expect(screen.getByTestId('printer-image-fallback')).toBeInTheDocument();
+
+    rerender(<PrinterImage printerId="1" />);                       // a re-render keeps the fallback
+    expect(screen.getByTestId('printer-image-fallback')).toBeInTheDocument();
+
+    rerender(<PrinterImage printerId="2" />);                       // another printer gets its own image
+    expect(screen.queryByTestId('printer-image-fallback')).toBeNull();
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('/api/v1/printers/2/image');
   });
 });

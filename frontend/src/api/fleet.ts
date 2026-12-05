@@ -1,46 +1,20 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
-import { apiFetch, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket } from './client';
+import { parseWsMessage } from './wsMessages';
+import type { Refine, Schemas } from './schemaTypes';
 import { UNKNOWN_COLOR } from '../data/helpers';
 
-export interface FleetPrinter {
-  id: number;
-  name: string;
-  printer_type: string;
-  plugin_id: string | null;
-  dormant?: boolean;                    // its plugin is disabled or removed
-  dormant_reason?: string | null;
-  enabled: boolean;
-  queue_on: boolean;
-  queue_paused_reason?: string | null;  // why Themis switched the queue off by itself
-  configured?: boolean;                 // BIZ-369: a connection confirmed its setup (only configured printers take work)
-  config_error?: string | null;         // why not: last test failure / missing field
-  connected: boolean;
-  awaiting_plate_clear: boolean;
-  no_snapshots_while_idle: boolean;
+// `loaded_filaments` and `temperatures` are free-form in the OpenAPI schema, so they are narrowed here.
+export type FleetPrinter = Refine<Schemas['FleetPrinterOut'], {
   loaded_filaments: LoadedFilament[];
-  state: string;
-  progress: number;
-  remaining_time: number;
-  layer_num: number | null;
-  total_layers: number | null;
-  temperatures: {
+  temperatures?: {
     nozzle?: number; bed?: number; chamber?: number;
     nozzle_target?: number; bed_target?: number; chamber_target?: number;
     extruders?: { index: number; temp: number; target: number }[];
-  };
-  capabilities: Record<string, boolean>;
-  current_print: string | null;
-  fan_model: number;
-  fan_aux: number;
-  fan_box: number;
-  alarm_count?: number;                 // active, unacknowledged
-  alarm_severity?: 'info' | 'warning' | 'error' | 'fatal' | null;
-  waived_parts?: number;                // BIZ-365: parts it no longer gets
-  waiver_flag?: boolean;                // reached its flag threshold: wash the plate / do maintenance
-  waiver_stopped?: boolean;             // reached its stop threshold: takes no queue work
-}
+  } | null;
+}>;
 
 // A printer's badge and accent are derived from its type key, never looked up per vendor: shared UI names no plugin
 // (pluginIdGuard.test.ts), and a type added by a new plugin gets a stable colour and badge with no change here.
@@ -50,7 +24,7 @@ const ACCENTS = ['#22d3ee', '#3b82f6', '#a78bfa', '#34d399', '#fb923c', '#f472b6
 export function typeAccent(printerType: string): string {
   let h = 0;
   for (const ch of printerType) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return ACCENTS[h % ACCENTS.length];
+  return ACCENTS[h % ACCENTS.length]!;
 }
 
 /** Short badge for a type key: initials of a multi-word key (`acme_core_one` → ACO), else its first three letters. */
@@ -118,6 +92,8 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     bedTempTarget: p.temperatures?.bed_target ?? 0,
     queueOn: p.queue_on ?? true,
     queuePausedReason: p.queue_paused_reason ?? null,
+    scheduleId: p.schedule_id ?? null,
+    schedulePaused: p.schedule_paused ?? false,
     configured: p.configured ?? true,
     configError: p.config_error ?? null,
     awaitingPlateClear: p.awaiting_plate_clear ?? false,
@@ -131,9 +107,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
 }
 
 async function fetchFleetPrinters(): Promise<FleetPrinter[]> {
-  const resp = await apiFetch('/api/v1/fleet');
-  if (!resp.ok) throw new Error(`${resp.status}`);
-  return resp.json();
+  return makeRequest(e => new Error(`${e.status}`))<FleetPrinter[]>(api.GET('/api/v1/fleet'));
 }
 
 /** Live fleet in the API's own shape (raw temperatures + capability flags), kept fresh over the WebSocket. */
@@ -158,28 +132,30 @@ export function useFleetRaw(): [FleetPrinter[], () => void] {
     // After a reconnect, refetch: printer states pushed while the socket was down are gone.
     return openLiveSocket((e) => {
       try {
-        const msg = JSON.parse(e.data) as { type: string; data: FleetPrinter };
+        const msg = parseWsMessage(e);
+        if (!msg) return;
         if (msg.type === 'printer_topology') {
           refetch();
           return;
         }
-        if (msg.type === 'printer_configured') {
+        if (msg.type === 'printer_configured' && typeof msg.data.printer_id === 'number') {
           // a connection test finished or the first live connection confirmed the setup (BIZ-369)
-          const d = msg.data as unknown as { printer_id: number; configured: boolean; config_error: string | null };
+          const d = msg.data;
           setRaw(prev => prev.map(p => (p.id === d.printer_id ? { ...p, configured: d.configured, config_error: d.config_error } : p)));
           return;
         }
-        if (msg.type === 'printer_state' && typeof msg.data?.id === 'number') {
+        if (msg.type === 'printer_state' && typeof msg.data.id === 'number') {
           // A live frame is only vendor telemetry (no name, loaded_filaments, enabled…), so an unknown
           // printer can't be built from it: fetch the full row once instead of rendering the fragment.
-          if (!knownIds.current.has(msg.data.id)) {
-            if (!requested.has(msg.data.id)) {
-              requested.add(msg.data.id);
+          const live = msg.data;
+          if (!knownIds.current.has(live.id)) {
+            if (!requested.has(live.id)) {
+              requested.add(live.id);
               refetch();
             }
             return;
           }
-          setRaw(prev => prev.map(p => (p.id === msg.data.id ? { ...p, ...msg.data } : p)));
+          setRaw(prev => prev.map(p => (p.id === live.id ? { ...p, ...(live as Partial<FleetPrinter>) } : p)));
         }
       } catch {
         // ignore malformed frames

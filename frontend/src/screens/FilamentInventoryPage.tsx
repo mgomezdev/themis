@@ -47,7 +47,7 @@ export function FilamentInventoryPage() {
 
       <FieldRow label="Inventory provider" hint="The one source of spools and materials. Only the selected provider is used; switching never deletes the other's data.">
         <div className="col gap-2">
-          <select className="select" aria-label="Inventory provider" value={inventory.id ?? ''} onChange={e => choose(e.target.value)}>
+          <select className="select" aria-label="Inventory provider" value={inventory.id ?? ''} onChange={e => void choose(e.target.value)}>
             <option value="">None</option>
             {providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -57,7 +57,7 @@ export function FilamentInventoryPage() {
 
       {inventory.has(CAP.TRACKS_WEIGHT) && inventory.has(CAP.WRITE_WEIGHT) && (
         <FieldRow label="Deduct filament when a job completes" hint="Subtracts the grams a finished print used from its spool. If off, Themis reads weights but never changes them.">
-          {deduct !== null && <Toggle checked={deduct} onChange={toggleDeduct} />}
+          {deduct !== null && <Toggle checked={deduct} onChange={v => void toggleDeduct(v)} label="Deduct filament when a job completes" />}
         </FieldRow>
       )}
 

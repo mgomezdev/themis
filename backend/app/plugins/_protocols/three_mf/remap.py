@@ -75,7 +75,7 @@ def _patch_model_settings_extruder(model_settings: bytes, extruder_1based: int) 
     return ('<?xml version="1.0" encoding="UTF-8"?>\n' + body).encode("utf-8")
 
 
-def _patch_model_settings_filament_map(model_settings: bytes, mapping: dict) -> bytes:
+def _patch_model_settings_filament_map(model_settings: bytes, mapping: dict[int, int]) -> bytes:
     """Remap each <object>'s base extruder per the filament mapping.
 
     For each object's extruder value ``e`` (1-based filament):
@@ -110,7 +110,7 @@ def remap_3mf(
     prepared_3mf: str | Path,
     *,
     tool_index: int | None = None,
-    filament_map: list | None = None,
+    filament_map: list[dict[str, int]] | None = None,
 ) -> None:
     """Apply tool routing to an already-built prepared 3MF in-place.
 
@@ -162,10 +162,13 @@ def remap_3mf(
                 _patch_model_settings_filament_map(src_ms, mapping)
                 if src_ms
                 else _model_settings_with_extruder(
-                    _object_ids_from_model(model_xml) or ["1"], 1
+                    # Absent settings mean every object is on logical filament 1,
+                    # so route that default through the map like the paint.
+                    _object_ids_from_model(model_xml) or ["1"], mapping.get(1, 0) + 1
                 )
             )
         else:
+            assert tool_index is not None       # guarded above: no tool_index and no filament_map raised
             ext = tool_index + 1
             ms = (
                 _patch_model_settings_extruder(src_ms, ext)

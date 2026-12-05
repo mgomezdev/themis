@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Literal, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -11,11 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Project, ProjectPayment
+from ..schemas.common import DeletedOut
+from ..schemas.literals import PaymentMethod
+from ..schemas.payments import PaymentOut
 from ...services.payments import adopt_manual_amount, payment_dict, sync_project_totals
+from ...ids import PaymentId, ProjectId
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/payments", tags=["payments"])
 
-Method = Literal["cash", "card", "bank_transfer", "check", "other"]
+Method = PaymentMethod
 
 
 def _today() -> date:
@@ -50,24 +54,25 @@ class PaymentPatch(BaseModel):
     note: Optional[str] = Field(default=None, max_length=500)
 
 
-async def _project_or_404(project_id: int, session: AsyncSession) -> Project:
+async def _project_or_404(project_id: ProjectId, session: AsyncSession) -> Project:
     proj = await session.get(Project, project_id)
     if proj is None:
         raise HTTPException(404, "Project not found")
     return proj
 
 
-async def _payment_or_404(project_id: int, payment_id: int, session: AsyncSession) -> ProjectPayment:
+async def _payment_or_404(project_id: ProjectId, payment_id: PaymentId, session: AsyncSession) -> ProjectPayment:
     pay = await session.get(ProjectPayment, payment_id)
     if pay is None or pay.project_id != project_id:
         raise HTTPException(404, f"Payment {payment_id} not found in project {project_id}")
     return pay
 
 
-@router.get("", summary="List project payments (newest first)",
+@router.get("", summary="List project payments (newest first)", response_model=list[PaymentOut],
+            response_model_exclude_unset=True,
             responses={404: {"description": "Project not found"}},
             dependencies=[Depends(require_scope("projects:read"))])
-async def list_payments(project_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def list_payments(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _project_or_404(project_id, session)
     rows = (await session.execute(
         select(ProjectPayment).where(ProjectPayment.project_id == project_id)
@@ -76,10 +81,11 @@ async def list_payments(project_id: int, session: AsyncSession = Depends(get_ses
     return [payment_dict(p) for p in rows]
 
 
-@router.post("", status_code=201, summary="Record a payment",
+@router.post("", status_code=201, summary="Record a payment", response_model=PaymentOut,
+             response_model_exclude_unset=True,
              responses={404: {"description": "Project not found"}, 422: {"description": "Invalid payment"}},
              dependencies=[Depends(require_scope("projects:write"))])
-async def add_payment(project_id: int, body: PaymentCreate, session: AsyncSession = Depends(get_session)) -> dict:
+async def add_payment(project_id: ProjectId, body: PaymentCreate, session: AsyncSession = Depends(get_session)) -> dict:
     """Adds the payment and re-derives the project's amount paid and payment status."""
     proj = await _project_or_404(project_id, session)
     await adopt_manual_amount(session, proj)
@@ -97,10 +103,11 @@ async def add_payment(project_id: int, body: PaymentCreate, session: AsyncSessio
     return payment_dict(pay)
 
 
-@router.patch("/{payment_id}", summary="Edit a payment",
+@router.patch("/{payment_id}", summary="Edit a payment", response_model=PaymentOut,
+              response_model_exclude_unset=True,
               responses={404: {"description": "Project or payment not found"}},
               dependencies=[Depends(require_scope("projects:write"))])
-async def update_payment(project_id: int, payment_id: int, body: PaymentPatch,
+async def update_payment(project_id: ProjectId, payment_id: PaymentId, body: PaymentPatch,
                          session: AsyncSession = Depends(get_session)) -> dict:
     proj = await _project_or_404(project_id, session)
     pay = await _payment_or_404(project_id, payment_id, session)
@@ -119,10 +126,10 @@ async def update_payment(project_id: int, payment_id: int, body: PaymentPatch,
     return payment_dict(pay)
 
 
-@router.delete("/{payment_id}", summary="Delete a payment",
+@router.delete("/{payment_id}", summary="Delete a payment", response_model=DeletedOut,
                responses={404: {"description": "Project or payment not found"}},
                dependencies=[Depends(require_scope("projects:write"))])
-async def delete_payment(project_id: int, payment_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_payment(project_id: ProjectId, payment_id: PaymentId, session: AsyncSession = Depends(get_session)) -> dict:
     """Removes the payment and re-derives the project's totals. Deleting the last payment returns the
     project to unpaid / no amount (the legacy manual fields are then editable again)."""
     proj = await _project_or_404(project_id, session)

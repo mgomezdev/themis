@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { setJobProject, type ApiJob } from '../api/queue';
+import { setJobProject, type ApiJobOut } from '../api/queue';
 import { createProject, getProjects, type Project } from '../api/projects';
+import type { JobId, ProjectId } from '../api/ids';
+import { asProjectId } from '../api/ids';
 
 /** Show which project a job belongs to, and link it to an existing / new project or unlink it. */
 export function JobProjectControl({ jobId, projectId, projectName, onChanged }: {
-  jobId: number;
-  projectId: number | null | undefined;
+  jobId: JobId;
+  projectId: ProjectId | null | undefined;
   projectName?: string | null;
-  onChanged: (job: ApiJob) => void;
+  onChanged: (job: ApiJobOut) => void;
 }) {
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
@@ -17,9 +19,9 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const created = useRef<{ name: string; id: number } | null>(null);   // survives a failed link so a retry doesn't duplicate
+  const created = useRef<{ name: string; id: ProjectId } | null>(null);   // survives a failed link so a retry doesn't duplicate
 
-  async function run(action: () => Promise<ApiJob>) {
+  async function run(action: () => Promise<ApiJobOut>) {
     setBusy(true);
     setError('');
     try {
@@ -58,7 +60,7 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
           <button className="btn ghost sm min-0" onClick={() => navigate(`/projects/${projectId}`)}>
             {projectName ?? `Project #${projectId}`}
           </button>
-          <button className="btn ghost sm" disabled={busy} onClick={() => run(() => setJobProject(jobId, null))}>
+          <button className="btn ghost sm" disabled={busy} onClick={() => void run(() => setJobProject(jobId, null))}>
             Unlink
           </button>
         </div>
@@ -71,12 +73,12 @@ export function JobProjectControl({ jobId, projectId, projectName, onChanged }: 
             {(projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <button className="btn primary sm" disabled={busy || !choice}
-                  onClick={() => run(() => setJobProject(jobId, Number(choice)))}>
+                  onClick={() => void run(() => setJobProject(jobId, asProjectId(Number(choice))))}>
             Link
           </button>
           <input aria-label="New project name" placeholder="…or a new project name" value={newName}
                  onChange={e => setNewName(e.target.value)} />
-          <button className="btn sm" disabled={busy || !newName.trim()} onClick={createAndLink}>
+          <button className="btn sm" disabled={busy || !newName.trim()} onClick={() => void createAndLink()}>
             Create & link
           </button>
           <button className="btn ghost sm" onClick={() => setPicking(false)}>Cancel</button>

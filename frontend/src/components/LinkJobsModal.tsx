@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { listJobs, setJobProject, type ApiJob } from '../api/queue';
 import { useFiles } from '../api/files';
+import type { ProjectId } from '../api/ids';
 
 /** Pick existing jobs that belong to no project and attach them to `projectId`. */
 export function LinkJobsModal({ projectId, projectName, projectStage, onClose, onLinked }: {
-  projectId: number;
+  projectId: ProjectId;
   projectName: string;
   projectStage: string;
   onClose: () => void;
@@ -72,7 +73,7 @@ export function LinkJobsModal({ projectId, projectName, projectStage, onClose, o
                   )}
                 </div>
               </div>
-              <button className="btn sm" disabled={busyId !== null} onClick={() => link(job)}>
+              <button className="btn sm" disabled={busyId !== null} onClick={() => void link(job)}>
                 {busyId === job.id ? 'Linking…' : 'Link'}
               </button>
             </div>

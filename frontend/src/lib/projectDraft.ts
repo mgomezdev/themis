@@ -3,19 +3,20 @@
 import type { FilamentAsk } from './filamentAsk';
 import type { Project } from '../api/projects';
 import type { ItemKind, PackRule } from '../components/ItemSourcePicker';
+import type { CustomerId, FileId, GroupId, ProjectItemId } from '../api/ids';
 
 /** An item (a model source × quantity + filament ask) as edited before saving. `serverId` is set once it exists server-side. */
 export interface LocalItem extends FilamentAsk {
   localId: string;
-  serverId?: number;
-  file_id: number;
+  serverId?: ProjectItemId;
+  file_id: FileId;
   file_name: string;
   quantity: number;
   sort_order: number;
   kind: ItemKind;                 // BIZ-356: STL, a 3MF plate or object, or gcode
   source_ref: string | null;
   pack_rule: PackRule;
-  group_id: number | null;        // BIZ-363: its print group (null = the Default Group)
+  group_id: GroupId | null;      // BIZ-363: its print group (null = the Default Group)
 }
 
 export interface LocalLink {
@@ -47,7 +48,7 @@ export type OrderType = 'internal' | 'customer';
 export interface ProjectDraft {
   name: string;
   customer: string;
-  customerId: number | null;
+  customerId: CustomerId | null;
   orderType: OrderType;
   onHold: boolean;
   dueDate: string;
@@ -106,7 +107,7 @@ export function projectToDraft(p: LoadedProject): ProjectDraft {
     customerId,
     // A project linked to an account is a customer project, whatever its old type said —
     // otherwise an unrelated save would unlink it.
-    orderType: customerId != null ? 'customer' : ((p.order_type as OrderType) ?? 'internal'),
+    orderType: customerId != null ? 'customer' : (p.order_type ?? 'internal'),
     onHold: p.on_hold ?? false,
     dueDate: p.due_date ?? '',
     notes: p.notes ?? '',

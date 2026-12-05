@@ -1,0 +1,161 @@
+"""Fleet timeline forecast (BIZ-397): lanes, placement, unavailable time."""
+from datetime import datetime, timedelta, timezone
+
+from app.models import AvailabilitySchedule, Job, Printer, Project
+from app.services import forecast
+from tests.services.test_queue_ordering import seed
+
+UTC = timezone.utc
+NOW = datetime(2026, 12, 1, 7, 0, tzinfo=UTC)
+
+
+def _t(hhmm: str, day: int = 1) -> str:
+    h, m = map(int, hhmm.split(":"))
+    return datetime(2026, 12, day, h, m, tzinfo=UTC).isoformat()
+
+
+async def _edit(factory, model, id, **values):
+    async with factory() as s:
+        row = await s.get(model, id)
+        for k, v in values.items():
+            setattr(row, k, v)
+        await s.commit()
+
+
+async def _build(factory, live=None):
+    async with factory() as s:
+        return await forecast.build(s, NOW, live or (lambda pid: {"remaining_time": 0}))
+
+
+def _lane(out, pid):
+    return next(ln for ln in out["lanes"] if ln["printer_id"] == pid)
+
+
+async def test_jobs_fill_the_printer_that_can_start_them_soonest(session_factory):
+    a, b, c = await seed(session_factory, {1: {}, 2: {}}, [
+        {"position": 1.0, "printers": [1, 2]}, {"position": 2.0, "printers": [1, 2]}, {"position": 3.0, "printers": [1]}])
+    await _edit(session_factory, Job, a, estimate_seconds=7200)
+    await _edit(session_factory, Job, b, estimate_seconds=3600)
+    await _edit(session_factory, Job, c, estimate_seconds=1800)
+    out = await _build(session_factory)
+    one, two = _lane(out, 1)["items"], _lane(out, 2)["items"]
+    assert [(i["job_id"], i["start"], i["end"]) for i in one] == [(a, _t("07:00"), _t("09:00")), (c, _t("09:00"), _t("09:30"))]
+    assert [(i["job_id"], i["start"], i["end"]) for i in two] == [(b, _t("07:00"), _t("08:00"))]
+    assert all(i["draggable"] and not i["estimated"] for i in one + two)
+
+
+async def test_a_job_without_an_estimate_gets_a_placeholder_marked_estimated(session_factory):
+    (j,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    (item,) = _lane(await _build(session_factory), 1)["items"]
+    assert (item["job_id"], item["end"], item["estimated"]) == (j, _t("08:00"), True)
+
+
+async def test_the_printing_job_holds_its_lane_for_its_remaining_time_and_is_not_draggable(session_factory):
+    p, q = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, p, status="printing", assigned_printer_id=1, queue_position=None)
+    await _edit(session_factory, Job, q, estimate_seconds=600)
+    items = _lane(await _build(session_factory, lambda pid: {"remaining_time": 30}), 1)["items"]
+    assert [(i["job_id"], i["end"], i["draggable"]) for i in items] == [(p, _t("07:30"), False), (q, _t("07:40"), True)]
+
+
+async def test_off_schedule_time_is_unavailable_and_a_start_waits_for_the_window(session_factory):
+    (j,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    async with session_factory() as s:
+        s.add(AvailabilitySchedule(id=1, name="Day", start_time="08:00", end_time="18:00", created_at="t"))
+        await s.commit()
+    await _edit(session_factory, Printer, 1, schedule_id=1, queue_on=False, queue_paused_reason="Off schedule: Day")
+    lane = _lane(await _build(session_factory), 1)
+    assert lane["unavailable"][:2] == [{"start": _t("07:00"), "end": _t("08:00"), "reason": "Off schedule: Day"},
+                                       {"start": _t("18:00"), "end": _t("08:00", 2), "reason": "Off schedule: Day"}]
+    assert lane["items"][0]["start"] == _t("08:00")
+
+
+async def test_a_queue_switched_off_by_hand_takes_nothing(session_factory):
+    (j,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Printer, 1, queue_on=False)
+    out = await _build(session_factory)
+    assert _lane(out, 1)["items"] == [] and _lane(out, 1)["unavailable"][0]["reason"] == "Queue switched off"
+    assert [u["job_id"] for u in out["unplaced"]] == [j]
+
+
+async def test_a_planned_job_goes_to_its_planned_printer(session_factory):
+    (j,) = await seed(session_factory, {1: {}, 2: {}}, [{"position": 1.0, "printers": [1, 2]}])
+    await _edit(session_factory, Job, j, planned_printer_id=2)
+    out = await _build(session_factory)
+    assert _lane(out, 1)["items"] == []
+    (item,) = _lane(out, 2)["items"]
+    assert (item["job_id"], item["planned"]) == (j, True)
+
+
+async def test_not_before_and_slice_failed_are_respected(session_factory):
+    a, b = await seed(session_factory, {1: {}, 2: {}}, [
+        {"position": 1.0, "printers": [1, 2], "failed": {1: "boom"}}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, b, not_before=(NOW + timedelta(hours=3)).isoformat())
+    out = await _build(session_factory)
+    assert [i["job_id"] for i in _lane(out, 2)["items"]] == [a]
+    assert [(i["job_id"], i["start"]) for i in _lane(out, 1)["items"]] == [(b, _t("10:00"))]
+
+
+async def test_offline_printers_are_flagged(session_factory):
+    await seed(session_factory, {1: {}}, [])
+    assert _lane(await _build(session_factory, lambda pid: None), 1)["online"] is False
+
+
+async def test_a_sliced_job_goes_first_on_its_printer_and_cannot_be_dragged(session_factory):
+    a, b = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, b, status="sliced", assigned_printer_id=1)
+    items = _lane(await _build(session_factory), 1)["items"]
+    assert [(i["job_id"], i["draggable"]) for i in items] == [(b, False), (a, True)]
+
+
+async def test_jobs_of_a_project_still_being_planned_are_left_out(session_factory):
+    a, b = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    async with session_factory() as s:
+        s.add(Project(id=1, name="Draft", stage="planning", created_at="t", updated_at="t"))
+        await s.commit()
+    await _edit(session_factory, Job, a, project_id=1)
+    out = await _build(session_factory)
+    assert [i["job_id"] for i in _lane(out, 1)["items"]] == [b]
+
+
+async def test_a_running_job_without_live_time_uses_its_estimate_and_is_not_marked_estimated(session_factory):
+    (p,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Job, p, status="printing", assigned_printer_id=1, queue_position=None, estimate_seconds=1800)
+    (item,) = _lane(await _build(session_factory), 1)["items"]
+    assert (item["end"], item["estimated"]) == (_t("07:30"), False)
+
+
+async def test_a_blocked_job_is_placed_and_movable(session_factory):
+    (a,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Job, a, status="blocked")
+    (item,) = _lane(await _build(session_factory), 1)["items"]
+    assert (item["job_id"], item["draggable"]) == (a, True)
+
+
+PLA = [{"slot": 0, "type": "PLA", "color": "#FFFFFF"}]
+PETG = [{"slot": 0, "type": "PETG", "color": "#FFFFFF"}]
+
+
+async def test_a_job_goes_only_to_a_printer_whose_loaded_filament_fits(session_factory):
+    (j,) = await seed(session_factory, {1: {"loaded": PLA}, 2: {"loaded": PETG}},
+                      [{"position": 1.0, "printers": [1, 2], "type": "PETG", "color": "#FFFFFF"}])
+    out = await _build(session_factory)
+    assert _lane(out, 1)["items"] == [] and [i["job_id"] for i in _lane(out, 2)["items"]] == [j]
+
+
+async def test_a_job_goes_only_to_a_printer_whose_bed_holds_the_plate(session_factory):
+    (j,) = await seed(session_factory, {1: {}, 2: {}}, [{"position": 1.0, "printers": [1, 2]}])
+    await _edit(session_factory, Printer, 1, bed_x_mm=180, bed_y_mm=180)
+    await _edit(session_factory, Printer, 2, bed_x_mm=300, bed_y_mm=300)
+    await _edit(session_factory, Job, j, min_bed_mm={"x": 250, "y": 250})
+    out = await _build(session_factory)
+    assert _lane(out, 1)["items"] == [] and [i["job_id"] for i in _lane(out, 2)["items"]] == [j]
+
+
+async def test_a_job_no_printer_fits_is_unplaced_with_the_reason(session_factory):
+    a, b = await seed(session_factory, {1: {"loaded": PLA}}, [
+        {"position": 1.0, "printers": [1], "type": "PETG", "color": "#FFFFFF"}, {"position": 2.0, "printers": [1]}])
+    out = await _build(session_factory)
+    assert out["unplaced"] == [{"job_id": a, "name": "a.3mf · plate 1",
+                                "reason": "No available printer has a bed or loaded filament that fits it"}]
+    assert [i["job_id"] for i in _lane(out, 1)["items"]] == [b]          # the next job is not held up behind it

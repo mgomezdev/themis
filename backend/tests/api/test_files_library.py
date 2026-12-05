@@ -409,3 +409,25 @@ async def test_embedded_settings_returns_only_curated_keys_with_labels(client, l
                            {"key": "layer_height", "label": "Layer height", "value": "0.2", "carried": False}]
     assert (await client.get("/api/v1/files/999/embedded-settings")).status_code == 404
 
+
+
+async def test_setting_translations_lists_what_the_provider_rewrites_before_slicing(client, lib, upload_3mf):
+    """BIZ-385: the shipped Laminus rules clamp Bambu's -1 and map `enabled`; a key they don't name is not reported."""
+    file_id = await upload_3mf(data=_project_3mf({
+        "raft_first_layer_expansion": "-1", "ensure_vertical_shell_thickness": "enabled", "wall_loops": "3",
+        "different_settings_to_system": ["raft_first_layer_expansion;ensure_vertical_shell_thickness;wall_loops", "", ""]}))
+
+    resp = await client.get(f"/api/v1/files/{file_id}/setting-translations")
+
+    assert (resp.status_code, resp.json()) == (200, [
+        {"key": "raft_first_layer_expansion", "action": "clamp", "from": "-1", "to_key": "raft_first_layer_expansion", "to": "0"},
+        {"key": "ensure_vertical_shell_thickness", "action": "map", "from": "enabled",
+         "to_key": "ensure_vertical_shell_thickness", "to": "ensure_all"},
+    ])
+
+
+async def test_setting_translations_is_empty_without_author_changes_and_404_for_unknown_files(client, lib, upload_3mf):
+    bare = await upload_3mf()
+
+    assert (await client.get(f"/api/v1/files/{bare}/setting-translations")).json() == []
+    assert (await client.get("/api/v1/files/999/setting-translations")).status_code == 404

@@ -35,14 +35,14 @@ function DraftEditor({ project, onSaved }: { project: PortalProject; onSaved: (p
                 placeholder="Describe what you need" />
       <div className="row gap-2">
         <button className="btn primary sm" disabled={busy || !name.trim()}
-                onClick={() => run(() => updateDraft(project.id, { name, notes }))}>Save</button>
+                onClick={() => void run(() => updateDraft(project.id, { name, notes }))}>Save</button>
         <label className="btn sm" style={{ cursor: busy ? 'default' : 'pointer' }}>
           Upload model (.stl / .3mf)
           <input type="file" accept=".stl,.3mf" hidden disabled={busy}
                  onChange={e => {
                    const f = e.target.files?.[0];
                    e.target.value = '';
-                   if (f) run(() => uploadToDraft(project.id, f));
+                   if (f) void run(() => uploadToDraft(project.id, f));
                  }} />
         </label>
         {error && <span className="small text-err">{error}</span>}
@@ -96,7 +96,7 @@ function QuoteCard({ project, onChanged }: { project: PortalProject; onChanged: 
             You accepted this quote on {new Date(q.accepted_at).toLocaleDateString()}.
           </span>
         ) : (
-          <button className="btn primary sm" disabled={busy} onClick={accept}>Accept quote</button>
+          <button className="btn primary sm" disabled={busy} onClick={() => void accept()}>Accept quote</button>
         )}
         {error && <span className="small text-err">{error}</span>}
       </div>
@@ -200,7 +200,7 @@ export function CustomerPortal() {
         </div>
       )}
 
-      <form onSubmit={submitNew} className="row gap-2" style={{ marginBottom: 16 }}>
+      <form onSubmit={e => void submitNew(e)} className="row gap-2" style={{ marginBottom: 16 }}>
         <input className="input" value={newName} onChange={e => setNewName(e.target.value)}
                placeholder="New project request name" style={{ flex: 1 }} />
         <button className="btn primary sm" type="submit" disabled={!newName.trim()}>New request</button>

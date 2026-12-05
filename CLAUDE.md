@@ -48,9 +48,15 @@ pytest -n auto
 # Lint (CI runs it; rules in pyproject.toml [tool.ruff])
 ruff check .
 
+# Type-check app/ (CI requires zero errors)
+pyright
+
 # Run a single test
 pytest tests/api/test_printers_api.py::test_create_printer -v
 ```
+
+**Upgrading the pinned FastAPI:** bump `fastapi==` in `backend/pyproject.toml`, `pip install -e ".[dev]"`, then `python scripts/export_openapi.py`
+(repo root) and `npm run gen:api` (`frontend/`), run the backend and frontend suites, and commit the pin, `openapi.json` and `schema*.gen.ts` together.
 
 > **Windows venv:** build it from the **python.org** interpreter (`py -0` lists them), not the Microsoft Store Python. The Store build's AppContainer sandbox redirects the bytecode cache and `--reload` spawns its worker through it, so code changes don't take effect and subprocess calls fail with `[WinError 2]`.
 
@@ -80,9 +86,9 @@ Python (FastAPI) backend + React/Vite/TypeScript frontend, single Docker contain
 
 **Plugin configuration:** anything specific to a vendor or provider (URLs, paths, executables, credentials, tuning) belongs in that plugin — its settings (stored in the DB, edited on its Settings page) and, for shipped defaults, a plugin-owned config file inside the plugin package (e.g. next to `themis-plugin.toml`). Not in core `config.py`, not in `docker-compose*.yml`, not in `Dockerfile`. A plugin must not read `os.environ` itself and must not introduce plugin-specific env vars. Anything environment-derived that a plugin needs (e.g. `THEMIS_DATA_DIR`) is a core-defined value the plugin gets from Themis (a core accessor/context passed by the plugin host), so there is one place that resolves user overrides — defaults come from the plugin's `defaults.toml` (loaded by the host; `[legacy_env]` maps a deprecated env var, read by core, bundled plugins only), saved settings override them; core-defined values arrive via `PluginContext` (`app/plugins/context.py`). Compose/Docker wiring is only for infrastructure that Themis itself needs (volumes, ports, sidecar services).
 
-**Queue engine:** single asyncio background task (`queue_loop`) woken by an `asyncio.Event`. A printer is eligible for a new job only when `is_idle == True` AND `awaiting_plate_clear == False`. Slicing runs in a `ThreadPoolExecutor` so it never blocks the event loop.
+**Queue engine.** A single asyncio background task (`queue_loop`) wakes on an `asyncio.Event`. Queued starts require `queue_on`, live idle status, and a clear plate. Slicing runs in a `ThreadPoolExecutor` so it never blocks the event loop.
 
-**Ready-for-work gate:** `awaiting_plate_clear` is set `True` the moment a job *starts printing* (not just on completion), so a printer never auto-claims the next job onto an uncleared plate even if a completion event is missed. The user clears it via `POST /printers/{id}/plate-cleared` (the Fleet "Ready for new work" button — also the REST hook for a QR code / home-automation trigger).
+**Ready-for-work gate.** Themis commits `awaiting_plate_clear=True` before sending a start command for a queued or direct print. An unconfirmed start keeps the gate across restart. Once the printer is idle and the operator has inspected the plate, Fleet's "Ready for new work" button or `POST /printers/{id}/plate-cleared` releases it.
 
 **Slicing failure recovery:** a slice failure sets the row's `job_printer_configs.slice_failed` and the job `blocked` (never `failed`); a later cycle can rescue it on another eligible printer whose config isn't `slice_failed`, and if none remain it stays blocked until unblocked. `failed` is terminal, set only for an upload/start error after slicing. `POST /jobs/{id}/unblock` clears `slice_failed` so it actually re-slices.
 
@@ -111,11 +117,16 @@ Recipes live in `docs/agent/conventions.md` (§ Tests) and the two review checkl
   the app's production pragmas (foreign keys ON, a connection per session). Never use `sqlite+aiosqlite:///:memory:`
   (one shared connection, no FKs). Seed parent rows (`create_printer`, `create_job`, `upload_3mf`, …) —
   orphan rows fail. Wait with `tests/waiting.py:wait_until`, never `sleep`.
-- **Contracts:** `contracts/response-keys.json` lists the response keys the frontend reads; the backend
-  (`tests/api/test_response_contracts.py`) and frontend (`src/api/responseKeys.contract.test.ts`) both check
-  it, and `src/api/contract.test.ts` checks every API URL against `openapi.json`. Update the JSON when you
-  rename or add a consumed field; regenerate `openapi.json` (`python scripts/export_openapi.py`, from the repo root) when routes
-  or params change (CI diffs it).
+- **Contracts:** frontend response types are generated: backend `response_model` -> `openapi.json` -> `npm run gen:api`
+  (in `frontend/`) -> `src/api/schema.gen.ts`; `src/api/*.ts` alias those types, so `tsc -b` catches a renamed/dropped field.
+  Requests go through the typed `api` client (`src/api/client.ts`, openapi-fetch): path, params and JSON body are checked against
+  `src/api/schema.request.gen.ts` (same spec, a field with a server default is optional), so `tsc -b` catches a misspelt route or
+  body field. Routes it can't type (multipart uploads, a blob download, plugin-named routes) stay on `apiFetch`/`uploadForm`;
+  `src/api/contract.test.ts` checks only those URLs against `openapi.json`. Regenerate `openapi.json`
+  (`python scripts/export_openapi.py`, from the repo root) when routes, params or response models change (CI diffs it), then
+  `npm run gen:api` (a test fails while `schema.gen.ts` or `schema.request.gen.ts` is stale). Free-form (`unknown`) fields are narrowed with `Refine`. `/ws` frames are models too (`backend/app/api/schemas/ws.py`,
+  the `WsMessage` union, added to `openapi.json` by `api/ws_openapi.py`; the frontend reads them via `parseWsMessage`): a new or changed
+  event is a model change plus an `EVENT_SCOPE_MAP` entry, and `tests/test_ws_messages.py` fails otherwise.
 - **Coverage floors are ratchets** (`fail_under` in `backend/pyproject.toml`, thresholds in
   `frontend/vitest.config.ts`): raise them when coverage grows, never lower one to make a change pass.
 - **Hardware-dependent protocols:** implement against the *documented* protocol, drive the gate/action tests with a
@@ -153,10 +164,10 @@ Critical/Important findings are addressed and the suites are green; any later co
 
 Review a change against the checklist(s) for what it touches — `docs/agent/backend-review.md` (backend),
 `docs/agent/frontend-review.md` (frontend) — covering this codebase's systemic gotchas (recurring ID
-confusions, hand-duplicated contracts with no codegen, the queue loop's blocking-I/O constraint). For a
+confusions, hand-synced non-API contracts, the queue loop's blocking-I/O constraint). For a
 cross-cutting change, verify a shared API field's key matches byte-for-byte between the backend route that
-returns it and the frontend code that reads it. `contracts/response-keys.json` catches drift only in the
-top-level keys it lists, not nested or unlisted ones, so still grep both sides.
+returns it and the frontend code that reads it. Generated types cover routes with a `response_model` and the `/ws` frames
+(`WsMessage`, from `backend/app/api/schemas/ws.py`); fields narrowed with `Refine` are still hand-typed, so grep both sides for those.
 
 ## Spec & Plans
 - Design spec: `docs/superpowers/specs/2026-05-20-themis-print-farm-manager-design.md`

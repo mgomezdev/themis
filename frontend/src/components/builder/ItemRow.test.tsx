@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemRow } from './ItemRow';
 import type { LocalItem } from '../../lib/projectDraft';
+import type { BuilderAction } from '../../lib/projectBuilderState';
 import type { ProjectItem } from '../../api/projects';
 import type { LibraryFile } from '../../data/types';
 import { stubFetch } from '../../test/fetchStub';
+import { asFileId, asProjectItemId } from '../../api/ids';
 
 const ITEM: LocalItem = {
-  localId: 'a', file_id: 1, file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
+  localId: 'a', file_id: asFileId(1), file_name: 'Kit.3mf', quantity: 2, sort_order: 0,
   kind: '3mf_plate', source_ref: '1', pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null,
 };
@@ -19,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function setup(over: Partial<Parameters<typeof ItemRow>[0]> = {}) {
   stubFetch({ 'GET /api/v1/files/1/objects': [{ id: 'o7', name: 'Lid' }] });
-  const dispatch = vi.fn();
+  const dispatch = vi.fn<(action: BuilderAction) => void>();
   render(<ItemRow item={ITEM} file={FILE} serverItem={undefined} materials={[]} catalogEnabled={false}
                   canApplyToAll dispatch={dispatch} {...over} />);
   return dispatch;
@@ -46,7 +48,8 @@ describe('ItemRow', () => {
   it('dispatches a filament change as just the ask fields', async () => {
     const dispatch = setup();
     await userEvent.selectOptions(screen.getByLabelText('Filament type'), 'PETG');
-    const call = dispatch.mock.calls[0][0];
+    const call = dispatch.mock.calls[0]![0];
+    if (call.type !== 'updateItem') throw new Error(`expected updateItem, got ${call.type}`);
     expect(call).toMatchObject({ type: 'updateItem', localId: 'a', patch: { filament_type: 'PETG' } });
     expect(Object.keys(call.patch).sort()).toEqual(['filament_color', 'filament_manufacturer', 'filament_subtype', 'filament_type']);
   });
@@ -68,7 +71,7 @@ describe('ItemRow', () => {
 
   it('shows the file\'s plates in the source picker, and dispatches a source change', async () => {
     const dispatch = setup();
-    const source = screen.getByLabelText('Plate or object') as HTMLSelectElement;
+    const source = screen.getByLabelText<HTMLSelectElement>('Plate or object');
     expect(Array.from(source.options).map(o => o.value)).toEqual(['p:1', 'p:2', 'p:3']);   // plate_count from the file
     await screen.findByRole('option', { name: 'Object: Lid' });
     await userEvent.selectOptions(source, 'p:3');
@@ -78,9 +81,9 @@ describe('ItemRow', () => {
   });
 
   it('locks the source of a saved item, and infers the file kind from the item when the file is unknown', () => {
-    setup({ item: { ...ITEM, serverId: 50 }, file: undefined });
+    setup({ item: { ...ITEM, serverId: asProjectItemId(50) }, file: undefined });
     expect(screen.getByLabelText('Plate or object')).toBeDisabled();
-    expect(Array.from((screen.getByLabelText('Plate or object') as HTMLSelectElement).options).map(o => o.value)).toEqual(['p:1']);
+    expect(Array.from((screen.getByLabelText<HTMLSelectElement>('Plate or object')).options).map(o => o.value)).toEqual(['p:1']);
   });
 
   it.each([
@@ -89,7 +92,7 @@ describe('ItemRow', () => {
     [progress(2, 0), '2/2 ok'],
     [progress(1, 2), '1/3 ok · 2 failed'],
   ])('shows print progress %j as %j', (serverItem, text) => {
-    setup({ serverItem, item: { ...ITEM, serverId: 50 } });
+    setup({ serverItem, item: { ...ITEM, serverId: asProjectItemId(50) } });
     const el = screen.queryByText(/ ok/);
     expect(el?.textContent ?? null).toBe(text);
     if (el) expect(el.style.color).toBe(text!.includes('failed') ? 'var(--err)' : 'var(--text-3)');

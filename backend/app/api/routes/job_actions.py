@@ -11,7 +11,7 @@ import json
 import os
 import shutil
 from datetime import datetime, timezone
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,7 @@ from ...models import GcodeFile, Job, JobItemFailure, JobModelTarget, JobPrinter
 from ...services import completion_events, slice_saver
 from ...eventing.hub import hub as event_hub
 from ...services.library_scanner import is_presliced_file
-from ...services import filament_matching, model_targets, slicer_profiles
+from ...services import filament_matching, model_targets, planned_printer, slicer_profiles
 from ...services.queue_engine import _slice_params, build_slice_request
 from ...services.slicer_service import SliceError, SliceRequest
 from ._filament_ask import ask_columns
@@ -49,11 +49,16 @@ from .jobs import (  # noqa: I001
     logger,
     router,
 )
+from ...enums import EstimateStatus, JobStatus
+from ..schemas.closeout import ObjectMark, PlateResultsOut
+from ..schemas.jobs import JobOut, JobOutcomeOut, JobResultsOut, SliceFailureOut, VerifySliceOut
+from ...ids import JobId, PrinterId, ProjectId, ProjectItemId
 
 
 @router.post(
     "/{job_id}/cancel",
     summary="Cancel job",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is in a non-cancellable status"},
@@ -61,7 +66,7 @@ from .jobs import (  # noqa: I001
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def cancel_job(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Cancel a queued, printing, paused, slicing, or failed job. If a printer is
@@ -76,7 +81,7 @@ async def cancel_job(
         if job.status in _PRINTER_ACTIVE_STATUSES else None
     )
     # "sliced" jobs have a parked gcode file on disk; clean it up.
-    if job.status == "sliced":
+    if job.status == JobStatus.SLICED:
         gcode_row = (await session.execute(
             select(GcodeFile).where(GcodeFile.job_id == job_id)
         )).scalar_one_or_none()
@@ -87,15 +92,15 @@ async def cancel_job(
                 pass
             await session.delete(gcode_row)
 
-    if getattr(job, "estimate_status", None) == "pending":
+    if getattr(job, "estimate_status", None) == EstimateStatus.PENDING:
         job.estimate_status = None
-    if job.status in ("printing", "paused"):
+    if job.status in (JobStatus.PRINTING, JobStatus.PAUSED):
         # A started print stopped mid-way still used filament: the attempt is settled from what the plugin reported (BIZ-366 v2).
         from ...services import completion_events
         printer = await session.get(Printer, job.assigned_printer_id) if job.assigned_printer_id is not None else None
         await completion_events.enqueue_attempt_ended(session, job.id, job.assigned_printer_id, result="cancelled",
                                                       loaded_filaments=printer.loaded_filaments if printer else None)
-    job.status = "cancelled"
+    job.status = JobStatus.CANCELLED
     job.completed_at = datetime.now(timezone.utc).isoformat()
     job.assigned_printer_id = None
     job.queue_position = None
@@ -132,6 +137,7 @@ class JobConfigsUpdate(BaseModel):
 @router.patch(
     "/{job_id}/configs",
     summary="Update job configs",
+    response_model=JobOut,
     responses={
         404: {"description": "Job or printer not found"},
         422: {"description": "Job is not in an editable status, or no printer_configs/model_targets given"},
@@ -139,12 +145,12 @@ class JobConfigsUpdate(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def update_job_configs(
-    job_id: int,
+    job_id: JobId,
     body: JobConfigsUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Replace printer configs for a queued/blocked/failed job and re-queue it."""
-    _EDITABLE = {"queued", "blocked", "failed"}
+    _EDITABLE = {JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.FAILED}
     job = await _get_or_404(job_id, session)
     if job.status not in _EDITABLE:
         raise HTTPException(422, f"Job in status {job.status!r} cannot be edited")
@@ -197,7 +203,7 @@ async def update_job_configs(
     await session.flush()
     await model_targets.materialize_job(session, job_id)
 
-    job.status = "queued"
+    job.status = JobStatus.QUEUED
     job.block_reason = None
     job.unmatched_filaments = None
     job.assigned_printer_id = None
@@ -209,7 +215,7 @@ async def update_job_configs(
     await session.refresh(job)
     _jobs.queue_engine.wake()
 
-    if gcode_job:
+    if gcode_job and uploaded_file is not None:
         _apply_gcode_estimate(job, uploaded_file)
         await session.commit()
         return _to_dict(job)
@@ -218,7 +224,7 @@ async def update_job_configs(
     estimates_enabled = queue_cfg is not None and queue_cfg.estimates_enabled
     if estimates_enabled:
         job.estimate_token = (job.estimate_token or 0) + 1
-        job.estimate_status = "pending"
+        job.estimate_status = EstimateStatus.PENDING
         await session.commit()
         _jobs.queue_engine.spawn_estimate(job.id)
 
@@ -228,6 +234,7 @@ async def update_job_configs(
 @router.post(
     "/{job_id}/unblock",
     summary="Unblock job",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is not in blocked status"},
@@ -235,7 +242,7 @@ async def update_job_configs(
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def unblock_job(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Re-queue a blocked job at the top of the queue and wake the engine.
@@ -244,7 +251,7 @@ async def unblock_job(
     config left with ``slice_failed`` would otherwise be re-blocked on the next
     claim with its stale error, never retrying."""
     job = await _get_or_404(job_id, session)
-    if job.status != "blocked":
+    if job.status != JobStatus.BLOCKED:
         raise HTTPException(422, f"Job {job_id} has status {job.status!r} — only blocked jobs can be unblocked")
     configs = await session.execute(
         select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id)
@@ -252,7 +259,7 @@ async def unblock_job(
     for cfg in configs.scalars().all():
         cfg.slice_failed = False
         cfg.slice_error = None
-    job.status = "queued"
+    job.status = JobStatus.QUEUED
     job.block_reason = None
     job.unmatched_filaments = None
     job.assigned_printer_id = None
@@ -264,7 +271,7 @@ async def unblock_job(
     return _to_dict(job)
 
 
-_REORDERABLE_STATUSES = {"queued", "blocked"}
+_REORDERABLE_STATUSES = {JobStatus.QUEUED, JobStatus.BLOCKED}
 
 
 class ReorderBody(BaseModel):
@@ -274,6 +281,7 @@ class ReorderBody(BaseModel):
 @router.post(
     "/{job_id}/reorder",
     summary="Reorder job in queue",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "Job is not in a reorderable status or action is invalid"},
@@ -281,7 +289,7 @@ class ReorderBody(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def reorder_job(
-    job_id: int,
+    job_id: JobId,
     body: ReorderBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -305,7 +313,7 @@ async def reorder_job(
     if idx is None:
         raise HTTPException(422, "Job not found in reorderable queue")
 
-    positions = [j.queue_position for j in ordered]
+    positions = [j.queue_position or 0.0 for j in ordered]
 
     if body.action == "front":
         new_pos = (positions[0] or 1.0) - 1.0
@@ -335,11 +343,11 @@ async def reorder_job(
 
 
 class VerifySliceBody(BaseModel):
-    printer_id: int
+    printer_id: PrinterId
 
 
 class CompleteManuallyBody(BaseModel):
-    printer_id: int
+    printer_id: PrinterId
 
 
 def _build_slice_request(
@@ -364,13 +372,14 @@ def _build_slice_request(
 @router.post(
     "/{job_id}/verify-slice",
     summary="Test-slice job",
+    response_model=VerifySliceOut,
     responses={
         404: {"description": "Job, printer, file, or printer config not found"},
     },
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def verify_slice(
-    job_id: int,
+    job_id: JobId,
     body: VerifySliceBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -425,13 +434,14 @@ async def verify_slice(
         shutil.rmtree(output_dir, ignore_errors=True)
 
 
-_MANUAL_COMPLETE_TERMINAL_STATUSES = {"complete", "cancelled", "failed"}
+_MANUAL_COMPLETE_TERMINAL_STATUSES = {JobStatus.COMPLETE, JobStatus.CANCELLED, JobStatus.FAILED}
 _manual_complete_in_flight: set[int] = set()
 
 
 @router.post(
     "/{job_id}/complete-manually",
     summary="Manually complete a job without printing it",
+    response_model=JobOut,
     responses={
         404: {"description": "Job, printer, or printer config not found"},
         409: {"description": "Job is terminal, or already being manually completed"},
@@ -440,7 +450,7 @@ _manual_complete_in_flight: set[int] = set()
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def complete_job_manually(
-    job_id: int,
+    job_id: JobId,
     body: CompleteManuallyBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -527,7 +537,7 @@ async def complete_job_manually(
             }
             for i, g in enumerate(extruder_grams)
         ]
-    job.status = "complete"
+    job.status = JobStatus.COMPLETE
     job.completed_at = datetime.now(timezone.utc).isoformat()
     job.outcome = None
     job.updated_at = datetime.now(timezone.utc).isoformat()
@@ -549,13 +559,14 @@ async def complete_job_manually(
 @router.get(
     "/{job_id}/slice-failures",
     summary="Get slice failures",
+    response_model=list[SliceFailureOut],
     responses={
         404: {"description": "Job not found"},
     },
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_slice_failures(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """Printer configs that failed slicing, with the error message for each."""
@@ -589,6 +600,7 @@ class JobSchedulePatch(BaseModel):
 @router.patch(
     "/{job_id}/schedule",
     summary="Set or clear a job's earliest start time",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         409: {"description": "Job already started or finished"},
@@ -596,19 +608,60 @@ class JobSchedulePatch(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_schedule(
-    job_id: int,
+    job_id: JobId,
     body: JobSchedulePatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Hold a queued/blocked job until `not_before` (UTC ISO; null clears it and releases the job now)."""
     job = await _get_or_404(job_id, session)
-    if job.status not in ("queued", "blocked"):
+    if job.status not in (JobStatus.QUEUED, JobStatus.BLOCKED):
         raise HTTPException(409, f"Job is {job.status}; only queued or blocked jobs can be rescheduled")
     job.not_before = body.not_before
     job.updated_at = datetime.now(timezone.utc).isoformat()
     await session.commit()
     await session.refresh(job)
     _jobs.queue_engine.wake()
+    return _to_dict(job)
+
+
+class JobPlannedPrinterPut(BaseModel):
+    printer_id: PrinterId | None = None
+
+
+@router.put(
+    "/{job_id}/planned-printer",
+    summary="Plan a queued job for one printer (fleet timeline)",
+    response_model=JobOut,
+    responses={
+        404: {"description": "Job or printer not found"},
+        409: {"description": "The job is no longer waiting in the queue"},
+        422: {"description": "That printer can't take this job (the detail says why)"},
+    },
+    dependencies=[Depends(require_scope("jobs:write"))],
+)
+async def set_job_planned_printer(
+    job_id: JobId,
+    body: JobPlannedPrinterPut,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """BIZ-397: while the planned printer is eligible the queue gives the job only to it; null clears the plan."""
+    job = await _get_or_404(job_id, session)
+    if job.status not in (JobStatus.QUEUED, JobStatus.BLOCKED):
+        raise HTTPException(409, f"Job is {job.status}; only a job still waiting in the queue can be moved")
+    if body.printer_id is not None:
+        printer = await session.get(Printer, body.printer_id)
+        if printer is None:
+            raise HTTPException(404, "Printer not found")
+        reason = await planned_printer.ineligible_reason(session, job, printer)
+        if reason:
+            raise HTTPException(422, reason)
+    job.planned_printer_id = body.printer_id
+    job.updated_at = datetime.now(timezone.utc).isoformat()
+    await session.commit()
+    await session.refresh(job)
+    _jobs.queue_engine.wake()
+    if getattr(_jobs.queue_engine, "_broadcast_cb", None):
+        await _jobs.queue_engine._broadcast_job(job.id)      # open timelines refetch
     return _to_dict(job)
 
 
@@ -621,16 +674,17 @@ class JobSaveSlicePatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
 
 
-_TERMINAL_STATUSES = ("complete", "failed", "cancelled")
+_TERMINAL_STATUSES = (JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED)
 
 
 class JobProjectLink(BaseModel):
-    project_id: int | None = None
+    project_id: ProjectId | None = None
 
 
 @router.patch(
     "/{job_id}/project",
     summary="Link or unlink a job's project",
+    response_model=JobOut,
     responses={
         404: {"description": "Job or project not found"},
         409: {"description": "The job already belongs to another project, or the project is still a draft"},
@@ -638,7 +692,7 @@ class JobProjectLink(BaseModel):
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_project(
-    job_id: int,
+    job_id: JobId,
     body: JobProjectLink,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -669,6 +723,7 @@ async def set_job_project(
 @router.patch(
     "/{job_id}/save-slice",
     summary="Save (or stop saving) a job's slice to the library",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
         409: {"description": "Job already finished (its slice is gone)"},
@@ -677,7 +732,7 @@ async def set_job_project(
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_save_slice(
-    job_id: int,
+    job_id: JobId,
     body: JobSaveSlicePatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -731,13 +786,14 @@ class JobCostPatch(BaseModel):
 @router.patch(
     "/{job_id}/cost",
     summary="Set job filament cost",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
     },
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def set_job_cost(
-    job_id: int,
+    job_id: JobId,
     body: JobCostPatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -751,7 +807,7 @@ async def set_job_cost(
 
 
 class OutcomeFailureItem(BaseModel):
-    project_item_id: int
+    project_item_id: ProjectItemId
     quantity_failed: int
 
 
@@ -760,13 +816,18 @@ class OutcomeBody(BaseModel):
 
 
 class JobResultsBody(BaseModel):
-    """Per part, how many failed; parts not listed all succeeded."""
+    """The plate-map closeout (BIZ-404): `objects` that didn't succeed, or `whole_plate_failed`; or per part how many
+    failed (`results`, kept for API callers). Anything not marked succeeded."""
     results: list[OutcomeFailureItem] = []
+    objects: list[ObjectMark] = Field(default=[], max_length=10000)
+    whole_plate_failed: bool = False
 
 
 @router.post(
     "/{job_id}/results",
     summary="Report (or correct) what a finished project plate printed",
+    response_model=JobResultsOut,
+    response_model_exclude_unset=True,      # `requeue_errors` is present only when a repack failed
     responses={
         400: {"description": "Job has no project items"},
         404: {"description": "Job not found"},
@@ -775,23 +836,77 @@ class JobResultsBody(BaseModel):
     },
     dependencies=[Depends(require_scope("jobs:write"))],
 )
-async def report_job_results(job_id: int, body: JobResultsBody, session: AsyncSession = Depends(get_session)) -> dict:
+async def report_job_results(job_id: JobId, body: JobResultsBody, session: AsyncSession = Depends(get_session)) -> dict:
     """The same report as the plate-clear dialog, given later (History): for a plate still awaiting results, or to correct one
     that was assumed good when its plate was cleared without results. Failed parts are requeued in their print group or held,
     exactly as at plate clear. A plate that was assumed failed is final (its parts are already being printed again)."""
-    from ...services import print_results
+    from ...services import plate_closeout, print_results
     job = await _get_or_404(job_id, session)
-    if job.project_id is None or job.status not in ("complete", "failed"):
+    marks = "objects" in body.model_fields_set or body.whole_plate_failed     # `objects: []` is a closeout: nothing failed
+    if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED) or (job.project_id is None and not marks):
         raise HTTPException(409, f"Job {job_id} is not a finished project job")
+    if job.project_item_quantities is None and marks:    # outside project processing: the marks are all there is to keep
+        await plate_closeout.record(session, job, None, _marks(body), body.whole_plate_failed)
+        await session.commit()
+        return {"ok": True, "requeued_job_ids": [], "held": []}
+    if await print_results.has_pending(session, job_id):   # GH #227: reported, but the repack was interrupted: finish it
+        requeued = await print_results.requeue_reported(session, job)
+        _jobs.queue_engine.wake()
+        return {"ok": True, **requeued}
     if job.outcome == print_results.REVIEWED:       # reported already — or a test print, which is not a project result
         raise HTTPException(409, "This job's print results were already reported")
     printer_id = job.assigned_printer_id or job.printed_on_printer_id
-    recorded = await print_results.record_and_restore(
-        session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})
+    if marks:
+        recorded = await plate_closeout.record(session, job, printer_id, _marks(body), body.whole_plate_failed)
+        assert recorded is not None        # a project job: record_and_restore ran
+    else:
+        recorded = await print_results.record_and_restore(
+            session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})
     await session.commit()                 # the results are in before any repacking
     requeued = await print_results.requeue_reported(session, job, recorded["requeue"])
     _jobs.queue_engine.wake()
     return {"ok": True, **requeued, "held": recorded["held"] + requeued["held"]}
+
+
+def _marks(body: JobResultsBody) -> list:
+    from ...services.plate_closeout import Mark
+    return [Mark(m.label, m.state, m.project_item_id) for m in body.objects]
+
+
+@router.get(
+    "/{job_id}/plate-results",
+    summary="What the closeout dialog needs about a finished job: its parts and its plate map (BIZ-404)",
+    response_model=PlateResultsOut,
+    responses={404: {"description": "Job not found"}, 409: {"description": "Job has not finished"}},
+    dependencies=[Depends(require_scope("jobs:read"))],
+)
+async def job_plate_results(job_id: JobId, session: AsyncSession = Depends(get_session)) -> dict:
+    """The same shape as the printer's `GET /printers/{id}/plate-results`, for a report given later (History)."""
+    from ...services import plate_closeout
+    job = await _get_or_404(job_id, session)
+    if job.status not in (JobStatus.COMPLETE, JobStatus.FAILED):
+        raise HTTPException(409, f"Job {job_id} has not finished")
+    return await plate_closeout.describe(session, job)
+
+
+@router.get(
+    "/{job_id}/closeout/snapshot",
+    summary="The plate snapshot saved when this job's closeout recorded a failure (BIZ-404)",
+    response_class=Response,
+    responses={200: {"content": {"image/svg+xml": {}}, "description": "An SVG of the plate, coloured by closeout state"},
+               404: {"description": "Job not found, or no snapshot was saved for it"}},
+    dependencies=[Depends(require_scope("jobs:read"))],
+)
+async def job_closeout_snapshot(job_id: JobId, session: AsyncSession = Depends(get_session)) -> Response:
+    from ...services import plate_closeout
+    await _get_or_404(job_id, session)
+    svg = await asyncio.to_thread(plate_closeout.read_snapshot, job_id)
+    if svg is None:
+        raise HTTPException(404, "No closeout snapshot for this job")
+    # Served as an image to <img>; opened directly it must not run anything (no script / external fetch in the SVG anyway).
+    return Response(content=svg, media_type="image/svg+xml",
+                    headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 def _now() -> str:
@@ -801,6 +916,7 @@ def _now() -> str:
 @router.put(
     "/{job_id}/outcome",
     summary="Mark job outcome",
+    response_model=JobOutcomeOut,
     responses={
         400: {"description": "Job has no project items to mark"},
         404: {"description": "Job not found"},
@@ -808,7 +924,7 @@ def _now() -> str:
     dependencies=[Depends(require_scope("jobs:write"))],
 )
 async def mark_job_outcome(
-    job_id: int,
+    job_id: JobId,
     body: OutcomeBody,
     session: AsyncSession = Depends(get_session),
 ) -> dict:

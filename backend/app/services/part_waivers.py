@@ -9,12 +9,14 @@ from datetime import datetime, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..database import rows_affected
 from ..models import Job, JobItemFailure, PartWaiver, Printer, ProjectItem, QueueConfig, UploadedFile
+from ..enums import JobStatus
 
 DEFAULT_WAIVE_AFTER = 2
 
 
-def part_key(item, file: UploadedFile | None) -> str:
+def part_key(item: ProjectItem, file: UploadedFile | None) -> str:
     content = (file.content_hash if file is not None else None) or f"file:{item.file_id}"
     return f"{content}:{getattr(item, 'kind', None) or 'stl'}:{getattr(item, 'source_ref', None) or ''}"
 
@@ -124,7 +126,7 @@ async def clear(session: AsyncSession, printer_id: int, waiver_id: int | None = 
     stmt = update(PartWaiver).where(PartWaiver.printer_id == printer_id, _ACTIVE)
     if waiver_id is not None:
         stmt = stmt.where(PartWaiver.id == waiver_id)
-    return (await session.execute(stmt.values(cleared_at=datetime.now(timezone.utc).isoformat()))).rowcount or 0
+    return rows_affected(await session.execute(stmt.values(cleared_at=datetime.now(timezone.utc).isoformat()))) or 0
 
 
 async def end_stale_test_print(session: AsyncSession, printer: Printer) -> None:
@@ -133,7 +135,7 @@ async def end_stale_test_print(session: AsyncSession, printer: Printer) -> None:
     if printer.test_print_job_id is None:
         return
     job = await session.get(Job, printer.test_print_job_id)
-    if job is None or job.status in ("cancelled", "failed") or (job.status == "complete" and job.outcome is not None):
+    if job is None or job.status in (JobStatus.CANCELLED, JobStatus.FAILED) or (job.status == JobStatus.COMPLETE and job.outcome is not None):
         printer.test_print_job_id = printer.test_print_waiver_id = None
 
 

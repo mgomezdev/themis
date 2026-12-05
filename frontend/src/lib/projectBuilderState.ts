@@ -11,6 +11,7 @@ import { NO_DELETIONS, type DeletedRows, type SyncEvent } from '../api/projectSy
 import type { Project, ProjectItem } from '../api/projects';
 import type { LibraryFile } from '../data/types';
 import { RULES, initialSource, type PackRule } from '../components/ItemSourcePicker';
+import type { CustomerId, GroupId, ProjectItemId } from '../api/ids';
 
 export interface BuilderState {
   draft: ProjectDraft;
@@ -32,12 +33,12 @@ export type BuilderAction =
   | { type: 'loaded'; project: Project }
   | { type: 'setFields'; fields: Partial<HeaderFields> }
   /** `groupId`: the group a new row joins (null = the Default Group, whose id is `defaultGroupId` once known). */
-  | { type: 'addFile'; file: Pick<LibraryFile, 'id' | 'original_filename' | 'kind'>; groupId: number | null; defaultGroupId: number | null;
+  | { type: 'addFile'; file: Pick<LibraryFile, 'id' | 'original_filename' | 'kind'>; groupId: GroupId | null; defaultGroupId: GroupId | null;
       source?: ReturnType<typeof initialSource> }
   | { type: 'updateItem'; localId: string; patch: Partial<LocalItem> }
   | { type: 'applyFilamentToAll'; ask: FilamentAsk }
   | { type: 'setItemsAsk'; localIds: string[]; ask: FilamentAsk }
-  | { type: 'moveItems'; localIds: string[]; groupId: number | null }
+  | { type: 'moveItems'; localIds: string[]; groupId: GroupId | null }
   | { type: 'setItemsRule'; localIds: string[]; rule: PackRule }
   | { type: 'setItemsQuantity'; localIds: string[]; quantity: number }
   /** The project's groups were (re)listed: items of a group that no longer exists are the Default Group's now. */
@@ -55,7 +56,7 @@ export type BuilderAction =
   | { type: 'promoted' };
 
 /** A new project's state; `?customer=<id>` pre-links an account (and makes it a customer project). */
-export function initialBuilderState(newForCustomerId: number | null = null): BuilderState {
+export function initialBuilderState(newForCustomerId: CustomerId | null = null): BuilderState {
   return {
     draft: {
       name: '', customer: '', customerId: newForCustomerId, orderType: newForCustomerId ? 'customer' : 'internal',
@@ -158,8 +159,8 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       return {
         ...s,
         draft: { ...d, items: d.items.filter(it => !a.localIds.includes(it.localId)) },
-        deleted: { ...s.deleted, itemIds: [...s.deleted.itemIds, ...removed.map(r => r.item.serverId).filter((x): x is number => !!x)] },
-        lastRemoved: { kind: 'item', label: removed.length === 1 ? removed[0].item.file_name : `${removed.length} items`, removed },
+        deleted: { ...s.deleted, itemIds: [...s.deleted.itemIds, ...removed.map(r => r.item.serverId).filter((x): x is ProjectItemId => !!x)] },
+        lastRemoved: { kind: 'item', label: removed.length === 1 ? removed[0]!.item.file_name : `${removed.length} items`, removed },
         removalSeq: s.removalSeq + 1,
       };
     }
@@ -167,7 +168,7 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       if (a.kind === 'link') {
         const index = d.links.findIndex(l => l.localId === a.localId);
         if (index === -1) return s;
-        const link = d.links[index];
+        const link = d.links[index]!;
         return {
           ...s,
           draft: { ...d, links: d.links.filter(l => l.localId !== a.localId) },
@@ -178,7 +179,7 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
       }
       const index = d.parts.findIndex(p => p.localId === a.localId);
       if (index === -1) return s;
-      const part = d.parts[index];
+      const part = d.parts[index]!;
       return {
         ...s,
         draft: { ...d, parts: d.parts.filter(p => p.localId !== a.localId) },

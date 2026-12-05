@@ -14,6 +14,8 @@ from ...plugins.host import plugin_host
 from ...services.library_catalog import CatalogSyncBusy, CatalogSyncError
 
 from ...services.library_sync import synchronize
+from ...ids import FileId
+from typing import Any
 
 router = APIRouter(prefix="/api/v1/library", tags=["library"])
 
@@ -52,7 +54,7 @@ class SyncOut(BaseModel):
     full_scan: bool
 
 
-def _entry(row):
+def _entry(row: LibraryCatalogEntry) -> CatalogEntryOut:
     return CatalogEntryOut(
         id=row.id,
         provider_plugin_id=row.provider_plugin_id,
@@ -70,7 +72,7 @@ def _entry(row):
     response_model=SourcesOut,
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def sources():
+async def sources() -> SourcesOut:
     return SourcesOut(
         sources=[
             SourceOut(
@@ -92,7 +94,7 @@ async def sources():
     response_model=SyncOut,
     dependencies=[Depends(require_scope("files:write"))],
 )
-async def sync_source(plugin_id: str, session: AsyncSession = Depends(get_session)):
+async def sync_source(plugin_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     if plugin_host.active_for(CAPABILITY, plugin_id) is None:
         raise HTTPException(
             409, "Enable and configure this library source before synchronizing"
@@ -118,7 +120,7 @@ async def entries(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_session),
-):
+) -> CatalogListOut:
     filters = [LibraryCatalogEntry.provider_plugin_id == provider] if provider else []
     rows = (
         await session.execute(
@@ -142,7 +144,7 @@ async def entries(
     response_model=CatalogEntryOut,
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def entry_detail(entry_id: str, session: AsyncSession = Depends(get_session)):
+async def entry_detail(entry_id: str, session: AsyncSession = Depends(get_session)) -> CatalogEntryOut:
     row = await session.get(LibraryCatalogEntry, entry_id)
     if row is None:
         raise HTTPException(404, "Catalog entry not found")
@@ -150,7 +152,7 @@ async def entry_detail(entry_id: str, session: AsyncSession = Depends(get_sessio
 
 
 class MaterializationOut(BaseModel):
-    file_id: int
+    file_id: FileId
     fresh: bool
     warning: str | None
 
@@ -162,7 +164,7 @@ class MaterializationOut(BaseModel):
 )
 async def materialize_entry(
     entry_id: str, session: AsyncSession = Depends(get_session)
-):
+) -> dict[str, Any]:
     from ...services.library_materialization import (
         CatalogEntryNotFound,
         MaterializationError,
@@ -183,7 +185,7 @@ async def materialize_entry(
 
 
 class FileSourceOriginOut(BaseModel):
-    file_id: int
+    file_id: FileId
     entry_id: str
     provider_plugin_id: str
     source_url: str
@@ -204,8 +206,8 @@ class FileSourceOriginResponse(BaseModel):
     dependencies=[Depends(require_scope("files:read"))],
 )
 async def file_source_origin(
-    file_id: int, session: AsyncSession = Depends(get_session)
-):
+    file_id: FileId, session: AsyncSession = Depends(get_session)
+) -> FileSourceOriginResponse:
     from ...models import LibrarySourceRevision, UploadedFile
 
     if await session.get(UploadedFile, file_id) is None:

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getFileEligibility, setFileEligibility } from '../api/files';
 import { fetchPrinterModels, type PrinterModelEntry } from '../api/printers';
+import type { FileId } from '../api/ids';
 
 /** Which printer models a pre-sliced G-code file may be sent to (BIZ-263). Unknown (legacy) eligibility is shown as such —
  *  never as a match — and every job for it asks for explicit confirmation until a set is saved here. */
-export function FileEligibilityEditor({ fileId, onSaved }: { fileId: number; onSaved?: () => void }) {
+export function FileEligibilityEditor({ fileId, onSaved }: { fileId: FileId; onSaved?: () => void }) {
   const [models, setModels] = useState<PrinterModelEntry[]>([]);
   const [known, setKnown] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -74,11 +75,11 @@ export function FileEligibilityEditor({ fileId, onSaved }: { fileId: number; onS
       {confirmEmpty && (
         <div className="tiny" role="alert" style={{ color: 'var(--warn)' }}>
           No printer model is ticked — saving will mean no printer is allowed to run this file.
-          <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={save}>Save with no printers</button>
+          <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={() => void save()}>Save with no printers</button>
           <button className="btn sm" style={{ marginLeft: 4 }} onClick={() => setConfirmEmpty(false)}>Cancel</button>
         </div>
       )}
-      <button className="btn sm" disabled={busy || known === null} onClick={onSave}>Save eligibility</button>
+      <button className="btn sm" disabled={busy || known === null} onClick={() => void onSave()}>Save eligibility</button>
     </div>
   );
 }

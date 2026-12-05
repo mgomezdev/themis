@@ -20,7 +20,7 @@ _BASE_TYPES = frozenset({"pla", "petg", "pet", "abs", "asa", "pc", "pa", "tpu", 
 _SPLIT = re.compile(r"[\s_/-]+")
 
 
-def clean(value) -> str | None:
+def clean(value: object) -> str | None:
     """A trimmed string, or None when blank / not text."""
     if value is None:
         return None
@@ -28,19 +28,19 @@ def clean(value) -> str | None:
     return text or None
 
 
-def norm_name(value) -> str | None:
+def norm_name(value: object) -> str | None:
     """Case-insensitive comparison key for manufacturer / type / subtype (None when blank)."""
     text = clean(value)
     return text.casefold() if text else None
 
 
-def norm_color(value) -> str | None:
+def norm_color(value: object) -> str | None:
     """`#` and case ignored, otherwise exact (also the key for non-hex colour text until BIZ-311: identical text only)."""
     text = clean(value)
     return text.lstrip("#").strip().casefold() or None if text else None
 
 
-def split_type(raw) -> tuple[str | None, str | None]:
+def split_type(raw: object) -> tuple[str | None, str | None]:
     """Split a combined material string into (base type, subtype). Blank -> (None, None); plain -> (type, "standard");
     "PLA+" -> ("PLA", "plus"); "PLA-CF"/"PLA CF" -> ("PLA", "cf"); "PLA Silk" -> ("PLA", "silk"); unknown suffix kept as text;
     a blend of two base materials ("PC-ABS") stays whole as the type with subtype "standard"."""
@@ -61,7 +61,7 @@ def split_type(raw) -> tuple[str | None, str | None]:
     return base, _SUFFIX_ALIASES.get(suffix.casefold(), suffix.casefold())
 
 
-def canon_subtype(raw, default: str | None = STANDARD) -> str | None:
+def canon_subtype(raw: object, default: str | None = STANDARD) -> str | None:
     """A reported variant text as a subtype ("Basic" -> standard, "Silk" -> silk, "+" -> plus; unknown text kept lower-cased).
     Blank gives `default`."""
     text = clean(raw)
@@ -78,7 +78,7 @@ class FilamentTuple:
     color: str | None = None
 
     @classmethod
-    def of(cls, manufacturer=None, type=None, subtype=None, color=None) -> "FilamentTuple":
+    def of(cls, manufacturer: str | None = None, type: str | None = None, subtype: str | None = None, color: str | None = None) -> "FilamentTuple":
         return cls(clean(manufacturer), clean(type), clean(subtype), clean(color))
 
     def is_undefined(self) -> bool:
@@ -93,7 +93,7 @@ def validate_ask(t: FilamentTuple) -> str | None:
     return None
 
 
-def ask_from_legacy(filament_type, filament_color) -> FilamentTuple:
+def ask_from_legacy(filament_type: str | None, filament_color: str | None) -> FilamentTuple:
     """A pre-tuple ask (single type string + colour; blank or "any" = no constraint) as a tuple (migration rules)."""
     ftype, fcolor = clean(filament_type), clean(filament_color)
     if ftype and ftype.casefold() == ANY:
@@ -148,5 +148,5 @@ def conflicts(slot: FilamentTuple, spool: FilamentTuple) -> bool:
 
 def describe(t: FilamentTuple) -> str:
     """Human text for reasons: "Acme PLA silk #FF0000"; undefined parts are left out."""
-    parts = [t.manufacturer, t.type, t.subtype, f"#{norm_color(t.color).upper()}" if t.color and norm_color(t.color) and re.fullmatch(r"[0-9a-fA-F]{3,8}", norm_color(t.color) or "") else t.color]
+    parts = [t.manufacturer, t.type, t.subtype, f"#{color.upper()}" if t.color and (color := norm_color(t.color)) and re.fullmatch(r"[0-9a-fA-F]{3,8}", color) else t.color]
     return " ".join(p for p in parts if p) or "any filament"

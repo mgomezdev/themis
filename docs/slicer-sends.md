@@ -26,7 +26,7 @@ two model filaments on one physical tool are rejected instead of silently choosi
 
 `printer_preference: {entries: [printer_id | model_uuid], strict: false}` is accepted by job creation and group PATCH.
 The entries are ordered and distinct. Preference only ranks existing eligible targets. A ready preferred printer
-gets first chance; a busy, quiet-hours, filament-mismatched, undersized or otherwise ineligible preferred printer
+gets first chance; a busy, queue-off, filament-mismatched, undersized or otherwise ineligible preferred printer
 does not delay fallback. With `strict: true`, non-entry printers cannot claim. Pool eligibility also honors strict
 preferences, with ready preferred pool printers considered first.
 

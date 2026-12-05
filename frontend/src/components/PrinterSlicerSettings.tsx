@@ -35,7 +35,7 @@ export function PrinterSlicerSettings({ printer, value, onChange }: {
 
   const slicers = (plugins?.plugins ?? []).filter(p => p.enabled && p.provides.some(x => x.capability === 'gcode.produce'));
   const selection = plugins?.selections ?? {};
-  const globalSlicer = 'gcode.produce' in selection ? selection['gcode.produce'] : (slicers.length === 1 ? slicers[0].id : null);
+  const globalSlicer = 'gcode.produce' in selection ? selection['gcode.produce'] : (slicers.length === 1 ? slicers[0]!.id : null);
   const inherited = printer.model_slicer_plugin_id ?? printer.brand_slicer_plugin_id ?? globalSlicer;
   const mappedProviders = [...new Set((rows ?? []).map(row => row.provider_plugin_id))];
   const savedProvider = preferred === (printer.preferred_slicer_plugin_id ?? null) ? printer.slicer_plugin_id : undefined;

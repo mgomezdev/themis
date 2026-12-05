@@ -295,3 +295,12 @@ async def test_a_provider_rejected_by_contract_validation_is_reported_with_its_r
     assert "missing async method(s)" in inv["error"] and "list_materials" in inv["error"]
     assert notify["provides"][0]["status"] == "error" and not notify["active"]               # fan-out: was shown as plain "disabled"
     assert "NotificationChannel" in notify["error"]
+
+
+async def test_plugin_detail_shows_the_real_default_of_a_default_factory_setting(client):
+    """`events` is a `default_factory=list` field: `FieldInfo.default` is PydanticUndefined, which used to render as null."""
+    for plugin_id in ("notify_ntfy", "notify_email", "notify_discord"):
+        body = (await client.get(f"/api/v1/plugins/{plugin_id}")).json()
+        assert body["settings"]["events"] == [], plugin_id
+    await client.put("/api/v1/plugins/notify_ntfy", json={"settings": {"events": ["job.completed"]}})
+    assert (await client.get("/api/v1/plugins/notify_ntfy")).json()["settings"]["events"] == ["job.completed"]

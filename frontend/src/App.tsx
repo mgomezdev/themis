@@ -59,7 +59,7 @@ function useServicesHealth() {
     let alive = true;
     function poll() {
       apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
         .then((d: { laminus_configured: boolean; laminus: unknown }) => {
           if (!alive) return;
           if (!d.laminus_configured) setLaminusStatus('unconfigured');
@@ -224,7 +224,7 @@ function AppShell() {
     : segments[0] === 'customers' && segments.length >= 2
     ? '/customers/detail'
     : '/' + segments.slice(0, 2).join('/');
-  const baseCfg = screenConfig[path] ?? screenConfig['/queue'];
+  const baseCfg = screenConfig[path] ?? screenConfig['/queue']!;
   const override = topbarOverride?.path === location.pathname ? topbarOverride : null;
   const cfg = {
     ...baseCfg,
@@ -297,7 +297,7 @@ function RoleSwitch() {
   const [role, setRole] = useState<Role | undefined>(undefined);
   useEffect(() => {
     let alive = true;
-    getSession().then(s => { if (alive) setRole(s?.role ?? null); });
+    void getSession().then(s => { if (alive) setRole(s?.role ?? null); });
     return () => { alive = false; };
   }, []);
   if (role === undefined) return null;

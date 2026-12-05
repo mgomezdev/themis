@@ -8,6 +8,7 @@ import { FieldRow, PageHeader, Toggle } from './settingsUi';
 import { INVENTORY_CAPABILITY } from '../api/inventory';
 import { InventoryProviderPanel } from './InventoryProviderPanel';
 import { PrinterPluginDiscovery } from './PrinterPluginDiscovery';
+import { scalarText } from '../lib/scalarText';
 
 /** The default plugin page every plugin can reference: header (name, version, docs, enable, health), a connection form
  *  generated from the plugin's settings model (secrets are write-only), a Test connection button and, for an active
@@ -55,7 +56,7 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
 
   // Persistent state pill: probe the saved settings once when the page opens (and again after a save / enable change).
   const watchConnection = !!plugin?.ui?.connection_status && !!plugin.enabled;
-  const settle = (seq: number, r: { ok: boolean; state?: ConnectionState }) => {
+  const settle = (seq: number, r: { ok: boolean; state?: ConnectionState | null }) => {
     if (seq === probeSeq.current) setConnState(r.state ?? (r.ok ? 'healthy' : 'unavailable'));
   };
   const probeKey = plugin ? `${plugin.id}:${JSON.stringify(plugin.settings)}` : '';
@@ -75,7 +76,7 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
   const fields = useMemo(() => {
     if (!plugin || !schemaSupported) return [];
     const props = plugin.settings_schema?.properties ?? {};
-    return Object.entries(props).filter(([k]) => !(plugin.secret_fields ?? []).includes(k));
+    return Object.entries(props).filter(([k, p]) => !(plugin.secret_fields ?? []).includes(k) && !p['x-themis-tab']);   // edited on its own tab
   }, [plugin, schemaSupported]);
 
   if (loadError) return <div role="alert" style={{ color: 'var(--err)' }}>{loadError}</div>;
@@ -164,12 +165,12 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
       )}
 
       <FieldRow label={`Enable ${plugin.name}`} hint="When off, Themis ignores this plugin entirely.">
-        <Toggle checked={plugin.enabled} onChange={setEnabled} />
+        <Toggle checked={plugin.enabled} onChange={v => void setEnabled(v)} label={`Enable ${plugin.name}`} />
       </FieldRow>
       {plugin.enabled && unselected.map(p => (
         <FieldRow key={p.capability} label={`Use for ${p.capability}`}
                   hint={`Another provider is selected for ${p.capability} (or none). Only the selected one is used.`}>
-          <button className="btn sm" onClick={() => makeActive(p.capability)} disabled={busy}
+          <button className="btn sm" onClick={() => void makeActive(p.capability)} disabled={busy}
                   aria-label={unselected.length > 1 ? `Use ${plugin.name} for ${p.capability}` : `Use ${plugin.name}`}>Use {plugin.name}</button>
         </FieldRow>
       ))}
@@ -187,12 +188,12 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
             {type === 'unsupported'
               ? <div className="small muted" data-testid={`unsupported-${key}`}>Not editable here.</div>
               : type === 'boolean'
-              ? <Toggle checked={!!draft[key]} onChange={v => setDraft(d => ({ ...d, [key]: v }))} />
+              ? <Toggle checked={!!draft[key]} onChange={v => setDraft(d => ({ ...d, [key]: v }))} label={label} />
               : type === 'choices'
               ? <div className="col" style={{ gap: 10 }} role="group" aria-label={label}>
                   {(prop.items?.enum ?? []).map(choice => (
                     <label key={choice} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                      <Toggle checked={asList(draft[key]).includes(choice)}
+                      <Toggle checked={asList(draft[key]).includes(choice)} label={choice}
                               onChange={on => setDraft(d => {
                                 const cur = asList(d[key]);
                                 return { ...d, [key]: on ? [...cur, choice] : cur.filter(c => c !== choice) };
@@ -211,8 +212,8 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
                        }} />
               : <input className="input" aria-label={label} type={type === 'number' ? 'number' : 'text'}
                        min={type === 'number' ? prop.minimum : undefined} max={type === 'number' ? prop.maximum : undefined}
-                       value={draft[key] == null ? '' : String(draft[key])}
-                       placeholder={prop.default != null ? String(prop.default) : ''}
+                       value={scalarText(draft[key]) ?? ''}
+                       placeholder={scalarText(prop.default) ?? ''}
                        onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))} />}
           </FieldRow>
         );
@@ -238,8 +239,8 @@ export function PluginSettingsPage({ pluginId }: { pluginId: string }) {
       })}
 
       <div className="row gap-2" style={{ padding: '16px 0', alignItems: 'center' }}>
-        <button className="btn primary sm" onClick={save} disabled={busy}>Save</button>
-        {plugin.can_test_connection !== false && <button className="btn sm" onClick={test} disabled={busy}>Test connection</button>}
+        <button className="btn primary sm" onClick={() => void save()} disabled={busy}>Save</button>
+        {plugin.can_test_connection !== false && <button className="btn sm" onClick={() => void test()} disabled={busy}>Test connection</button>}
         {msg && <span role={msg.ok ? 'status' : 'alert'} className="small" style={{ color: msg.ok ? 'var(--ok)' : 'var(--err)' }}>{msg.text}</span>}
         {testMsg && <span data-testid="test-result" className="small" style={{ color: testMsg.ok ? 'var(--ok)' : 'var(--err)' }}>{testMsg.text}</span>}
       </div>

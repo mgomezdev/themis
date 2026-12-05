@@ -14,9 +14,11 @@ from ..models import Job, JobModelTarget, JobPrinterConfig, Printer, PrinterMode
 from . import gcode_eligibility, bed_requirement
 from .library_scanner import file_kind
 from .print_artifacts import accepts_output
+from ..enums import JobStatus
+from ..ids import JobId
 
 # Only waiting jobs are re-synced: a job that is slicing/printing keeps the config it is running with.
-_SYNCABLE = ("queued", "blocked")
+_SYNCABLE = (JobStatus.QUEUED, JobStatus.BLOCKED)
 
 
 def accepts_file(printer_type: str, filename: str | None) -> bool:
@@ -136,7 +138,7 @@ async def materialize_job(session: AsyncSession, job_id: int) -> None:
                 continue
             if not accepts_file(printer.printer_type, filename):
                 continue
-            if await bed_requirement.reason(session, job.min_bed_mm, printer):
+            if await bed_requirement.reason(session, job.min_bed_mm if job is not None else None, printer):
                 continue
             if not (await gcode_eligibility.evaluate(session, file, printer, confirmed=confirmed)).allowed:
                 continue   # BIZ-263: the file's machine eligibility excludes this printer
@@ -160,7 +162,7 @@ def _target_dict(t: JobModelTarget, labels: dict[str, str]) -> dict:
     }
 
 
-async def target_dicts_by_job(session: AsyncSession, job_ids: list[int]) -> dict[int, list[dict]]:
+async def target_dicts_by_job(session: AsyncSession, job_ids: list[JobId]) -> dict[int, list[dict]]:
     """Targets for many jobs in one query (polled routes must not query per job); every id gets a key."""
     out: dict[int, list[dict]] = {jid: [] for jid in job_ids}
     if not job_ids:
@@ -176,5 +178,5 @@ async def target_dicts_by_job(session: AsyncSession, job_ids: list[int]) -> dict
     return out
 
 
-async def target_dicts(session: AsyncSession, job_id: int) -> list[dict]:
+async def target_dicts(session: AsyncSession, job_id: JobId) -> list[dict]:
     return (await target_dicts_by_job(session, [job_id]))[job_id]

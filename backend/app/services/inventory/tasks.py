@@ -28,6 +28,14 @@ async def _guard(coro: Coroutine) -> None:
 
 
 async def drain() -> None:
-    """Wait for every spawned task (tests, shutdown)."""
-    while _tasks:
+    """Wait for every spawned task (tests, shutdown).
+
+    Only tasks still running on this loop are awaited. A task can finish just as its loop closes, before the loop runs its
+    `discard` callback, so it stays in `_tasks` although done; one from a closed loop can never be awaited here. Without the
+    pruning, `gather` over only-done tasks completes without yielding and this loop spins forever (a 100% CPU hang)."""
+    loop = asyncio.get_running_loop()
+    while True:
+        _tasks.difference_update({t for t in _tasks if t.done() or t.get_loop() is not loop})
+        if not _tasks:
+            return
         await asyncio.gather(*list(_tasks), return_exceptions=True)

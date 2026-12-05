@@ -9,10 +9,11 @@ import {
   type ProjectCreate,
 } from './projects';
 import { askOf, unitCostValue, type LocalItem, type LocalPart, type ProjectDraft } from '../lib/projectDraft';
+import type { ProjectId, ProjectItemId } from './ids';
 
 /** Server ids of saved rows removed from the draft since it was loaded or last saved. */
 export interface DeletedRows {
-  itemIds: number[];
+  itemIds: ProjectItemId[];
   linkIds: number[];
   partIds: number[];
 }
@@ -61,8 +62,8 @@ const newPartBody = (pt: LocalPart) => ({
  * so it is cleared; an item's source (kind, source_ref) is set on create only. `onEvent` hears of every row created or deleted, as it happens.
  */
 export async function syncProject(
-  projectId: number | null, draft: ProjectDraft, deleted: DeletedRows, onEvent: (e: SyncEvent) => void = () => {},
-): Promise<number> {
+  projectId: ProjectId | null, draft: ProjectDraft, deleted: DeletedRows, onEvent: (e: SyncEvent) => void = () => {},
+): Promise<ProjectId> {
   // A reply without a numeric id can't be updated later; it is left unstamped (as before the refactor).
   const created = (kind: RowKind, localId: string, row: { id?: unknown } | null | undefined) => {
     if (row && typeof row.id === 'number') onEvent({ type: 'created', kind, localId, id: row.id });

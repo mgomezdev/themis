@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -29,18 +29,28 @@ from ...services.inventory.preflight import check_spool_sufficiency
 from ...services.providers.contract import OverrideInspection, PlateEstimate
 from ...services.providers.slicing import get_format_provider
 from ...services.printer_manager import printer_manager
+from ...enums import EstimateStatus, JobStatus
+from ..schemas.jobs import (
+    JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
+)
+from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
 def _inspection_json(i: OverrideInspection) -> dict:
     """The check-overrides response body for an `OverrideInspection` DTO (keys unchanged: `from`/`to`, ...)."""
-    return {
+    out = {
         "has_embedded_settings": i.has_embedded_settings,
         "setting_changes": [{"key": c.key, "from": c.from_value, "to": c.to_value} for c in i.setting_changes],
         "slot_warning": ({"used_slots": i.slot_warning.used_slots, "printer_slots": i.slot_warning.printer_slots}
                          if i.slot_warning else None),
         "has_findings": i.has_findings,
     }
+    if i.translations:    # BIZ-385: absent when the provider rewrote nothing (the response omits unset fields)
+        out["translations"] = [{"key": t.key, "action": t.action, "from": t.from_value, "to_key": t.to_key, "to": t.to_value}
+                               for t in i.translations]
+    return out
 
 
 def _clean_overrides(o: dict | None) -> dict | None:
@@ -49,7 +59,7 @@ def _clean_overrides(o: dict | None) -> dict | None:
 
 
 # Statuses where a printer is physically working on the job and must be told to stop.
-_PRINTER_ACTIVE_STATUSES = {"printing", "paused", "uploading"}
+_PRINTER_ACTIVE_STATUSES = {JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING}
 
 
 # Collaborators the modules imported at the bottom of this file call as `_jobs.<name>` rather than importing
@@ -58,7 +68,7 @@ _PATCH_POINTS = (queue_engine, printer_manager, get_format_provider)
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
-_CANCELLABLE_STATUSES = {"queued", "blocked", "slicing", "sliced", "uploading", "printing", "paused", "failed"}
+_CANCELLABLE_STATUSES = {JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.SLICING, JobStatus.SLICED, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.FAILED}
 
 
 class FilamentMapEntry(AskFields):
@@ -69,7 +79,7 @@ class FilamentMapEntry(AskFields):
 
 
 class PrinterConfigInput(AskFields, OverrideFields):
-    printer_id: int
+    printer_id: PrinterId
     print_profile: str = ""   # OrcaSlicer process preset; not used for pre-sliced (.gcode / .gcode.3mf) jobs
     filament_profile: str | None = None
     tool_index: int | None = None
@@ -127,7 +137,7 @@ def _apply_gcode_estimate(job: Job, uploaded_file: UploadedFile) -> None:
     if grams is None and secs is None:
         job.estimate_status = None
         return
-    job.estimate_status = "done"
+    job.estimate_status = EstimateStatus.DONE
     job.estimate_seconds = secs
     job.estimate_filament_grams = grams
     job.estimate_filament_breakdown = (
@@ -149,7 +159,7 @@ async def _check_gcode_printers(
         if cfg.printer_id in seen:
             raise HTTPException(422, f"Printer {cfg.printer_id} is listed more than once")
         seen.add(cfg.printer_id)
-    if not is_presliced_file(uploaded_file):
+    if uploaded_file is None or not is_presliced_file(uploaded_file):
         return
     filename = uploaded_file.original_filename
     if file_kind(filename) == "gcode_3mf":
@@ -233,7 +243,7 @@ async def _check_version_printers(
                                      f"{label}")
 
 
-async def _target_label(session: AsyncSession, model_uuid: str | None) -> str:
+async def _target_label(session: AsyncSession, model_uuid: str | None) -> str | None:
     return "Any printer" if model_uuid is None else await slicer_profiles.model_display_name(session, model_uuid)
 
 
@@ -252,7 +262,7 @@ async def _require_known_models(session: AsyncSession, targets: list[ModelTarget
             raise HTTPException(422, f"Unknown printer model {t.model_uuid!r}")
 
 
-def _add_targets(session: AsyncSession, job_id: int, targets: list[ModelTargetInput]) -> None:
+def _add_targets(session: AsyncSession, job_id: JobId, targets: list[ModelTargetInput]) -> None:
     for t in targets:
         session.add(JobModelTarget(
             job_id=job_id,
@@ -268,8 +278,8 @@ def _add_targets(session: AsyncSession, job_id: int, targets: list[ModelTargetIn
 
 
 class OverrideCheckRequest(BaseModel):
-    uploaded_file_id: int
-    printer_id: int
+    uploaded_file_id: FileId
+    printer_id: PrinterId
     print_profile: str
     filament_profile: str | None = None
     filament_color: str | None = None
@@ -290,12 +300,12 @@ def _normalise_not_before(v: str | None) -> str | None:
 class JobCreate(BaseModel):
     printer_preference: PrinterPreference | None = None
     min_bed_mm: MinBed | None = None
-    uploaded_file_id: int
+    uploaded_file_id: FileId
     plate_number: int = 1
-    order_id: int | None = None
+    order_id: OrderId | None = None
     # Link to a project (customer or internal work). The job then takes the project's order grouping when the
     # project has one (else `order_id` stands). Not allowed while the project is still a draft.
-    project_id: int | None = None
+    project_id: ProjectId | None = None
     printer_configs: list[PrinterConfigInput] = []
     # Make/model eligibility ("any Bambu P1S"); at least one printer config or target is required.
     model_targets: list[ModelTargetInput] = []
@@ -313,7 +323,7 @@ class JobCreate(BaseModel):
         return _normalise_not_before(v)
 
 
-async def _linkable_project(session: AsyncSession, project_id: int) -> Project:
+async def _linkable_project(session: AsyncSession, project_id: ProjectId) -> Project:
     """The project a job may be attached to, or 404 / 409 (a draft project can't have jobs yet)."""
     project = await session.get(Project, project_id)
     if project is None:
@@ -336,6 +346,7 @@ def _to_dict(j: Job) -> dict:
         "overrides": j.overrides,
         "min_bed_mm": j.min_bed_mm,
         "printer_preference": j.printer_preference,
+        "planned_printer_id": j.planned_printer_id,
         "source_app": j.source_app,
         "send_id": j.send_id,
         "outcome": j.outcome,
@@ -363,10 +374,11 @@ def _to_dict(j: Job) -> dict:
         "allow_cached_slice": bool(j.allow_cached_slice),
         "sliced_version_id": j.sliced_version_id,
         "slice_cache_info": j.slice_cache_info,
+        "plate_closeout": j.plate_closeout,
     }
 
 
-async def _get_or_404(job_id: int, session: AsyncSession) -> Job:
+async def _get_or_404(job_id: JobId, session: AsyncSession) -> Job:
     job = await session.get(Job, job_id)
     if job is None:
         raise HTTPException(404, f"Job {job_id} not found")
@@ -376,7 +388,7 @@ async def _get_or_404(job_id: int, session: AsyncSession) -> Job:
 async def _next_queue_position(session: AsyncSession) -> float:
     result = await session.execute(
         select(func.max(Job.queue_position)).where(
-            Job.status.not_in(["complete", "failed", "cancelled"])
+            Job.status.not_in([JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED])
         )
     )
     current_max = result.scalar()
@@ -387,7 +399,7 @@ async def _front_queue_position(session: AsyncSession) -> float:
     """Position just ahead of the current queue front (for re-queueing at the top)."""
     result = await session.execute(
         select(func.min(Job.queue_position)).where(
-            Job.status.in_(["queued", "blocked"])
+            Job.status.in_([JobStatus.QUEUED, JobStatus.BLOCKED])
         )
     )
     current_min = result.scalar()
@@ -398,6 +410,7 @@ async def _front_queue_position(session: AsyncSession) -> float:
     "",
     status_code=201,
     summary="Create job",
+    response_model=JobOut,
     responses={
         404: {"description": "File, printer, or order not found"},
         422: {"description": "Neither printer_configs nor model_targets given, a bad or duplicate target/printer, a gcode file on a printer that can't take raw gcode, or a customer order"},
@@ -462,7 +475,7 @@ async def create_job(
         # Slicing overrides mean nothing to pre-sliced gcode; they are dropped, not stored.
         overrides=None if is_presliced_file(uploaded_file) else _clean_overrides(body.overrides),
         queue_position=pos,
-        status="queued",
+        status=JobStatus.QUEUED,
         not_before=body.not_before,
         save_slice=body.save_slice,
         save_slice_name=_clean_save_name(body.save_slice_name) if body.save_slice else None,
@@ -515,14 +528,14 @@ async def create_job(
     estimates_enabled = queue_cfg is not None and queue_cfg.estimates_enabled
     if estimates_enabled and not session.info.get("slicer_transaction"):
         job.estimate_token = (job.estimate_token or 0) + 1
-        job.estimate_status = "pending"
+        job.estimate_status = EstimateStatus.PENDING
         await session.commit()
         queue_engine.spawn_estimate(job.id)
 
     return _to_dict(job)
 
 
-@router.get("/override-settings", summary="Overridable slicer settings", dependencies=[Depends(require_scope("jobs:read"))])
+@router.get("/override-settings", summary="Overridable slicer settings", response_model=list[OverrideSettingOut], dependencies=[Depends(require_scope("jobs:read"))])
 async def override_settings() -> list[dict]:
     """The settings a job (or a printer) may override, in display order: `key`, `label`, `kind` ("bool" | "enum" | "text")
     and, for bool/enum, the accepted `options`. Precedence when slicing: job > the 3MF's own changes > printer."""
@@ -533,6 +546,8 @@ async def override_settings() -> list[dict]:
 @router.post(
     "/check-overrides",
     summary="Check embedded settings vs presets",
+    response_model=OverrideCheckOut,
+    response_model_exclude_unset=True,      # `error` is present only when the check could not run
     responses={
         404: {"description": "File or printer not found"},
     },
@@ -611,7 +626,7 @@ async def check_overrides(
     return _inspection_json(inspection)
 
 
-async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[int, str]:
+async def _names_by_id(session: AsyncSession, model: type[Any], ids: Iterable[int | None], column: Any = None) -> dict[int | None, str]:
     """`{id: name}` for the rows of `model` among `ids` (None/absent ids are skipped), in one query."""
     wanted = {i for i in ids if i is not None}
     if not wanted:
@@ -620,7 +635,8 @@ async def _names_by_id(session: AsyncSession, model, ids, column=None) -> dict[i
     return {row_id: value for row_id, value in await session.execute(select(model.id, name).where(model.id.in_(wanted)))}
 
 
-@router.get("", summary="List active jobs", dependencies=[Depends(require_scope("jobs:read"))])
+@router.get("", summary="List active jobs", response_model=list[JobListOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("jobs:read"))])
 async def list_jobs(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All jobs ordered by queue position. Includes jobs in all statuses."""
     result = await session.execute(select(Job).order_by(Job.queue_position))
@@ -646,7 +662,8 @@ async def list_jobs(session: AsyncSession = Depends(get_session)) -> list[dict]:
     return out
 
 
-@router.get("/history", summary="List job history", dependencies=[Depends(require_scope("jobs:read"))])
+@router.get("/history", summary="List job history", response_model=list[JobHistoryOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("jobs:read"))])
 async def list_history(
     status: str = "complete,cancelled,failed",
     project_id: Optional[int] = None,
@@ -679,13 +696,14 @@ async def list_history(
 @router.get(
     "/{job_id}",
     summary="Get job",
+    response_model=JobOut,
     responses={
         404: {"description": "Job not found"},
     },
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_job(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     return _to_dict(await _get_or_404(job_id, session))
@@ -697,6 +715,7 @@ MAX_DETAIL_FIELDS = 50
 @router.get(
     "/{job_id}/detail-fields",
     summary="Get generic job detail fields",
+    response_model=JobDetailFieldsOut,
     responses={
         404: {"description": "Job not found"},
         422: {"description": "No field names, or more than 50"},
@@ -704,7 +723,7 @@ MAX_DETAIL_FIELDS = 50
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_job_detail_fields(
-    job_id: int,
+    job_id: JobId,
     fields: str = Query(..., description="Comma-separated field names, e.g. `print_end_time,filament_usage`"),
     origin: Optional[str] = Query(None, description="Only the value written by this origin (a plugin id or `core`)"),
     session: AsyncSession = Depends(get_session),
@@ -721,13 +740,15 @@ async def get_job_detail_fields(
 @router.get(
     "/{job_id}/details",
     summary="Get job details",
+    response_model=JobDetailsOut,
+    response_model_exclude_unset=True,      # nested `overrides` of a target / printer config is absent when none
     responses={
         404: {"description": "Job not found"},
     },
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def get_job_details(
-    job_id: int,
+    job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Full job detail: file name, plate stats, per-printer slicing configs, assigned printer."""
@@ -777,8 +798,9 @@ async def get_job_details(
         fit = filament_matching.evaluate_for_printer(cfg, p, conflicts)          # why this printer does / does not match
         slot = _slot_for_config(cfg, loaded, conflicts) if p else None
         resolved.append((cfg, p, slot, fit))
-        if inventory_refs.slot_spool_ref(slot) is not None:
-            spool_ids_needed.add(inventory_refs.slot_spool_ref(slot))
+        slot_ref = inventory_refs.slot_spool_ref(slot)
+        if slot_ref is not None:
+            spool_ids_needed.add(slot_ref)
 
     spools_by_id: dict[str, InvSpool] = {}
     if spool_ids_needed:
@@ -787,8 +809,9 @@ async def get_job_details(
     printer_configs = []
     for cfg, p, slot, fit in resolved:
         spool_warning = None
-        if inventory_refs.slot_spool_ref(slot) is not None:
-            spool = spools_by_id.get(inventory_refs.slot_spool_ref(slot))
+        slot_ref = inventory_refs.slot_spool_ref(slot)
+        if slot_ref is not None:
+            spool = spools_by_id.get(slot_ref)
             if spool is not None:
                 spool_warning = check_spool_sufficiency(needed_g, spool)
         printer_configs.append({

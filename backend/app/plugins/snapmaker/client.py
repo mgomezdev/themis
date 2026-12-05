@@ -9,13 +9,33 @@ from typing import ClassVar
 import httpx  # noqa: F401  (the transport lives in plugins/_protocols/moonraker; tests patch `<this module>.httpx.*`)
 
 from ...services.filament_tuple import canon_subtype, split_type
-from ...services.abstract_printer_client import PrinterCapabilities
+from ...services.abstract_printer_client import PrinterCapabilities, DiscoveredPrinter
+from typing import Any
+
 from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState
+from .._protocols.moonraker.status import MoonrakerStatus
+from .._protocols.payload import PayloadModel
+from ...services.discovery_net import Network
+from collections.abc import Callable, Iterable
 
 logger = logging.getLogger(__name__)
 
 # Vendor-only Klipper object the U1 firmware adds: its per-tool filament setup.
 _SUBSCRIBE_OBJECTS = {"print_task_config": None}
+
+
+class PrintTaskConfig(PayloadModel):
+    """The U1's per-tool filament setup: one list entry per tool (T0..T3). Entries are read positionally and only by truthiness /
+    `str()`, so an element of any JSON type is tolerated; a field that is not a list is dropped."""
+    filament_exist: list[Any] | None = None
+    filament_type: list[Any] | None = None
+    filament_vendor: list[Any] | None = None
+    filament_sub_type: list[Any] | None = None
+    filament_color_rgba: list[Any] | None = None
+
+
+class SnapmakerStatus(MoonrakerStatus):
+    print_task_config: PrintTaskConfig | None = None
 
 
 def _trays_from_task_config(cfg: dict) -> list[dict]:
@@ -61,7 +81,7 @@ class SnapmakerState(MoonrakerState):
     trays: list = field(default_factory=list)         # loaded filaments per tool, derived from task_config
 
 
-def serialize_snapmaker(state, printer_id: int) -> dict:
+def serialize_snapmaker(state: SnapmakerState, printer_id: int) -> dict:
     conn = bool(getattr(state, "connected", False) and getattr(state, "klippy_ready", False))
     return {
         "printer_type": "snapmaker_extended",
@@ -90,9 +110,11 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
     slice_tool_mapping = True    # filament->tool routing is baked into the 3MF at slice time (the slicing provider rewrites it)
     printer_type: ClassVar[str] = "snapmaker_extended"
     label = "Snapmaker"
+    state: SnapmakerState
+    _status_model = SnapmakerStatus
 
     def __init__(self, ip_address: str, port: int | str = DEFAULT_PORT, api_key: str | None = None,
-                 on_state_change=None, on_print_complete=None) -> None:
+                 on_state_change: Callable[[Any], None] | None = None, on_print_complete: Callable[[Any], None] | None = None) -> None:
         super().__init__(ip_address, port, api_key, on_state_change, on_print_complete, toolheads=4)
 
     def _new_state(self) -> SnapmakerState:
@@ -113,13 +135,13 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
         return False
 
     @classmethod
-    async def discover_host(cls, net, ip: str):
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         return await cls._discover_moonraker(net, ip, "Moonraker / Klipper")
 
     def serialize_state(self, printer_id: int) -> dict:
         return serialize_snapmaker(self.state, printer_id)
 
-    def _topology_positions(self, status, configuration, names):
+    def _topology_positions(self, status: dict[str, Any], configuration: dict[str, Any], names: Iterable[str]) -> list[dict[str, Any]]:
         cfg = status.get('print_task_config')
         if cfg is None:
             raise ValueError('Printer did not report its filament setup')

@@ -8,6 +8,7 @@ import type { SlicedVersion } from '../../api/files';
 import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
+import { asTagId, type FileId, type TagId } from '../../api/ids';
 
 // Files: the selected file's detail drawer (thumbnail, plates, eligibility, sliced versions).
 
@@ -56,8 +57,8 @@ interface FileDetailPanelProps {
   onRename: (f: LibraryFile) => void;
   onMove: (f: LibraryFile) => void;
   onDelete: (f: LibraryFile) => void;
-  onAddTag: (f: LibraryFile, tagId: number) => void;
-  onRemoveTag: (f: LibraryFile, tagId: number) => void;
+  onAddTag: (f: LibraryFile, tagId: TagId) => void;
+  onRemoveTag: (f: LibraryFile, tagId: TagId) => void;
   onUseInJob: (f: LibraryFile) => void;
   onEligibilitySaved?: () => void;
 }
@@ -69,7 +70,7 @@ export function FileDetailPanel({
   const available = tags.filter(t => !fileTagIds.has(t.id));
   const thumbs = file.plate_thumbnails ?? [];
   const [activePlate, setActivePlate] = useState<number>(
-    thumbs.length > 0 ? thumbs[0].plate_number : 1
+    thumbs.length > 0 ? thumbs[0]!.plate_number : 1
   );
   const activeThumb = thumbs.find(t => t.plate_number === activePlate);
 
@@ -190,7 +191,7 @@ export function FileDetailPanel({
                   value=""
                   onChange={e => {
                     const id = Number(e.target.value);
-                    if (id) onAddTag(file, id);
+                    if (id) onAddTag(file, asTagId(id));
                     e.target.value = '';
                   }}>
             <option value="">Add tag…</option>
@@ -221,7 +222,7 @@ export function FileDetailPanel({
 }
 
 /** A model's cached sliced versions, in its detail panel (BIZ-196). */
-function SlicedVersionsList({ fileId }: { fileId: number }) {
+function SlicedVersionsList({ fileId }: { fileId: FileId }) {
   const [versions, setVersions] = useState<SlicedVersion[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -249,7 +250,7 @@ function SlicedVersionsList({ fileId }: { fileId: number }) {
 }
 
 
-function SourceAttribution({ fileId }: { fileId: number }) {
+function SourceAttribution({ fileId }: { fileId: FileId }) {
   const [origin, setOrigin] = useState<FileSourceOrigin | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);

@@ -6,6 +6,7 @@ import {
 } from '../api/alarms';
 import { Icons } from '../components/icons';
 import { SEVERITY_COLOR } from '../lib/severity';
+import { asPrinterId } from '../api/ids';
 
 export function SeverityPill({ severity }: { severity: Severity }) {
   return (
@@ -22,7 +23,7 @@ const STATUS_LABEL: Record<AlarmStatus, string> = { unacknowledged: 'Needs atten
 export function AlarmsScreen() {
   const [params, setParams] = useSearchParams();
   const printerParam = params.get('printer');
-  const printerId = printerParam ? Number(printerParam) : undefined;
+  const printerId = printerParam ? asPrinterId(Number(printerParam)) : undefined;
   const [status, setStatus] = useState<AlarmStatus>('unacknowledged');
   const [alarms, refetch] = useAlarmFeed<PrinterAlarm[]>(() => listAlarms(status, printerId), []);
   const [minSeverity, setMinSeverity] = useState<Severity>('warning');

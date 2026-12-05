@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OutcomeModal } from './OutcomeModal';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { asJobId, asProjectId } from '../api/ids';
+import type { ProjectId } from '../api/ids';
 
 const PROJECT = {
   id: 5,
@@ -12,7 +14,7 @@ const PROJECT = {
     { id: 13, file_name: 'not-on-this-plate.stl' },
   ],
 };
-const JOB = { id: 77, project_id: 5, project_item_quantities: { '11': 3, '12': 2 } };
+const JOB = { id: asJobId(77), project_id: asProjectId(5) as ProjectId | null, project_item_quantities: { '11': 3, '12': 2 } };
 
 function renderModal(overrides: Partial<typeof JOB> = {}) {
   const onClose = vi.fn();
@@ -22,8 +24,8 @@ function renderModal(overrides: Partial<typeof JOB> = {}) {
 }
 
 const row = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement);
-const failedInput = (name: string) => row(name).getByRole('spinbutton') as HTMLInputElement;
-const save = () => screen.getByRole('button', { name: /^save$/i }) as HTMLButtonElement;
+const failedInput = (name: string) => row(name).getByRole<HTMLInputElement>('spinbutton');
+const save = () => screen.getByRole<HTMLButtonElement>('button', { name: /^save$/i });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -48,7 +50,7 @@ describe('OutcomeModal', () => {
     await userEvent.click(save());
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0].body).toEqual({ failures: [] });
+    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0]!.body).toEqual({ failures: [] });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +64,7 @@ describe('OutcomeModal', () => {
     await userEvent.click(save());
 
     await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/77/outcome')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0]!.body).toEqual({
       failures: [{ project_item_id: 11, quantity_failed: 1 }],
     });
   });
@@ -87,7 +89,7 @@ describe('OutcomeModal', () => {
     expect([failedInput('gear.stl').value, failedInput('lid.stl').value]).toEqual(['3', '2']);
     await userEvent.click(save());
     await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/77/outcome')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/jobs/77/outcome')[0]!.body).toEqual({
       failures: [{ project_item_id: 11, quantity_failed: 3 }, { project_item_id: 12, quantity_failed: 2 }],
     });
 
@@ -121,7 +123,7 @@ describe('OutcomeModal', () => {
 
   it('a job with no project makes no request and cannot be saved', () => {
     const api = stubFetch({});
-    renderModal({ project_id: null as unknown as number });
+    renderModal({ project_id: null as unknown as ProjectId });
 
     expect(api.calls).toHaveLength(0);
     expect(save().disabled).toBe(true);

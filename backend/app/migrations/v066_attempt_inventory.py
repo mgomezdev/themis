@@ -7,6 +7,7 @@ Idempotent."""
 from __future__ import annotations
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 66
 name = "attempt_inventory"
@@ -28,11 +29,11 @@ _SNAPSHOTS = """
 _COLS = "id, job_id, printer_id, provider, spool_ref, pre_weight_g, source, taken_at"
 
 
-async def _cols(conn, table):
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def _rebuild(conn, *, with_attempt: bool) -> None:
+async def _rebuild(conn: AsyncConnection, *, with_attempt: bool) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS job_spool_snapshots_new"))
     await conn.execute(text(_SNAPSHOTS.format(
         name="job_spool_snapshots_new",
@@ -48,14 +49,14 @@ async def _rebuild(conn, *, with_attempt: bool) -> None:
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_job_spool_snapshots_job_id ON job_spool_snapshots (job_id)"))
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     if "attempt_id" not in await _cols(conn, "job_spool_snapshots"):
         await _rebuild(conn, with_attempt=True)
     if "attempt_id" not in await _cols(conn, "inventory_pending_writes"):
         await conn.execute(text("ALTER TABLE inventory_pending_writes ADD COLUMN attempt_id VARCHAR(200)"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     if "attempt_id" in await _cols(conn, "inventory_pending_writes"):
         await conn.execute(text("ALTER TABLE inventory_pending_writes DROP COLUMN attempt_id"))
     if "attempt_id" in await _cols(conn, "job_spool_snapshots"):

@@ -19,17 +19,20 @@ import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import EventDelivery, EventOutbox
-from .definitions import EVENT_NAME_RE
+from .definitions import EVENT_NAME_RE, EventDef
 from .envelope import EventEnvelope, EventError
 from .redaction import redact_error
 from .registry import validate_publication
+
+if TYPE_CHECKING:
+    from ..plugins.host import PluginHost
 
 logger = logging.getLogger("app")
 
@@ -100,8 +103,8 @@ class _Outcome:
 
 @dataclass
 class _Lane:
-    queue: asyncio.Queue
-    task: asyncio.Task
+    queue: asyncio.Queue[EventEnvelope]
+    task: asyncio.Task[None]
     loop: asyncio.AbstractEventLoop
 
 
@@ -109,14 +112,14 @@ class _Lane:
 class _State:
     factory: async_sessionmaker[AsyncSession] | None = None
     wake: asyncio.Event | None = None
-    loop_task: asyncio.Task | None = None
-    inflight: dict[str, asyncio.Task] = field(default_factory=dict)
+    loop_task: asyncio.Task[None] | None = None
+    inflight: dict[str, asyncio.Task[None]] = field(default_factory=dict[str, asyncio.Task[None]])
     stopping: bool = False
     last_purge: datetime | None = None
 
 
 class EventHub:
-    def __init__(self, host=None) -> None:
+    def __init__(self, host: PluginHost | None = None) -> None:
         self._host = host                       # a PluginHost; None = the process-wide `plugin_host` (resolved lazily)
         self._core: dict[str, Subscriber] = {}
         self._stats: dict[str, Stats] = {}
@@ -125,7 +128,7 @@ class EventHub:
         self._s = _State()
 
     @property
-    def host(self):
+    def host(self) -> PluginHost:
         if self._host is None:
             from ..plugins.host import plugin_host
             self._host = plugin_host
@@ -183,7 +186,7 @@ class EventHub:
             st = self._stats[sub.key] = Stats(event=sub.event, kind=sub.kind, plugin_id=sub.plugin_id)
         return st
 
-    def _validate(self, envelope: EventEnvelope, as_plugin: str | None):
+    def _validate(self, envelope: EventEnvelope, as_plugin: str | None) -> EventDef:
         d = validate_publication(envelope, as_plugin=as_plugin)
         if as_plugin is not None and not self.host.is_enabled(as_plugin):         # a disabled plugin publishes nothing
             raise EventError(f"plugin {as_plugin!r} is not enabled")
@@ -221,12 +224,12 @@ class EventHub:
         loop = asyncio.get_running_loop()
         lane = self._lanes.get(sub.key)
         if lane is None or lane.loop is not loop or lane.task.done():
-            queue: asyncio.Queue = asyncio.Queue(maxsize=sub.queue_size)
+            queue: asyncio.Queue[EventEnvelope] = asyncio.Queue(maxsize=sub.queue_size)
             lane = _Lane(queue, loop.create_task(self._work(sub.key, queue), name=f"event-lane-{sub.key}"), loop)
             self._lanes[sub.key] = lane
         return lane
 
-    async def _work(self, key: str, queue: asyncio.Queue) -> None:
+    async def _work(self, key: str, queue: asyncio.Queue[EventEnvelope]) -> None:
         while True:
             envelope: EventEnvelope = await queue.get()
             try:
@@ -528,7 +531,7 @@ class EventHub:
 
     # --- observability --------------------------------------------------------------------------------------------
 
-    def snapshot(self) -> list[dict]:
+    def snapshot(self) -> list[dict[str, Any]]:
         """In-memory per-subscriber counters (reset on restart) plus current best-effort lane depth."""
         from ..plugins import registered_plugins
         plugin_host = self.host
@@ -537,7 +540,7 @@ class EventHub:
                 if any(pid == m.id for pid, _ in plugin_host.event_subscriptions(sub.event)):
                     self._stats_for(Subscriber(f"plugin:{m.id}:{sub.handler}", sub.event, sub.timeout, sub.queue_size,
                                                plugin_id=m.id, handler_attr=sub.handler))
-        out = []
+        out: list[dict[str, Any]] = []
         for key, st in sorted(self._stats.items()):
             lane = self._lanes.get(key)
             out.append({"subscriber": key, "event": st.event, "kind": st.kind, "plugin_id": st.plugin_id, "delivered": st.delivered,

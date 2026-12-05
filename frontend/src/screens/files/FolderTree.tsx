@@ -37,6 +37,7 @@ export function FolderTreeNode({ node, depth, openSet, toggle, current, setCurre
   return (
     <div>
       <button
+        className="folder-tree-button"
         onClick={() => { setCurrent(node.path); if (hasChildren) toggle(node.path); }}
         style={{
           width: '100%',
@@ -77,7 +78,7 @@ export function FolderTreeNode({ node, depth, openSet, toggle, current, setCurre
       {hasChildren && isOpen && (
         <div>
           {childKeys.sort((a, b) => a === JOB_UPLOADS ? -1 : b === JOB_UPLOADS ? 1 : a.localeCompare(b)).map(k => (
-            <FolderTreeNode key={k} node={node.children[k]} depth={depth + 1}
+            <FolderTreeNode key={k} node={node.children[k]!} depth={depth + 1}
                             openSet={openSet} toggle={toggle}
                             current={current} setCurrent={setCurrent} />
           ))}

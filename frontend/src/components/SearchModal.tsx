@@ -149,7 +149,7 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter' && results.length > 0) {
       e.preventDefault();
-      select(results[0]);
+      select(results[0]!);
     }
   }
 

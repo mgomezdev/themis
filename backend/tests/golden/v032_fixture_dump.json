@@ -122,6 +122,7 @@
       "order_id": 1,
       "outcome": null,
       "overrides": null,
+      "planned_printer_id": null,
       "plate_number": 1,
       "printed_on_printer_id": null,
       "project_id": 1,
@@ -194,8 +195,9 @@
       "printer_type": "bambu",
       "queue_on": 1,
       "queue_paused_reason": null,
-      "quiet_end": null,
-      "quiet_start": null,
+      "schedule_id": null,
+      "schedule_last_event_at": null,
+      "schedule_paused": 0,
       "slice_overrides": null
     }
   ],

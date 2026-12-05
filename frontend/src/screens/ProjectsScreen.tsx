@@ -4,6 +4,7 @@ import { Icons } from '../components/icons';
 import { Empty, Progress } from '../components/ui';
 import { useProjects, deleteProject, generateProject, type Project } from '../api/projects';
 import { fmtDate as formatDate } from '../data/helpers';
+import type { ProjectId } from '../api/ids';
 
 type Filter = 'all' | 'pending' | 'active' | 'completed';
 
@@ -45,7 +46,7 @@ function ProjectCard({
   onOpen: () => void;
   onEdit: () => void;
   onDelete: () => void;
-  onGenerate: () => void;
+  onGenerate: () => void | Promise<void>;
 }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -133,7 +134,7 @@ function ProjectCard({
         <button className="btn sm" onClick={onEdit} style={{ flex: 1 }}>Edit</button>
         <button
           className="btn primary sm"
-          onClick={handleGenerate}
+          onClick={e => void handleGenerate(e)}
           disabled={generating || project.items.length === 0 || project.stage === 'draft'}
           title={project.stage === 'draft' ? 'Promote to planning before creating jobs' : undefined}
           style={{ flex: 1 }}
@@ -173,13 +174,13 @@ export function ProjectsScreen() {
     completed: forCustomer.filter(p => projectFilter(p, 'completed')).length,
   };
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: ProjectId) {
     if (!confirm('Delete this project?')) return;
     await deleteProject(id);
     refetch();
   }
 
-  async function handleGenerate(id: number) {
+  async function handleGenerate(id: ProjectId) {
     await generateProject(id);
     refetch();
   }
@@ -235,7 +236,7 @@ export function ProjectsScreen() {
               project={p}
               onOpen={() => navigate(`/projects/${p.id}`)}
               onEdit={() => navigate(`/projects/${p.id}/edit`)}
-              onDelete={() => handleDelete(p.id)}
+              onDelete={() => void handleDelete(p.id)}
               onGenerate={() => handleGenerate(p.id)}
             />
           ))}

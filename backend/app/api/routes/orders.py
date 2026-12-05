@@ -1,6 +1,7 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
+from typing import TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
@@ -11,6 +12,10 @@ from ._filament_ask import AskFields, FIELDS as ASK_FIELDS
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Order, Project
+from ...enums import JobStatus
+from ...ids import OrderId
+from ..schemas.literals import OrderType
+from ..schemas.orders import OrderOut
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
@@ -21,7 +26,10 @@ PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
 CUSTOMER_WORK_MESSAGE = "Customer work is recorded as a project, not an order — create a project for this customer"
 
 
-def _validate_payment_status(v: str | None) -> str | None:
+_PaymentStatus = TypeVar("_PaymentStatus", bound="str | None")
+
+
+def _validate_payment_status(v: _PaymentStatus) -> _PaymentStatus:
     if v is not None and v not in PAYMENT_STATUSES:
         raise ValueError(f"payment_status must be one of {sorted(PAYMENT_STATUSES)}")
     return v
@@ -41,7 +49,7 @@ class OrderPartIn(AskFields):
 
 
 class OrderCreate(BaseModel):
-    order_type: str
+    order_type: OrderType
     customer: str
     title: str
     due_date: str | None = None
@@ -57,7 +65,7 @@ class OrderCreate(BaseModel):
 
 
 class OrderPatch(BaseModel):
-    order_type: str | None = None
+    order_type: OrderType | None = None
     customer: str | None = None
     title: str | None = None
     due_date: str | None = None
@@ -93,19 +101,19 @@ async def _derive(session: AsyncSession, order: Order) -> tuple[str, float, int,
     )
     rows = result.all()
     statuses = [r[0] for r in rows]
-    active = [s for s in statuses if s != "cancelled"]
-    completed = [s for s in active if s == "complete"]
+    active = [s for s in statuses if s != JobStatus.CANCELLED]
+    completed = [s for s in active if s == JobStatus.COMPLETE]
     # Manual hold overrides derived state (per spec).
     if order.on_hold:
         status = "hold"
     elif not active:
         status = "queued"
-    elif all(s == "complete" for s in active):
+    elif all(s == JobStatus.COMPLETE for s in active):
         status = "complete"
     else:
         status = "in_progress"
     progress = (len(completed) / len(active)) if active else 0.0
-    cost_values = [r[1] for r in rows if r[1] is not None]
+    cost_values = [cost for r in rows if (cost := r[1]) is not None]
     filament_cost_total = round(sum(cost_values), 2) if cost_values else None
     return status, round(progress, 4), len(active), filament_cost_total
 
@@ -132,7 +140,7 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
     }
     if with_jobs:
         result = await session.execute(
-            select(Job).where(Job.order_id == o.id, Job.status != "cancelled")
+            select(Job).where(Job.order_id == o.id, Job.status != JobStatus.CANCELLED)
             .order_by(Job.queue_position)
         )
         data["jobs"] = [
@@ -148,14 +156,15 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
     return data
 
 
-async def _get_or_404(order_id: int, session: AsyncSession) -> Order:
+async def _get_or_404(order_id: OrderId, session: AsyncSession) -> Order:
     o = await session.get(Order, order_id)
     if o is None:
         raise HTTPException(404, f"Order {order_id} not found")
     return o
 
 
-@router.get("", summary="List orders", dependencies=[Depends(require_scope("orders:read"))])
+@router.get("", summary="List orders", response_model=list[OrderOut], response_model_exclude_unset=True,
+            dependencies=[Depends(require_scope("orders:read"))])
 async def list_orders(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All orders ordered by creation date descending. Each order includes derived
     status (queued / in_progress / complete / hold) and progress fraction."""
@@ -163,7 +172,7 @@ async def list_orders(session: AsyncSession = Depends(get_session)) -> list[dict
     return [await _to_dict(session, o) for o in result.scalars().all()]
 
 
-@router.post("", status_code=201, summary="Create order",
+@router.post("", status_code=201, summary="Create order", response_model=OrderOut, response_model_exclude_unset=True,
             responses={422: {"description": "Customer work is recorded as a project, not an order"}},
             dependencies=[Depends(require_scope("orders:write"))])
 async def create_order(body: OrderCreate, session: AsyncSession = Depends(get_session)) -> dict:
@@ -191,12 +200,14 @@ async def create_order(body: OrderCreate, session: AsyncSession = Depends(get_se
 @router.get(
     "/{order_id}",
     summary="Get order",
+    response_model=OrderOut,
+    response_model_exclude_unset=True,
     responses={
         404: {"description": "Order not found"},
     },
     dependencies=[Depends(require_scope("orders:read"))],
 )
-async def get_order(order_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_order(order_id: OrderId, session: AsyncSession = Depends(get_session)) -> dict:
     """Order detail including all non-cancelled jobs."""
     return await _to_dict(session, await _get_or_404(order_id, session), with_jobs=True)
 
@@ -204,13 +215,15 @@ async def get_order(order_id: int, session: AsyncSession = Depends(get_session))
 @router.patch(
     "/{order_id}",
     summary="Update order",
+    response_model=OrderOut,
+    response_model_exclude_unset=True,
     responses={
         404: {"description": "Order not found"},
         422: {"description": "Customer work is recorded as a project, not an order"},
     },
     dependencies=[Depends(require_scope("orders:write"))],
 )
-async def patch_order(order_id: int, body: OrderPatch,
+async def patch_order(order_id: OrderId, body: OrderPatch,
                       session: AsyncSession = Depends(get_session)) -> dict:
     order = await _get_or_404(order_id, session)
     if body.order_type != order.order_type:   # editing a legacy customer order is fine; turning one into it is not
@@ -237,7 +250,7 @@ async def patch_order(order_id: int, body: OrderPatch,
     },
     dependencies=[Depends(require_scope("orders:write"))],
 )
-async def delete_order(order_id: int, session: AsyncSession = Depends(get_session)) -> None:
+async def delete_order(order_id: OrderId, session: AsyncSession = Depends(get_session)) -> None:
     order = await _get_or_404(order_id, session)
     await session.execute(update(Job).where(Job.order_id == order_id).values(order_id=None))
     # A project (e.g. one converted from this order by v032) may point at it; projects.order_id has no ON DELETE.

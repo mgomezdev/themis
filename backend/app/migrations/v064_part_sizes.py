@@ -1,12 +1,13 @@
 """Review fit check (BIZ-363): printers.bed_z_mm and the part_sizes cache. Idempotent."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 64
 name = "part_sizes"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
     if "bed_z_mm" not in cols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN bed_z_mm FLOAT"))
@@ -15,7 +16,7 @@ async def up(conn) -> None:
         "size_y_mm FLOAT NOT NULL, size_z_mm FLOAT NOT NULL, measured_at VARCHAR(40) NOT NULL)"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS part_sizes"))
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
     if "bed_z_mm" in cols:

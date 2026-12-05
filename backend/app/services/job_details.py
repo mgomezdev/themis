@@ -20,6 +20,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Job, JobDetail, Printer
+from ..ids import JobId
 
 OK, UNSUPPORTED_STATUS, UNAVAILABLE, UNKNOWN_FIELD = "ok", "unsupported", "unavailable", "unknown_field"
 CORE_ORIGIN = "core"
@@ -49,7 +50,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-async def set_details(session: AsyncSession, job_id: int, origin: str, details: Mapping[str, Any]) -> None:
+async def set_details(session: AsyncSession, job_id: JobId, origin: str, details: Mapping[str, Any]) -> None:
     """Upsert `details` for `job_id` as written by `origin` in the caller's transaction (no commit). `UNSUPPORTED` stores
     `status=unsupported`; anything else is stored as given (it must be JSON-serialisable)."""
     now = _now()
@@ -95,7 +96,7 @@ def _declares(plugin_id: str | None, field: str) -> str | None:
     return "declared" if any(jf.name == field for jf in m.job_fields) else None
 
 
-async def get_details_in(session: AsyncSession, job_id: int, fields: Sequence[str], origin: str | None = None) -> dict[str, DetailResult]:
+async def get_details_in(session: AsyncSession, job_id: JobId, fields: Sequence[str], origin: str | None = None) -> dict[str, DetailResult]:
     job = await session.get(Job, job_id)
     printer_plugin = await _printer_plugin(session, job) if job is not None else None
     rows = (await session.execute(select(JobDetail).where(JobDetail.job_id == job_id, JobDetail.field.in_(list(fields))))).scalars().all()
@@ -122,7 +123,7 @@ async def get_details_in(session: AsyncSession, job_id: int, fields: Sequence[st
     return out
 
 
-async def get_details(job_id: int, fields: Sequence[str], origin: str | None = None) -> dict[str, DetailResult]:
+async def get_details(job_id: JobId, fields: Sequence[str], origin: str | None = None) -> dict[str, DetailResult]:
     """`get_details(job_id, ["filament_usage", "print_end_time"])` -> `{field: {status, value, origin, updated_at}}`. Never raises for a
     missing job or field (an unknown job answers `unknown_field` for every name). Opens its own session."""
     from ..eventing.hub import hub

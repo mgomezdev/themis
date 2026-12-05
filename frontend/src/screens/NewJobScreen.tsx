@@ -9,6 +9,8 @@ import {
   getFilePlates,
   getModelFilaments,
   getEmbeddedSettings,
+  getSettingTranslations,
+  type SettingTranslation,
   type EmbeddedSetting,
   type ModelFilament,
 } from '../api/queue';
@@ -24,6 +26,9 @@ import { PlateConfigPanel } from './newJob/PlateConfigPanel';
 import { SummaryCard } from './newJob/SummaryCard';
 import { CachedVersionPrompt } from './newJob/CachedVersionPrompt';
 import { versionAsk } from './newJob/versions';
+import { detailOfBody, parseJson } from '../lib/jsonBody';
+import type { FileId, ProjectId } from '../api/ids';
+import { asProjectId } from '../api/ids';
 
 // ============================================================
 // Types
@@ -37,15 +42,16 @@ export function NewJobScreen() {
   const initialProjectId = (() => {
     const raw = new URLSearchParams(location.search).get('project');
     const id = raw ? Number(raw) : NaN;
-    return Number.isInteger(id) && id > 0 ? id : null;
+    return Number.isInteger(id) && id > 0 ? asProjectId(id) : null;
   })();
 
   const [file, setFile] = useState<FileInfo | null>(null);
-  const [uploadedFileId, setUploadedFileId] = useState<number | null>(null);
+  const [uploadedFileId, setUploadedFileId] = useState<FileId | null>(null);
   const [plates, setPlates] = useState<Plate[]>([]);
   const [plateConfigs, setPlateConfigs] = useState<Record<string, PlateConfig>>({});
   const [modelFilaments, setModelFilaments] = useState<ModelFilament[]>([]);
   const [embeddedSettings, setEmbeddedSettings] = useState<EmbeddedSetting[]>([]);
+  const [settingTranslations, setSettingTranslations] = useState<SettingTranslation[]>([]);
   const [activePlateId, setActivePlateId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -62,8 +68,8 @@ export function NewJobScreen() {
   // Slicing cache (BIZ-194): keep the slice in the library, or print a cached version instead of slicing.
   const [saveSlice, setSaveSlice] = useState(false);
   const [saveSliceName, setSaveSliceName] = useState('');
-  const [cachedFrom, setCachedFrom] = useState<{ modelId: number; model: FileInfo; version: SlicedVersion } | null>(null);
-  const [versionPrompt, setVersionPrompt] = useState<{ fileId: number; plate: number; versions: SlicedVersion[] } | null>(null);
+  const [cachedFrom, setCachedFrom] = useState<{ modelId: FileId; model: FileInfo; version: SlicedVersion } | null>(null);
+  const [versionPrompt, setVersionPrompt] = useState<{ fileId: FileId; plate: number; versions: SlicedVersion[] } | null>(null);
   const [dismissedPrompts, setDismissedPrompts] = useState<Set<string>>(new Set());
   const { config: queueConfig } = useQueueConfig();
 
@@ -81,7 +87,7 @@ export function NewJobScreen() {
 
   useEffect(() => {
     if (plates.length > 0 && !plates.find(p => p.id === activePlateId)) {
-      setActivePlateId(plates[0].id);
+      setActivePlateId(plates[0]!.id);
     }
   }, [plates, activePlateId]);
 
@@ -106,7 +112,7 @@ export function NewJobScreen() {
     setVersionPrompt(null);
   }
 
-  async function useCachedVersion(version: SlicedVersion) {
+  async function applyCachedVersion(version: SlicedVersion) {
     if (uploadedFileId == null || !file || versionPrompt?.fileId !== uploadedFileId) return;
     const model = { id: uploadedFileId, info: file };
     setUploading(true);
@@ -150,17 +156,19 @@ export function NewJobScreen() {
 
   // Shared path for both upload and library-pick: the /upload response no longer
   // carries a `plates` array, so plates are always loaded via getFilePlates(id).
-  async function loadFileIntoState(fileId: number, fileInfo: FileInfo) {
+  async function loadFileIntoState(fileId: FileId, fileInfo: FileInfo) {
     setUploadedFileId(fileId);
     setFile(fileInfo);
     const isGcode = isPreslicedKind(fileInfo.type);   // nothing to slice: no filament slots or embedded settings to read
-    const [apiPlates, filaments, settings] = await Promise.all([
+    const [apiPlates, filaments, settings, translations] = await Promise.all([
       getFilePlates(fileId),
       isGcode ? Promise.resolve([] as ModelFilament[]) : getModelFilaments(fileId).catch(() => [] as ModelFilament[]),
       isGcode ? Promise.resolve([] as EmbeddedSetting[]) : getEmbeddedSettings(fileId).catch(() => [] as EmbeddedSetting[]),
+      isGcode ? Promise.resolve([] as SettingTranslation[]) : getSettingTranslations(fileId).catch(() => [] as SettingTranslation[]),
     ]);
     setModelFilaments(filaments);
     setEmbeddedSettings(settings);
+    setSettingTranslations(translations);
     const detected = platesToLocal(apiPlates, fileId);
     setPlates(detected);
     const configs: Record<string, PlateConfig> = {};
@@ -194,7 +202,7 @@ export function NewJobScreen() {
     }
   }
 
-  async function selectLibraryFile(fileId: number) {
+  async function selectLibraryFile(fileId: FileId) {
     setUploading(true);
     setError(null);
     try {
@@ -226,26 +234,26 @@ export function NewJobScreen() {
   // Preselect a library file when navigated here from the Files screen
   // ("Use in new job" → state.libraryFileId).
   useEffect(() => {
-    const id = (location.state as { libraryFileId?: number } | null)?.libraryFileId;
-    if (id) { setSource('library'); selectLibraryFile(id); }
+    const id = (location.state as { libraryFileId?: FileId } | null)?.libraryFileId;
+    if (id) { setSource('library'); void selectLibraryFile(id); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handleDrop(e: React.DragEvent) {
     e.preventDefault(); e.stopPropagation(); setDragOver(false);
     const f = e.dataTransfer.files?.[0];
-    if (f) handleFile(f);
+    if (f) void handleFile(f);
   }
 
   function clearFile() {
     setFile(null); setUploadedFileId(null); setPlates([]);
-    setPlateConfigs({}); setActivePlateId(null); setError(null); setModelFilaments([]); setEmbeddedSettings([]);
+    setPlateConfigs({}); setActivePlateId(null); setError(null); setModelFilaments([]); setEmbeddedSettings([]); setSettingTranslations([]);
     setCachedFrom(null); setVersionPrompt(null); setSaveSlice(false); setSaveSliceName('');
   }
 
   // ---- plate config mutators ----
   function setPlateConfig(plateId: string, patch: Partial<PlateConfig>) {
-    setPlateConfigs(prev => ({ ...prev, [plateId]: { ...prev[plateId], ...patch } }));
+    setPlateConfigs(prev => ({ ...prev, [plateId]: { ...prev[plateId]!, ...patch } }));
   }
 
   function togglePlate(plateId: string, value: boolean) {
@@ -285,19 +293,22 @@ export function NewJobScreen() {
   }
 
   function setPerPrinter(plateId: string, printerId: string, patch: Partial<PerPrinterCfg>) {
-    setPlateConfigs(prev => ({
-      ...prev,
-      [plateId]: {
-        ...prev[plateId],
-        perPrinter: {
-          ...prev[plateId].perPrinter,
-          [printerId]: { ...prev[plateId].perPrinter[printerId], ...patch },
+    setPlateConfigs(prev => {
+      const cur = prev[plateId]!;
+      return {
+        ...prev,
+        [plateId]: {
+          ...cur,
+          perPrinter: {
+            ...cur.perPrinter,
+            [printerId]: { ...cur.perPrinter[printerId]!, ...patch },
+          },
         },
-      },
-    }));
+      };
+    });
   }
 
-  function setProjectForPlate(plateId: string, projectId: number | null) {
+  function setProjectForPlate(plateId: string, projectId: ProjectId | null) {
     setPlateConfig(plateId, { projectId });
   }
 
@@ -326,7 +337,7 @@ export function NewJobScreen() {
     try {
       for (const id of selectedPlateIds) {
         const plate = plates.find(p => p.id === id)!;
-        const cfg = plateConfigs[id];
+        const cfg = plateConfigs[id]!;
         await createJob({
           uploaded_file_id: uploadedFileId,
           plate_number: plate.index,
@@ -347,7 +358,7 @@ export function NewJobScreen() {
       if (created.length > 0) {
         setPlateConfigs(prev => {
           const next = { ...prev };
-          for (const id of created) next[id] = { ...next[id], selected: false };
+          for (const id of created) next[id] = { ...next[id]!, selected: false };
           return next;
         });
       }
@@ -356,7 +367,7 @@ export function NewJobScreen() {
       if (created.length === 0 && text.startsWith('409') && /machine eligibility/.test(text)) {
         // A legacy pre-sliced file: nothing records which machines it is for. Ask, never guess (BIZ-263).
         let detail = text.replace(/^409\s*/, '');
-        try { detail = JSON.parse(detail).detail ?? detail; } catch { /* plain text body */ }
+        try { detail = detailOfBody(parseJson(detail)) ?? detail; } catch { /* plain text body */ }
         setEligibilityPrompt(String(detail));
         return;
       }
@@ -383,7 +394,7 @@ export function NewJobScreen() {
         <div className="tone-warn tint" role="alert" data-testid="eligibility-prompt" style={{ padding: '10px 14px', borderRadius: 8, fontSize: 13 }}>
           <div>{eligibilityPrompt}</div>
           <div className="row gap-2" style={{ marginTop: 8 }}>
-            <button className="btn primary sm" disabled={submitting} onClick={() => doCreate(true)}>Send anyway — I confirm it fits</button>
+            <button className="btn primary sm" disabled={submitting} onClick={() => void doCreate(true)}>Send anyway — I confirm it fits</button>
             <button className="btn ghost sm" onClick={() => setEligibilityPrompt(null)}>Cancel</button>
           </div>
         </div>
@@ -442,7 +453,7 @@ export function NewJobScreen() {
                       key={f.id}
                       className="btn ghost"
                       style={{ justifyContent: 'space-between', width: '100%' }}
-                      onClick={() => selectLibraryFile(f.id)}>
+                      onClick={() => void selectLibraryFile(f.id)}>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {f.original_filename}
                       </span>
@@ -477,7 +488,7 @@ export function NewJobScreen() {
               type="file"
               accept=".3mf,.stl,.gcode"
               style={{ display: 'none' }}
-              onChange={e => handleFile(e.target.files?.[0])}
+              onChange={e => void handleFile(e.target.files?.[0])}
             />
           </div>
 
@@ -487,7 +498,7 @@ export function NewJobScreen() {
                 Printing cached gcode <b>{cachedFrom.version.name}</b> (sliced from {cachedFrom.model.name}).
                 {cachedFrom.version.stale && <> {staleLabels(cachedFrom.version.stale_reasons).join(', ')}.</>}
               </span>
-              <button className="btn ghost sm" onClick={resliceInstead}>Reslice instead</button>
+              <button className="btn ghost sm" onClick={() => void resliceInstead()}>Reslice instead</button>
             </div>
           )}
 
@@ -497,7 +508,7 @@ export function NewJobScreen() {
               plate={versionPrompt.plate}
               versions={versionPrompt.versions}
               useLatest={queueConfig?.slice_cache_use_latest_settings ?? true}
-              onUse={useCachedVersion}
+              onUse={version => void applyCachedVersion(version)}
               onReslice={dismissPrompt}
             />
           )}
@@ -529,7 +540,7 @@ export function NewJobScreen() {
                   overflow: 'auto',
                 }}>
                   {plates.map(plate => {
-                    const cfg = plateConfigs[plate.id];
+                    const cfg = plateConfigs[plate.id]!;
                     const isActive = activePlateId === plate.id;
                     const queued = !!cfg?.selected;
                     const complete = plateIsComplete(plate.id);
@@ -574,12 +585,13 @@ export function NewJobScreen() {
               <div style={{ padding: 20 }}>
                 <PlateConfigPanel
                   plate={plates.find(p => p.id === activePlateId)!}
-                  config={plateConfigs[activePlateId]}
+                  config={plateConfigs[activePlateId]!}
                   isMultiPlate={plates.length > 1}
                   gcode={isPreslicedKind(file?.type)}
                   printers={printers}
                   modelFilaments={modelFilaments}
                   embeddedSettings={embeddedSettings}
+                  settingTranslations={settingTranslations}
                   onSetField={patch => setPlateConfig(activePlateId, patch)}
                   onTogglePrinter={pid => togglePrinterForPlate(activePlateId, pid)}
                   onSetPerPrinter={(pid, patch) => setPerPrinter(activePlateId, pid, patch)}
@@ -607,7 +619,7 @@ export function NewJobScreen() {
               className="btn primary"
               style={{ width: '100%' }}
               disabled={!isComplete || submitting}
-              onClick={() => doCreate()}>
+              onClick={() => void doCreate()}>
               {submitting
                 ? 'Adding to queue…'
                 : <>{Icons.check} Add {selectedPlateIds.length || ''} job{selectedPlateIds.length === 1 ? '' : 's'} to queue</>

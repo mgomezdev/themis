@@ -59,9 +59,31 @@ describe('plugin store and capability hooks', () => {
   });
 });
 
+describe('invalidatePlugins while a fetch is in flight', () => {
+  beforeEach(() => resetPluginStore());
+  afterEach(() => { vi.unstubAllGlobals(); resetPluginStore(); });
+
+  it('queues a fresh fetch instead of reusing one that started before the change', async () => {
+    // Fetch n+1 is the first one issued after a mutation; every earlier one reads the pre-mutation state.
+    let n = 0;
+    const api = stubFetch({ 'GET /api/v1/plugins': () => pluginsBody(mkPlugin({ id: ++n >= 3 ? 'b' : 'a' })) });
+    render(<Probe />);
+    await waitFor(() => expect(screen.getByTestId('p').textContent).toBe('loaded|a|true'));
+    // updatePlugin() invalidates, then setCapabilityProvider() invalidates again before the first refetch has settled.
+    act(() => { invalidatePlugins(); invalidatePlugins(); });
+    await waitFor(() => expect(screen.getByTestId('p').textContent).toBe('loaded|b|true'));
+    expect(api.to('GET', '/api/v1/plugins')).toHaveLength(3);
+  });
+});
+
 describe('pluginPath', () => {
   it('addresses the plugin\'s own API and fills {vars} from the row, URL-encoded', () => {
     expect(pluginPath('demo', 'materials/{id}/archive', { id: 'a/b' })).toBe('/api/v1/plugins/demo/materials/a%2Fb/archive');
     expect(pluginPath('demo', '/materials')).toBe('/api/v1/plugins/demo/materials');
+  });
+  it('refuses a row value that is an object or array instead of building /[object Object]', () => {
+    expect(() => pluginPath('demo', 'materials/{id}', { id: { a: 1 } })).toThrow(/no usable value for \{id\}/);
+    expect(() => pluginPath('demo', 'materials/{id}', { id: [1, 2] })).toThrow(/no usable value/);
+    expect(pluginPath('demo', 'materials/{id}', { id: 7 })).toBe('/api/v1/plugins/demo/materials/7');
   });
 });

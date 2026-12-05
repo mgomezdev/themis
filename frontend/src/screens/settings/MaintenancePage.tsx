@@ -36,7 +36,7 @@ function MaintenanceItemRow({ item, onEdit, onDelete, onToggle }: {
           }}>{triggerChipText(t)}</span>
         ))}
       </div>
-      <Toggle checked={item.enabled} onChange={onToggle} />
+      <Toggle checked={item.enabled} onChange={onToggle} label={`Enable ${item.name}`} />
       <button className="btn ghost sm" onClick={onEdit}>Edit</button>
       <button className="btn ghost sm" onClick={onDelete}>Delete</button>
     </div>
@@ -152,7 +152,7 @@ export function MaintenancePage() {
         {(creating || editingId != null) && (
           <div style={{ marginBottom: 16 }}>
             <MaintenanceItemForm draft={draft} catalog={catalog} onChange={setDraft}
-                                  onSave={handleSave} onCancel={() => { setCreating(false); setEditingId(null); }} />
+                                  onSave={() => void handleSave()} onCancel={() => { setCreating(false); setEditingId(null); }} />
           </div>
         )}
 
@@ -162,8 +162,8 @@ export function MaintenancePage() {
             {generalItems.length === 0 && <div className="small muted" style={{ padding: 16 }}>No general maintenance items yet.</div>}
             {generalItems.map(item => (
               <MaintenanceItemRow key={item.id} item={item} onEdit={() => startEdit(item)}
-                                  onDelete={() => handleDelete(item.id)}
-                                  onToggle={v => handleToggle(item, v)} />
+                                  onDelete={() => void handleDelete(item.id)}
+                                  onToggle={v => void handleToggle(item, v)} />
             ))}
           </div>
 
@@ -172,8 +172,8 @@ export function MaintenancePage() {
             {modelItems.length === 0 && <div className="small muted" style={{ padding: 16 }}>No model-specific items yet.</div>}
             {modelItems.map(item => (
               <MaintenanceItemRow key={item.id} item={item} onEdit={() => startEdit(item)}
-                                  onDelete={() => handleDelete(item.id)}
-                                  onToggle={v => handleToggle(item, v)} />
+                                  onDelete={() => void handleDelete(item.id)}
+                                  onToggle={v => void handleToggle(item, v)} />
             ))}
           </div>
         </div>

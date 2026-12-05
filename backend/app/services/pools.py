@@ -11,22 +11,27 @@ import json
 import re
 import tempfile
 import uuid
+from collections.abc import Set as AbstractSet
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import Job, JobItemFailure, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, UploadedFile
 from . import filament_matching, part_waivers, project_groups
 from .library_store import get_library_store
-from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter
+from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter, ProjectConstructor
+from ..enums import JobStatus
+from ..ids import GroupId, JobId, PrinterId
+from typing import Any
+from .artifact_store import ArtifactStore
 
 POOL = "pool"
 
 
-def poolable(item) -> bool:
+def poolable(item: ProjectItem) -> bool:
     return (item.kind or "stl") in ("stl", "3mf_object", "3mf_plate") and (item.pack_rule or "split") in ("split", "together")
 
 
@@ -36,10 +41,10 @@ async def items_of(session: AsyncSession, group: ProjectGroup) -> list[ProjectIt
     return [i for i in rows if poolable(i)]
 
 
-async def _reserved(session: AsyncSession, group_id: int, live_only: bool) -> dict[int, int]:
-    stmt = select(Job).where(Job.pool_group_id == group_id, Job.status != "cancelled")
+async def _reserved(session: AsyncSession, group_id: GroupId, live_only: bool) -> dict[int, int]:
+    stmt = select(Job).where(Job.pool_group_id == group_id, Job.status != JobStatus.CANCELLED)
     if live_only:
-        stmt = stmt.where(Job.status.not_in(["complete", "failed"]))
+        stmt = stmt.where(Job.status.not_in([JobStatus.COMPLETE, JobStatus.FAILED]))
     out: dict[int, int] = {}
     for j in (await session.execute(stmt)).scalars():
         for k, n in json.loads(j.project_item_quantities or "{}").items():
@@ -52,8 +57,13 @@ async def remaining(session: AsyncSession, group: ProjectGroup) -> dict[int, int
     reserved = await _reserved(session, group.id, live_only=False)
     returned: dict[int, int] = {}
     for jif in (await session.execute(select(JobItemFailure).join(Job, Job.id == JobItemFailure.job_id).where(
-            Job.pool_group_id == group.id, JobItemFailure.resolution.in_(["requeued", "reprinted"])))).scalars():
-        returned[jif.project_item_id] = returned.get(jif.project_item_id, 0) + jif.quantity_failed
+            Job.pool_group_id == group.id))).scalars():
+        # Failed parts come back once their hold is resolved requeued/reprinted; parts that did not print (BIZ-404) are
+        # never held, so they come back whatever the row's resolution (a held or dropped failure of the same part included).
+        back = jif.quantity_failed if jif.resolution in ("requeued", "reprinted") else 0
+        back += jif.quantity_not_printed or 0
+        if back:
+            returned[jif.project_item_id] = returned.get(jif.project_item_id, 0) + back
     return {i.id: max(0, i.quantity - reserved.get(i.id, 0) + returned.get(i.id, 0)) for i in await items_of(session, group)}
 
 
@@ -65,7 +75,7 @@ async def active_pools(session: AsyncSession) -> list[ProjectGroup]:
         .order_by(ProjectGroup.queue_position))).scalars().all())
 
 
-def _ask(item):
+def _ask(item: ProjectItem) -> SimpleNamespace:
     return SimpleNamespace(ask_manufacturer=item.ask_manufacturer, ask_type=item.ask_type, ask_subtype=item.ask_subtype,
                            ask_color=item.ask_color, filament_map=None, tool_index=None)
 
@@ -85,7 +95,7 @@ async def process_for(session: AsyncSession, group: ProjectGroup, printer: Print
     return ""
 
 
-async def takeable(session: AsyncSession, group: ProjectGroup, printer: Printer, conflicts=frozenset()) -> dict[int, int]:
+async def takeable(session: AsyncSession, group: ProjectGroup, printer: Printer, conflicts: AbstractSet[int] = frozenset()) -> dict[int, int]:
     """The remaining parts `printer` could take: loaded filament fits the item's ask and the printer isn't waived for it."""
     left = await remaining(session, group)
     waived = await part_waivers.waived_keys(session, printer.id)
@@ -105,7 +115,7 @@ _ASK = ("ask_manufacturer", "ask_type", "ask_subtype", "ask_color")
 PACK_FOLDER = "Job Pack 3MFs"
 
 
-def _next_plate(store, constructor, wanted, target, max_parts):
+def _next_plate(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str, dict[str, Any]]], target: TargetPrinter, max_parts: int | None) -> tuple[Any, dict[str, Any]]:
     """`constructor.next_plate` over the stored files `wanted` = [(key, copies, ref, select)] -> (3MF bytes, copies taken per
     input). The provider counts instances: a 3MF plate bundle is several per copy, so they are divided by the instances per copy
     the plate's manifest says were requested (as generation does, BIZ-359). Blocking."""
@@ -128,7 +138,7 @@ def _next_plate(store, constructor, wanted, target, max_parts):
         return artifact.path.read_bytes(), copies
 
 
-async def pack_plate(factory, group_id: int, printer_id: int, constructor, skip_items: frozenset = frozenset()) -> int | None:
+async def pack_plate(factory: async_sessionmaker[AsyncSession], group_id: GroupId, printer_id: PrinterId, constructor: ProjectConstructor, skip_items: frozenset = frozenset()) -> JobId | None:
     """Pack `printer`'s next plate from the pool and queue it as a job for that printer alone; the job id, or None when the
     pool has nothing this printer can take any more. Raises `NothingFits` / `ProviderError` from the constructor. The pack call
     runs in a worker thread with no session open; the caller serialises packs per pool, so nothing is reserved twice."""
@@ -152,7 +162,7 @@ async def pack_plate(factory, group_id: int, printer_id: int, constructor, skip_
             for item in ask_items:
                 f = await session.get(UploadedFile, item.file_id)
                 kind = item.kind or "stl"
-                wanted.append((f.relative_path, take[item.id], f"item-{item.id}",
+                wanted.append((f.relative_path, take[item.id], f"item-{item.id}",  # pyright: ignore[reportOptionalMemberAccess] -- the item's file row exists (FK)
                                {"object_id": item.source_ref if kind == "3mf_object" else None,
                                 "plate": int(item.source_ref) if kind == "3mf_plate" else None, "rule": item.pack_rule or "split"}))
             attempts.append((ask, ask_items, wanted))
@@ -167,8 +177,8 @@ async def pack_plate(factory, group_id: int, printer_id: int, constructor, skip_
         filament_profile = chosen.filament_profile if chosen else None
         filament_map = chosen.filament_map if chosen else None
         project = await session.get(Project, group.project_id)
-        position, max_parts, project_id, order_id = group.queue_position, group.max_parts, project.id, project.order_id
-        slug = re.sub(r"[^a-z0-9]+", "-", project.name.lower()).strip("-") or "project"
+        position, max_parts, project_id, order_id = group.queue_position, group.max_parts, project.id, project.order_id  # pyright: ignore[reportOptionalMemberAccess] -- the group's project exists (FK)
+        slug = re.sub(r"[^a-z0-9]+", "-", project.name.lower()).strip("-") or "project"  # pyright: ignore[reportOptionalMemberAccess] -- see above
 
     for ask, items, wanted in attempts:
         try:
@@ -191,7 +201,7 @@ async def pack_plate(factory, group_id: int, printer_id: int, constructor, skip_
         session.add(f)
         await session.flush()
         job = Job(uploaded_file_id=f.id, plate_number=1, project_id=project_id, order_id=order_id, queue_position=position,
-                  status="queued", created_at=now, updated_at=now, project_item_quantities=json.dumps(quantities),
+                  status=JobStatus.QUEUED, created_at=now, updated_at=now, project_item_quantities=json.dumps(quantities),
                   pool_group_id=group_id, overrides=overrides, printer_preference=preference)
         session.add(job)
         await session.flush()

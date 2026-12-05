@@ -5,6 +5,7 @@ import type { Printer } from '../../data/types';
 import { fetchPrinter, fetchMachineCatalog } from '../../api/printers';
 import { MaintenanceItemForm, emptyDraft, type ItemDraft } from '../../components/MaintenanceItemForm';
 import { resolveVendorModelForProfile, createMaintenanceItem, type FleetVendorModel } from '../../api/maintenance';
+import { asPrinterId } from '../../api/ids';
 
 // ── Quick-add maintenance modal ───────────────────────────────────────────────
 export function QuickAddMaintenanceModal({ printer, fleetModels, onClose, onSaved }: {
@@ -23,7 +24,7 @@ export function QuickAddMaintenanceModal({ printer, fleetModels, onClose, onSave
 
   useEffect(() => {
     let alive = true;
-    Promise.all([fetchPrinter(Number(printer.id)), fetchMachineCatalog()])
+    Promise.all([fetchPrinter(asPrinterId(Number(printer.id))), fetchMachineCatalog()])
       .then(([apiPrinter, catalog]) => {
         if (!alive || userEditedRef.current) return;
         const resolved = resolveVendorModelForProfile(apiPrinter.machine_profile, catalog);
@@ -82,7 +83,7 @@ export function QuickAddMaintenanceModal({ printer, fleetModels, onClose, onSave
               {error}
             </div>
           )}
-          <MaintenanceItemForm draft={draft} catalog={fleetModels} onChange={handleDraftChange} onSave={handleSave} onCancel={onClose} />
+          <MaintenanceItemForm draft={draft} catalog={fleetModels} onChange={handleDraftChange} onSave={() => void handleSave()} onCancel={onClose} />
         </div>
       </div>
     </div>

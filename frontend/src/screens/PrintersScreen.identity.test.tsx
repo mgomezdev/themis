@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { PrintersScreen, EditForm } from './PrintersScreen';
 import type { ApiPrinter, PrinterType } from '../api/printers';
 import { printerType, IP_FIELD } from '../test/printerTypes';
+import { apiPrinter } from '../test/apiFixtures';
+import { jsonResponse } from '../test/fetchStub';
+import { asPrinterId } from '../api/ids';
 
 const SERIAL = { ...IP_FIELD, name: 'serial_number', label: 'Serial Number' };
 const HOSTNAME = { ...IP_FIELD, name: 'hostname', label: 'Hostname Of Box' };
@@ -14,17 +17,17 @@ const TYPES: PrinterType[] = [
   printerType({ plugin_id: 'moonraker', manufacturer_id: 'voron', manufacturer_name: 'Voron', model_id: 'v2', display_name: '2.4', connection_fields: [HOSTNAME] }),
 ];
 
-const mk = (over: Partial<ApiPrinter>): ApiPrinter => ({
-  id: 1, name: 'Forge', printer_type: 'legacy_string', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: null,
+const mk = (over: Partial<ApiPrinter>): ApiPrinter => apiPrinter({
+  id: asPrinterId(1), name: 'Forge', printer_type: 'legacy_string', plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', model_uuid: null,
   connection_config: {}, awaiting_plate_clear: false, orca_printer_profiles: [], machine_profile_override: null, nozzle_variant: null, machine_profile: null, machine_profile_reason: null, model_label: null,
   enabled: true, queue_on: true, configured: true, config_error: null, connected: true, loaded_filaments: [], build_plate_type: null,
-  no_snapshots_while_idle: false, bed_x_mm: 256, bed_y_mm: 256, machine_rate_per_hour: null, preferred_slicer_plugin_id: null, slice_overrides: {}, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null, quiet_start: null, quiet_end: null,
+  no_snapshots_while_idle: false, bed_x_mm: 256, bed_y_mm: 256, machine_rate_per_hour: null, preferred_slicer_plugin_id: null, slice_overrides: {}, default_process_profile: null, single_colour_only: false, bed_z_mm: null, waiver_flag_at: 0, waiver_stop_at: 0, test_print_job_id: null, schedule_id: null, schedule_paused: false,
   ...over,
 });
 
 function stubApi(printers: ApiPrinter[], types: PrinterType[] = TYPES) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
-    const reply = (b: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(b) });
+    const reply = (b: unknown) => Promise.resolve(jsonResponse(b));
     if (url.includes('/printers/types')) return reply(types);
     if (url === '/api/v1/printers') return reply(printers);
     if (url === '/api/v1/plugins') return reply({ plugins: [], selections: {} });
@@ -39,8 +42,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe('PrintersScreen — type label', () => {
   it('shows "<manufacturer_name> <display_name>" of the entry matching (plugin_id, manufacturer_id, model_id)', async () => {
     stubApi([
-      mk({ id: 1, name: 'Forge', model_id: 'x1c' }),
-      mk({ id: 2, name: 'Vor', plugin_id: 'moonraker', manufacturer_id: 'voron', model_id: 'v2', printer_type: 'legacy_voron' }),
+      mk({ id: asPrinterId(1), name: 'Forge', model_id: 'x1c' }),
+      mk({ id: asPrinterId(2), name: 'Vor', plugin_id: 'moonraker', manufacturer_id: 'voron', model_id: 'v2', printer_type: 'legacy_voron' }),
     ]);
     render(<MemoryRouter><PrintersScreen /></MemoryRouter>);
     await screen.findByText('Forge');

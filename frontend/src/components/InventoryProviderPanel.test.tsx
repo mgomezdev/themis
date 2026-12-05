@@ -5,9 +5,10 @@ import { InventoryProviderPanel } from './InventoryProviderPanel';
 import { Reply, stubFetch } from '../test/fetchStub';
 import { ALL_CAPS, mkPlugin, mkStatus } from '../test/inventoryFixtures';
 import type { PendingWrite } from '../api/inventory';
+import { asJobId, asPrinterId } from '../api/ids';
 
 const write = (id: number, over: Partial<PendingWrite> = {}): PendingWrite => ({
-  id, provider: 'p', spool_ref: String(id + 10), target_g: 412.4, job_id: 5, printer_id: 1, source: 'queue',
+  id, provider: 'p', spool_ref: String(id + 10), target_g: 412.4, job_id: asJobId(5), printer_id: asPrinterId(1), source: 'queue',
   created_at: '2026-01-01T00:00:00Z', attempts: 2, last_attempt_at: null, last_error: 'connection refused', status: 'pending', pre_weight_g: null, conflict_current_g: null, ...over,
 });
 
@@ -34,7 +35,7 @@ describe('InventoryProviderPanel', () => {
   });
 
   it('shows a held weight conflict for any provider that tracks weight and resolves it with the chosen option', async () => {
-    const held = write(7, { status: 'conflict', spool_ref: '3', target_g: 90, pre_weight_g: 100, conflict_current_g: 80, job_id: 5, last_error: null });
+    const held = write(7, { status: 'conflict', spool_ref: '3', target_g: 90, pre_weight_g: 100, conflict_current_g: 80, job_id: asJobId(5), last_error: null });
     const api = stubFetch(routes({
       'GET /api/v1/inventory/pending-writes': { provider: 'p', items: [held, write(8)] },
       'POST /api/v1/inventory/pending-writes/7/resolve-conflict': write(7, { status: 'applied' }),
@@ -50,7 +51,7 @@ describe('InventoryProviderPanel', () => {
 
     await userEvent.click(box.getByRole('button', { name: 'Subtract the job\'s usage from spool 3' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/pending-writes/7/resolve-conflict')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/pending-writes/7/resolve-conflict')[0].body).toEqual({ choice: 'subtract' });
+    expect(api.to('POST', '/api/v1/inventory/pending-writes/7/resolve-conflict')[0]!.body).toEqual({ choice: 'subtract' });
     expect(box.getByRole('button', { name: 'Subtract the job\'s usage from spool 3' }).textContent).toContain('70 g');
   });
 
@@ -123,13 +124,13 @@ describe('InventoryProviderPanel', () => {
     const three = within(await screen.findByTestId('suspended-3'));
     await userEvent.click(three.getByRole('button', { name: 'Weight is correct — resume' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools/3/resume-tracking')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/spools/3/resume-tracking')[0].body).toEqual({});
+    expect(api.to('POST', '/api/v1/inventory/spools/3/resume-tracking')[0]!.body).toEqual({});
 
     const four = within(screen.getByTestId('suspended-4'));
     await userEvent.type(four.getByLabelText('Corrected weight for spool 4'), '321');
     await userEvent.click(four.getByRole('button', { name: 'Set weight & resume' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools/4/resume-tracking')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/spools/4/resume-tracking')[0].body).toEqual({ remaining_g: 321 });
+    expect(api.to('POST', '/api/v1/inventory/spools/4/resume-tracking')[0]!.body).toEqual({ remaining_g: 321 });
   });
 
   it('shows the error when an action fails', async () => {

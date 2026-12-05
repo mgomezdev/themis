@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_DELETIONS, projectFieldsOf, syncProject, type SyncEvent } from './projectSync';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { LocalItem, LocalLink, LocalPart, ProjectDraft } from '../lib/projectDraft';
+import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from './ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
-  localId, file_id, file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
+  localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
   kind: 'stl', source_ref: null, pack_rule: 'split', group_id: null,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, ...extra,
 });
@@ -13,10 +14,10 @@ const part = (localId: string, name: string, extra: Partial<LocalPart> = {}): Lo
   localId, name, quantity: 1, allocated: false, unitCost: '', ...extra,
 });
 const DRAFT: ProjectDraft = {
-  name: 'Shelf', customer: 'Acme', customerId: 3, orderType: 'customer', onHold: true,
+  name: 'Shelf', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: true,
   dueDate: '2026-12-01', notes: 'rush', price: '40', items: [], links: [], parts: [],
 };
-const P = 7;
+const P = asProjectId(7);
 const writes = (api: ReturnType<typeof stubFetch>) => api.calls.map(c => `${c.method} ${c.url}`);
 
 afterEach(() => vi.unstubAllGlobals());
@@ -55,7 +56,7 @@ describe('syncProject - new project', () => {
     const api = stubFetch(routes);
     const d = {
       ...DRAFT,
-      items: [item('a', 1, { sort_order: 5, quantity: 3, group_id: 9 }),
+      items: [item('a', 1, { sort_order: 5, quantity: 3, group_id: asGroupId(9) }),
               item('b', 2, { sort_order: 0, filament_color: '#FF0000', kind: '3mf_plate', source_ref: '2', pack_rule: 'together' })],
       links: [link('c', 'https://x.test', { label: 'Spec' }), link('d', 'https://y.test')],
       parts: [part('e', 'magnet', { unitCost: '0.25', allocated: true }), part('f', 'screw')],
@@ -66,7 +67,7 @@ describe('syncProject - new project', () => {
       'POST /api/v1/projects/7/links', 'POST /api/v1/projects/7/links',
       'POST /api/v1/projects/7/parts', 'POST /api/v1/projects/7/parts',
     ]);
-    expect(api.calls[0].body).toEqual(projectFieldsOf(d));
+    expect(api.calls[0]!.body).toEqual(projectFieldsOf(d));
     expect(api.to('POST', '/api/v1/projects/7/items').map(c => c.body)).toEqual([
       // No group_id: a new project has only its Default Group.
       { file_id: 1, quantity: 3, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 0,
@@ -98,13 +99,13 @@ describe('syncProject - new project', () => {
 
   it('creates a project when the id is not a real one (a malformed route)', async () => {
     const api = stubFetch(routes);
-    expect(await syncProject(NaN, DRAFT, NO_DELETIONS)).toBe(P);
+    expect(await syncProject(asProjectId(NaN), DRAFT, NO_DELETIONS)).toBe(P);
     expect(writes(api)).toEqual(['POST /api/v1/projects']);
   });
 
   it('ignores pending deletions (a new project has no saved rows)', async () => {
     const api = stubFetch(routes);
-    await syncProject(null, DRAFT, { itemIds: [1], linkIds: [2], partIds: [3] });
+    await syncProject(null, DRAFT, { itemIds: [asProjectItemId(1)], linkIds: [2], partIds: [3] });
     expect(writes(api)).toEqual(['POST /api/v1/projects']);
   });
 });
@@ -122,12 +123,12 @@ describe('syncProject - existing project', () => {
     'PUT /api/v1/projects/7/parts/80': { id: 80 },
     'POST /api/v1/projects/7/parts': { id: 82 },
   };
-  const DELETED = { itemIds: [51], linkIds: [71], partIds: [81] };
+  const DELETED = { itemIds: [asProjectItemId(51)], linkIds: [71], partIds: [81] };
   const EDITED: ProjectDraft = {
     ...DRAFT,
     // A new item listed before a saved one: saved rows are still updated first.
-    items: [item('n', 2, { sort_order: 4, group_id: 3, kind: 'gcode', source_ref: '1', pack_rule: 'locked' }),
-            item('s', 1, { serverId: 50, quantity: 2, sort_order: 0, pack_rule: 'solo', kind: '3mf_object', source_ref: 'o1' })],
+    items: [item('n', 2, { sort_order: 4, group_id: asGroupId(3), kind: 'gcode', source_ref: '1', pack_rule: 'locked' }),
+            item('s', 1, { serverId: asProjectItemId(50), quantity: 2, sort_order: 0, pack_rule: 'solo', kind: '3mf_object', source_ref: 'o1' })],
     // New links/parts listed first: unlike items, they are updated or added row by row, in order.
     links: [link('n', 'https://new.test'), link('s', 'https://old.test', { serverId: 70, label: 'Spec' })],
     parts: [part('n', 'screw', { unitCost: '1.5' }), part('s', 'magnet', { serverId: 80, unitCost: '' })],
@@ -142,26 +143,26 @@ describe('syncProject - existing project', () => {
       'DELETE /api/v1/projects/7/links/71', 'POST /api/v1/projects/7/links', 'PUT /api/v1/projects/7/links/70',
       'DELETE /api/v1/projects/7/parts/81', 'POST /api/v1/projects/7/parts', 'PUT /api/v1/projects/7/parts/80',
     ]);
-    expect(api.calls[0].body).toEqual(projectFieldsOf(EDITED));
+    expect(api.calls[0]!.body).toEqual(projectFieldsOf(EDITED));
   });
 
   it('keeps each item\'s own sort order, sends the full filament ask, its rule and group, and its source on create only', async () => {
     const api = stubFetch(routes);
     await syncProject(P, EDITED, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).toEqual({
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toEqual({
       quantity: 2, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 0,
       pack_rule: 'solo',                                  // no group_id: it's in the Default Group
     });
-    expect(api.to('POST', '/api/v1/projects/7/items')[0].body).toEqual({
+    expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toEqual({
       file_id: 2, quantity: 1, filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: null, sort_order: 4,
-      kind: 'gcode', source_ref: '1', pack_rule: 'locked', group_id: 3,
+      kind: 'gcode', source_ref: '1', pack_rule: 'locked', group_id: asGroupId(3),
     });
   });
 
   it('sends a saved item\'s group when it has one', async () => {
     const api = stubFetch(routes);
-    await syncProject(P, { ...EDITED, items: [item('s', 1, { serverId: 50, group_id: 2 })] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0].body).toMatchObject({ group_id: 2 });
+    await syncProject(P, { ...EDITED, items: [item('s', 1, { serverId: asProjectItemId(50), group_id: asGroupId(2) })] }, NO_DELETIONS);
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toMatchObject({ group_id: asGroupId(2) });
   });
 
   it('does not report a create whose reply has no numeric id', async () => {
@@ -174,15 +175,15 @@ describe('syncProject - existing project', () => {
   it('clears a saved part\'s blank unit cost with null, but leaves it out of a new part', async () => {
     const api = stubFetch(routes);
     await syncProject(P, { ...EDITED, parts: [part('s', 'magnet', { serverId: 80 }), part('n', 'screw')] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/parts/80')[0].body).toEqual({ name: 'magnet', quantity: 1, allocated: false, unit_cost: null });
-    expect(api.to('POST', '/api/v1/projects/7/parts')[0].body).toEqual({ name: 'screw', quantity: 1, allocated: false });
+    expect(api.to('PUT', '/api/v1/projects/7/parts/80')[0]!.body).toEqual({ name: 'magnet', quantity: 1, allocated: false, unit_cost: null });
+    expect(api.to('POST', '/api/v1/projects/7/parts')[0]!.body).toEqual({ name: 'screw', quantity: 1, allocated: false });
   });
 
   it('sends a link\'s blank label as null on update and create', async () => {
     const api = stubFetch(routes);
     await syncProject(P, { ...EDITED, links: [link('s', 'https://old.test', { serverId: 70 }), link('n', 'https://new.test')] }, NO_DELETIONS);
-    expect(api.to('PUT', '/api/v1/projects/7/links/70')[0].body).toEqual({ url: 'https://old.test', label: null });
-    expect(api.to('POST', '/api/v1/projects/7/links')[0].body).toEqual({ url: 'https://new.test', label: null });
+    expect(api.to('PUT', '/api/v1/projects/7/links/70')[0]!.body).toEqual({ url: 'https://old.test', label: null });
+    expect(api.to('POST', '/api/v1/projects/7/links')[0]!.body).toEqual({ url: 'https://new.test', label: null });
   });
 
   it('reports every delete and create as it happens, and nothing for updates', async () => {

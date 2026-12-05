@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { StatusKey } from '../data/types';
-import { apiFetch, openLiveSocket } from './client';
+import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { parseWsMessage } from './wsMessages';
+import type { Refine, Schemas } from './schemaTypes';
+import type { OrderId } from './ids';
 
-export type OrderType = 'customer' | 'internal';
-export type PaymentStatus = 'unpaid' | 'partial' | 'paid';
+export type OrderType = Schemas['OrderOut']['order_type'];
+export type PaymentStatus = Schemas['OrderOut']['payment_status'];
 
+// An order's parts are free-form JSON in the OpenAPI schema.
 export interface ApiOrderPart {
   id: string;
   name: string;
@@ -17,36 +20,15 @@ export interface ApiOrderPart {
   filament_color: string | null;
 }
 
-export interface OrderJobSummary {
-  id: number;
-  status: string;
-  plate_number: number;
-  uploaded_file_id: number;
-  queue_position: number | null;
-}
+export type OrderJobSummary = Schemas['OrderJobOut'];
 
-export interface ApiOrder {
-  id: number;
+// `progress` is 0..1. `jobs` is only on the single-order routes, so it is split off into `ApiOrderDetail`.
+export type ApiOrder = Refine<Omit<Schemas['OrderOut'], 'jobs'>, {
   order_type: OrderType;
-  customer: string;
-  title: string;
-  due_date: string | null;
-  notes: string | null;
-  on_hold: boolean;
   parts: ApiOrderPart[];
-  amount_paid: number | null;
-  payment_status: PaymentStatus;
-  filament_cost_total: number | null;
-  status: StatusKey;
-  progress: number;       // 0..1
-  job_count: number;
-  created_at: string;
-  updated_at: string;
-}
+}>;
 
-export interface ApiOrderDetail extends ApiOrder {
-  jobs: OrderJobSummary[];
-}
+export type ApiOrderDetail = ApiOrder & { jobs: OrderJobSummary[] };
 
 export interface OrderPartInput {
   id?: string;
@@ -73,41 +55,26 @@ export interface OrderCreateInput {
 
 export type OrderPatchInput = Partial<OrderCreateInput & { on_hold: boolean }>;
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
-}
-
-function jsonInit(method: string, body: unknown): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
+const request = makeRequest(statusAndText);
 
 export async function getOrders(): Promise<ApiOrder[]> {
-  return request('/api/v1/orders');
+  return request(api.GET('/api/v1/orders'));
 }
 
-export async function getOrder(id: number): Promise<ApiOrderDetail> {
-  return request(`/api/v1/orders/${id}`);
+export async function getOrder(id: OrderId): Promise<ApiOrderDetail> {
+  return request(api.GET('/api/v1/orders/{order_id}', { params: { path: { order_id: id } } }));
 }
 
 export async function createOrder(body: OrderCreateInput): Promise<ApiOrderDetail> {
-  return request('/api/v1/orders', jsonInit('POST', body));
+  return request(api.POST('/api/v1/orders', { body }));
 }
 
-export async function updateOrder(id: number, patch: OrderPatchInput): Promise<ApiOrderDetail> {
-  return request(`/api/v1/orders/${id}`, jsonInit('PATCH', patch));
+export async function updateOrder(id: OrderId, patch: OrderPatchInput): Promise<ApiOrderDetail> {
+  return request(api.PATCH('/api/v1/orders/{order_id}', { params: { path: { order_id: id } }, body: patch }));
 }
 
-export async function deleteOrder(id: number): Promise<void> {
-  const resp = await apiFetch(`/api/v1/orders/${id}`, { method: 'DELETE' });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
+export async function deleteOrder(id: OrderId): Promise<void> {
+  await request(api.DELETE('/api/v1/orders/{order_id}', { params: { path: { order_id: id } } }));
 }
 
 /** Orders list that refetches when jobs change (so derived progress stays live). */
@@ -127,9 +94,9 @@ export function useOrders(): { orders: ApiOrder[]; refetch: () => void } {
     const reload = () => { getOrders().then(d => { if (alive) setOrders(d); }).catch(() => {}); };
     const close = openLiveSocket((e) => {
       try {
-        const msg = JSON.parse(e.data) as { type: string };
+        const msg = parseWsMessage(e);
         // Order progress is derived server-side, so refetch rather than patch locally.
-        if (msg.type === 'job_update' || msg.type === 'queue_update') reload();
+        if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) reload();
       } catch { /* ignore malformed frames */ }
     }, reload);   // and once more after a reconnect, for whatever changed while the socket was down
     return () => { alive = false; close(); };

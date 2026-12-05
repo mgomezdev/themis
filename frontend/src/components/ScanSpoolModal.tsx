@@ -145,7 +145,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
                     </select>
                   </label>
                 )}
-                <button className="btn primary" disabled={!printer || busy} onClick={assign}>
+                <button className="btn primary" disabled={!printer || busy} onClick={() => void assign()}>
                   {busy ? 'Loading…' : 'Load into printer'}
                 </button>
               </>

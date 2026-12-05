@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import hashlib
+import io
 import importlib.util
 import json
 import os
@@ -24,7 +25,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import IO, AsyncIterator
+from typing import IO, AsyncIterator, Any
 from urllib.parse import quote
 
 import httpx
@@ -206,14 +207,15 @@ def _extract_zip(path: Path, dest: Path) -> None:
                 _write(dest, rel, src, budget)
 
 
-class _Limited:
+class _Limited(io.BufferedIOBase):
     """Read-through wrapper that refuses to hand out more than `limit` decompressed bytes: tar headers (GNU long names, PAX
     records, directory entries) are not file bytes, so the per-file budget alone cannot bound them."""
-    def __init__(self, raw: IO[bytes], limit: int) -> None:
+    def __init__(self, raw: io.BufferedIOBase, limit: int) -> None:
+        super().__init__()
         self.raw, self.left = raw, limit
 
-    def read(self, n: int = -1) -> bytes:
-        data = self.raw.read(n)
+    def read(self, n: int | None = -1) -> bytes:
+        data = self.raw.read(-1 if n is None else n)
         self.left -= len(data)
         if self.left < 0:
             raise InstallError(f"archive expands to more than {MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB")
@@ -375,7 +377,7 @@ def validate_package(root: Path) -> PluginToml:
     return t
 
 
-async def _stage(archive: Path, token: str, sha256: str, **source) -> Staged:
+async def _stage(archive: Path, token: str, sha256: str, **source: Any) -> Staged:
     tdir = staging_dir() / token
     try:
         extracted = tdir / "extracted"
@@ -458,22 +460,23 @@ async def resolve_ref(owner: str, repo: str, ref: str | None) -> tuple[str, str]
         raise InstallError("invalid ref")
     api = f"https://api.github.com/repos/{owner}/{repo}"
     hdr = {"Accept": "application/vnd.github+json"}
+    resolved = ref
     try:
         async with _client() as c:
-            if not ref:
+            if not resolved:
                 r = await c.get(api, headers=hdr)
                 if r.status_code != 200:
                     raise _gh_error(r, "repository")
-                ref = r.json()["default_branch"]
-            r = await c.get(f"{api}/commits/{quote(ref, safe='/')}", headers=hdr)
+                resolved = r.json()["default_branch"]
+            r = await c.get(f"{api}/commits/{quote(resolved, safe='/')}", headers=hdr)
             if r.status_code != 200:
-                raise _gh_error(r, f"ref {ref!r}")
+                raise _gh_error(r, f"ref {resolved!r}")
             sha = r.json()["sha"]
     except httpx.HTTPError as e:
         raise InstallError(f"could not reach GitHub: {e}") from e
     if not _SHA_RE.match(sha):
         raise InstallError("GitHub returned an unexpected commit id")
-    return ref, sha
+    return resolved, sha
 
 
 async def _download(owner: str, repo: str, sha: str, dest: Path) -> str:
@@ -547,7 +550,16 @@ async def commit(session: AsyncSession, token: str, *, actor: str, expect_id: st
                 raise InstallError(f"{t.id!r} is waiting to be uninstalled; restart Themis first")
             target = version_dir(t.id, t.version)
             if target.exists():
-                raise InstallError(f"version {t.version} of {t.id!r} is already installed; bump the version")
+                # Compare folders, not strings: on a case-insensitive filesystem 1.0.0-RC1 is the recorded 1.0.0-rc1's folder.
+                kept = [v for v in ((row.version, row.previous_version) if row is not None else ()) if v]
+                if any(version_dir(t.id, v).exists() and target.samefile(version_dir(t.id, v)) for v in kept):
+                    raise InstallError(f"version {t.version} of {t.id!r} is already installed; bump the version")
+                # No row records this version: a commit was interrupted between the move and the DB commit. The loader never
+                # loads it, so it is debris; clear it so the same release can be retried.
+                try:
+                    await asyncio.to_thread(shutil.rmtree, target)
+                except OSError as e:
+                    raise InstallError(f"could not clear the leftover folder of an interrupted install ({target}): {e}") from e
             info = await asyncio.to_thread(dry_run, staged.root, t)            # first time any of its code runs: after consent
             staged.migrations = tuple(info["migrations"])
             applied = {v for (v,) in (await session.execute(
@@ -563,10 +575,18 @@ async def commit(session: AsyncSession, token: str, *, actor: str, expect_id: st
             (staged.root / INFO_FILE).write_text(json.dumps({"migrations": list(staged.migrations)}), encoding="utf-8")
             await asyncio.to_thread(shutil.move, str(staged.root), str(target))
             action = "plugin.install" if row is None else "plugin.upgrade"
-            # The version that is actually RUNNING is what a rollback must return to and what must not be deleted. A row
-            # still `pending_restart` has not run yet: the running one is whatever it recorded as `previous_version`.
+            # The version that is actually RUNNING is what a rollback must return to and what must not be deleted. This
+            # process knows it exactly: the loader recorded what it loaded at startup. Upgrades and rollbacks since then only
+            # changed the row (GH #247: an upgrade, its rollback, then another upgrade lost the running version), so trust the
+            # loader; without a load report, a row still `pending_restart` has not run yet: it is what it recorded as previous.
+            from . import loader               # the module, read at call time: load_installed rebinds `last_report`
+            # A plugin that failed to load at boot runs nothing; the version installed at boot is still the one to keep
+            # (GH #262) — not whatever a later upgrade/rollback chain left in the row.
+            running = loader.last_report.loaded.get(t.id) or loader.last_report.at_boot.get(t.id)
             if row is None:
                 previous = None
+            elif running is not None:
+                previous = running
             elif row.status == "pending_restart":
                 previous = row.previous_version
             else:

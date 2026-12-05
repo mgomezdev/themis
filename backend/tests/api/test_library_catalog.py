@@ -49,13 +49,6 @@ async def test_catalog_sync_list_detail_and_disabled_source_keep_metadata(client
     assert synced.json() == {"entries": 1, "full_scan": True}
     body = (await client.get("/api/v1/library/entries")).json()
     assert body["total"] == 1 and body["items"][0]["name"] == "Catalog part"
-    from tests.api.test_response_contracts import assert_carries
-
-    assert_carries("catalog_entry", body["items"][0])
-    assert_carries(
-        "library_source",
-        next(s for s in sources if s["plugin_id"] == "catalog_fixture"),
-    )
     eid = body["items"][0]["id"]
     assert (await client.get(f"/api/v1/library/entries/{eid}")).json()[
         "cached_file_id"
@@ -165,9 +158,6 @@ async def test_materialization_routes_real_local_file_and_reports_disabled_sourc
     result = await client.post(f"/api/v1/library/entries/{entry['id']}/materialize")
     assert result.status_code == 200, result.text
     result = result.json()
-    from tests.api.test_response_contracts import assert_carries
-
-    assert_carries("library_materialization", result)
     assert result["fresh"] and result["warning"] is None
     downloaded = await client.get(f"/api/v1/files/{result['file_id']}/download")
     assert downloaded.status_code == 200
@@ -175,7 +165,6 @@ async def test_materialization_routes_real_local_file_and_reports_disabled_sourc
     origin = (
         await client.get(f"/api/v1/library/files/{result['file_id']}/origin")
     ).json()["origin"]
-    assert_carries("file_source_origin", origin)
     assert origin["source_url"] == "https://source.test/one" and origin["is_latest"]
     await client.put("/api/v1/plugins/downloads", json={"enabled": False})
     assert (

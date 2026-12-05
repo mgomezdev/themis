@@ -1,43 +1,21 @@
 // frontend/src/api/maintenance.ts
 import { useCallback, useEffect, useState } from 'react';
 import { fetchPrinters, fetchMachineCatalog, type ApiPrinter, type MachinePreset } from './printers';
-import { apiFetch } from './client';
+import { api, makeRequest, statusAndText } from './client';
+import type { Refine, Schemas } from './schemaTypes';
+import type { PrinterId } from './ids';
 
-export type TriggerType = 'calendar' | 'job_time' | 'job_count';
-export type CalendarUnit = 'hours' | 'days' | 'weeks' | 'months';
+export type TriggerType = Schemas['TriggerOut']['trigger_type'];
+export type CalendarUnit = NonNullable<Schemas['TriggerOut']['unit']>;
 
-export interface MaintenanceTrigger {
-  id?: number;
-  trigger_type: TriggerType;
-  amount: number;
-  unit: CalendarUnit | null;
-}
+// `id` is absent on a trigger the client is still composing (the same shape is sent back when replacing a trigger set).
+export type MaintenanceTrigger = Refine<Schemas['TriggerOut'], { id?: number }>;
 
-export interface MaintenanceItem {
-  id: number;
-  name: string;
-  scope: 'general' | 'model';
-  machine_vendor: string | null;
-  machine_model: string | null;
-  enabled: boolean;
-  notes: string | null;
-  triggers: MaintenanceTrigger[];
-}
+export type MaintenanceItem = Refine<Schemas['MaintenanceItemOut'], { triggers: MaintenanceTrigger[] }>;
 
-export interface MaintenanceTemplate {
-  name: string;
-  description: string;
-  triggers: MaintenanceTrigger[];
-}
+export type MaintenanceTemplate = Refine<Schemas['MaintenanceTemplateOut'], { triggers: MaintenanceTrigger[] }>;
 
-export interface MaintenanceStatusRow {
-  printer_id: number;
-  printer_name: string;
-  item_id: number;
-  item_name: string;
-  due: boolean;
-  last_done_at: string;
-}
+export type MaintenanceStatusRow = Schemas['DueStatusOut'];
 
 export interface FleetVendorModel {
   vendor: string;
@@ -83,43 +61,31 @@ export function useFleetVendorModels(): FleetVendorModel[] {
   return models;
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => resp.statusText);
-    throw new Error(`${resp.status} ${text}`);
-  }
-  return resp.json();
-}
+const request = makeRequest(statusAndText);
 
-const jsonInit = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
-
-export const getMaintenanceItems = () => request<MaintenanceItem[]>('/api/v1/maintenance/items');
+export const getMaintenanceItems = () => request<MaintenanceItem[]>(api.GET('/api/v1/maintenance/items'));
 
 export const createMaintenanceItem = (b: {
   name: string; scope: 'general' | 'model'; machine_vendor?: string | null;
   machine_model?: string | null; notes?: string | null; triggers: MaintenanceTrigger[];
-}) => request<MaintenanceItem>('/api/v1/maintenance/items', jsonInit('POST', b));
+}) => request<MaintenanceItem>(api.POST('/api/v1/maintenance/items', { body: b }));
 
 export const updateMaintenanceItem = (id: number, b: Partial<Pick<MaintenanceItem,
   'name' | 'scope' | 'machine_vendor' | 'machine_model' | 'enabled' | 'notes'>>) =>
-  request<MaintenanceItem>(`/api/v1/maintenance/items/${id}`, jsonInit('PATCH', b));
+  request<MaintenanceItem>(api.PATCH('/api/v1/maintenance/items/{item_id}', { params: { path: { item_id: id } }, body: b }));
 
 export const setMaintenanceTriggers = (id: number, triggers: MaintenanceTrigger[]) =>
-  request<MaintenanceItem>(`/api/v1/maintenance/items/${id}/triggers`, jsonInit('PUT', { triggers }));
+  request<MaintenanceItem>(api.PUT('/api/v1/maintenance/items/{item_id}/triggers', { params: { path: { item_id: id } }, body: { triggers } }));
 
 export const deleteMaintenanceItem = (id: number) =>
-  request<{ deleted: number }>(`/api/v1/maintenance/items/${id}`, { method: 'DELETE' });
+  request<Schemas['DeletedOut']>(api.DELETE('/api/v1/maintenance/items/{item_id}', { params: { path: { item_id: id } } }));
 
-export const getMaintenanceTemplates = () => request<MaintenanceTemplate[]>('/api/v1/maintenance/templates');
+export const getMaintenanceTemplates = () => request<MaintenanceTemplate[]>(api.GET('/api/v1/maintenance/templates'));
 
-export const getMaintenanceStatus = () => request<MaintenanceStatusRow[]>('/api/v1/maintenance/status');
+export const getMaintenanceStatus = () => request<MaintenanceStatusRow[]>(api.GET('/api/v1/maintenance/status'));
 
-export const completeMaintenanceItem = (printerId: number, itemId: number) =>
-  request<{ printer_id: number; item_id: number; last_done_at: string }>(
-    `/api/v1/maintenance/printers/${printerId}/items/${itemId}/complete`, { method: 'POST' });
+export const completeMaintenanceItem = (printerId: PrinterId, itemId: number) =>
+  request<Schemas['MaintenanceDoneOut']>(api.POST('/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete', { params: { path: { printer_id: printerId, item_id: itemId } } }));
 
 export function useMaintenanceItems(): { items: MaintenanceItem[]; refetch: () => void } {
   const [items, setItems] = useState<MaintenanceItem[]>([]);

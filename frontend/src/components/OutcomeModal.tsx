@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getProject, type ProjectItem } from '../api/projects';
 import { markJobOutcome } from '../api/queue';
+import type { JobId, ProjectId } from '../api/ids';
 
 interface Props {
   job: {
-    id: number;
-    project_id: number | null;
+    id: JobId;
+    project_id: ProjectId | null;
     project_item_quantities: Record<string, number> | null;
   };
   onClose: () => void;
@@ -55,7 +56,7 @@ export function OutcomeModal({ job, onClose, onSaved }: Props) {
     try {
       const payload = items
         .filter(it => (failures[it.id] ?? 0) > 0)
-        .map(it => ({ project_item_id: it.id, quantity_failed: failures[it.id] }));
+        .map(it => ({ project_item_id: it.id, quantity_failed: failures[it.id]! }));
       await markJobOutcome(job.id, payload);
       onSaved();
       onClose();
@@ -135,7 +136,7 @@ export function OutcomeModal({ job, onClose, onSaved }: Props) {
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button className="btn sm" onClick={onClose} disabled={saving}>Cancel</button>
-          <button className="btn primary sm" onClick={handleSave} disabled={saving || items.length === 0}>
+          <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving || items.length === 0}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

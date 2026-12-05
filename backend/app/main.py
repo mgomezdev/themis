@@ -3,6 +3,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from collections.abc import AsyncIterator, Awaitable, Callable
+from starlette.responses import Response
 
 # The app had no logging configuration, so service-level logger.info/warning
 # calls (printer connect attempts, MQTT errors) went nowhere. Configure a root
@@ -22,6 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 
+from .api.schemas.health import HealthOut
 from .api.routes.admin_account import router as admin_account_router
 from .api.routes.api_keys import router as api_keys_router
 from .api.routes.customer_portal import router as customer_portal_router
@@ -56,7 +59,10 @@ from .api.routes.events import router as events_router
 from .api.routes.webhooks import router as webhooks_router
 from .api.routes.plugin_install import router as plugin_install_router
 from .api.routes.tags import router as tags_router
+from .api.routes.timeblocks import router as timeblocks_router
+from .api.routes.schedules import router as schedules_router
 from .api.websocket import connection_manager, websocket_endpoint
+from .api.ws_openapi import install_ws_schemas
 from .database import SessionLocal, init_db
 from .services.printer_manager import printer_manager
 from .services.queue_engine import QueueEngine, queue_engine
@@ -69,7 +75,7 @@ STATIC_DIR = Path(os.environ.get("THEMIS_STATIC_DIR", str(_default_static)))
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_db()
     try:
         from .plugins import loader as _loader, migrations as _plugin_migrations
@@ -126,7 +132,16 @@ async def lifespan(app: FastAPI):
     )
     printer_manager.set_job_complete_callback(queue_engine.handle_print_complete)
     printer_manager.set_connectivity_callback(queue_engine.on_connectivity)
+    try:     # GH #269: before the queue (and any generation) starts, so nothing is mid-staging
+        from .services import library_store, pack_staging
+        await pack_staging.sweep(SessionLocal, library_store.get_library_store(prune_empty=True))
+    except Exception:
+        logging.getLogger("app").exception("Sweeping stray staged pack files failed; continuing")
     await queue_engine.start()
+
+    from .services import print_results as _print_results
+    resume_requeues_task = asyncio.create_task(
+        _print_results.resume_pending_with_retries(SessionLocal, on_resumed=queue_engine.wake), name="resume-requeues")
 
     try:
         from .services.printer_model_registry import sync_registry
@@ -164,6 +179,12 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    if not resume_requeues_task.done():
+        resume_requeues_task.cancel()
+        try:
+            await resume_requeues_task
+        except (asyncio.CancelledError, Exception):  # cancelled or failed: either way the stops below must still run
+            pass
     if warm_task is not None and not warm_task.done():
         warm_task.cancel()
         try:
@@ -208,6 +229,7 @@ app = FastAPI(
 )
 
 app.add_api_websocket_route("/ws", websocket_endpoint)
+install_ws_schemas(app)
 app.include_router(admin_account_router)
 app.include_router(api_keys_router)
 app.include_router(cameras_router)
@@ -256,7 +278,7 @@ for _manifest in registered_plugins():
 
 
 @app.middleware("http")
-async def _cap_plugin_upload(request: Request, call_next):
+async def _cap_plugin_upload(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     """The multipart body of a plugin upload is parsed before authentication runs, so refuse an oversized or length-less one
     up front (the installer enforces the exact cap again while streaming)."""
     if request.method == "POST" and request.url.path == "/api/v1/plugins/install":
@@ -272,9 +294,11 @@ async def _capability_unavailable(_: Request, exc: CapabilityUnavailable) -> JSO
     """A feature needs a plugin kind/capability that is not available: 409 with a machine-readable body."""
     return JSONResponse(status_code=409, content={"error": "capability_unavailable", "capability": exc.capability_id, "feature": exc.feature})
 app.include_router(tags_router)
+app.include_router(timeblocks_router)
+app.include_router(schedules_router)
 
 
-@app.get("/api/v1/health", dependencies=[Depends(_api_key_header)])
+@app.get("/api/v1/health", response_model=HealthOut, dependencies=[Depends(_api_key_header)])
 async def health() -> dict:
     return {"status": "ok", "version": get_version(), "git_sha": get_git_sha()}
 
@@ -306,7 +330,7 @@ def register_spa(target: FastAPI, static_dir: Path) -> None:
     target.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
 
     @target.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(_: Request, full_path: str):
+    async def serve_spa(_: Request, full_path: str) -> FileResponse:
         if full_path:
             file = _resolve_within(static_dir, full_path)
             if file is not None and file.is_file():

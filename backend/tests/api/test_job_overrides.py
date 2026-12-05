@@ -435,3 +435,13 @@ async def test_blank_job_and_target_override_values_are_dropped(client: AsyncCli
     detail = (await client.get(f"/api/v1/jobs/{resp.json()['id']}/details")).json()
     assert detail["overrides"] == {"brim_type": "outer_only"}
     assert detail["printer_configs"][0]["overrides"] == {"enable_support": "1"}
+
+
+async def test_check_overrides_shows_the_providers_translations_of_the_files_settings(check):
+    """BIZ-385: a Bambu "-1 = auto" the shipped Laminus rules clamp is reported, so nothing changes silently."""
+    data = _orca_3mf({"raft_first_layer_expansion": "-1", "wall_loops": "3"}, ["raft_first_layer_expansion", "wall_loops"])
+    resp, _ = await check(data=data, merged={"wall_loops": "3"})
+    body = resp.json()
+    assert body["translations"] == [{"key": "raft_first_layer_expansion", "action": "clamp", "from": "-1",
+                                     "to_key": "raft_first_layer_expansion", "to": "0"}]
+    assert body["has_findings"] is False and body["setting_changes"] == []     # informational: applied automatically

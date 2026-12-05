@@ -3,26 +3,27 @@ plugin manifests. Core resolves legacy printer-type aliases from plugin declarat
 from __future__ import annotations
 
 from dataclasses import asdict
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, Iterator
+from collections.abc import Iterable
+from typing import Any, cast
 
 from ..plugins import get_plugin, registered_plugins
 from ..plugins.host import plugin_host
 from ..plugins.manifest import PrinterModel, PluginManifest
 
-class _LegacyIdentities(Mapping):
+class _LegacyIdentities(Mapping[str, tuple[str, str, str]]):
     """Compatibility aliases belong to their declaring plugins, including late registrations."""
-    def _entries(self):
+    def _entries(self) -> dict[str, tuple[str, str, str]]:
         return {key: (manifest.id, *identity) for manifest in registered_plugins()
                 for key, identity in manifest.legacy_printer_types.items()}
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return iter(self._entries())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._entries())
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: str) -> tuple[str, str, str]:
         return self._entries()[key]
 
 
@@ -64,11 +65,12 @@ def dormant_reason(plugin_id: str | None) -> str | None:
 
 def _connection_fields(manifest: PluginManifest, model: PrinterModel | None = None) -> list[dict[str, Any]]:
     """The form for a plugin's printers; a client may tailor it per declared model (`connection_fields_for(model)`)."""
-    per_model = getattr(manifest.factory, "connection_fields_for", None)
-    factory_fields = per_model if (model is not None and callable(per_model)) else getattr(manifest.factory, "connection_fields", None)
+    per_model: Any = getattr(manifest.factory, "connection_fields_for", None)
+    factory_fields: Any = per_model if (model is not None and callable(per_model)) else getattr(manifest.factory, "connection_fields", None)
     if not callable(factory_fields):
         return []
-    return [asdict(f) for f in (factory_fields(model) if factory_fields is per_model else factory_fields())]
+    fields = cast("Iterable[Any]", factory_fields(model) if factory_fields is per_model else factory_fields())   # `callable()` narrowed it to `-> object`
+    return [asdict(f) for f in fields]
 
 
 def printer_model_catalog() -> list[dict]:

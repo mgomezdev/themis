@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { listCustomers, createCustomer, type Customer } from '../api/customers';
+import type { CustomerId } from '../api/ids';
+import { asCustomerId } from '../api/ids';
 
 export interface CustomerChoice {
   /** Linked customer account, or null for a typed name only. */
-  customerId: number | null;
+  customerId: CustomerId | null;
   /** Display name stored on the project (the account's name when one is linked). */
   customerText: string;
 }
@@ -53,7 +55,7 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
     if (v === OTHER) { onChange({ customerId: null, customerText: value.customerId != null ? '' : value.customerText }); return; }
     if (v === '') { onChange({ customerId: null, customerText: '' }); return; }
     const c = customers?.find(x => x.id === Number(v));
-    onChange({ customerId: Number(v), customerText: c?.name ?? value.customerText });
+    onChange({ customerId: asCustomerId(Number(v)), customerText: c?.name ?? value.customerText });
   }
 
   async function create() {
@@ -98,7 +100,7 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
           <input className="input" type="email" placeholder="Email" aria-label="New customer email"
                  style={{ flex: 1, minWidth: 160 }}
                  value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} />
-          <button type="button" className="btn primary sm" onClick={create}
+          <button type="button" className="btn primary sm" onClick={() => void create()}
                   disabled={busy || !draft.name.trim() || !draft.email.trim()}>
             {busy ? 'Creating…' : 'Create'}
           </button>

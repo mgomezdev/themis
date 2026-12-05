@@ -30,6 +30,8 @@ import { useSlotConflicts } from '../components/useSlotConflicts';
 import { DiscoverPrinters } from '../components/DiscoverPrinters';
 import { stripBlank } from '../components/quickAdd';
 import { NEW_SLOT_COLOR } from '../data/helpers';
+import { scalarText } from '../lib/scalarText';
+import type { PrinterId } from '../api/ids';
 
 // ---------------------------------------------------------------------------
 // Constants + small components
@@ -323,7 +325,7 @@ export function EditForm({
         {error && <div style={{ color: 'var(--err)', fontSize: 13 }}>{error}</div>}
         <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
           <button className="btn ghost sm" onClick={onCancel}>Cancel</button>
-          <button className="btn primary sm" onClick={handleSave} disabled={saving}>
+          <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -394,7 +396,7 @@ export function PrinterAddForm({
     // the server's registry match wins (stable UUID); the name match covers an older server / a model it could not place
     const matched = ofPlugin.find(t => p.model_uuid && t.model_uuid === p.model_uuid) ?? matchModel(ofPlugin, p.model);
     setData({
-      printerType: matched ?? ofPlugin[0],
+      printerType: matched ?? ofPlugin[0]!,
       nickname: data.nickname || p.name || p.model || '',
       connectionConfig: Object.fromEntries(Object.entries(p.connection_config).map(([k, v]) => [k, String(v)])),
     });
@@ -598,7 +600,7 @@ export function PrinterAddForm({
             <div className="row gap-2" style={{ marginTop: 24, justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => setStep(1)}>{Icons.chevL} Back</button>
               <button className="btn"
-                onClick={handleTestConnection}
+                onClick={() => void handleTestConnection()}
                 disabled={connStatus === 'testing'}>
                 {connStatus === 'testing' ? 'Testing…' : 'Test connection'}
               </button>
@@ -661,7 +663,7 @@ export function PrinterAddForm({
 
             <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => setStep(3)}>{Icons.chevL} Back</button>
-              <button className="btn primary" onClick={handleFinish} disabled={finishing}>
+              <button className="btn primary" onClick={() => void handleFinish()} disabled={finishing}>
                 {finishing ? 'Adding…' : <>{Icons.check} Finish</>}
               </button>
             </div>
@@ -698,9 +700,9 @@ export function PrintersScreen() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []);
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: PrinterId) {
     if (!confirm('Delete this printer?')) return;
     try {
       await deletePrinter(id);
@@ -715,7 +717,7 @@ export function PrintersScreen() {
       <PrinterAddForm
         types={types}
         onCancel={() => setAdding(false)}
-        onCreated={() => { setAdding(false); load(); }}
+        onCreated={() => { setAdding(false); void load(); }}
         onPrinterAdded={() => void load()}
       />
     );
@@ -735,7 +737,7 @@ export function PrintersScreen() {
     if ('ip_address' in cfg) return String(cfg.ip_address);
     if ('host' in cfg) return String(cfg.host);
     const first = Object.values(cfg)[0];
-    return first != null ? String(first) : '—';
+    return scalarText(first) ?? '—';
   };
 
   return (
@@ -759,7 +761,7 @@ export function PrintersScreen() {
       {error && (
         <div className="card" style={{ padding: 16, color: 'var(--err)' }}>
           {error}
-          <button className="btn ghost sm" style={{ marginLeft: 12 }} onClick={load}>Retry</button>
+          <button className="btn ghost sm" style={{ marginLeft: 12 }} onClick={() => void load()}>Retry</button>
         </div>
       )}
 
@@ -817,7 +819,7 @@ export function PrintersScreen() {
                         </button>
                         <button
                           className="btn icon ghost sm"
-                          onClick={() => handleDelete(p.id)}>
+                          onClick={() => void handleDelete(p.id)}>
                           {Icons.trash}
                         </button>
                       </div>
@@ -829,7 +831,7 @@ export function PrintersScreen() {
                         <EditForm
                           printer={p}
                           types={types}
-                          onSave={() => { setEditingId(null); load(); }}
+                          onSave={() => { setEditingId(null); void load(); }}
                           onCancel={() => setEditingId(null)}
                         />
                       </td>

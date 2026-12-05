@@ -20,6 +20,7 @@ from app.auth import SCOPES
 from app.models import ApiKey
 from app.services.printer_manager import printer_manager
 from app.services.api_key_service import generate_key, hash_key
+from tests.response_recorder import recording_hooks
 
 @pytest.fixture(scope="session")
 def _schema_template(tmp_path_factory):
@@ -91,7 +92,7 @@ async def session_factory(tmp_path, _schema_template) -> AsyncGenerator[async_se
 
 
 @pytest_asyncio.fixture
-async def client(session_factory) -> AsyncGenerator[AsyncClient, None]:
+async def client(session_factory, request) -> AsyncGenerator[AsyncClient, None]:
     factory = session_factory
 
     async def override_get_session() -> AsyncGenerator[AsyncSession, None]:
@@ -115,6 +116,7 @@ async def client(session_factory) -> AsyncGenerator[AsyncClient, None]:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test",
             headers={"X-Api-Key": raw},
+            event_hooks=recording_hooks(app, request.node.nodeid),   # {} unless THEMIS_RECORD_RESPONSES is set
         ) as c:
             yield c
     finally:

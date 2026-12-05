@@ -15,6 +15,8 @@ from .providers.contract import (
 )
 from .providers.slicing import SlicingProvider, default_provider_id, gcode_producer_for
 from .three_mf_parser import plate_thumbnail_bytes
+from .abstract_printer_client import AbstractPrinterClient
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +72,7 @@ class SliceRequest:
     nozzle_sizes_mm: tuple[float, ...] = ()
 
 
-def slice_side_mapping(client, tool_index, filament_map) -> "tuple[int | None, list | None]":
+def slice_side_mapping(client: AbstractPrinterClient, tool_index: int | None, filament_map: list[dict[str, Any]] | None) -> "tuple[int | None, list | None]":
     """The (tool_index, filament_map) a slice must apply to the 3MF, or (None, None). Only a printer whose client declares
     `slice_tool_mapping` has its 3MF rewritten (Bambu realizes the mapping at print time); the rewrite itself is the slicing
     provider's (inside `produce()`), never the printer client's."""
@@ -131,6 +133,7 @@ def resolve_preset_uuids(
             f"the affected preset(s)."
         )
 
+    assert machine_uuid and process_uuid           # `missing` named any that were unresolved above
     return machine_uuid, process_uuid, filament_uuids
 
 

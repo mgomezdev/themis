@@ -29,7 +29,7 @@ describe('SliceOverridesEditor', () => {
 
     fireEvent.change(await screen.findByLabelText('Add override'), { target: { value: 'enable_support' } });
     expect(seen[seen.length - 1]).toEqual({ enable_support: '1' });
-    expect((screen.getByLabelText('Enable supports') as HTMLSelectElement).selectedOptions[0].textContent).toBe('Yes');
+    expect((screen.getByLabelText<HTMLSelectElement>('Enable supports')).selectedOptions[0]!.textContent).toBe('Yes');
 
     fireEvent.change(screen.getByLabelText('Add override'), { target: { value: 'brim_type' } });
     fireEvent.change(screen.getByLabelText('Brim type'), { target: { value: 'outer_only' } });
@@ -38,7 +38,7 @@ describe('SliceOverridesEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Enable supports' }));
     expect(seen[seen.length - 1]).toEqual({ brim_type: 'outer_only' });
     // a removed key is offered again; a chosen one isn't
-    const addable = [...(screen.getByLabelText('Add override') as HTMLSelectElement).options].map(o => o.value);
+    const addable = [...(screen.getByLabelText<HTMLSelectElement>('Add override')).options].map(o => o.value);
     expect(addable).toEqual(['', 'enable_support', 'wall_loops']);
   });
 
@@ -46,7 +46,7 @@ describe('SliceOverridesEditor', () => {
     stubFetch({ 'GET /api/v1/jobs/override-settings': SETTINGS });
     const seen: Record<string, string>[] = [];
     render(<Harness initial={{ brim_type: 'brim_ears', wall_loops: '3' }} onValue={v => seen.push(v)} />);
-    expect((await screen.findByLabelText('Brim type') as HTMLSelectElement).value).toBe('brim_ears');
+    expect((await screen.findByLabelText<HTMLSelectElement>('Brim type')).value).toBe('brim_ears');
     fireEvent.change(screen.getByLabelText('Wall loops'), { target: { value: '5' } });
     expect(seen[seen.length - 1]).toEqual({ brim_type: 'brim_ears', wall_loops: '5' });
   });

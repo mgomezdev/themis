@@ -10,6 +10,7 @@ Authoritative signals: `print_stats.state` (standby/printing/paused/complete/can
 `complete` fires the print-complete callback exactly once; `webhooks.state` + `print_stats.message` feed the normalised alarms."""
 from __future__ import annotations
 
+from ....enums import PrinterState
 from ..gcode_controls import GcodeControls
 
 import asyncio
@@ -18,7 +19,7 @@ import json
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import Callable, ClassVar, Any
 
 import httpx
 import websocket
@@ -28,7 +29,12 @@ from ....services.abstract_printer_client import (
     StartPrintOptions,
 )
 from . import files as mfiles
+from ..payload import PayloadWarnings, decode_payload, present
 from .alarms import klipper_alarms
+from .status import Heater, MoonrakerStatus, RpcResult
+from ....services.discovery_net import Network
+from ...printer_topology import PrinterTopology
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +42,12 @@ DEFAULT_PORT = 7125
 RECONNECT_DELAY = 5.0
 # Klipper print_stats.state -> Themis normalized state string.
 NORM_STATE = {
-    "standby": "IDLE",
-    "printing": "RUNNING",
-    "paused": "PAUSE",
-    "complete": "FINISH",
-    "cancelled": "FAILED",
-    "error": "FAILED",
+    "standby": PrinterState.IDLE,
+    "printing": PrinterState.RUNNING,
+    "paused": PrinterState.PAUSE,
+    "complete": PrinterState.FINISH,
+    "cancelled": PrinterState.FAILED,
+    "error": PrinterState.FAILED,
 }
 MAX_EXTRUDERS = 8
 
@@ -100,7 +106,7 @@ class MoonrakerState:
         }
 
 
-def serialize_moonraker(state, printer_id: int, printer_type: str) -> dict:
+def serialize_moonraker(state: MoonrakerState, printer_id: int, printer_type: str) -> dict:
     conn = bool(getattr(state, "connected", False) and getattr(state, "klippy_ready", False))
     fan = getattr(state, "fan_speed", None)
     return {
@@ -151,6 +157,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._extruders = extruder_names(n)
         self._on_state_change = on_state_change
         self._on_print_complete = on_print_complete
+        self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
         self._on_filament_change = None          # wired by PrinterManager.connect_printer: persists loaded_filaments
         self.state = self._new_state()
         self._lock = threading.Lock()
@@ -170,6 +177,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def _extra_objects(self) -> dict:
         """Vendor-only Klipper objects to subscribe to besides the standard ones."""
         return {}
+
+    _status_model: ClassVar[type[MoonrakerStatus]] = MoonrakerStatus    # a vendor subclass extends it with its own objects
 
     def _apply_extra(self, status: dict) -> bool:
         """Apply vendor-only parts of a status update (caller holds the lock). True = loaded filaments changed."""
@@ -193,7 +202,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- discovery (Moonraker web API: GET /server/info, GET /printer/info) ----
     @classmethod
-    async def _discover_moonraker(cls, net, ip: str, model: str) -> DiscoveredPrinter | None:
+    async def _discover_moonraker(cls, net: Network, ip: str, model: str) -> DiscoveredPrinter | None:
         """Moonraker answers `GET /server/info` on :7125 with `result.moonraker_version`; with an API key configured
         and the caller untrusted it answers 401/403 — still a Moonraker, flagged as needing a key."""
         status, body = await net.http_get_json(f"http://{ip}:{DEFAULT_PORT}/server/info", 1.0)
@@ -224,7 +233,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def serialize_state(self, printer_id: int) -> dict:
         return serialize_moonraker(self.state, printer_id, self.printer_type)
 
-    def refresh_topology(self, configuration: dict):
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ...printer_topology import PrinterTopology
         response = httpx.get(f"{self._http_base}/printer/objects/query", params={'configfile': '', **{k: '' for k in self._extra_objects()}},
                              headers=self._headers(), timeout=10)
@@ -247,7 +256,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             self._ws_send('printer.objects.subscribe', {'objects': self._subscribe_objects()})
         return topology
 
-    def _topology_positions(self, status, configuration, names):
+    def _topology_positions(self, status: dict[str, Any], configuration: dict[str, Any], names: Iterable[str]) -> list[dict[str, Any]]:
         return configuration.get('positions') or [{'id': name, 'filament': None} for name in names]
 
     def get_capabilities(self) -> PrinterCapabilities:
@@ -301,7 +310,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         return {"X-Api-Key": self._api_key} if self._api_key else {}
 
     # ---- connection lifecycle ----
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
         self._stop_event.clear()
         threading.Thread(target=self._run_ws, name=f"{self.label.lower()}-{self._ip}", daemon=True).start()
@@ -350,7 +359,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         except Exception:
             logger.exception("%s %s: WebSocket send failed (%s)", self.label, self._ip, method)
 
-    def _on_ws_open(self, ws) -> None:
+    def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         with self._lock:
             self.state.connected = True
         logger.info("%s %s: Moonraker WebSocket connected", self.label, self._ip)
@@ -360,7 +369,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._ws_send("printer.objects.query", {"objects": objs})
         self._ws_send("server.webcams.list")       # camera discovery; an install without the webcam component just errors
 
-    def _on_ws_close(self, ws, *_) -> None:
+    def _on_ws_close(self, ws: websocket.WebSocketApp, *_: object) -> None:
         with self._lock:
             was = self.state.connected
             self.state.connected = False
@@ -369,10 +378,10 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             logger.warning("%s %s: Moonraker WebSocket disconnected", self.label, self._ip)
             self._fire_state_change()
 
-    def _on_ws_error(self, ws, error) -> None:
+    def _on_ws_error(self, ws: websocket.WebSocketApp, error: object) -> None:
         logger.warning("%s %s: WebSocket error: %s", self.label, self._ip, error)
 
-    def _on_ws_message(self, ws, message: str) -> None:
+    def _on_ws_message(self, ws: websocket.WebSocketApp, message: str) -> None:
         try:
             data = json.loads(message)
         except Exception:
@@ -399,19 +408,22 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 self._ws_send("printer.info", {})
         elif "result" in data:
             result = data["result"]
-            if isinstance(result, dict) and "state_message" in result and result.get("state") in ("startup", "ready", "shutdown", "error"):
-                with self._lock:                               # `printer.info` reply
-                    self.state.klippy_state, self.state.klippy_message = result["state"], result.get("state_message")
-                self._fire_state_change()
             if isinstance(result, dict):
-                if "klippy_state" in result:
-                    with self._lock:
-                        self.state.klippy_ready = (result.get("klippy_state") == "ready")
+                rpc, _ = decode_payload(RpcResult, result, printer=f"{self.label} {self._ip}", warnings=self._payload_warnings, field="result")
+                if rpc is None:
+                    return
+                if present(rpc, "state_message") and rpc.state in ("startup", "ready", "shutdown", "error"):
+                    with self._lock:                               # `printer.info` reply
+                        self.state.klippy_state, self.state.klippy_message = rpc.state, rpc.state_message
                     self._fire_state_change()
-                if "status" in result and isinstance(result["status"], dict):
-                    self._apply_status(result["status"])
-                if isinstance(result.get("webcams"), list):
-                    self._apply_webcams(result["webcams"])
+                if present(rpc, "klippy_state"):
+                    with self._lock:
+                        self.state.klippy_ready = (rpc.klippy_state == "ready")
+                    self._fire_state_change()
+                if rpc.status is not None:
+                    self._apply_status(rpc.status)
+                if rpc.webcams is not None:
+                    self._apply_webcams(rpc.webcams)
 
     def _apply_webcams(self, webcams: list) -> None:
         """First enabled webcam's MJPEG stream (Moonraker's `stream_url`, relative to the host). A webcam list with only a
@@ -427,56 +439,62 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 break
         self._webcam_url = url
 
-    def _apply_status(self, status: dict) -> None:
+    def _apply_status(self, raw_status: dict) -> None:
+        who = f"{self.label} {self._ip}"
+        decoded, status = decode_payload(self._status_model, raw_status, printer=who, warnings=self._payload_warnings, field="status")
+        if decoded is None:
+            return
         observed = {k: status[k] for k in ('configfile', 'print_task_config') if k in status}
         if observed and any(self._topology_observed.get(k) != value for k, value in observed.items()):
             self._topology_observed.update(observed)
             self.notify_topology_changed()
         with self._lock:
             self.state.raw = status
-            wh = status.get("webhooks")
+            wh = decoded.webhooks
             if wh:
-                if "state" in wh:
-                    self.state.klippy_state = wh["state"]
-                if "state_message" in wh:
-                    self.state.klippy_message = wh["state_message"]
-            ps = status.get("print_stats")
+                if present(wh, "state"):
+                    self.state.klippy_state = wh.state
+                if present(wh, "state_message"):
+                    self.state.klippy_message = wh.state_message
+            ps = decoded.print_stats
             if ps:
-                if "message" in ps:
-                    self.state.print_message = ps.get("message") or None
-                if "state" in ps:
-                    self.state.print_state = ps["state"]
-                if "filename" in ps:
-                    self.state.filename = ps.get("filename") or None
-                if "print_duration" in ps:
-                    self.state.print_duration = ps.get("print_duration") or 0.0
-                info = ps.get("info") or {}
-                if info.get("current_layer") is not None:
-                    self.state.layer_num = info["current_layer"]
-                if info.get("total_layer") is not None:
-                    self.state.total_layers = info["total_layer"]
-            ds = status.get("display_status")
-            if ds and ds.get("progress") is not None:
-                self.state.progress = ds["progress"]
-            hb = status.get("heater_bed")
+                if present(ps, "message"):
+                    self.state.print_message = ps.message or None
+                if present(ps, "state"):
+                    self.state.print_state = ps.state
+                if present(ps, "filename"):
+                    self.state.filename = ps.filename or None
+                if present(ps, "print_duration"):
+                    self.state.print_duration = ps.print_duration or 0.0
+                info = ps.info
+                if info and info.current_layer is not None:
+                    self.state.layer_num = info.current_layer
+                if info and info.total_layer is not None:
+                    self.state.total_layers = info.total_layer
+            ds = decoded.display_status
+            if ds and ds.progress is not None:
+                self.state.progress = ds.progress
+            hb = decoded.heater_bed
             if hb:
-                if "temperature" in hb:
-                    self.state.bed_temp = hb["temperature"]
-                if "target" in hb:
-                    self.state.bed_target = hb["target"]
+                if present(hb, "temperature"):
+                    self.state.bed_temp = hb.temperature
+                if present(hb, "target"):
+                    self.state.bed_target = hb.target
             for i, name in enumerate(self._extruders):
-                ex = status.get(name)
+                if not status.get(name):
+                    continue
+                ex, _ = decode_payload(Heater, status[name], printer=who, warnings=self._payload_warnings, field=name, prefix=f"{name}.")
                 if ex and i < len(self.state.extruder_temps):
-                    if "temperature" in ex:
-                        self.state.extruder_temps[i] = ex["temperature"]
-                    if "target" in ex:
-                        self.state.extruder_targets[i] = ex["target"]
-            th = status.get("toolhead")
-            if th and th.get("extruder") and th["extruder"] in self._extruders:
-                self.state.active_extruder = self._extruders.index(th["extruder"])
-            fan = status.get("fan")
-            if fan and fan.get("speed") is not None:
-                self.state.fan_speed = float(fan["speed"])
+                    if present(ex, "temperature"):
+                        self.state.extruder_temps[i] = ex.temperature
+                    if present(ex, "target"):
+                        self.state.extruder_targets[i] = ex.target
+            th = decoded.toolhead
+            if th and th.extruder and th.extruder in self._extruders:
+                self.state.active_extruder = self._extruders.index(th.extruder)
+            fan = decoded.fan
+            if fan and fan.speed is not None:
+                self.state.fan_speed = fan.speed
             trays_changed = self._apply_extra(status)
             cur = self.state.print_state
             trays_now = list(getattr(self.state, "trays", []))

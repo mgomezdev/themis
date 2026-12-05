@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ProjectLinksEditor } from './ProjectLinksEditor';
+import type { BuilderAction } from '../../lib/projectBuilderState';
 
 const LINKS = [{ localId: 'a', url: 'https://x.test', label: 'Spec' }, { localId: 'b', url: '', label: '' }];
 
@@ -14,12 +15,12 @@ describe('ProjectLinksEditor', () => {
   });
 
   it('dispatches add, edit and remove for the right row', async () => {
-    const dispatch = vi.fn();
+    const dispatch = vi.fn<(action: BuilderAction) => void>();
     render(<ProjectLinksEditor links={LINKS} dispatch={dispatch} />);
     await userEvent.click(screen.getByRole('button', { name: '+ Add link' }));
-    fireEvent.change(screen.getAllByPlaceholderText('https://...')[1], { target: { value: 'https://y.test' } });
+    fireEvent.change(screen.getAllByPlaceholderText('https://...')[1]!, { target: { value: 'https://y.test' } });
     fireEvent.change(screen.getByDisplayValue('Spec'), { target: { value: 'Docs' } });
-    await userEvent.click(screen.getAllByTitle('Remove link')[1]);
+    await userEvent.click(screen.getAllByTitle('Remove link')[1]!);
     expect(dispatch.mock.calls.map(c => c[0])).toEqual([
       { type: 'addLink' },
       { type: 'updateLink', localId: 'b', patch: { url: 'https://y.test' } },

@@ -1,6 +1,7 @@
 // Settings → Print defaults: queue behaviour, slicing cache and the slicer catalog controls.
 import { useState, useEffect, useRef } from 'react';
 import { getQueueConfig, saveQueueConfig, type QueueConfig } from '../../api/queue';
+import { timeZoneOptions } from '../../api/timeZones';
 import { rescanProfiles } from '../../api/printers';
 import { getOrcaCatalogStatus, type OrcaCatalogStatus } from '../../api/orca';
 import {
@@ -18,7 +19,11 @@ import { FieldRow, PageHeader, Toggle } from '../../components/settingsUi';
 export function PrintDefaultsPage() {
   // Last values the server confirmed, so a refused save can put the field back instead of leaving the
   // screen claiming a value that was never stored.
-  const saved = useRef({ check: 5, dead: 30, retry: 2, waive: 2, flagAt: 0, stopAt: 0, strategy: 'pool' as 'pool' | 'fixed', clearComplete: 'assume_good' as QueueConfig['plate_clear_complete'], clearFailed: 'assume_failed' as QueueConfig['plate_clear_failed'], pauseAfter: 3, snapshot: 2, name: '', estimates: false, useLatest: true });
+  const saved = useRef<{
+    check: number; dead: number; retry: number; waive: number; flagAt: number; stopAt: number; strategy: 'pool' | 'fixed';
+    clearComplete: QueueConfig['plate_clear_complete']; clearFailed: QueueConfig['plate_clear_failed'];
+    pauseAfter: number; snapshot: number; name: string; estimates: boolean; useLatest: boolean; zone: string;
+  }>({ check: 5, dead: 30, retry: 2, waive: 2, flagAt: 0, stopAt: 0, strategy: 'pool', clearComplete: 'assume_good', clearFailed: 'assume_failed', pauseAfter: 3, snapshot: 2, name: '', estimates: false, useLatest: true, zone: 'UTC' });
   const [saveError, setSaveError] = useState<string | null>(null);
   async function persist(
     label: string, patch: Partial<QueueConfig>, revert: () => void, onSaved: () => void, setBusy?: (b: boolean) => void,
@@ -187,6 +192,17 @@ export function PrintDefaultsPage() {
       () => setOperatorName(saved.current.name), () => { saved.current.name = v; }, setSavingName);
   }
 
+  // Themis timezone (BIZ-403): availability schedules and priority timeblocks run on it
+  const [zone, setZone] = useState<string>('UTC');
+  const [savingZone, setSavingZone] = useState(false);
+  useEffect(() => {
+    getQueueConfig().then(c => { const z = c.timezone ?? 'UTC'; saved.current.zone = z; setZone(z); }).catch(console.error);
+  }, []);
+  async function commitZone(v: string) {
+    setZone(v);
+    await persist('the timezone', { timezone: v }, () => setZone(saved.current.zone), () => { saved.current.zone = v; }, setSavingZone);
+  }
+
   // Estimate generation toggle
   const [estimatesEnabled, setEstimatesEnabled] = useState<boolean>(false);
   useEffect(() => {
@@ -253,7 +269,7 @@ export function PrintDefaultsPage() {
         setPendingRemap(r);
       } else {
         setCatalogMsg(`Catalog refreshed — ${(r.bytes / 1024).toFixed(0)} KB cached.`);
-        doLoadCatalogStatus();
+        void doLoadCatalogStatus();
       }
     } catch (e) {
       setCatalogMsg(`Refresh failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -271,7 +287,7 @@ export function PrintDefaultsPage() {
         setPendingRemap(r);
       } else {
         setCatalogMsg(`Rescan complete — ${(r.bytes / 1024).toFixed(0)} KB cached.`);
-        doLoadCatalogStatus();
+        void doLoadCatalogStatus();
       }
     } catch (e) {
       setCatalogMsg(`Rescan failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -305,7 +321,7 @@ export function PrintDefaultsPage() {
           <input className="input" type="number" min={1} step={1}
                  value={checkInterval}
                  onChange={e => setCheckInterval(Number(e.target.value))}
-                 onBlur={e => commitInterval(Number(e.target.value))}
+                 onBlur={e => void commitInterval(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">min{savingInterval ? ' · saving…' : ''}</span>
         </div>
@@ -317,7 +333,7 @@ export function PrintDefaultsPage() {
           <input className="input" type="number" min={1} step={1}
                  value={snapshotInterval}
                  onChange={e => setSnapshotInterval(Number(e.target.value))}
-                 onBlur={e => commitSnapshotInterval(Number(e.target.value))}
+                 onBlur={e => void commitSnapshotInterval(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">sec{savingSnapshot ? ' · saving…' : ''}</span>
         </div>
@@ -330,7 +346,7 @@ export function PrintDefaultsPage() {
                  aria-label="Printer offline limit"
                  value={deadAfter}
                  onChange={e => setDeadAfter(Number(e.target.value))}
-                 onBlur={e => commitDeadAfter(Number(e.target.value))}
+                 onBlur={e => void commitDeadAfter(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">min{savingDeadAfter ? ' · saving…' : ''}</span>
         </div>
@@ -343,7 +359,7 @@ export function PrintDefaultsPage() {
                  aria-label="Hold a failed part after"
                  value={retryLimit}
                  onChange={e => setRetryLimit(Number(e.target.value))}
-                 onBlur={e => commitRetryLimit(Number(e.target.value))}
+                 onBlur={e => void commitRetryLimit(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">printers{savingRetry ? ' · saving…' : ''}</span>
         </div>
@@ -356,7 +372,7 @@ export function PrintDefaultsPage() {
                  aria-label="Waive a printer for a part after"
                  value={waiveAfter}
                  onChange={e => setWaiveAfter(Number(e.target.value))}
-                 onBlur={e => commitWaiveAfter(Number(e.target.value))}
+                 onBlur={e => void commitWaiveAfter(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">failures{savingWaive ? ' · saving…' : ''}</span>
         </div>
@@ -369,7 +385,7 @@ export function PrintDefaultsPage() {
                  aria-label="Flag a printer after it is waived for"
                  value={flagAt}
                  onChange={e => setFlagAt(Number(e.target.value))}
-                 onBlur={e => commitFlagAt(Number(e.target.value))}
+                 onBlur={e => void commitFlagAt(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">parts{savingFlagAt ? ' · saving…' : ''}</span>
         </div>
@@ -382,7 +398,7 @@ export function PrintDefaultsPage() {
                  aria-label="Take a printer out of the queue after it is waived for"
                  value={stopAt}
                  onChange={e => setStopAt(Number(e.target.value))}
-                 onBlur={e => commitStopAt(Number(e.target.value))}
+                 onBlur={e => void commitStopAt(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">parts{savingStopAt ? ' · saving…' : ''}</span>
         </div>
@@ -392,7 +408,7 @@ export function PrintDefaultsPage() {
                 hint="A plate cleared from a QR code or automation, or without answering the results dialog, gets this result. Assumed plates are labelled in History and can be corrected there.">
         <div className="row gap-2">
           <select className="select" aria-label="A finished print cleared without results" value={clearComplete}
-                  onChange={e => commitClearComplete(e.target.value === 'ask' ? 'ask' : 'assume_good')} style={{ maxWidth: 260 }}>
+                  onChange={e => void commitClearComplete(e.target.value === 'ask' ? 'ask' : 'assume_good')} style={{ maxWidth: 260 }}>
             <option value="assume_good">Assume every part is good</option>
             <option value="ask">Leave it for me to report</option>
           </select>
@@ -404,7 +420,7 @@ export function PrintDefaultsPage() {
                 hint="Assumed failures are printed again, but they do not count against a part or a printer's waivers (nobody said which part failed).">
         <div className="row gap-2">
           <select className="select" aria-label="A failed print cleared without results" value={clearFailed}
-                  onChange={e => commitClearFailed(e.target.value === 'ask' ? 'ask' : 'assume_failed')} style={{ maxWidth: 260 }}>
+                  onChange={e => void commitClearFailed(e.target.value === 'ask' ? 'ask' : 'assume_failed')} style={{ maxWidth: 260 }}>
             <option value="assume_failed">Assume the whole plate failed and print it again</option>
             <option value="ask">Leave it for me to report</option>
           </select>
@@ -419,7 +435,7 @@ export function PrintDefaultsPage() {
                  aria-label="Pause a printer after failed prints in a row"
                  value={pauseAfter}
                  onChange={e => setPauseAfter(Number(e.target.value))}
-                 onBlur={e => commitPauseAfter(Number(e.target.value))}
+                 onBlur={e => void commitPauseAfter(Number(e.target.value))}
                  style={{ width: 90 }} />
           <span className="muted small">prints{savingPauseAfter ? ' · saving…' : ''}</span>
         </div>
@@ -429,7 +445,7 @@ export function PrintDefaultsPage() {
                 hint="When a printer picks it up: each free printer packs the fullest plate for its own bed from the parts still to print. Now, for one bed size: plates are fixed when the project is generated. Applies to new groups; change any group on its project page.">
         <div className="row gap-2">
           <select className="select" aria-label="Pack new print groups" value={strategy}
-                  onChange={e => commitStrategy(e.target.value === 'fixed' ? 'fixed' : 'pool')} style={{ maxWidth: 260 }}>
+                  onChange={e => void commitStrategy(e.target.value === 'fixed' ? 'fixed' : 'pool')} style={{ maxWidth: 260 }}>
             <option value="pool">When a printer picks it up</option>
             <option value="fixed">Now, for one bed size</option>
           </select>
@@ -440,21 +456,28 @@ export function PrintDefaultsPage() {
       <FieldRow label="Display name" hint="Shown in the sidebar. Leave blank to hide it.">
         <input className="input" value={operatorName}
                onChange={e => { nameTouchedRef.current = true; setOperatorName(e.target.value); }}
-               onBlur={e => commitOperatorName(e.target.value)}
+               onBlur={e => void commitOperatorName(e.target.value)}
                placeholder="e.g. Workshop Lead" style={{ width: '100%' }} />
         {savingName && <span className="muted small">saving…</span>}
       </FieldRow>
 
+      <FieldRow label="Timezone" hint="Availability schedules and priority timeblocks use this clock. Changing it restarts every schedule from now.">
+        <select className="input" aria-label="Timezone" value={zone} disabled={savingZone} onChange={e => void commitZone(e.target.value)}>
+          {timeZoneOptions(zone).map(z => <option key={z} value={z}>{z}</option>)}
+        </select>
+        {savingZone && <span className="muted small">saving…</span>}
+      </FieldRow>
+
       <FieldRow label="Enable estimate generation"
                 hint="When enabled, a test slice runs immediately after job creation to estimate print time and filament use. The gcode is discarded — only time and grams are stored.">
-        <Toggle checked={estimatesEnabled} onChange={commitEstimatesEnabled} />
+        <Toggle checked={estimatesEnabled} onChange={v => void commitEstimatesEnabled(v)} label="Enable estimate generation" />
       </FieldRow>
 
       <FieldRow label="Always use latest slicer settings"
                 hint="When unchecked, cached gcode sliced with older presets or an older OrcaSlicer version is still printed and marked stale. Use this to keep a proven print unchanged after a profile/slicer update.">
         <label className="row gap-2 small" style={{ alignItems: 'center', cursor: 'pointer' }}>
           <input type="checkbox" aria-label="Always use latest slicer settings" checked={useLatestSettings}
-                 onChange={e => commitUseLatestSettings(e.target.checked)} />
+                 onChange={e => void commitUseLatestSettings(e.target.checked)} />
           {useLatestSettings ? 'Reslice stale cached gcode' : 'Keep printing stale cached gcode (marked stale)'}
         </label>
       </FieldRow>
@@ -462,7 +485,7 @@ export function PrintDefaultsPage() {
       <FieldRow label="OrcaSlicer profiles"
                 hint="Themis caches your OrcaSlicer printer/process/filament presets. Rescan after adding or editing presets so new options appear in printer setup and new jobs.">
         <div className="row gap-2">
-          <button className="btn sm" disabled={rescanning} onClick={doRescan}>
+          <button className="btn sm" disabled={rescanning} onClick={() => void doRescan()}>
             {Icons.refresh} {rescanning ? 'Rescanning…' : 'Rescan profiles'}
           </button>
           {rescanMsg && <span className="muted small">{rescanMsg}</span>}
@@ -481,10 +504,10 @@ export function PrintDefaultsPage() {
               : 'Not yet cached'}
           </div>
           <div className="row gap-2 wrap">
-            <button className="btn sm" disabled={catalogOp !== 'idle'} onClick={doRefreshCatalog}>
+            <button className="btn sm" disabled={catalogOp !== 'idle'} onClick={() => void doRefreshCatalog()}>
               {Icons.refresh} {catalogOp === 'refreshing' ? 'Refreshing…' : 'Refresh catalog'}
             </button>
-            <button className="btn sm" disabled={catalogOp !== 'idle'} onClick={doRescanCatalog}>
+            <button className="btn sm" disabled={catalogOp !== 'idle'} onClick={() => void doRescanCatalog()}>
               {Icons.refresh} {catalogOp === 'rescanning' ? 'Rescanning… (up to 60 s)' : 'Rescan & rebuild'}
             </button>
           </div>
@@ -504,7 +527,7 @@ export function PrintDefaultsPage() {
           setPendingRemap(null);
           const total = appliedRemapTotal(result);
           setCatalogMsg(`Remapping applied — ${total} reference${total !== 1 ? 's' : ''} updated.`);
-          doLoadCatalogStatus();
+          void doLoadCatalogStatus();
         }}
         onCancel={() => {
           setPendingRemap(null);

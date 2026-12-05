@@ -76,7 +76,7 @@ export function SaveSliceControl({ job, presliced, onChange }: {
     <div className="col gap-2" data-testid="save-slice-control">
       <label className="row gap-2 small" style={{ alignItems: 'center', cursor: 'pointer' }}>
         <input type="checkbox" checked={job.save_slice} disabled={busy}
-               onChange={e => apply(e.target.checked)} />
+               onChange={e => void apply(e.target.checked)} />
         {sliced && !job.save_slice ? 'Save sliced gcode now' : 'Save sliced gcode to library'}
       </label>
       {!job.save_slice && (
@@ -92,7 +92,7 @@ export function SaveSliceControl({ job, presliced, onChange }: {
       {save?.outcome === 'failed' && (
         <span className="tiny text-err">
           Save failed: {save.error}{' '}
-          <button className="btn ghost sm" disabled={busy} onClick={() => apply(true)}>Retry</button>
+          <button className="btn ghost sm" disabled={busy} onClick={() => void apply(true)}>Retry</button>
         </span>
       )}
       {error && <span className="tiny text-err">{error}</span>}
@@ -100,7 +100,7 @@ export function SaveSliceControl({ job, presliced, onChange }: {
   );
 }
 
-const ROWS: [keyof SliceCacheInfo, string][] = [
+const ROWS: [Exclude<keyof SliceCacheInfo, 'save' | 'stale_reasons'>, string][] = [
   ['decision', 'Decision'], ['reason', 'Reason'], ['at', 'At'], ['policy', 'Policy'],
   ['sliced_version_id', 'Version'], ['cached_file_id', 'Cached file'], ['cached_file_hash', 'Cached file hash'],
   ['source_content_hash', 'Model hash'],
@@ -124,7 +124,7 @@ export function SliceCacheDebug({ info }: { info: SliceCacheInfo | null }) {
         {info.cache_key && (
           <div className="row gap-2">
             <span className="muted">Cache key</span><span>{info.cache_key}</span>
-            <button className="btn ghost sm" onClick={copyKey}>{copied ? 'Copied' : 'Copy'}</button>
+            <button className="btn ghost sm" onClick={() => void copyKey()}>{copied ? 'Copied' : 'Copy'}</button>
           </div>
         )}
         {ROWS.filter(([k]) => info[k] != null && info[k] !== '').map(([k, label]) => (

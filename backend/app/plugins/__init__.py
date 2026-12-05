@@ -125,6 +125,7 @@ def load_bundled() -> list[str]:
     for dotted in BUNDLED_MODULES:
         try:
             module = importlib.import_module(dotted)
+            assert module.__file__ is not None          # a bundled plugin is a regular package, never a namespace one
             check_matches(read_toml(Path(module.__file__).parent), module.MANIFEST)
             register_plugin(module.MANIFEST, Path(module.__file__).parent)
         except Exception:
