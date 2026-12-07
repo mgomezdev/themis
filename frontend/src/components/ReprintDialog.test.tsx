@@ -39,7 +39,7 @@ describe('ReprintDialog', () => {
     const old = screen.getByTestId('reprint-item-51');
     expect(within(old).getByText('PETG any')).toBeTruthy();
     expect(within(old).getByText('Saved ask, no print record')).toBeTruthy();
-    expect(screen.getByText(/2 files, 6 parts · 1 without a print record/)).toBeTruthy();
+    expect(screen.getByText(/2 files, 6 parts · 1 not as printed, check it/)).toBeTruthy();
   });
 
   it('names an empty profile "Printer default"', async () => {
@@ -75,6 +75,35 @@ describe('ReprintDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create reprint' }));
     expect(await screen.findByText(/Item 50 not found/)).toBeTruthy();
     expect(screen.queryByText('Builder')).toBeNull();
+  });
+
+  it('says when a print record exists but did not record which filament was this part\'s own', async () => {
+    stubFetch({ 'GET /api/v1/projects/7/reprint': { project_id: 7, items: [{ ...PRINTED, source: 'no_match' }] } });
+    render(<MemoryRouter><ReprintDialog projectId={asProjectId(7)} projectName="P" onClose={vi.fn()} /></MemoryRouter>);
+    expect(await screen.findByText('Filament not recorded')).toBeTruthy();
+    expect(screen.queryByText('As printed')).toBeNull();
+  });
+
+  it('lets a quantity be cleared while typing and sends at least 1', async () => {
+    const { api } = open({ 'POST /api/v1/projects/7/reprint': { id: 12, name: 'x' } });
+    await screen.findByTestId('reprint-item-50');
+    const field = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Quantity of Bracket.stl' });
+    fireEvent.change(field, { target: { value: '' } });
+    expect(field.value).toBe('');
+    fireEvent.change(field, { target: { value: '12' } });
+    expect(field.value).toBe('12');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Lid.stl' }), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create reprint' }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/reprint')[0]?.body).toEqual({
+      items: [{ item_id: 50, quantity: 12 }, { item_id: 51, quantity: 1 }], name: null }));
+  });
+
+  it('moves focus into the dialog and shows errors as an alert', async () => {
+    open({ 'POST /api/v1/projects/7/reprint': new Reply(422, { detail: 'Item 50 is picked twice' }) });
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    await screen.findByTestId('reprint-item-50');
+    fireEvent.click(screen.getByRole('button', { name: 'Create reprint' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/picked twice/);
   });
 
   it('closes on Escape', async () => {

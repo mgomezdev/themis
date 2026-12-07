@@ -3144,7 +3144,7 @@ export interface paths {
         };
         /**
          * Preview a reprint of a project
-         * @description For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`) or, without one, the item's own ask (`source: item`). Reads only.
+         * @description For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when a snapshot exists but does not single out its filament (`source: no_match`) or there is none (`source: item`). Reads only.
          */
         get: operations["preview_reprint_api_v1_projects__project_id__reprint_get"];
         put?: never;
@@ -9741,7 +9741,8 @@ export interface components {
         /**
          * ReprintItemOut
          * @description One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:
-         *     `snapshot` = what was loaded when it last printed, `item` = the item's own ask (no snapshot, or none matched).
+         *     `snapshot` = what was loaded when it last printed; `no_match` = it has a print record that does not single out its filament
+         *     (the item's own ask); `item` = no print record (the item's own ask).
          */
         ReprintItemOut: {
             /** Item Id */
@@ -9761,7 +9762,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "snapshot" | "item";
+            source: "snapshot" | "no_match" | "item";
             /** Job Id */
             job_id: JobId | null;
             /** Printer Name */

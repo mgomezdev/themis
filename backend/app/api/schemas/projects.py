@@ -235,7 +235,8 @@ class ReprintFilamentOut(ApiModel):
 
 class ReprintItemOut(ApiModel):
     """One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:
-    `snapshot` = what was loaded when it last printed, `item` = the item's own ask (no snapshot, or none matched)."""
+    `snapshot` = what was loaded when it last printed; `no_match` = it has a print record that does not single out its filament
+    (the item's own ask); `item` = no print record (the item's own ask)."""
     item_id: ProjectItemId
     file_id: FileId
     file_name: str
@@ -243,7 +244,7 @@ class ReprintItemOut(ApiModel):
     group_id: GroupId | None
     group_name: str | None
     filament: ReprintFilamentOut
-    source: Literal["snapshot", "item"]
+    source: Literal["snapshot", "no_match", "item"]
     job_id: JobId | None
     printer_name: str | None
     model_uuid: str | None
