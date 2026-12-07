@@ -54,7 +54,8 @@ async def test_preview_shows_the_filament_printer_and_profile_it_printed_with(
 async def test_reprint_carries_what_printed_even_after_the_source_was_edited(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     """The planted case: the source item's ask and its group's profile change after printing; the reprint keeps the printed ones."""
-    pid, item, _, a, b = await _printed_project(client, upload_3mf, create_printer, session_factory, tmp_path)
+    pid, item, job_id, a, b = await _printed_project(client, upload_3mf, create_printer, session_factory, tmp_path)
+    await _snapshot(session_factory, job_id, a, job_overrides={"wall_loops": "2"}, config_overrides={"sparse_infill_density": "15%"})
     default = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]
     assert (await client.patch(f"/api/v1/projects/{pid}/groups/{default['id']}", json={
         "targets": [{"target_key": str(b), "process_profile": "0.28mm Draft"}], "overrides": {"wall_loops": 3}})).status_code == 200
@@ -74,8 +75,9 @@ async def test_reprint_carries_what_printed_even_after_the_source_was_edited(
     assert [(i.file_id, i.quantity, i.kind, i.pack_rule) for i in items] == [(src.file_id, 2, src.kind, src.pack_rule)]
     assert [(i.ask_manufacturer, i.ask_type, i.ask_subtype, i.ask_color) for i in items] == [("Polymaker", "PLA", "silk", "#C0C0C0")]
     (group,) = groups
-    assert group.overrides == {"wall_loops": "3"}                                # settings copied from the group
-    assert [(t.target_key, t.process_profile) for t in targets] == [("model:model-cc1", "0.20mm Standard")]   # what it printed on
+    assert group.overrides == {"wall_loops": "2"}                                # the overrides it printed with, not the edit
+    assert [(t.target_key, t.process_profile, t.overrides) for t in targets] == [
+        ("model:model-cc1", "0.20mm Standard", {"sparse_infill_density": "15%"})]  # what it printed on and with
     assert jobs == []                                                            # nothing queued until promoted
 
 
@@ -107,15 +109,17 @@ async def test_jobs_printed_before_snapshots_prefill_only_what_was_stored(
         src.ask_type, src.ask_subtype = "PETG", "any"
         await s.commit()
     default = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]
-    await client.patch(f"/api/v1/projects/{pid}/groups/{default['id']}", json={"targets": [{"target_key": str(b), "process_profile": "p1"}]})
+    await client.patch(f"/api/v1/projects/{pid}/groups/{default['id']}", json={
+        "targets": [{"target_key": str(b), "process_profile": "p1"}], "overrides": {"wall_loops": 4}})
 
     (row,) = (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]
     assert (row["source"], row["printer_name"], row["model_uuid"], row["process_profile"]) == ("item", "A", "model-old", None)
     assert row["filament"] == {"manufacturer": None, "type": "PETG", "subtype": "any", "color": None}
 
     r = await client.post(f"/api/v1/projects/{pid}/reprint", json={"items": [{"item_id": item, "quantity": 3}]})
-    items, _, targets, _ = await _rows(session_factory, r.json()["id"])
+    items, groups, targets, _ = await _rows(session_factory, r.json()["id"])
     assert [(i.ask_type, i.ask_subtype) for i in items] == [("PETG", "any")]
+    assert [g.overrides for g in groups] == [{"wall_loops": "4"}]                # the group's own settings, copied
     assert [(t.target_key, t.process_profile) for t in targets] == [(str(b), "p1")]   # the group's own targets, not a guess
 
 

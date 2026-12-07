@@ -6,8 +6,8 @@ actually printed with prefilled from the latest job that carried it (completed o
 
 * the item's filament ask becomes the printed slot's full tuple (manufacturer, type, subtype, colour) when exactly one printed
   filament satisfies the item's own ask;
-* a group's eligible printers become "any printer of the model it printed on" with the process profile it printed with, when every
-  picked item of the group has a snapshot and they agree on one model and one profile;
+* a group's eligible printers become "any printer of the model it printed on" with the process profile and overrides it printed
+  with, when every picked item of the group has a snapshot and they agree on one model, one profile and the same overrides;
 * anything without a snapshot (printed before snapshots existed, or never printed) keeps the item's own ask and its group's own
   targets, and the preview says so.
 
@@ -115,14 +115,27 @@ def _label(manufacturer: str, model: str) -> str:
     return model or manufacturer
 
 
-def _group_target(plans: list[Plan]) -> tuple[str, str] | None:
-    """(target key, process profile) every picked item of one group printed with, or None when they do not all agree or one has
-    no snapshot."""
-    seen = {(p.model_uuid, p.process_profile or "") for p in plans if p.snapshot is not None}
-    if len(seen) != 1 or any(p.snapshot is None for p in plans):
+@dataclass(frozen=True)
+class PrintedOn:
+    target_key: str
+    process_profile: str
+    group_overrides: dict[str, Any] | None       # what generation put on the job (`jobs.overrides` = the group's)
+    target_overrides: dict[str, Any] | None      # the per-target overrides (`job_printer_configs.overrides`)
+
+
+def _group_target(plans: list[Plan]) -> PrintedOn | None:
+    """What every picked item of one group printed on and with, or None when one has no snapshot or they do not all agree (model,
+    profile and both override sets)."""
+    if not plans or any(p.snapshot is None for p in plans):
         return None
-    model_uuid, profile = next(iter(seen))
-    return (f"{MODEL_PREFIX}{model_uuid}", profile) if model_uuid else None
+    seen = {json.dumps([p.model_uuid, p.process_profile or "", (p.snapshot or {}).get("job_overrides"),
+                        (p.snapshot or {}).get("config_overrides")], sort_keys=True) for p in plans}
+    if len(seen) != 1:
+        return None
+    model_uuid, profile, job_ov, cfg_ov = json.loads(next(iter(seen)))
+    if not model_uuid:
+        return None
+    return PrintedOn(f"{MODEL_PREFIX}{model_uuid}", profile, job_ov or None, cfg_ov or None)
 
 
 async def create(session: AsyncSession, project_id: int, picks: list[tuple[int, int]], name: str | None) -> Project:
@@ -172,8 +185,11 @@ async def create(session: AsyncSession, project_id: int, picks: list[tuple[int, 
             session.add(target)
             await session.flush()
         printed_on = _group_target(members)
-        if printed_on is not None:
-            session.add(ProjectGroupTarget(group_id=target.id, target_key=printed_on[0], process_profile=printed_on[1], sort_order=0))
+        if printed_on is not None:                           # the settings it printed with win over the group's current ones
+            target.overrides = printed_on.group_overrides
+            session.add(ProjectGroupTarget(group_id=target.id, target_key=printed_on.target_key,
+                                           process_profile=printed_on.process_profile, overrides=printed_on.target_overrides,
+                                           sort_order=0))
         else:
             for t in await project_groups.targets_of(session, src.id):
                 session.add(ProjectGroupTarget(group_id=target.id, **_copy(t, ProjectGroupTarget, _TARGET_SKIP)))
