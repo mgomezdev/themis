@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { createReprint, previewReprint, type ReprintItem } from '../api/projects';
+import type { ProjectId, ProjectItemId } from '../api/ids';
+import { describeAsk, normColor } from '../lib/filamentAsk';
+
+interface Props {
+  projectId: ProjectId;
+  projectName: string;
+  onClose: () => void;
+}
+
+const asAsk = (f: ReprintItem['filament']) => ({
+  filament_manufacturer: f.manufacturer, filament_type: f.type, filament_subtype: f.subtype, filament_color: f.color,
+});
+
+/** The printer + profile line of a row, or null when nothing is known. */
+function printedOn(it: ReprintItem): string | null {
+  const printer = it.model_label ?? it.printer_name;
+  return [printer, it.process_profile].filter(Boolean).join(' · ') || null;
+}
+
+/**
+ * Reprint a project exactly: every item with what it printed with (filament, printer model, process profile), from the snapshot saved
+ * when it printed. Untick parts or change quantities, then the reprint opens in the Builder as a new planning project, where any
+ * value can still be changed before it is queued.
+ */
+export function ReprintDialog({ projectId, projectName, onClose }: Props) {
+  const [items, setItems] = useState<ReprintItem[] | null>(null);
+  const [qty, setQty] = useState<Record<number, number>>({});
+  const [off, setOff] = useState<Set<ProjectItemId>>(new Set());
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    previewReprint(projectId)
+      .then(p => {
+        setItems(p.items);
+        setQty(Object.fromEntries(p.items.map(i => [i.item_id, i.quantity])));
+      })
+      .catch(e => setError(e instanceof Error ? e.message : String(e)));
+  }, [projectId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const picked = (items ?? []).filter(i => !off.has(i.item_id));
+  const partCount = picked.reduce((n, i) => n + (qty[i.item_id] ?? 0), 0);
+  const unknown = picked.filter(i => i.source !== 'snapshot').length;
+
+  function toggle(id: ProjectItemId, on: boolean) {
+    setOff(prev => { const n = new Set(prev); if (on) n.delete(id); else n.add(id); return n; });
+  }
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createReprint(projectId, picked.map(i => ({ item_id: i.item_id, quantity: qty[i.item_id] ?? 1 })), name);
+      navigate(`/projects/${created.id}/edit`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="reprint-title" className="card"
+           style={{ width: 640, maxWidth: '94vw', maxHeight: '88vh', padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+          <div>
+            <h3 id="reprint-title" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Reprint {projectName}</h3>
+            <div className="muted small" style={{ marginTop: 4 }}>Same files, settings and filament as last time. Untick what you don't need.</div>
+          </div>
+          <button className="btn ghost icon sm" aria-label="Close" onClick={onClose} disabled={busy}>&#x2715;</button>
+        </div>
+
+        {items === null && !error && <div className="muted small">Loading…</div>}
+        {items !== null && items.length === 0 && <div className="muted small">This project has no parts to reprint.</div>}
+
+        {items !== null && items.length > 0 && (
+          <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', border: '1px solid var(--border-1)', borderRadius: 4 }}>
+            {items.map(it => {
+              const on = !off.has(it.item_id);
+              const where = printedOn(it);
+              const hex = normColor(it.filament.color);
+              return (
+                <label key={it.item_id} data-testid={`reprint-item-${it.item_id}`}
+                       style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: '4px 12px', alignItems: 'center',
+                                padding: '10px 12px', borderBottom: '1px solid var(--border-1)', opacity: on ? 1 : 0.45, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={on} disabled={busy} aria-label={`Reprint ${it.file_name}`}
+                         onChange={e => toggle(it.item_id, e.target.checked)} />
+                  <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {it.file_name}
+                  </span>
+                  <span className="row" style={{ gap: 6 }} onClick={e => e.preventDefault()}>
+                    <span className="muted small">×</span>
+                    <input type="number" className="input" min={1} value={qty[it.item_id] ?? 1} disabled={!on || busy}
+                           aria-label={`Quantity of ${it.file_name}`} style={{ width: 64, textAlign: 'center' }}
+                           onChange={e => setQty(q => ({ ...q, [it.item_id]: Math.max(1, parseInt(e.target.value) || 1) }))} />
+                  </span>
+                  <span />
+                  <span className="row small" style={{ gap: 8, flexWrap: 'wrap', gridColumn: '2 / 4', color: 'var(--text-2)' }}>
+                    <span className="swatch" style={hex ? { ['--c' as string]: `#${hex}` } : undefined} />
+                    <span>{describeAsk(asAsk(it.filament))}</span>
+                    {where && <span className="muted">· {where}</span>}
+                    {it.source === 'snapshot'
+                      ? <span className="pill ok" title={`From job #${it.job_id}`}>As printed</span>
+                      : <span className="pill" title={it.job_id ? 'Printed before Themis saved print details' : 'Never printed'}>
+                          {it.job_id ? 'Saved ask, no print record' : 'Not printed yet'}
+                        </span>}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+
+        {items !== null && items.length > 0 && (
+          <div className="row" style={{ gap: 10 }}>
+            <input className="input grow" placeholder={`${projectName} — reprint`} value={name} disabled={busy}
+                   aria-label="Name of the new project" onChange={e => setName(e.target.value)} />
+          </div>
+        )}
+
+        {error && <div style={{ fontSize: 12, color: 'var(--err)' }}>{error}</div>}
+
+        <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+          <span className="muted small">
+            {picked.length === 0 ? 'Pick at least one part.'
+              : `${picked.length} ${picked.length === 1 ? 'file' : 'files'}, ${partCount} ${partCount === 1 ? 'part' : 'parts'}`
+                + (unknown ? ` · ${unknown} without a print record` : '')
+                + '. Opens in the Builder to review, then queue.'}
+          </span>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sm" onClick={onClose} disabled={busy}>Cancel</button>
+            <button className="btn primary sm" onClick={() => void submit()} disabled={busy || picked.length === 0}>
+              {busy ? 'Creating…' : 'Create reprint'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

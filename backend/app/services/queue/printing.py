@@ -20,7 +20,7 @@ from ...models import (
     Printer,
     QueueConfig,
 )
-from .. import completion_events, job_details, print_start, schedules
+from .. import completion_events, job_details, print_snapshot, print_start, schedules
 from ...eventing.hub import hub as event_hub
 from .. import filament_matching
 
@@ -314,6 +314,11 @@ class PrintingMixin(EngineContract):
             job.plate_closeout = None
             printer = await self._hold_plate_gate(session, printer_id)
             await job_details.set_details(session, job_id, origin or "core", {"print_start_time": now, **(details or {})})
+            # What it printed with (process profile, overrides, the filament in each used slot), for an exact reprint later.
+            config = (await session.execute(select(JobPrinterConfig).where(
+                JobPrinterConfig.job_id == job_id, JobPrinterConfig.printer_id == printer_id))).scalars().first()
+            await job_details.set_details(session, job_id, job_details.CORE_ORIGIN, {print_snapshot.FIELD: print_snapshot.build(
+                job, config, printer, _qe.effective_process_profile(config, printer))})
             # Observers (inventory snapshots the spools in use) react to this durable event; the queue names none of them.
             await completion_events.enqueue_job_started(session, job, printer_id, origin=origin or "core",
                                                         loaded_filaments=(printer.loaded_filaments if printer else None))

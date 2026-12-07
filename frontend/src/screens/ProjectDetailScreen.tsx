@@ -6,6 +6,7 @@ import { Progress } from '../components/ui';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { FailureLogCard } from '../components/FailureLogCard';
+import { ReprintDialog } from '../components/ReprintDialog';
 import { PackBedNote, PrinterTargetPicker, coveredPrinterIds, splitTargets, toggleKey, useEnabledPrinters } from '../components/PrinterTargetPicker';
 import { ProcessPresetPicker } from '../components/ProcessPresetPicker';
 import { fmtDate, fmtDuration, fmtMoney } from '../data/helpers';
@@ -50,6 +51,7 @@ export function ProjectDetailScreen() {
   const [allowCached, setAllowCached] = useState(true);
   const [saveSlice, setSaveSlice] = useState(false);
   const [showPrinterPicker, setShowPrinterPicker] = useState(false);
+  const [showReprint, setShowReprint] = useState(false);
   const [eligibleKeys, setEligibleKeys] = useState<string[]>([]);       // PrinterTargetPicker selection keys (BIZ-357)
   const targetPrinters = useEnabledPrinters();
   const [processPreset, setProcessPreset] = useState<string | null>(null);
@@ -307,6 +309,10 @@ export function ProjectDetailScreen() {
               </button>
               <button className="btn sm" onClick={() => navigate(`/projects/${project.id}/edit`)}>
                 Edit
+              </button>
+              <button className="btn sm" onClick={() => setShowReprint(true)} disabled={project.items.length === 0}
+                      title="A new project with the same parts, settings and filament">
+                Reprint…
               </button>
               <button
                 className="btn primary sm"
@@ -738,6 +744,9 @@ export function ProjectDetailScreen() {
             onClose={() => setLinking(false)}
             onLinked={reload}
           />
+        )}
+        {showReprint && (
+          <ReprintDialog projectId={project.id} projectName={project.name} onClose={() => setShowReprint(false)} />
         )}
       </div>
     </FileDropZone>

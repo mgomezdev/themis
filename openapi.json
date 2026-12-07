@@ -9227,6 +9227,108 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/reprint": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Preview a reprint of a project",
+        "description": "For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`) or, without one, the item's own ask (`source: item`). Reads only.",
+        "operationId": "preview_reprint_api_v1_projects__project_id__reprint_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "project",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReprintPreviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Reprint a project",
+        "description": "Creates a new `planning` project with the picked items and quantities, their print groups copied, and each item's filament and printer prefilled from what it printed with (see the preview). The source project is not changed. Edit anything in the Builder, then queue it as usual.",
+        "operationId": "create_reprint_api_v1_projects__project_id__reprint_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "project",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReprintRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project or item"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/payments": {
       "get": {
         "tags": [
@@ -31244,6 +31346,265 @@
           "positions"
         ],
         "title": "ReorderRequest"
+      },
+      "ReprintFilamentOut": {
+        "properties": {
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manufacturer",
+          "type",
+          "subtype",
+          "color"
+        ],
+        "title": "ReprintFilamentOut"
+      },
+      "ReprintItemOut": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id",
+            "x-id-kind": "project-item"
+          },
+          "file_id": {
+            "type": "integer",
+            "title": "File Id",
+            "x-id-kind": "file"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "group"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "filament": {
+            "$ref": "#/components/schemas/ReprintFilamentOut"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "item"
+            ],
+            "title": "Source"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "model_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Uuid"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "process_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Profile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "file_id",
+          "file_name",
+          "quantity",
+          "group_id",
+          "group_name",
+          "filament",
+          "source",
+          "job_id",
+          "printer_name",
+          "model_uuid",
+          "model_label",
+          "process_profile"
+        ],
+        "title": "ReprintItemOut",
+        "description": "One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:\n`snapshot` = what was loaded when it last printed, `item` = the item's own ask (no snapshot, or none matched)."
+      },
+      "ReprintPick": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id",
+            "x-id-kind": "project-item"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "quantity"
+        ],
+        "title": "ReprintPick"
+      },
+      "ReprintPreviewOut": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id",
+            "x-id-kind": "project"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReprintItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "items"
+        ],
+        "title": "ReprintPreviewOut"
+      },
+      "ReprintRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReprintPick"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReprintRequest"
       },
       "ResolveBody": {
         "properties": {

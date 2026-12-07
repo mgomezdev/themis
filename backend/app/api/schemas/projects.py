@@ -5,6 +5,8 @@ The project dict is built by `projects._project_dict`, its children by `_item_di
 generate group entry that did not pack) default to `None` and their routes use `response_model_exclude_unset=True`."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import JsonValue
 
 from ...enums import JobStatus
@@ -222,3 +224,33 @@ class FailureOut(ApiModel):
 
 class HeldResolvedOut(ApiModel):
     requeued_job_ids: list[JobId]
+
+
+class ReprintFilamentOut(ApiModel):
+    manufacturer: str | None
+    type: str | None
+    subtype: str | None
+    color: str | None
+
+
+class ReprintItemOut(ApiModel):
+    """One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:
+    `snapshot` = what was loaded when it last printed, `item` = the item's own ask (no snapshot, or none matched)."""
+    item_id: ProjectItemId
+    file_id: FileId
+    file_name: str
+    quantity: int
+    group_id: GroupId | None
+    group_name: str | None
+    filament: ReprintFilamentOut
+    source: Literal["snapshot", "item"]
+    job_id: JobId | None
+    printer_name: str | None
+    model_uuid: str | None
+    model_label: str | None
+    process_profile: str | None
+
+
+class ReprintPreviewOut(ApiModel):
+    project_id: ProjectId
+    items: list[ReprintItemOut]

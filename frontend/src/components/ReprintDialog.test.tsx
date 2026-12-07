@@ -1,0 +1,81 @@
+import { describe, it, expect, vi } from 'vitest';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ReprintDialog } from './ReprintDialog';
+import { Reply, stubFetch } from '../test/fetchStub';
+import { asProjectId } from '../api/ids';
+
+const PRINTED = {
+  item_id: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 4, group_id: 1, group_name: 'Default Group',
+  filament: { manufacturer: 'Polymaker', type: 'PLA', subtype: 'silk', color: '#c0c0c0' }, source: 'snapshot', job_id: 9,
+  printer_name: 'Kepler', model_uuid: 'm1', model_label: 'Elegoo Centauri Carbon', process_profile: '0.20mm Standard',
+};
+const OLD = {
+  item_id: 51, file_id: 2, file_name: 'Lid.stl', quantity: 2, group_id: 1, group_name: 'Default Group',
+  filament: { manufacturer: null, type: 'PETG', subtype: 'any', color: null }, source: 'item', job_id: 8,
+  printer_name: 'Juno', model_uuid: null, model_label: null, process_profile: null,
+};
+
+function open(routes: Record<string, unknown>, onClose = vi.fn()) {
+  const api = stubFetch({ 'GET /api/v1/projects/7/reprint': { project_id: 7, items: [PRINTED, OLD] }, ...routes });
+  render(
+    <MemoryRouter initialEntries={['/projects/7']}>
+      <Routes>
+        <Route path="/projects/7" element={<ReprintDialog projectId={asProjectId(7)} projectName="ACME brackets" onClose={onClose} />} />
+        <Route path="/projects/:id/edit" element={<div>Builder</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return { api, onClose };
+}
+
+describe('ReprintDialog', () => {
+  it('shows each part with what it printed with, and says which have no print record', async () => {
+    open({});
+    const printed = await screen.findByTestId('reprint-item-50');
+    expect(within(printed).getByText('Polymaker PLA silk #C0C0C0')).toBeTruthy();
+    expect(within(printed).getByText('· Elegoo Centauri Carbon · 0.20mm Standard')).toBeTruthy();
+    expect(within(printed).getByText('As printed')).toBeTruthy();
+    const old = screen.getByTestId('reprint-item-51');
+    expect(within(old).getByText('PETG any')).toBeTruthy();
+    expect(within(old).getByText('Saved ask, no print record')).toBeTruthy();
+    expect(screen.getByText(/2 files, 6 parts · 1 without a print record/)).toBeTruthy();
+  });
+
+  it('creates a reprint of only the ticked parts with their quantities and opens it in the Builder', async () => {
+    const { api } = open({ 'POST /api/v1/projects/7/reprint': { id: 12, name: 'ACME brackets — reprint' } });
+    await screen.findByTestId('reprint-item-50');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reprint Lid.stl' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Bracket.stl' }), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create reprint' }));
+
+    await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/reprint')[0]?.body).toEqual({
+      items: [{ item_id: 50, quantity: 3 }], name: null }));
+    expect(await screen.findByText('Builder')).toBeTruthy();
+  });
+
+  it('cannot create with nothing picked', async () => {
+    open({});
+    await screen.findByTestId('reprint-item-50');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reprint Bracket.stl' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reprint Lid.stl' }));
+    expect((screen.getByRole('button', { name: 'Create reprint' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Pick at least one part.')).toBeTruthy();
+  });
+
+  it('shows the server error and stays open', async () => {
+    open({ 'POST /api/v1/projects/7/reprint': new Reply(404, { detail: 'Item 50 not found in project 7' }) });
+    await screen.findByTestId('reprint-item-50');
+    fireEvent.click(screen.getByRole('button', { name: 'Create reprint' }));
+    expect(await screen.findByText(/Item 50 not found/)).toBeTruthy();
+    expect(screen.queryByText('Builder')).toBeNull();
+  });
+
+  it('closes on Escape', async () => {
+    const { onClose } = open({});
+    await screen.findByTestId('reprint-item-50');
+    await act(async () => {});
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+});
