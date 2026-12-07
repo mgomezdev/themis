@@ -10,6 +10,8 @@ interface Props {
   onClose: () => void;
 }
 
+const MAX_QTY = 100000;   // the server's limit per item
+
 const asAsk = (f: ReprintItem['filament']) => ({
   filament_manufacturer: f.manufacturer, filament_type: f.type, filament_subtype: f.subtype, filament_color: f.color,
 });
@@ -24,7 +26,14 @@ function printedOn(it: ReprintItem): string | null {
 
 /** Where a row's prefilled values came from. */
 function SourcePill({ item }: { item: ReprintItem }) {
-  if (item.source === 'snapshot') return <span className="pill ok" title={`From job #${item.job_id}`}>As printed</span>;
+  if (item.source === 'snapshot' && item.settings_as_printed) {
+    return <span className="pill ok" title={`From job #${item.job_id}`}>As printed</span>;
+  }
+  if (item.source === 'snapshot') {
+    return <span className="pill warn" title={`Filament from job #${item.job_id}. Parts of its group printed with different settings, so the group's current printers and settings are used.`}>
+      Filament as printed, group settings
+    </span>;
+  }
   if (item.source === 'no_match') {
     return <span className="pill warn" title={`Job #${item.job_id} printed with several filaments; this part's own was not recorded. Its saved ask is used.`}>
       Filament not recorded
@@ -74,9 +83,9 @@ export function ReprintDialog({ projectId, projectName, onClose }: Props) {
   }, [busy, onClose]);
 
   const picked = (items ?? []).filter(i => !off.has(i.item_id));
-  const count = (id: ProjectItemId) => Math.max(1, parseInt(qty[id] ?? '', 10) || 1);
+  const count = (id: ProjectItemId) => Math.min(MAX_QTY, Math.max(1, parseInt(qty[id] ?? '', 10) || 1));
   const partCount = picked.reduce((n, i) => n + count(i.item_id), 0);
-  const unknown = picked.filter(i => i.source !== 'snapshot').length;
+  const unknown = picked.filter(i => i.source !== 'snapshot' || !i.settings_as_printed).length;
 
   function toggle(id: ProjectItemId, on: boolean) {
     setOff(prev => { const n = new Set(prev); if (on) n.delete(id); else n.add(id); return n; });
@@ -131,7 +140,7 @@ export function ReprintDialog({ projectId, projectName, onClose }: Props) {
                   </label>
                   <span className="row" style={{ gap: 6 }}>
                     <span className="muted small">×</span>
-                    <input type="number" className="input" min={1} step={1} value={qty[it.item_id] ?? '1'} disabled={!on || busy}
+                    <input type="number" className="input" min={1} max={MAX_QTY} step={1} value={qty[it.item_id] ?? '1'} disabled={!on || busy}
                            aria-label={`Quantity of ${it.file_name}`} style={{ width: 64, textAlign: 'center' }}
                            onChange={e => setQty(q => ({ ...q, [it.item_id]: e.target.value }))}
                            onBlur={() => setQty(q => ({ ...q, [it.item_id]: String(count(it.item_id)) }))} />

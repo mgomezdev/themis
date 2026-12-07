@@ -3144,7 +3144,7 @@ export interface paths {
         };
         /**
          * Preview a reprint of a project
-         * @description For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when a snapshot exists but does not single out its filament (`source: no_match`) or there is none (`source: item`). Reads only.
+         * @description For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when a snapshot exists but does not single out its filament (`source: no_match`) or there is none (`source: item`). `settings_as_printed`: the item's group gets back the printer model, profile, overrides and colour map it printed with (every item of the group has a snapshot and they agree); false = the group's own current settings are copied. Reads only.
          */
         get: operations["preview_reprint_api_v1_projects__project_id__reprint_get"];
         put?: never;
@@ -9773,6 +9773,8 @@ export interface components {
             model_label: string | null;
             /** Process Profile */
             process_profile: string | null;
+            /** Settings As Printed */
+            settings_as_printed: boolean;
         };
         /** ReprintPick */
         ReprintPick: {

@@ -26,7 +26,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..enums import JobStatus
-from ..ids import GroupId
+from ..ids import GroupId, PrinterId
 from ..models import Job, JobDetail, Printer, PrinterModelRecord, Project, ProjectGroup, ProjectGroupTarget, ProjectItem, UploadedFile
 from . import filament_tuple as ft, print_snapshot, project_groups
 from .held_projects import _GROUP_SKIP, _ITEM_SKIP, _TARGET_SKIP, _copy
@@ -98,6 +98,8 @@ async def plan(session: AsyncSession, project: Project) -> list[Plan]:
                 JobDetail.origin == CORE_ORIGIN, JobDetail.status == "ok"))).scalars():
             if isinstance(d.value, dict):
                 snaps[d.job_id] = d.value
+    printers: dict[PrinterId, Printer] = {pr.id: pr for pr in (await session.execute(select(Printer).where(Printer.id.in_(
+        {j.printed_on_printer_id for j in jobs if j.printed_on_printer_id is not None})))).scalars()} if jobs else {}
     names = {f.id: f.original_filename for f in (await session.execute(select(UploadedFile).where(
         UploadedFile.id.in_({i.file_id for i in items})))).scalars()} if items else {}
     out: list[Plan] = []
@@ -121,9 +123,9 @@ async def plan(session: AsyncSession, project: Project) -> list[Plan]:
                 else:
                     p.source = NO_MATCH
             elif job.printed_on_printer_id is not None:          # printed before snapshots: only which printer is known
-                printer = await session.get(Printer, job.printed_on_printer_id)
+                printer = printers.get(PrinterId(job.printed_on_printer_id))  # (not its model then: it may have changed since)
                 if printer is not None:
-                    p.printer_name, p.model_uuid = printer.name, printer.model_uuid
+                    p.printer_name = printer.name
         out.append(p)
     return out
 
@@ -154,7 +156,41 @@ def _group_target(plans: list[Plan]) -> PrintedOn | None:
     model_uuid, profile, job_ov, cfg_ov, fil_profile, fil_map = json.loads(next(iter(seen)))
     if not model_uuid:
         return None
+    if fil_map:
+        fil_map = _exact_map(fil_map, plans[0].snapshot or {})
+        if fil_map is None:
+            return None
     return PrintedOn(f"{MODEL_PREFIX}{model_uuid}", profile, job_ov or None, cfg_ov or None, fil_profile or None, fil_map or None)
+
+
+def printed_groups(plans: list[Plan]) -> set[int | None]:
+    """The groups (by source group id) whose settings a reprint of all of `plans` restores as printed (see `_group_target`)."""
+    by_group: dict[int | None, list[Plan]] = {}
+    for p in plans:
+        by_group.setdefault(p.group.id if p.group is not None else None, []).append(p)
+    return {g for g, members in by_group.items() if _group_target(members) is not None}
+
+
+def _exact_map(fil_map: list[Any], snapshot: dict[str, Any]) -> list[Any] | None:
+    """The multi-colour map as printed: each colour asks for the exact filament that fed it (the configured ask may have been loose),
+    and slot pins are dropped (the target is now any printer of the model, whose slots hold other spools). None when a colour's
+    printed filament is not on record."""
+    printed = {e.get("model_filament"): e for e in snapshot.get("filaments") or [] if isinstance(e, dict)}
+    out: list[Any] = []
+    for n, entry in enumerate(fil_map, start=1):
+        if not isinstance(entry, dict):
+            return None
+        mf = entry.get("model_filament")
+        used = printed.get(mf if mf is not None else n)
+        if used is None:
+            return None
+        t = print_snapshot.filament_of(used)
+        if t.type and not t.subtype:
+            t = ft.FilamentTuple(t.manufacturer, t.type, ft.STANDARD, t.color)
+        exact = {k: v for k, v in entry.items() if k != "tool_index"}
+        exact.update(filament_manufacturer=t.manufacturer, filament_type=t.type, filament_subtype=t.subtype, filament_color=t.color)
+        out.append(exact)
+    return out
 
 
 async def create(session: AsyncSession, project_id: int, picks: list[tuple[int, int]], name: str | None) -> Project:

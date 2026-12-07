@@ -250,6 +250,7 @@ class ReprintItemOut(ApiModel):
     model_uuid: str | None
     model_label: str | None
     process_profile: str | None
+    settings_as_printed: bool       # the group's printer model, profile, overrides and colour map come back as printed
 
 
 class ReprintPreviewOut(ApiModel):

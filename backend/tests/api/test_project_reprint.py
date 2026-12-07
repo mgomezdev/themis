@@ -49,6 +49,7 @@ async def test_preview_shows_the_filament_printer_and_profile_it_printed_with(
     assert (row["item_id"], row["file_name"], row["quantity"], row["source"], row["job_id"]) == (item, "part.stl", 3, "snapshot", job_id)
     assert row["filament"] == {"manufacturer": "Polymaker", "type": "PLA", "subtype": "silk", "color": "#C0C0C0"}
     assert (row["printer_name"], row["model_uuid"], row["process_profile"]) == ("A", "model-cc1", "0.20mm Standard")
+    assert row["settings_as_printed"] is True
 
 
 async def test_reprint_carries_what_printed_even_after_the_source_was_edited(
@@ -113,7 +114,8 @@ async def test_jobs_printed_before_snapshots_prefill_only_what_was_stored(
         "targets": [{"target_key": str(b), "process_profile": "p1"}], "overrides": {"wall_loops": 4}})
 
     (row,) = (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]
-    assert (row["source"], row["printer_name"], row["model_uuid"], row["process_profile"]) == ("item", "A", "model-old", None)
+    assert (row["source"], row["printer_name"], row["model_uuid"], row["process_profile"]) == ("item", "A", None, None)  # its model then is unknown
+    assert row["settings_as_printed"] is False
     assert row["filament"] == {"manufacturer": None, "type": "PETG", "subtype": "any", "color": None}
 
     r = await client.post(f"/api/v1/projects/{pid}/reprint", json={"items": [{"item_id": item, "quantity": 3}]})
@@ -234,15 +236,38 @@ async def test_on_a_two_colour_plate_each_item_keeps_the_colour_its_ask_picked_w
     assert (row["source"], row["filament"]["type"], row["printer_name"]) == ("no_match", "PETG", "A")   # own ask, said so
 
 
-async def test_the_printed_multicolour_routing_and_filament_profile_come_back_on_the_target(
+async def test_the_colour_map_comes_back_asking_for_exactly_what_fed_each_colour_on_any_printer_of_the_model(
         client, upload_3mf, create_printer, session_factory, tmp_path):
-    fmap = [{"model_filament": 1, "tool_index": 2}, {"model_filament": 2, "tool_index": 3}]
+    """Configured loose ("PLA any") and pinned to slots of printer A; the reprint may land on another printer of the model, so each
+    colour asks for the exact printed filament and no slot pin survives."""
+    fmap = [{"model_filament": 1, "tool_index": 2, "filament_type": "PLA", "filament_subtype": "any"},
+            {"model_filament": 2, "filament_type": "PETG", "filament_subtype": "any"}]
     pid, item, job_id, a, _ = await _printed_project(client, upload_3mf, create_printer, session_factory, tmp_path)
-    await _snapshot(session_factory, job_id, a, filament_map=fmap, filament_profile="Polymaker PLA Silk")
+    await _snapshot(session_factory, job_id, a, filament_map=fmap, filament_profile="Polymaker PLA Silk",
+                    filaments=[dict(SILK, model_filament=1), dict(BLACK, model_filament=2)])
 
     r = await client.post(f"/api/v1/projects/{pid}/reprint", json={"items": [{"item_id": item, "quantity": 1}]})
     _, _, targets, _ = await _rows(session_factory, r.json()["id"])
-    assert [(t.target_key, t.filament_map, t.filament_profile) for t in targets] == [("model:model-cc1", fmap, "Polymaker PLA Silk")]
+    assert [(t.target_key, t.filament_map, t.filament_profile) for t in targets] == [("model:model-cc1", [
+        {"model_filament": 1, "filament_manufacturer": "Polymaker", "filament_type": "PLA", "filament_subtype": "silk",
+         "filament_color": "#C0C0C0"},
+        {"model_filament": 2, "filament_manufacturer": "Elegoo", "filament_type": "PETG", "filament_subtype": "standard",
+         "filament_color": "#000000"}], "Polymaker PLA Silk")]
+
+
+async def test_a_colour_map_whose_printed_filament_is_not_on_record_keeps_the_groups_own_settings(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    pid, item, job_id, a, b = await _printed_project(client, upload_3mf, create_printer, session_factory, tmp_path)
+    await _snapshot(session_factory, job_id, a, filament_map=[{"model_filament": 1}, {"model_filament": 2}],
+                    filaments=[dict(SILK, model_filament=1)])
+    default = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]
+    await client.patch(f"/api/v1/projects/{pid}/groups/{default['id']}", json={"targets": [{"target_key": str(b), "process_profile": "p"}]})
+
+    (row,) = (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]
+    assert row["settings_as_printed"] is False
+    r = await client.post(f"/api/v1/projects/{pid}/reprint", json={"items": [{"item_id": item, "quantity": 1}]})
+    _, _, targets, _ = await _rows(session_factory, r.json()["id"])
+    assert [(t.target_key, t.process_profile) for t in targets] == [(str(b), "p")]
 
 
 async def test_items_of_one_group_that_printed_differently_keep_the_groups_own_targets(
@@ -255,6 +280,8 @@ async def test_items_of_one_group_that_printed_differently_keep_the_groups_own_t
     assert (await client.patch(f"/api/v1/projects/{pid}/groups/{default['id']}", json={
         "targets": [{"target_key": str(a), "process_profile": "p-a"}, {"target_key": str(b), "process_profile": "p-b"}]})).status_code == 200
     own_targets = [(str(a), "p-a"), (str(b), "p-b")]
+    rows = (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]
+    assert [r["settings_as_printed"] for r in rows] == [False, False]                 # the dialog must not claim "as printed"
 
     r = await client.post(f"/api/v1/projects/{pid}/reprint", json={"items": [{"item_id": item, "quantity": 1},
                                                                              {"item_id": other, "quantity": 1}]})
@@ -323,3 +350,39 @@ async def test_a_real_print_start_is_what_the_reprint_prefills(client, upload_3m
     assert (row["source"], row["printer_name"], row["model_uuid"], row["process_profile"]) == (
         "snapshot", "A", "model-cc1", "0.20mm Standard")
     assert row["filament"] == {"manufacturer": "Elegoo", "type": "PETG", "subtype": "HF", "color": "#FF0000"}
+
+
+async def test_a_real_two_colour_print_start_records_each_items_ask_so_each_reprints_in_its_own_colour(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    from app.services.queue_engine import QueueEngine
+    from app.services.slicer_service import SlicerService
+    from tests.services.test_queue_engine import _make_mock_printer_manager
+    from unittest.mock import MagicMock
+
+    pid, item, job_id, a, _ = await _setup(client, upload_3mf, create_printer, tmp_path)
+    other = await _add_item(client, upload_3mf, pid, "lid.stl", filament_type="PETG", filament_subtype="any")
+    fmap = [{"model_filament": 1, "filament_type": "PLA", "filament_subtype": "any"},
+            {"model_filament": 2, "filament_type": "PETG", "filament_subtype": "any"}]
+    async with session_factory() as s:
+        src = await s.get(ProjectItem, item)
+        src.ask_type, src.ask_subtype = "PLA", "any"
+        (await s.get(Job, job_id)).project_item_quantities = f'{{"{item}": 1, "{other}": 1}}'
+        printer = await s.get(Printer, a)
+        printer.model_uuid = "model-cc1"
+        printer.loaded_filaments = [{"type": "PLA", "subtype": "matte", "color": "#FFFFFF", "manufacturer": "Bambu"},
+                                    {"type": "PETG", "subtype": "HF", "color": "#FF0000", "manufacturer": "Elegoo"}]
+        config = (await s.execute(select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id,
+                                                                 JobPrinterConfig.printer_id == a))).scalar_one()
+        config.filament_map = fmap
+        await s.commit()
+    engine = QueueEngine(session_factory, _make_mock_printer_manager([a]), MagicMock(spec=SlicerService))
+    assert await engine.mark_printing(job_id, a, origin="core")
+    await _printed(session_factory, job_id, a)
+    async with session_factory() as s:                                  # edited after printing: must not change the reprint
+        (await s.get(ProjectItem, item)).ask_type = "PETG"
+        await s.commit()
+
+    rows = {r["item_id"]: r for r in (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]}
+    assert rows[item]["filament"] == {"manufacturer": "Bambu", "type": "PLA", "subtype": "matte", "color": "#FFFFFF"}
+    assert rows[other]["filament"] == {"manufacturer": "Elegoo", "type": "PETG", "subtype": "HF", "color": "#FF0000"}
+    assert (rows[item]["source"], rows[other]["source"]) == ("snapshot", "snapshot")

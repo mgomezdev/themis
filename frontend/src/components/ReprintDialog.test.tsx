@@ -9,11 +9,13 @@ const PRINTED = {
   item_id: 50, file_id: 1, file_name: 'Bracket.stl', quantity: 4, group_id: 1, group_name: 'Default Group',
   filament: { manufacturer: 'Polymaker', type: 'PLA', subtype: 'silk', color: '#c0c0c0' }, source: 'snapshot', job_id: 9,
   printer_name: 'Kepler', model_uuid: 'm1', model_label: 'Elegoo Centauri Carbon', process_profile: '0.20mm Standard',
+  settings_as_printed: true,
 };
 const OLD = {
   item_id: 51, file_id: 2, file_name: 'Lid.stl', quantity: 2, group_id: 1, group_name: 'Default Group',
   filament: { manufacturer: null, type: 'PETG', subtype: 'any', color: null }, source: 'item', job_id: 8,
   printer_name: 'Juno', model_uuid: null, model_label: null, process_profile: null,
+  settings_as_printed: false,
 };
 
 function open(routes: Record<string, unknown>, onClose = vi.fn()) {
@@ -82,6 +84,24 @@ describe('ReprintDialog', () => {
     render(<MemoryRouter><ReprintDialog projectId={asProjectId(7)} projectName="P" onClose={vi.fn()} /></MemoryRouter>);
     expect(await screen.findByText('Filament not recorded')).toBeTruthy();
     expect(screen.queryByText('As printed')).toBeNull();
+  });
+
+  it('does not claim "As printed" when the group keeps its own settings, and counts it to check', async () => {
+    stubFetch({ 'GET /api/v1/projects/7/reprint': { project_id: 7, items: [{ ...PRINTED, settings_as_printed: false }] } });
+    render(<MemoryRouter><ReprintDialog projectId={asProjectId(7)} projectName="P" onClose={vi.fn()} /></MemoryRouter>);
+    expect(await screen.findByText('Filament as printed, group settings')).toBeTruthy();
+    expect(screen.queryByText('As printed')).toBeNull();
+    expect(screen.getByText(/1 not as printed, check it/)).toBeTruthy();
+  });
+
+  it('caps a quantity at the server limit', async () => {
+    const { api } = open({ 'POST /api/v1/projects/7/reprint': { id: 12, name: 'x' } });
+    await screen.findByTestId('reprint-item-50');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity of Bracket.stl' }), { target: { value: '999999' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reprint Lid.stl' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create reprint' }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/reprint')[0]?.body).toEqual({
+      items: [{ item_id: 50, quantity: 100000 }], name: null }));
   });
 
   it('lets a quantity be cleared while typing and sends at least 1', async () => {

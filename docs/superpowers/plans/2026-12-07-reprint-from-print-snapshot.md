@@ -14,7 +14,7 @@
   `source: no_match`.
 - **Source job.** Latest completed job carrying the item that has a snapshot, else the latest job that reached a printer.
 - **Reprint** (`services/reprint.py`, `GET`/`POST /projects/{id}/reprint`): copies picked items (picked quantities) and their
-  groups (same copy rules as `held_projects`); asks prefilled; a group's targets become `model:<uuid>` + printed profile, overrides, filament profile and map when every
+  groups (same copy rules as `held_projects`); asks prefilled; a group's targets become `model:<uuid>` + printed profile, overrides, filament profile and the colour map made exact (each colour asks for its printed tuple, no slot pins) when every
   picked item of the group has a snapshot and they agree, else the group's own targets. Source project only read.
 - **UI** (`ReprintDialog`): tick parts, set quantities, see the printed filament/printer/profile and whether it came from a print
   record; create → Builder of the new project.

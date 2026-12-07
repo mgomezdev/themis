@@ -378,7 +378,9 @@ class ReprintRequest(BaseModel):
             description="For each item: the file, quantity, and the filament, printer model and process profile a reprint would "
                         "carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when "
                         "a snapshot exists but does not single out its filament (`source: no_match`) or there is none "
-                        "(`source: item`). Reads only.",
+                        "(`source: item`). `settings_as_printed`: the item's group gets back the printer model, profile, overrides and "
+                        "colour map it printed with (every item of the group has a snapshot and they agree); false = the group's own "
+                        "current settings are copied. Reads only.",
             responses={404: {"description": "Unknown project"}},
             dependencies=[Depends(require_scope("projects:read"))])
 async def preview_reprint(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> dict:
@@ -386,12 +388,14 @@ async def preview_reprint(project_id: ProjectId, session: AsyncSession = Depends
     project = await _get_project_or_404(project_id, session)
     plans = await reprint.plan(session, project)
     labels = await reprint.model_labels(session, {p.model_uuid for p in plans if p.model_uuid})
+    as_printed = reprint.printed_groups(plans)
     return {"project_id": project_id, "items": [{
         "item_id": p.item.id, "file_id": p.item.file_id, "file_name": p.file_name, "quantity": p.item.quantity,
         "group_id": p.group.id if p.group else None, "group_name": p.group.name if p.group else None,
         "filament": {"manufacturer": p.ask.manufacturer, "type": p.ask.type, "subtype": p.ask.subtype, "color": p.ask.color},
         "source": p.source, "job_id": p.job_id, "printer_name": p.printer_name, "model_uuid": p.model_uuid,
         "model_label": labels.get(p.model_uuid) if p.model_uuid else None, "process_profile": p.process_profile,
+        "settings_as_printed": (p.group.id if p.group else None) in as_printed,
     } for p in plans]}
 
 

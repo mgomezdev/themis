@@ -1,7 +1,7 @@
 """The print snapshot: what a job printed with, saved at print start, and which printed filament was an item's own."""
 from sqlalchemy import select
 
-from app.models import Job, JobPrinterConfig, Printer
+from app.models import Job, JobPrinterConfig, Printer, UploadedFile
 from app.services import job_details, print_snapshot
 from app.services.filament_tuple import FilamentTuple
 from tests.services.test_queue_engine import _seed_completing_job
@@ -10,9 +10,11 @@ SILVER = {"slot": 0, "manufacturer": "Polymaker", "type": "PLA", "subtype": "sil
 BLACK = {"slot": 1, "manufacturer": "Elegoo", "type": "PETG", "subtype": "standard", "color": "#000000"}
 
 
-async def _start(factory, *, print_profile="0.20mm Standard", slot_plan=None, ask=("PLA", "any")):
+async def _start(factory, *, print_profile="0.20mm Standard", slot_plan=None, ask=("PLA", "any"), filename=None):
     engine, printer_id, job_id = await _seed_completing_job(factory)
     async with factory() as s:
+        if filename:
+            (await s.get(UploadedFile, (await s.get(Job, job_id)).uploaded_file_id)).original_filename = filename
         printer = await s.get(Printer, printer_id)
         printer.loaded_filaments = [dict(SILVER), dict(BLACK)]
         printer.model_uuid = "model-cc1"
@@ -47,6 +49,11 @@ async def test_print_start_saves_the_printer_profile_overrides_and_the_filament_
 async def test_printer_default_profile_is_saved_as_the_profile_it_resolved_to(session_factory):
     _, snap = await _start(session_factory, print_profile="")
     assert snap["process_profile"] == "0.16mm Optimal"
+
+
+async def test_a_presliced_file_records_no_profile_since_none_touched_it(session_factory):
+    _, snap = await _start(session_factory, filename="plate.gcode")
+    assert snap["process_profile"] == ""
 
 
 async def test_the_slots_chosen_at_claim_time_win_over_a_fresh_match(session_factory):
