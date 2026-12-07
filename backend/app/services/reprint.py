@@ -2,7 +2,7 @@
 
 A reprint is a new `planning` project, never an edit of the old one: the picked items with the picked quantities, their print
 groups copied (overrides, envelope, packing rule, colour rule, eligible printers), and, for each item, the filament and printer it
-actually printed with prefilled from the latest completed job that carried it (`print_snapshot`, saved at print start):
+actually printed with prefilled from the latest job that carried it (completed ones first) (`print_snapshot`, saved at print start):
 
 * the item's filament ask becomes the printed slot's full tuple (manufacturer, type, subtype, colour) when exactly one printed
   filament satisfies the item's own ask;
@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..enums import JobStatus
@@ -62,8 +62,12 @@ async def plan(session: AsyncSession, project: Project) -> list[Plan]:
     """One plan per item of `project`, in item order. Reads only."""
     items = list((await session.execute(select(ProjectItem).where(ProjectItem.project_id == project.id)
                                         .order_by(ProjectItem.sort_order, ProjectItem.id))).scalars())
-    jobs = list((await session.execute(select(Job).where(Job.project_id == project.id, Job.status == JobStatus.COMPLETE)
-                                       .order_by(Job.completed_at.desc(), Job.id.desc()))).scalars())
+    # Jobs that reached the printer: completed ones first (latest first), then any other that started printing (failed, still
+    # printing, a cancelled print) -- its snapshot is still what that plate printed with.
+    reached = select(Job).where(Job.project_id == project.id,
+                                or_(Job.status == JobStatus.COMPLETE, Job.printed_on_printer_id.is_not(None)))
+    jobs = list((await session.execute(reached.order_by(
+        (Job.status == JobStatus.COMPLETE).desc(), Job.completed_at.desc(), Job.id.desc()))).scalars())
     snaps: dict[int, dict[str, Any]] = {}
     if jobs:
         for d in (await session.execute(select(JobDetail).where(
@@ -77,7 +81,8 @@ async def plan(session: AsyncSession, project: Project) -> list[Plan]:
     for item in items:
         own = _ask_of(item)
         p = Plan(item=item, file_name=names.get(item.file_id, f"file #{item.file_id}"), ask=own, source="item")
-        job = next((j for j in jobs if _carries(j, item.id)), None)
+        carrying = [j for j in jobs if _carries(j, item.id)]
+        job = next((j for j in carrying if j.id in snaps), carrying[0] if carrying else None)
         if job is not None:
             p.job_id = job.id
             snap = snaps.get(job.id)
@@ -100,7 +105,14 @@ async def model_labels(session: AsyncSession, uuids: set[str]) -> dict[str, str]
     if not uuids:
         return {}
     rows = (await session.execute(select(PrinterModelRecord).where(PrinterModelRecord.id.in_(uuids)))).scalars()
-    return {r.id: " ".join(x for x in (r.manufacturer_name, r.display_name) if x) for r in rows}
+    return {r.id: _label(r.manufacturer_name, r.display_name) for r in rows}
+
+
+def _label(manufacturer: str, model: str) -> str:
+    """ "Elegoo Centauri Carbon"; a model name that already starts with its maker is not prefixed twice ("Mock Printer")."""
+    if manufacturer and not model.casefold().startswith(manufacturer.casefold()):
+        return f"{manufacturer} {model}".strip()
+    return model or manufacturer
 
 
 def _group_target(plans: list[Plan]) -> tuple[str, str] | None:

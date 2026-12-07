@@ -225,6 +225,10 @@ After a print has started (`printing`) only a user action clears `assigned_print
 unique `(job_id, field, origin)`. Written by the job reporter in the same transaction as the state change and by plugins through the details writer; read
 with `services/job_details.get_details`. Names and values are not enforced. Standard printer fields: `print_start_time`, `print_end_time`, `result`,
 `print_seconds`, `filament_usage`, `blocked_reason`; core also writes `failure_reason` and `last_failure` (`{reason, printer_id, at}`, a dead printer).
+- `print_snapshot` (origin `core`): what the job printed with, written by `queue_engine.mark_printing` in the same commit as `status=printing`
+  (`services/print_snapshot.build`): `{printer_id, printer_name, model_uuid, process_profile` (resolved: "Printer default" is the printer's
+  default), `job_overrides, config_overrides, filaments:[{model_filament, slot, manufacturer, type, subtype, color}]}` (the slot plan's slots).
+  Read by `services/reprint.py`; a later print attempt overwrites it.
 
 ### job_printer_configs  (one row per (job, eligible printer))
 `id, job_id FK, printer_id FK, print_profile` (orca process preset; `""` = "Printer default", resolved at slice time to `printers.default_process_profile` by `queue_engine.effective_process_profile`; a printer with neither is skipped at claim like a filament mismatch, and the unmatched sweep blocks the job when no printer can run it), `filament_profile?` (legacy /

@@ -160,3 +160,25 @@ async def test_bad_picks_are_refused_and_nothing_is_created(client, upload_3mf, 
 async def test_unknown_project_is_404(client):
     assert (await client.get("/api/v1/projects/999/reprint")).status_code == 404
     assert (await client.post("/api/v1/projects/999/reprint", json={"items": [{"item_id": 1, "quantity": 1}]})).status_code == 404
+
+
+async def test_a_completed_print_wins_over_a_later_failed_one_and_a_failed_one_is_used_when_nothing_completed(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    pid, item, job_id, a, b = await _printed_project(client, upload_3mf, create_printer, session_factory, tmp_path)
+    async with session_factory() as s:
+        done = await s.get(Job, job_id)
+        retry = Job(uploaded_file_id=done.uploaded_file_id, plate_number=1, project_id=pid, status="failed", printed_on_printer_id=b,
+                    project_item_quantities=done.project_item_quantities, created_at="2026-12-01", updated_at="2026-12-01")
+        s.add(retry)
+        await s.commit()
+        retry_id = retry.id
+    await _snapshot(session_factory, retry_id, b, printer_name="B", process_profile="0.28mm Draft")
+
+    (row,) = (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]
+    assert (row["job_id"], row["printer_name"], row["process_profile"]) == (job_id, "A", "0.20mm Standard")
+
+    async with session_factory() as s:
+        (await s.get(Job, job_id)).status = "cancelled"            # never finished: the failed print is the record
+        await s.commit()
+    (row,) = (await client.get(f"/api/v1/projects/{pid}/reprint")).json()["items"]
+    assert (row["job_id"], row["printer_name"], row["source"]) == (retry_id, "B", "snapshot")

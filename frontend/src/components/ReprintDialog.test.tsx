@@ -42,6 +42,12 @@ describe('ReprintDialog', () => {
     expect(screen.getByText(/2 files, 6 parts · 1 without a print record/)).toBeTruthy();
   });
 
+  it('names an empty profile "Printer default"', async () => {
+    stubFetch({ 'GET /api/v1/projects/7/reprint': { project_id: 7, items: [{ ...PRINTED, process_profile: '' }] } });
+    render(<MemoryRouter><ReprintDialog projectId={asProjectId(7)} projectName="P" onClose={vi.fn()} /></MemoryRouter>);
+    expect(await screen.findByText('· Elegoo Centauri Carbon · Printer default')).toBeTruthy();
+  });
+
   it('creates a reprint of only the ticked parts with their quantities and opens it in the Builder', async () => {
     const { api } = open({ 'POST /api/v1/projects/7/reprint': { id: 12, name: 'ACME brackets — reprint' } });
     await screen.findByTestId('reprint-item-50');
@@ -59,7 +65,7 @@ describe('ReprintDialog', () => {
     await screen.findByTestId('reprint-item-50');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Reprint Bracket.stl' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Reprint Lid.stl' }));
-    expect((screen.getByRole('button', { name: 'Create reprint' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create reprint' }).disabled).toBe(true);
     expect(screen.getByText('Pick at least one part.')).toBeTruthy();
   });
 

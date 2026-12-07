@@ -81,3 +81,9 @@ def test_item_filament_is_none_without_a_snapshot_or_a_match():
 def test_a_slot_with_no_subtype_reads_as_standard_so_the_prefilled_ask_stays_valid():
     bare = {"slot": 0, "manufacturer": "Acme", "type": "PLA", "subtype": None, "color": "#FFFFFF"}
     assert print_snapshot.item_filament(_snap(bare), FilamentTuple()) == FilamentTuple("Acme", "PLA", "standard", "#FFFFFF")
+
+
+def test_model_label_does_not_repeat_the_maker():
+    from app.services.reprint import _label
+    assert (_label("Elegoo", "Centauri Carbon"), _label("Mock", "Mock Printer"), _label("", "X1")) == (
+        "Elegoo Centauri Carbon", "Mock Printer", "X1")

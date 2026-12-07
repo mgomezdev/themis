@@ -17,7 +17,9 @@ const asAsk = (f: ReprintItem['filament']) => ({
 /** The printer + profile line of a row, or null when nothing is known. */
 function printedOn(it: ReprintItem): string | null {
   const printer = it.model_label ?? it.printer_name;
-  return [printer, it.process_profile].filter(Boolean).join(' · ') || null;
+  // "" = the printer's own default profile; null = not known (no print record)
+  const profile = it.process_profile === '' ? 'Printer default' : it.process_profile;
+  return [printer, profile].filter(Boolean).join(' · ') || null;
 }
 
 /**
