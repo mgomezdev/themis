@@ -86,6 +86,15 @@ export const resolveHeldParts = (projectId: ProjectId, itemId: ProjectItemId, ac
 export const createProjectFromHeld = (items: { project_id: ProjectId; item_id: ProjectItemId }[], name?: string | null) =>
   request<Schemas['ProjectOut']>(api.POST('/api/v1/projects/from-held', { body: { items, name: name || null } }));
 
+/** A reprint preview row: what reprinting one item would carry (`source`: `snapshot` = what it printed with, `item` = its own ask). */
+export type ReprintItem = Schemas['ReprintItemOut'];
+
+export const previewReprint = (projectId: ProjectId) =>
+  request<Schemas['ReprintPreviewOut']>(api.GET('/api/v1/projects/{project_id}/reprint', { params: { path: { project_id: projectId } } }));
+/** A new `planning` project with the picked items, prefilled from what printed; the source is not changed. */
+export const createReprint = (projectId: ProjectId, items: { item_id: ProjectItemId; quantity: number }[], name?: string | null) =>
+  request<Schemas['ProjectOut']>(api.POST('/api/v1/projects/{project_id}/reprint', { params: { path: { project_id: projectId } }, body: { items, name: name || null } }));
+
 export const listProjectGroups = (projectId: ProjectId) => request<ProjectGroup[]>(api.GET('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } } }));
 export const createProjectGroup = (projectId: ProjectId, name: string) =>
   request<ProjectGroup>(api.POST('/api/v1/projects/{project_id}/groups', { params: { path: { project_id: projectId } }, body: { name } }));

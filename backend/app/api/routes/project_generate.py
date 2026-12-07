@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ._filament_ask import row_tuple, tuple_columns
 from ...services.filament_tuple import FilamentTuple
 from ...auth import require_scope
-from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ProjectOut, ReviewOut
+from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ProjectOut, ReprintPreviewOut, ReviewOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, SlicedVersion, UploadedFile
 from ...services import idempotency, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
@@ -358,6 +358,56 @@ class FromHeldRequest(BaseModel):
 async def create_project_from_held(body: FromHeldRequest, session: AsyncSession = Depends(get_session)) -> dict:
     from ...services import held_projects
     proj = await held_projects.create_from_held(session, [(p.project_id, p.item_id) for p in body.items], body.name)
+    await session.commit()
+    await session.refresh(proj)
+    await project_events.publish("project.created", proj)
+    return await _projects._project_dict(proj, session)
+
+
+class ReprintPick(BaseModel):
+    item_id: ProjectItemId
+    quantity: int = Field(ge=1, le=100000)
+
+
+class ReprintRequest(BaseModel):
+    items: list[ReprintPick] = Field(min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=255)
+
+
+@router.get("/{project_id}/reprint", summary="Preview a reprint of a project", response_model=ReprintPreviewOut,
+            description="For each item: the file, quantity, and the filament, printer model and process profile a reprint would "
+                        "carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when "
+                        "a snapshot exists but does not single out its filament (`source: no_match`) or there is none "
+                        "(`source: item`). `settings_as_printed`: the item's group gets back the printer model, profile, overrides and "
+                        "colour map it printed with (every item of the group has a snapshot and they agree); false = the group's own "
+                        "current settings are copied. Reads only.",
+            responses={404: {"description": "Unknown project"}},
+            dependencies=[Depends(require_scope("projects:read"))])
+async def preview_reprint(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> dict:
+    from ...services import reprint
+    project = await _get_project_or_404(project_id, session)
+    plans = await reprint.plan(session, project)
+    labels = await reprint.model_labels(session, {p.model_uuid for p in plans if p.model_uuid})
+    as_printed = reprint.printed_groups(plans)
+    return {"project_id": project_id, "items": [{
+        "item_id": p.item.id, "file_id": p.item.file_id, "file_name": p.file_name, "quantity": p.item.quantity,
+        "group_id": p.group.id if p.group else None, "group_name": p.group.name if p.group else None,
+        "filament": {"manufacturer": p.ask.manufacturer, "type": p.ask.type, "subtype": p.ask.subtype, "color": p.ask.color},
+        "source": p.source, "job_id": p.job_id, "printer_name": p.printer_name, "model_uuid": p.model_uuid,
+        "model_label": labels.get(p.model_uuid) if p.model_uuid else None, "process_profile": p.process_profile,
+        "settings_as_printed": (p.group.id if p.group else None) in as_printed,
+    } for p in plans]}
+
+
+@router.post("/{project_id}/reprint", status_code=201, summary="Reprint a project", response_model=ProjectOut,
+             description="Creates a new `planning` project with the picked items and quantities, their print groups copied, and "
+                         "each item's filament and printer prefilled from what it printed with (see the preview). The source "
+                         "project is not changed. Edit anything in the Builder, then queue it as usual.",
+             responses={404: {"description": "Unknown project or item"}},
+             dependencies=[Depends(require_scope("projects:write"))])
+async def create_reprint(project_id: ProjectId, body: ReprintRequest, session: AsyncSession = Depends(get_session)) -> dict:
+    from ...services import reprint
+    proj = await reprint.create(session, project_id, [(p.item_id, p.quantity) for p in body.items], body.name)
     await session.commit()
     await session.refresh(proj)
     await project_events.publish("project.created", proj)

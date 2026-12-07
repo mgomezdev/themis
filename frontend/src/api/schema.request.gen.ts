@@ -3135,6 +3135,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/reprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a reprint of a project
+         * @description For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when a snapshot exists but does not single out its filament (`source: no_match`) or there is none (`source: item`). `settings_as_printed`: the item's group gets back the printer model, profile, overrides and colour map it printed with (every item of the group has a snapshot and they agree); false = the group's own current settings are copied. Reads only.
+         */
+        get: operations["preview_reprint_api_v1_projects__project_id__reprint_get"];
+        put?: never;
+        /**
+         * Reprint a project
+         * @description Creates a new `planning` project with the picked items and quantities, their print groups copied, and each item's filament and printer prefilled from what it printed with (see the preview). The source project is not changed. Edit anything in the Builder, then queue it as usual.
+         */
+        post: operations["create_reprint_api_v1_projects__project_id__reprint_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/payments": {
         parameters: {
             query?: never;
@@ -9702,6 +9726,76 @@ export interface components {
         ReorderRequest: {
             /** Positions */
             positions: components["schemas"]["PositionUpdate"][];
+        };
+        /** ReprintFilamentOut */
+        ReprintFilamentOut: {
+            /** Manufacturer */
+            manufacturer: string | null;
+            /** Type */
+            type: string | null;
+            /** Subtype */
+            subtype: string | null;
+            /** Color */
+            color: string | null;
+        };
+        /**
+         * ReprintItemOut
+         * @description One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:
+         *     `snapshot` = what was loaded when it last printed; `no_match` = it has a print record that does not single out its filament
+         *     (the item's own ask); `item` = no print record (the item's own ask).
+         */
+        ReprintItemOut: {
+            /** Item Id */
+            item_id: ProjectItemId;
+            /** File Id */
+            file_id: FileId;
+            /** File Name */
+            file_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Group Id */
+            group_id: GroupId | null;
+            /** Group Name */
+            group_name: string | null;
+            filament: components["schemas"]["ReprintFilamentOut"];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "snapshot" | "no_match" | "item";
+            /** Job Id */
+            job_id: JobId | null;
+            /** Printer Name */
+            printer_name: string | null;
+            /** Model Uuid */
+            model_uuid: string | null;
+            /** Model Label */
+            model_label: string | null;
+            /** Process Profile */
+            process_profile: string | null;
+            /** Settings As Printed */
+            settings_as_printed: boolean;
+        };
+        /** ReprintPick */
+        ReprintPick: {
+            /** Item Id */
+            item_id: ProjectItemId;
+            /** Quantity */
+            quantity: number;
+        };
+        /** ReprintPreviewOut */
+        ReprintPreviewOut: {
+            /** Project Id */
+            project_id: ProjectId;
+            /** Items */
+            items: components["schemas"]["ReprintItemOut"][];
+        };
+        /** ReprintRequest */
+        ReprintRequest: {
+            /** Items */
+            items: components["schemas"]["ReprintPick"][];
+            /** Name */
+            name?: string | null;
         };
         /** ResolveBody */
         ResolveBody: {
@@ -18139,6 +18233,86 @@ export interface operations {
             };
             /** @description An item has nothing held */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_reprint_api_v1_projects__project_id__reprint_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: ProjectId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReprintPreviewOut"];
+                };
+            };
+            /** @description Unknown project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reprint_api_v1_projects__project_id__reprint_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: ProjectId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReprintRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unknown project or item */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
