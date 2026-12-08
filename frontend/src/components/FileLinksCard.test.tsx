@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { FileLinksCard } from './FileLinksCard';
 import { stubFetch, Reply } from '../test/fetchStub';
 import type { FileId } from '../api/ids';
@@ -87,6 +87,27 @@ describe('FileLinksCard', () => {
     stubFetch({ 'GET /api/v1/files/1/links': { prints: [], printed_by: [], completed_jobs: 0 } });
     render(<FileLinksCard file={MODEL} />);
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByTestId('file-links')).toBeNull());
+    await act(async () => {});                                               // let the load settle before asserting absence
+    await act(async () => {});
+    expect(screen.queryByTestId('file-links')).toBeNull();
+    expect(screen.queryByText('Printed by')).toBeNull();
+  });
+
+  it('keeps showing the links when the suggestions cannot be read', async () => {
+    stubFetch({
+      'GET /api/v1/files/7/links': links([{ file_id: 1, filename: 'Benchy.stl' }], 1),
+      'GET /api/v1/files/7/link-suggestions': new Reply(500, { detail: 'store error' }),
+      'GET /api/v1/files?kind=models': [lib(2, 'Cube.stl')],
+      'PUT /api/v1/files/7/links': links([{ file_id: 1, filename: 'Benchy.stl' }, { file_id: 2, filename: 'Cube.stl' }], 1),
+    });
+    render(<FileLinksCard file={GCODE} />);
+
+    expect(await screen.findByRole('button', { name: 'Unlink Benchy.stl' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Link another model' }), { target: { value: '2' } });
+
+    expect(await screen.findByRole('button', { name: 'Unlink Cube.stl' })).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByRole('alert')).toBeNull();                          // the save went through: no "could not save"
   });
 });

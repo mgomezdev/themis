@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..enums import JobStatus
 from ..ids import FileId
 from ..models import FileLink, Job, UploadedFile
-from .library_scanner import is_presliced_name
+from .library_scanner import is_presliced_name, presliced_suffix
 from .library_store import get_library_store, with_local_path
 from .providers.slicing import get_format_provider
 
@@ -49,7 +49,8 @@ async def _completed(session: AsyncSession, file_ids: list[FileId]) -> dict[int,
 
 async def links_of(session: AsyncSession, file: UploadedFile) -> dict[str, Any]:
     """A pre-sliced file: the models it `prints` and its own completed jobs. A model file: the pre-sliced files `printed_by`
-    it with each one's completed jobs, and `completed_jobs` = its own plus theirs (what print tracking counts for it)."""
+    it with each one's completed jobs, and `completed_jobs` = its own plus theirs (what print tracking counts for it).
+    A link is per file, not per plate: every completed job of a linked multi-plate file counts, whichever plate it ran."""
     if is_presliced_name(file.original_filename):
         rows = (await session.execute(select(UploadedFile.id, UploadedFile.original_filename)
                                       .join(FileLink, FileLink.model_file_id == UploadedFile.id)
@@ -108,7 +109,7 @@ async def suggestions(session: AsyncSession, file: UploadedFile) -> list[dict[st
     models = [(i, n) for i, n in (await session.execute(select(UploadedFile.id, UploadedFile.original_filename)
                                                         .where(UploadedFile.missing.is_(False)))).all()
               if i not in linked and i != file.id and not is_presliced_name(n)]
-    own = re.sub(r"\.gcode(\.3mf)?$", "", file.original_filename, flags=re.I)
+    own = file.original_filename[:-len(presliced_suffix(file.original_filename))]
     out: list[dict[str, Any]] = []
     for i, n in sorted(models, key=lambda m: (-len(_words(m[1])), m[1])):
         if any(_stem_matches(n, lb) for lb in labels):

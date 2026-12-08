@@ -16,26 +16,25 @@ export function FileLinksCard({ file }: { file: Pick<LibraryFile, 'id' | 'kind'>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (id: FileId) => {
-    const [l, s] = await Promise.all([getFileLinks(id), presliced ? getFileLinkSuggestions(id) : Promise.resolve([])]);
-    return { l, s };
-  }, [presliced]);
+  // Suggestions are best effort: a failure to read the file's plates never hides the links themselves.
+  const suggest = useCallback((id: FileId) => (presliced ? getFileLinkSuggestions(id).catch(() => []) : Promise.resolve([])), [presliced]);
 
   useEffect(() => {
     let live = true;
     setLinks(null);
-    load(file.id).then(({ l, s }) => { if (live) { setLinks(l); setSuggested(s); } })
+    getFileLinks(file.id).then(l => live && setLinks(l))
       .catch(e => live && setError(e instanceof Error ? e.message : 'Could not load links'));
+    void suggest(file.id).then(s => live && setSuggested(s));
     if (presliced) getFiles({ kind: 'models' }).then(m => live && setModels(m)).catch(() => {});
     return () => { live = false; };
-  }, [file.id, presliced, load]);
+  }, [file.id, presliced, suggest]);
 
   async function save(ids: number[]) {
     setBusy(true);
     setError(null);
     try {
       setLinks(await setFileLinks(file.id, ids));
-      setSuggested(await getFileLinkSuggestions(file.id));
+      setSuggested(await suggest(file.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save links');
     } finally {
@@ -83,7 +82,7 @@ export function FileLinksCard({ file }: { file: Pick<LibraryFile, 'id' | 'kind'>
       </> : <>
         <div className="row between">
           <span className="small fw-500">Printed by</span>
-          <span className="tiny muted">{plural(links.completed_jobs, 'completed job')} in all</span>
+          <span className="tiny muted" title="Every completed job of a linked file counts, whichever plate it ran">{plural(links.completed_jobs, 'completed job')} in all</span>
         </div>
         {links.printed_by.map(p => (
           <div key={p.file_id} className="row between">

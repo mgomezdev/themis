@@ -93,3 +93,51 @@ async def test_suggestions_come_from_plate_object_labels_and_the_file_name(clien
 
     assert [(s["file_id"], s["reason"]) for s in out] == [(hull, "object"), (benchy, "object"), (gear, "filename")]
     assert (await client.get(f"/api/v1/files/{hull}/link-suggestions")).json() == []
+
+
+def _gcode_3mf(*plates: bytes) -> bytes:
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, body in enumerate(plates, start=1):
+            z.writestr(f"Metadata/plate_{n}.gcode", body)
+    return buf.getvalue()
+
+
+async def test_suggestions_read_every_plate_of_a_sliced_archive(client, lib, session_factory):
+    from app.models import UploadedFile
+    archive = await _upload(client, "batch.gcode.3mf", _gcode_3mf(
+        b"EXCLUDE_OBJECT_DEFINE NAME=Gear_id_0_copy_0 CENTER=1,1 POLYGON=[[0,0],[2,0],[2,2],[0,2]]\n",
+        b"EXCLUDE_OBJECT_DEFINE NAME=Knob_id_0_copy_0 CENTER=1,1 POLYGON=[[0,0],[2,0],[2,2],[0,2]]\n"))
+    async with session_factory() as s:                     # two plates, whatever the upload's own plate scan found
+        (await s.get(UploadedFile, archive)).plates = [{"plate_number": 1}, {"plate_number": 2}]
+        await s.commit()
+    gear = await _upload(client, "Gear.stl", b"solid gear\nendsolid\n")
+    knob = await _upload(client, "Knob.stl", b"solid knob\nendsolid\n")
+
+    out = (await client.get(f"/api/v1/files/{archive}/link-suggestions")).json()
+
+    assert sorted(s["file_id"] for s in out) == sorted([gear, knob])
+
+
+async def test_models_missing_on_disk_are_not_suggested_and_a_missing_artifact_suggests_by_name(client, lib, session_factory):
+    from app.models import UploadedFile
+    gcode = await _upload(client, "Gear_v2.gcode", GCODE)
+    gear = await _upload(client, "Gear.stl", b"solid gear\nendsolid\n")
+    hull = await _upload(client, "Benchy_Hull.stl", b"solid hull\nendsolid\n")
+    async with session_factory() as s:
+        (await s.get(UploadedFile, hull)).missing = True
+        await s.commit()
+    assert [s["file_id"] for s in (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()] == [gear]
+
+    for p in lib.rglob("Gear_v2.gcode"):
+        p.unlink()                                          # the G-code itself gone from disk: no labels, name still works
+    out = (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()
+
+    assert [(s["file_id"], s["reason"]) for s in out] == [(gear, "filename")]
+
+
+@pytest.mark.parametrize("method,path", [("GET", "links"), ("PUT", "links"), ("GET", "link-suggestions")])
+async def test_an_unknown_file_is_404(client, lib, method, path):
+    r = await client.request(method, f"/api/v1/files/99999/{path}", json={"model_file_ids": []} if method == "PUT" else None)
+    assert r.status_code == 404
