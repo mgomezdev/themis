@@ -7832,6 +7832,32 @@
         }
       }
     },
+    "/api/v1/projects/held-parts": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Held parts across all projects (BIZ-353)",
+        "description": "Every project item with parts held for review (failed on too many printers), from every project, oldest project first. Pick any mix and send them to `POST /projects/from-held`. Reads only. Declared before `/{project_id}` so the literal path wins.",
+        "operationId": "list_held_parts_api_v1_projects_held_parts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HeldPartOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Held Parts Api V1 Projects Held Parts Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}": {
       "get": {
         "tags": [
@@ -18779,6 +18805,72 @@
           "quantity"
         ],
         "title": "HeldPart"
+      },
+      "HeldPartOut": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id",
+            "x-id-kind": "project"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id",
+            "x-id-kind": "project-item"
+          },
+          "file_id": {
+            "type": "integer",
+            "title": "File Id",
+            "x-id-kind": "file"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "quantity_held": {
+            "type": "integer",
+            "title": "Quantity Held"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "customer",
+          "item_id",
+          "file_id",
+          "file_name",
+          "quantity_held",
+          "group_name"
+        ],
+        "title": "HeldPartOut",
+        "description": "One project item with parts held for review (`GET /projects/held-parts`)."
       },
       "HeldPick": {
         "properties": {

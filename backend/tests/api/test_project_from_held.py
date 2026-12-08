@@ -125,3 +125,24 @@ async def test_held_parts_released_since_this_request_read_them_are_refused(
         with pytest.raises(HTTPException) as err:
             await create_from_held(stale, [(pid, item)], None)
         assert (err.value.status_code, err.value.detail) == (409, f"Item {item}'s held parts changed; reload and try again")
+
+
+async def test_held_parts_of_every_project_are_listed_once_and_released_ones_drop_off(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    p1, i1, *_ = await _held(client, upload_3mf, create_printer, session_factory, tmp_path)
+    p2, i2, *_ = await _held(client, upload_3mf, create_printer, session_factory, tmp_path, qty=3)
+    await client.patch(f"/api/v1/projects/{p2}", json={"customer": "ACME", "order_type": "customer"})
+    fid = await upload_3mf(filename="clean.stl", data=b"solid clean\nendsolid\n")
+    await client.post(f"/api/v1/projects/{p2}/items", json={"file_id": fid, "quantity": 2})   # nothing held: not listed
+
+    r = await client.get("/api/v1/projects/held-parts")
+
+    assert r.status_code == 200, r.text
+    assert [(h["project_id"], h["item_id"], h["file_name"], h["quantity_held"], h["customer"]) for h in r.json()] == [
+        (p1, i1, "part.stl", 1, None), (p2, i2, "part.stl", 1, "ACME")]
+    assert r.json()[0]["project_name"] == "Results" and r.json()[0]["group_name"] == "Default Group"
+
+    new = await client.post("/api/v1/projects/from-held", json={"items": [{"project_id": p1, "item_id": i1},
+                                                                          {"project_id": p2, "item_id": i2}]})
+    assert new.status_code == 201, new.text
+    assert (await client.get("/api/v1/projects/held-parts")).json() == []       # moved parts are no longer held anywhere

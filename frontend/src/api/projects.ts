@@ -86,6 +86,10 @@ export const resolveHeldParts = (projectId: ProjectId, itemId: ProjectItemId, ac
 export const createProjectFromHeld = (items: { project_id: ProjectId; item_id: ProjectItemId }[], name?: string | null) =>
   request<Schemas['ProjectOut']>(api.POST('/api/v1/projects/from-held', { body: { items, name: name || null } }));
 
+/** BIZ-353: every project item with parts held for review, across all projects. */
+export type HeldPart = Schemas['HeldPartOut'];
+export const listHeldParts = () => request<HeldPart[]>(api.GET('/api/v1/projects/held-parts'));
+
 /** A reprint preview row: what reprinting one item would carry (`source`: `snapshot` = what it printed with, `item` = its own ask). */
 export type ReprintItem = Schemas['ReprintItemOut'];
 

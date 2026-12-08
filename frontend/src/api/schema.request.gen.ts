@@ -2822,6 +2822,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/held-parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Held parts across all projects (BIZ-353)
+         * @description Every project item with parts held for review (failed on too many printers), from every project, oldest project first. Pick any mix and send them to `POST /projects/from-held`. Reads only. Declared before `/{project_id}` so the literal path wins.
+         */
+        get: operations["list_held_parts_api_v1_projects_held_parts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -6284,6 +6304,28 @@ export interface components {
             project_item_id: ProjectItemId;
             /** Quantity */
             quantity: number;
+        };
+        /**
+         * HeldPartOut
+         * @description One project item with parts held for review (`GET /projects/held-parts`).
+         */
+        HeldPartOut: {
+            /** Project Id */
+            project_id: ProjectId;
+            /** Project Name */
+            project_name: string;
+            /** Customer */
+            customer: string | null;
+            /** Item Id */
+            item_id: ProjectItemId;
+            /** File Id */
+            file_id: FileId;
+            /** File Name */
+            file_name: string;
+            /** Quantity Held */
+            quantity_held: number;
+            /** Group Name */
+            group_name: string | null;
         };
         /** HeldPick */
         HeldPick: {
@@ -17180,6 +17222,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_held_parts_api_v1_projects_held_parts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldPartOut"][];
+                };
             };
         };
     };

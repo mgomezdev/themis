@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ._filament_ask import AskFields, ask_out
 from ..schemas.common import DeletedOut
 from ..schemas.literals import ItemKind, OrderType, PackRule
-from ..schemas.projects import ProjectJobOut, ProjectOut
+from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Customer, Job, PROJECT_STAGES, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
@@ -574,6 +574,16 @@ async def create_project(
     if idempotency_key:
         await _remember(factory, scope, idempotency_key, response.status_code, result)
     return result
+
+
+@router.get("/held-parts", summary="Held parts across all projects (BIZ-353)", response_model=list[HeldPartOut],
+            description="Every project item with parts held for review (failed on too many printers), from every project, "
+                        "oldest project first. Pick any mix and send them to `POST /projects/from-held`. Reads only. Declared "
+                        "before `/{project_id}` so the literal path wins.",
+            dependencies=[Depends(require_scope("projects:read"))])
+async def list_held_parts(session: AsyncSession = Depends(get_session)) -> list[dict]:
+    from ...services import held_projects
+    return await held_projects.list_held(session)
 
 
 @router.get(

@@ -222,6 +222,18 @@ class FailureOut(ApiModel):
     snapshot: bool              # BIZ-404: the job's closeout saved a plate snapshot (GET /jobs/{job_id}/closeout/snapshot)
 
 
+class HeldPartOut(ApiModel):
+    """One project item with parts held for review (`GET /projects/held-parts`)."""
+    project_id: ProjectId
+    project_name: str
+    customer: str | None
+    item_id: ProjectItemId
+    file_id: FileId
+    file_name: str
+    quantity_held: int
+    group_name: str | None
+
+
 class HeldResolvedOut(ApiModel):
     requeued_job_ids: list[JobId]
 
