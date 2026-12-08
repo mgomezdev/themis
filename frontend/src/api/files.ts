@@ -33,6 +33,18 @@ export const getFileEligibility = (id: FileId) => request<FileEligibility>(api.G
 export const setFileEligibility = (id: FileId, modelUuids: string[]) =>
   request<FileEligibility>(api.PUT('/api/v1/files/{file_id}/eligibility', { params: { path: { file_id: id } }, body: { model_uuids: modelUuids } }));
 
+export type FileLinks = Schemas['FileLinksOut'];
+export type FileLinkSuggestion = Schemas['FileLinkSuggestionOut'];
+
+/** BIZ-392: the models a pre-sliced file prints, or the pre-sliced files that print a model, with completed-job counts. */
+export const getFileLinks = (id: FileId) =>
+  request<FileLinks>(api.GET('/api/v1/files/{file_id}/links', { params: { path: { file_id: id } } }));
+/** Replace the models a pre-sliced file prints. */
+export const setFileLinks = (id: FileId, modelFileIds: number[]) =>
+  request<FileLinks>(api.PUT('/api/v1/files/{file_id}/links', { params: { path: { file_id: id } }, body: { model_file_ids: modelFileIds } }));
+export const getFileLinkSuggestions = (id: FileId) =>
+  request<FileLinkSuggestion[]>(api.GET('/api/v1/files/{file_id}/link-suggestions', { params: { path: { file_id: id } } }));
+
 export async function uploadLibraryFile(file: File, folder?: string, eligibleModelUuids: string[] = []): Promise<LibraryFile> {
   const body = new FormData();
   body.append('file', file);

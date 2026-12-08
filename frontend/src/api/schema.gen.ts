@@ -1507,6 +1507,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{file_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models a pre-sliced file prints, or pre-sliced files that print a model
+         * @description BIZ-392. Either side of a link: a .gcode / .gcode.3mf lists the models it `prints`; a model lists the pre-sliced files
+         *     `printed_by` it. `completed_jobs` counts completed jobs (one per plate printed), a model's including its linked files'.
+         */
+        get: operations["get_links_api_v1_files__file_id__links_get"];
+        /**
+         * Set the library models a pre-sliced file prints
+         * @description Replace the whole set; an empty list unlinks every model.
+         */
+        put: operations["put_links_api_v1_files__file_id__links_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/link-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library models a pre-sliced file seems to print
+         * @description Unlinked library models whose name starts a plate object label (`object`) or the file's own name (`filename`).
+         */
+        get: operations["get_link_suggestions_api_v1_files__file_id__link_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/folders": {
         parameters: {
             query?: never;
@@ -5747,6 +5792,42 @@ export interface components {
             known: boolean;
             /** Model Uuids */
             model_uuids: string[];
+        };
+        /** FileLinkOut */
+        FileLinkOut: {
+            /** File Id */
+            file_id: number;
+            /** Filename */
+            filename: string;
+            /** Completed Jobs */
+            completed_jobs: number;
+        };
+        /** FileLinkSuggestionOut */
+        FileLinkSuggestionOut: {
+            /** File Id */
+            file_id: number;
+            /** Filename */
+            filename: string;
+            /** Reason */
+            reason: string;
+        };
+        /** FileLinksBody */
+        FileLinksBody: {
+            /** Model File Ids */
+            model_file_ids: number[];
+        };
+        /**
+         * FileLinksOut
+         * @description BIZ-392. A pre-sliced file: the library models it `prints`, and its own `completed_jobs`. A model file: the pre-sliced
+         *     files `printed_by` it, each with its completed jobs, and `completed_jobs` = its own plus theirs.
+         */
+        FileLinksOut: {
+            /** Prints */
+            prints: components["schemas"]["FileLinkOut"][];
+            /** Printed By */
+            printed_by: components["schemas"]["FileLinkOut"][];
+            /** Completed Jobs */
+            completed_jobs: number;
         };
         /** FilePatch */
         FilePatch: {
@@ -14521,6 +14602,122 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_links_api_v1_files__file_id__links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLinksOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_links_api_v1_files__file_id__links_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileLinksBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLinksOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a pre-sliced file, or a listed file is missing or not a model */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_link_suggestions_api_v1_files__file_id__link_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLinkSuggestionOut"][];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
