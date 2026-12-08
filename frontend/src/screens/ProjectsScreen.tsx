@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { Empty, Progress } from '../components/ui';
+import { HeldPartsCard } from '../components/HeldPartsCard';
 import { useProjects, deleteProject, generateProject, type Project } from '../api/projects';
 import { fmtDate as formatDate } from '../data/helpers';
 import type { ProjectId } from '../api/ids';
@@ -187,6 +188,7 @@ export function ProjectsScreen() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <HeldPartsCard onCreated={refetch} />
       {/* Filter tabs */}
       <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
         {(['all', 'pending', 'active', 'completed'] as Filter[]).map(f => (
