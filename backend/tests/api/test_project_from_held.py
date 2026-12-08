@@ -140,7 +140,7 @@ async def test_held_parts_of_every_project_are_listed_once_and_released_ones_dro
     assert r.status_code == 200, r.text
     assert [(h["project_id"], h["item_id"], h["file_name"], h["quantity_held"], h["customer"]) for h in r.json()] == [
         (p1, i1, "part.stl", 1, None), (p2, i2, "part.stl", 1, "ACME")]
-    assert r.json()[0]["project_name"] == "Results" and r.json()[0]["group_name"] == "Default Group"
+    assert [(h["project_name"], h["group_name"]) for h in r.json()] == [("Results", "Default Group")] * 2
 
     new = await client.post("/api/v1/projects/from-held", json={"items": [{"project_id": p1, "item_id": i1},
                                                                           {"project_id": p2, "item_id": i2}]})

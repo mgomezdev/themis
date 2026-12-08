@@ -40,6 +40,11 @@ export function HeldPartsCard({ onCreated }: { onCreated?: () => void }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
+      // a part may have been released elsewhere since the list loaded: show what is held now
+      listHeldParts().then(now => {
+        setHeld(now);
+        setPicked(prev => new Set([...prev].filter(k => now.some(h => key(h) === k))));
+      }).catch(() => {});
     }
   }
 
@@ -56,7 +61,7 @@ export function HeldPartsCard({ onCreated }: { onCreated?: () => void }) {
             {rows.map(h => (
               <div key={key(h)} className="row gap-2 small" data-testid={`held-${h.project_id}-${h.item_id}`}>
                 <input type="checkbox" id={`held-pick-${key(h)}`} checked={picked.has(key(h))} disabled={busy}
-                       aria-label={`Pick ${h.file_name} from ${h.project_name}`} onChange={e => toggle(h, e.target.checked)} />
+                       aria-label={`Pick ${h.file_name} × ${h.quantity_held} from ${h.project_name}`} onChange={e => toggle(h, e.target.checked)} />
                 <label htmlFor={`held-pick-${key(h)}`} className="grow" style={{ cursor: 'pointer' }}>
                   {h.file_name} × {h.quantity_held}
                 </label>

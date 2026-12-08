@@ -23,11 +23,13 @@ function open(routes: Record<string, unknown>) {
 }
 
 describe('HeldPartsCard', () => {
-  it('lists held parts from every project and is hidden when nothing is held', async () => {
+  it('lists held parts from every project, with the customer only where there is one', async () => {
     open({});
     expect(await screen.findByTestId('held-3-30')).toBeTruthy();
     expect(screen.getByText('Bracket.stl × 2')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Lids' }).getAttribute('href')).toBe('/projects/4');
+    expect(screen.getByTestId('held-3-30').textContent).toContain('ACME');
+    expect(screen.getByTestId('held-4-40').querySelector('.pill')).toBeNull();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New project from picked parts' }).disabled).toBe(true);
   });
 
@@ -40,8 +42,8 @@ describe('HeldPartsCard', () => {
   it('turns parts picked across projects into one new project and opens it in the Builder', async () => {
     const api = open({ 'POST /api/v1/projects/from-held': { id: 12, name: 'x' } });
     await screen.findByTestId('held-3-30');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick Bracket.stl from ACME brackets' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick Lid.stl from Lids' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick Bracket.stl × 2 from ACME brackets' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick Lid.stl × 1 from Lids' }));
     expect(screen.getByPlaceholderText('Held parts from 2 projects')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Name of the new project' }), { target: { value: ' Fix batch ' } });
     fireEvent.click(screen.getByRole('button', { name: 'New project from 3 parts' }));
@@ -51,12 +53,16 @@ describe('HeldPartsCard', () => {
     expect(await screen.findByText('Builder')).toBeTruthy();
   });
 
-  it('shows a refusal as an alert and stays put', async () => {
-    open({ 'POST /api/v1/projects/from-held': new Reply(409, { detail: 'Item 30 has nothing held' }) });
+  it('shows a refusal as an alert, stays put and reloads what is still held', async () => {
+    let calls = 0;
+    open({ 'GET /api/v1/projects/held-parts': () => (++calls === 1 ? [A, B] : [B]),
+           'POST /api/v1/projects/from-held': new Reply(409, { detail: 'Item 30 has nothing held' }) });
     await screen.findByTestId('held-3-30');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick Bracket.stl from ACME brackets' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick Bracket.stl × 2 from ACME brackets' }));
     fireEvent.click(screen.getByRole('button', { name: 'New project from 2 parts' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/nothing held/);
     expect(screen.queryByText('Builder')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('held-3-30')).toBeNull());     // the stale row is gone
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New project from picked parts' }).disabled).toBe(true);
   });
 });
