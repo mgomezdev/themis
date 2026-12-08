@@ -4267,6 +4267,152 @@
         }
       }
     },
+    "/api/v1/files/{file_id}/links": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Models a pre-sliced file prints, or pre-sliced files that print a model",
+        "description": "BIZ-392. Either side of a link: a .gcode / .gcode.3mf lists the models it `prints`; a model lists the pre-sliced files\n`printed_by` it. `completed_jobs` counts completed jobs (one per plate printed), a model's including its linked files'.",
+        "operationId": "get_links_api_v1_files__file_id__links_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileLinksOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Set the library models a pre-sliced file prints",
+        "description": "Replace the whole set; an empty list unlinks every model.",
+        "operationId": "put_links_api_v1_files__file_id__links_put",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileLinksBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileLinksOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Not a pre-sliced file, or a listed file is missing or not a model"
+          }
+        }
+      }
+    },
+    "/api/v1/files/{file_id}/link-suggestions": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Library models a pre-sliced file seems to print",
+        "description": "Unlinked library models whose name starts a plate object label (`object`) or the file's own name (`filename`).",
+        "operationId": "get_link_suggestions_api_v1_files__file_id__link_suggestions_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileLinkSuggestionOut"
+                  },
+                  "title": "Response Get Link Suggestions Api V1 Files  File Id  Link Suggestions Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/folders": {
       "post": {
         "tags": [
@@ -16922,6 +17068,98 @@
           "model_uuids"
         ],
         "title": "FileEligibilitySummaryOut"
+      },
+      "FileLinkOut": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "completed_jobs": {
+            "type": "integer",
+            "title": "Completed Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "filename",
+          "completed_jobs"
+        ],
+        "title": "FileLinkOut"
+      },
+      "FileLinkSuggestionOut": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "filename",
+          "reason"
+        ],
+        "title": "FileLinkSuggestionOut"
+      },
+      "FileLinksBody": {
+        "properties": {
+          "model_file_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Model File Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_file_ids"
+        ],
+        "title": "FileLinksBody"
+      },
+      "FileLinksOut": {
+        "properties": {
+          "prints": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkOut"
+            },
+            "type": "array",
+            "title": "Prints"
+          },
+          "printed_by": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkOut"
+            },
+            "type": "array",
+            "title": "Printed By"
+          },
+          "completed_jobs": {
+            "type": "integer",
+            "title": "Completed Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prints",
+          "printed_by",
+          "completed_jobs"
+        ],
+        "title": "FileLinksOut",
+        "description": "BIZ-392. A pre-sliced file: the library models it `prints`, and its own `completed_jobs`. A model file: the pre-sliced\nfiles `printed_by` it, each with its completed jobs, and `completed_jobs` = its own plus theirs."
       },
       "FilePatch": {
         "properties": {

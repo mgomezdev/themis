@@ -25,7 +25,7 @@ from ...models import UploadedFile, Tag, FileTag, Job, Printer, ProjectItem, Sli
 from ...services.library_scanner import (
     LibraryScanner, file_kind, folder_of, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
-from ...services import gcode_eligibility, model_targets, slice_cache, slicer_profiles
+from ...services import file_links, gcode_eligibility, model_targets, slice_cache, slicer_profiles
 from ...services.artifact_store import (
     ArtifactError, ArtifactExists, ArtifactNotFound, ArtifactStore, InvalidArtifactKey, PART_SUFFIX, validate_key,
 )
@@ -38,7 +38,7 @@ from ...services.providers.slicing import slicing_provider_for
 from ...ids import FileId, TagId
 from ..schemas.jobs import SettingTranslationOut
 from ..schemas.files import (
-    EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
+    EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FileLinkSuggestionOut, FileLinksOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
     FolderPathOut, LibraryFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
 )
 
@@ -407,6 +407,48 @@ async def put_eligibility(file_id: FileId, body: EligibilityBody, session: Async
     await session.commit()
     queue_engine.wake()
     return await gcode_eligibility.eligibility_of(session, file_id)
+
+
+class FileLinksBody(BaseModel):
+    model_file_ids: list[int]
+
+
+async def _file_or_404(session: AsyncSession, file_id: FileId) -> UploadedFile:
+    record = await session.get(UploadedFile, file_id)
+    if record is None:
+        raise HTTPException(404, f"File {file_id} not found")
+    return record
+
+
+@router.get("/{file_id}/links", summary="Models a pre-sliced file prints, or pre-sliced files that print a model",
+            response_model=FileLinksOut, responses={404: {"description": "File not found"}},
+            dependencies=[Depends(require_scope("files:read"))])
+async def get_links(file_id: FileId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-392. Either side of a link: a .gcode / .gcode.3mf lists the models it `prints`; a model lists the pre-sliced files
+    `printed_by` it. `completed_jobs` counts completed jobs (one per plate printed), a model's including its linked files'."""
+    return await file_links.links_of(session, await _file_or_404(session, file_id))
+
+
+@router.put("/{file_id}/links", summary="Set the library models a pre-sliced file prints", response_model=FileLinksOut,
+            responses={404: {"description": "File not found"},
+                       422: {"description": "Not a pre-sliced file, or a listed file is missing or not a model"}},
+            dependencies=[Depends(require_scope("files:write"))])
+async def put_links(file_id: FileId, body: FileLinksBody, session: AsyncSession = Depends(get_session)) -> dict:
+    """Replace the whole set; an empty list unlinks every model."""
+    record = await _file_or_404(session, file_id)
+    try:
+        await file_links.set_links(session, record, body.model_file_ids)
+    except file_links.LinkError as e:
+        raise HTTPException(422, str(e))
+    return await file_links.links_of(session, record)
+
+
+@router.get("/{file_id}/link-suggestions", summary="Library models a pre-sliced file seems to print",
+            response_model=list[FileLinkSuggestionOut], responses={404: {"description": "File not found"}},
+            dependencies=[Depends(require_scope("files:read"))])
+async def get_link_suggestions(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """Unlinked library models whose name starts a plate object label (`object`) or the file's own name (`filename`)."""
+    return await file_links.suggestions(session, await _file_or_404(session, file_id))
 
 
 # ---------- folders ----------

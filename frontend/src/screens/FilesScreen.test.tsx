@@ -20,6 +20,8 @@ beforeEach(() => {
       { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
     if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(
       { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
+    if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+    if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
     if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(FILES), { status: 200 }));
     return Promise.resolve(new Response('[]', { status: 200 }));
   }));
@@ -52,6 +54,8 @@ describe('FilesScreen', () => {
         { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(
         { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
+      if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+      if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(TWO), { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     });
@@ -89,6 +93,8 @@ describe('FilesScreen', () => {
         { status: 200 }));
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(
         { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
+      if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+      if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(ONE), { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     }));
@@ -116,6 +122,8 @@ describe('FilesScreen', () => {
     if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+      if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 })); // no files anywhere
       return Promise.resolve(new Response('[]', { status: 200 }));
     });
@@ -152,6 +160,8 @@ describe('FilesScreen', () => {
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
       if (url.startsWith('/api/v1/files/folders')) return Promise.resolve(new Response(
         JSON.stringify({ path: '/Customers/Sub' }), { status: 201 }));
+      if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+      if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     });
@@ -188,6 +198,8 @@ describe('FilesScreen', () => {
     if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
+      if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+      if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     }));

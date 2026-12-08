@@ -161,3 +161,23 @@ class EmbeddedSettingOut(ApiModel):
     label: str
     value: str
     carried: bool
+
+
+class FileLinkOut(ApiModel):
+    file_id: int
+    filename: str
+    completed_jobs: int
+
+
+class FileLinksOut(ApiModel):
+    """BIZ-392. A pre-sliced file: the library models it `prints`, and its own `completed_jobs`. A model file: the pre-sliced
+    files `printed_by` it, each with its completed jobs, and `completed_jobs` = its own plus theirs."""
+    prints: list[FileLinkOut]
+    printed_by: list[FileLinkOut]
+    completed_jobs: int
+
+
+class FileLinkSuggestionOut(ApiModel):
+    file_id: int
+    filename: str
+    reason: str      # object: a plate object label starts with the model's name | filename: the file's own name does

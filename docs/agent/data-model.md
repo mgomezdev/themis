@@ -28,6 +28,7 @@ sliced_versions     (file_id CASCADE → uploaded_files, source_file_id SET NULL
 plugin_configs      (plugin_id PK; enabled, settings, secrets, state JSON; v034)   — no FKs
 printer_models      (id UUID PK; unique (plugin_id, manufacturer_id, model_id); v043 — see its own section)
 file_machine_eligibility (file_id CASCADE → uploaded_files, model_uuid → printer_models; unique pair; v044 — see its own section)
+file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; unique pair; v091 — BIZ-392: a person's link from a pre-sliced file to a model it prints, not a slice-cache row)
 capability_selections (capability PK → plugin_id NULL, explicit; v040, replaced extension_slots)
 plugin_schema_versions (plugin_id, version PK; plugin-owned migrations; v034)
 inventory_config    (id=1 singleton; deduct_on_complete, low_stock_default_g, low_stock_overrides, low_stock_alerted; v035)

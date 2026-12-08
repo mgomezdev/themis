@@ -35,6 +35,8 @@ function stub(extra: Handler = () => undefined) {
     if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(
       { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
     if (url.startsWith('/api/v1/files/1/sliced-versions')) return Promise.resolve(new Response(JSON.stringify(VERSIONS), { status: 200 }));
+    if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
+    if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
     if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify([MODEL, CACHED]), { status: 200 }));
     return Promise.resolve(new Response('[]', { status: 200 }));
   });

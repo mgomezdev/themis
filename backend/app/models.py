@@ -152,6 +152,18 @@ class FileMachineEligibility(Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")
 
 
+class FileLink(Base):
+    """A person's link (BIZ-392) from a pre-sliced library file to a library model file it prints. Not a slice-cache entry:
+    `sliced_versions` is Themis's own slices only, which the cache may reuse."""
+    __tablename__ = "file_links"
+    __table_args__ = (UniqueConstraint("sliced_file_id", "model_file_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sliced_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"))
+    model_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[str] = mapped_column(String(40))
+
+
 class UploadedFile(Base):
     __tablename__ = "uploaded_files"
 
