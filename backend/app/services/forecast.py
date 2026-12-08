@@ -8,8 +8,9 @@ waits for `not_before` and for the printer's next available time (outside its sc
 is switched off by hand or paused by Themis); a print may run past the window's end, as on the printer. Length is the
 job's estimate, else PLACEHOLDER marked `estimated`; a running job's length is the printer's reported remaining time
 (else its whole estimate). A candidate must also fit the job: its bed holds the plate (`bed_requirement`) and its loaded
-filament matches (`filament_matching`, inventory conflicts read once per printer). BIZ-402 priority timeblocks reordering
-long jobs are left to the queue."""
+filament matches (`filament_matching`, inventory conflicts read once per printer). Inside a BIZ-402 priority timeblock, a
+printer about to start a short job starts instead the first later long job (in queue order) that it can take then, as the
+claim does; the short job is placed again after it."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -21,8 +22,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..enums import JobStatus
-from ..models import AvailabilitySchedule, Job, JobPrinterConfig, Printer, Project, UploadedFile
-from . import bed_requirement, filament_matching, planned_printer, schedules
+from ..models import AvailabilitySchedule, Job, JobPrinterConfig, Printer, Project, Timeblock, UploadedFile
+from . import bed_requirement, filament_matching, planned_printer, schedules, timeblocks
 from .printer_identity import dormant_reason
 from .queue import preference
 
@@ -132,38 +133,87 @@ async def build(session: AsyncSession, now: datetime, live: Callable[[int], dict
             memo[ckey] = await filament_matching.conflicts_for(list(p.loaded_filaments or []))
         return filament_matching.evaluate_for_printer(c, p, memo[ckey]).eligible
 
-    for j in waiting:
+    async def candidates_of(j: Job) -> list[_Lane] | str:
+        """The lanes `j` may go to, or why it can go nowhere."""
         if j.status == JobStatus.SLICED and j.assigned_printer_id is not None:
-            candidates = [lanes[j.assigned_printer_id]] if j.assigned_printer_id in lanes else []
+            found = [lanes[j.assigned_printer_id]] if j.assigned_printer_id in lanes else []
         elif j.planned_printer_id in lanes and await planned_printer.holds(session, j, is_dead, memo):
-            candidates = [lanes[j.planned_printer_id]]
+            found = [lanes[j.planned_printer_id]]
         else:
             allowed = [c for c in configs.get(j.id, []) if not c.slice_failed and c.printer_id in lanes
                        and not lanes[c.printer_id].never and preference.allowed(j.printer_preference, lanes[c.printer_id].printer)]
-            candidates = [lanes[c.printer_id] for c in allowed if await fits(j, c, lanes[c.printer_id].printer)]
-            if allowed and not candidates:
-                unplaced.append({"job_id": j.id, "name": label(j),
-                                 "reason": "No available printer has a bed or loaded filament that fits it"})
-                continue
-        candidates = [lane for lane in candidates if not lane.never]
-        if not candidates:
-            unplaced.append({"job_id": j.id, "name": label(j), "reason": "No printer that can take it is available"})
-            continue
-        earliest = now
+            found = [lanes[c.printer_id] for c in allowed if await fits(j, c, lanes[c.printer_id].printer)]
+            if allowed and not found:
+                return "No available printer has a bed or loaded filament that fits it"
+        found = [lane for lane in found if not lane.never]
+        return found or "No printer that can take it is available"
+
+    def earliest_of(j: Job) -> datetime:
         if j.not_before:
             try:
                 nb = datetime.fromisoformat(j.not_before)
-                earliest = max(now, nb if nb.tzinfo else nb.replace(tzinfo=now.tzinfo))
+                return max(now, nb if nb.tzinfo else nb.replace(tzinfo=now.tzinfo))
             except ValueError:
                 pass
-        lane = min(candidates, key=lambda ln: (ln.next_start(earliest), ln.printer.id))
-        start = lane.next_start(earliest)
+        return now
+
+    def place(j: Job, lane: _Lane, start: datetime) -> None:
+        # The bar is the job's own estimate; long/short (`long_in`) uses timeblocks.job_seconds like the claim does.
         estimated = not j.estimate_seconds
         length = timedelta(seconds=j.estimate_seconds) if j.estimate_seconds else PLACEHOLDER
         lane.free_at = start + length
         lane.items.append({"job_id": j.id, "name": label(j), "status": j.status, "start": _iso(start),
                            "end": _iso(start + length), "estimated": estimated, "draggable": j.status in _MOVABLE,
                            "planned": j.planned_printer_id == lane.printer.id})
+
+    # BIZ-402: inside a priority timeblock the queue gives a free printer to the first long job (in queue order) it can take before
+    # any short one; the replay does the same at the moment the short job would start.
+    blocks = list((await session.execute(select(Timeblock))).scalars().all())
+    seconds: dict[int, int | None] = {}
+
+    async def long_in(j: Job, at: datetime) -> bool | None:
+        """Is `j` a long job for the block active at `at` (None: no block is active then)."""
+        block = timeblocks.active_block(blocks, at.astimezone(tz)) if blocks else None
+        if block is None:
+            return None
+        if j.id not in seconds:
+            seconds[j.id] = await timeblocks.job_seconds(session, j)
+        secs = seconds[j.id]
+        return secs is not None and secs >= block.long_job_minutes * 60
+
+    found: dict[int, list[_Lane] | str] = {}
+    remaining = list(waiting)
+    while remaining:
+        j = remaining[0]
+        if j.id not in found:
+            found[j.id] = await candidates_of(j)
+        cands = found[j.id]
+        if isinstance(cands, str):
+            unplaced.append({"job_id": j.id, "name": label(j), "reason": cands})
+            remaining.pop(0)
+            continue
+        earliest = earliest_of(j)
+        lane = min(cands, key=lambda ln: (ln.next_start(earliest), ln.printer.id))
+        start = lane.next_start(earliest)
+        pinned = j.status == JobStatus.SLICED and j.assigned_printer_id is not None
+        if not pinned and await long_in(j, start) is False:
+            jumped = None
+            for k in remaining[1:]:
+                if k.status != JobStatus.QUEUED:        # the claim moves up only queued jobs (not blocked, not claimed)
+                    continue
+                if k.id not in found:
+                    found[k.id] = await candidates_of(k)
+                ks = found[k.id]
+                if (not isinstance(ks, str) and lane in ks and earliest_of(k) <= start and lane.next_start(start) == start
+                        and await long_in(k, start)):
+                    jumped = k
+                    break
+            if jumped is not None:              # the long job takes this printer now; the short one is placed again after it
+                place(jumped, lane, start)
+                remaining.remove(jumped)
+                continue
+        place(j, lane, start)
+        remaining.pop(0)
 
     return {
         "generated_at": _iso(now), "horizon_end": _iso(end),

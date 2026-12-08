@@ -13030,7 +13030,7 @@
           "timeblocks"
         ],
         "summary": "The timeblock the queue applies now",
-        "description": "The active block with the lowest long-job threshold, or null (the queue view shows it).",
+        "description": "The active block with the lowest long-job threshold, or null (the queue view shows it), with this occurrence's start and\nend and how many waiting jobs it puts first (long) or behind (short).",
         "operationId": "active_timeblock_api_v1_timeblocks_active_get",
         "responses": {
           "200": {
@@ -34097,6 +34097,38 @@
                 "type": "null"
               }
             ]
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "long_waiting": {
+            "type": "integer",
+            "title": "Long Waiting",
+            "default": 0
+          },
+          "short_waiting": {
+            "type": "integer",
+            "title": "Short Waiting",
+            "default": 0
           }
         },
         "type": "object",
@@ -34104,7 +34136,7 @@
           "active"
         ],
         "title": "TimeblockStatusOut",
-        "description": "The block the queue applies now (the active one with the lowest threshold), or null."
+        "description": "The block the queue applies now (the active one with the lowest threshold), or null; while one is active, when this\noccurrence started and ends, and the waiting jobs it sorts: `long_waiting` start first, `short_waiting` wait behind them\n(jobs with no estimate count as short)."
       },
       "TopologyRefreshOut": {
         "properties": {

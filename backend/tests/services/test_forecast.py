@@ -36,7 +36,7 @@ async def test_jobs_fill_the_printer_that_can_start_them_soonest(session_factory
         {"position": 1.0, "printers": [1, 2]}, {"position": 2.0, "printers": [1, 2]}, {"position": 3.0, "printers": [1]}])
     await _edit(session_factory, Job, a, estimate_seconds=7200)
     await _edit(session_factory, Job, b, estimate_seconds=3600)
-    await _edit(session_factory, Job, c, estimate_seconds=1800)
+    await _edit(session_factory, Job, c, estimate_seconds=1800, estimate_status="done")
     out = await _build(session_factory)
     one, two = _lane(out, 1)["items"], _lane(out, 2)["items"]
     assert [(i["job_id"], i["start"], i["end"]) for i in one] == [(a, _t("07:00"), _t("09:00")), (c, _t("09:00"), _t("09:30"))]
@@ -120,7 +120,7 @@ async def test_jobs_of_a_project_still_being_planned_are_left_out(session_factor
 
 async def test_a_running_job_without_live_time_uses_its_estimate_and_is_not_marked_estimated(session_factory):
     (p,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
-    await _edit(session_factory, Job, p, status="printing", assigned_printer_id=1, queue_position=None, estimate_seconds=1800)
+    await _edit(session_factory, Job, p, status="printing", assigned_printer_id=1, queue_position=None, estimate_seconds=1800, estimate_status="done")
     (item,) = _lane(await _build(session_factory), 1)["items"]
     assert (item["end"], item["estimated"]) == (_t("07:30"), False)
 
@@ -159,3 +159,81 @@ async def test_a_job_no_printer_fits_is_unplaced_with_the_reason(session_factory
     assert out["unplaced"] == [{"job_id": a, "name": "a.3mf · plate 1",
                                 "reason": "No available printer has a bed or loaded filament that fits it"}]
     assert [i["job_id"] for i in _lane(out, 1)["items"]] == [b]          # the next job is not held up behind it
+
+
+async def _block(factory, start="06:00", end="12:00", minutes=120):
+    from app.models import Timeblock
+    async with factory() as s:
+        s.add(Timeblock(name="Overnight", days=[0, 1, 2, 3, 4, 5, 6], start_time=start, end_time=end, long_job_minutes=minutes,
+                        enabled=True, created_at=NOW.isoformat()))
+        await s.commit()
+
+
+async def test_inside_a_priority_timeblock_a_long_job_starts_before_an_earlier_short_one(session_factory):
+    short, long_ = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, short, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, long_, estimate_seconds=3 * 3600, estimate_status="done")
+    before = [i["job_id"] for i in _lane(await _build(session_factory), 1)["items"]]
+    await _block(session_factory)
+
+    items = _lane(await _build(session_factory), 1)["items"]
+
+    assert before == [short, long_]                                         # no block: queue order
+    assert [(i["job_id"], i["start"], i["end"]) for i in items] == [
+        (long_, _t("07:00"), _t("10:00")), (short, _t("10:00"), _t("10:30"))]
+
+
+async def test_outside_the_block_and_without_a_long_job_waiting_the_queue_order_holds(session_factory):
+    a, b, c = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]},
+                                                    {"position": 3.0, "printers": [1]}])
+    await _edit(session_factory, Job, a, estimate_seconds=3 * 3600, estimate_status="done")          # long: 07:00-10:00, block over by then
+    await _edit(session_factory, Job, b, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, c, estimate_seconds=4 * 3600, estimate_status="done")
+    await _block(session_factory, "06:00", "09:00")
+
+    items = _lane(await _build(session_factory), 1)["items"]
+
+    assert [i["job_id"] for i in items] == [a, b, c]                         # b starts at 10:00, outside the block
+
+
+async def test_a_long_job_that_cannot_use_the_printer_does_not_jump_the_short_one(session_factory):
+    short, long_ = await seed(session_factory, {1: {}, 2: {}}, [{"position": 1.0, "printers": [1]},
+                                                                 {"position": 2.0, "printers": [2]}])
+    await _edit(session_factory, Job, short, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, long_, estimate_seconds=3 * 3600, estimate_status="done")
+    await _block(session_factory)
+
+    out = await _build(session_factory)
+
+    assert [i["job_id"] for i in _lane(out, 1)["items"]] == [short]
+    assert [i["job_id"] for i in _lane(out, 2)["items"]] == [long_]
+
+
+async def test_a_blocked_long_job_does_not_jump_the_short_one(session_factory):
+    short, long_ = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, short, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, long_, estimate_seconds=3 * 3600, estimate_status="done", status="blocked")
+    await _block(session_factory)
+
+    items = _lane(await _build(session_factory), 1)["items"]
+
+    assert [i["job_id"] for i in items] == [short, long_]                   # the claim moves up queued jobs only
+
+
+async def test_the_block_is_read_on_the_themis_timezone(session_factory):
+    from app.models import QueueConfig
+    short, long_ = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, short, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, long_, estimate_seconds=3 * 3600, estimate_status="done")
+    async with session_factory() as s:
+        cfg = await s.get(QueueConfig, 1)
+        if cfg is None:
+            s.add(QueueConfig(id=1, timezone="Asia/Kathmandu"))
+        else:
+            cfg.timezone = "Asia/Kathmandu"
+        await s.commit()
+    await _block(session_factory, "12:00", "18:00")                          # 07:00 UTC is 12:45 in Kathmandu (UTC+5:45)
+
+    items = _lane(await _build(session_factory), 1)["items"]
+
+    assert [i["job_id"] for i in items] == [long_, short]

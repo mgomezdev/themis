@@ -4516,7 +4516,8 @@ export interface paths {
         };
         /**
          * The timeblock the queue applies now
-         * @description The active block with the lowest long-job threshold, or null (the queue view shows it).
+         * @description The active block with the lowest long-job threshold, or null (the queue view shows it), with this occurrence's start and
+         *     end and how many waiting jobs it puts first (long) or behind (short).
          */
         get: operations["active_timeblock_api_v1_timeblocks_active_get"];
         put?: never;
@@ -10602,10 +10603,26 @@ export interface components {
         };
         /**
          * TimeblockStatusOut
-         * @description The block the queue applies now (the active one with the lowest threshold), or null.
+         * @description The block the queue applies now (the active one with the lowest threshold), or null; while one is active, when this
+         *     occurrence started and ends, and the waiting jobs it sorts: `long_waiting` start first, `short_waiting` wait behind them
+         *     (jobs with no estimate count as short).
          */
         TimeblockStatusOut: {
             active: components["schemas"]["TimeblockOut"] | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /**
+             * Long Waiting
+             * @default 0
+             */
+            long_waiting?: number;
+            /**
+             * Short Waiting
+             * @default 0
+             */
+            short_waiting?: number;
         };
         /** TopologyRefreshOut */
         TopologyRefreshOut: {
