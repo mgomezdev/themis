@@ -85,6 +85,7 @@ async def active_timeblock(session: AsyncSession = Depends(get_session)) -> dict
     waiting = (await session.execute(
         select(Job).outerjoin(Project, Project.id == Job.project_id)
         .where(Job.status == JobStatus.QUEUED, Job.queue_position.is_not(None))
+        .where(or_(Job.not_before.is_(None), Job.not_before <= schedules.utcnow().isoformat()))      # as the claim: due jobs only
         .where(or_(Job.project_id.is_(None), Project.stage == "queued")))).scalars().all()
     long_count = sum([await timeblocks.is_long(session, j, active) for j in waiting])
     return {"active": _out(active, active), "starts_at": starts.isoformat(), "ends_at": ends.isoformat(),

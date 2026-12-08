@@ -158,6 +158,7 @@ async def build(session: AsyncSession, now: datetime, live: Callable[[int], dict
         return now
 
     def place(j: Job, lane: _Lane, start: datetime) -> None:
+        # The bar is the job's own estimate; long/short (`long_in`) uses timeblocks.job_seconds like the claim does.
         estimated = not j.estimate_seconds
         length = timedelta(seconds=j.estimate_seconds) if j.estimate_seconds else PLACEHOLDER
         lane.free_at = start + length
@@ -198,7 +199,7 @@ async def build(session: AsyncSession, now: datetime, live: Callable[[int], dict
         if not pinned and await long_in(j, start) is False:
             jumped = None
             for k in remaining[1:]:
-                if k.status == JobStatus.SLICED and k.assigned_printer_id is not None:
+                if k.status != JobStatus.QUEUED:        # the claim moves up only queued jobs (not blocked, not claimed)
                     continue
                 if k.id not in found:
                     found[k.id] = await candidates_of(k)

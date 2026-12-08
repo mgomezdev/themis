@@ -207,3 +207,33 @@ async def test_a_long_job_that_cannot_use_the_printer_does_not_jump_the_short_on
 
     assert [i["job_id"] for i in _lane(out, 1)["items"]] == [short]
     assert [i["job_id"] for i in _lane(out, 2)["items"]] == [long_]
+
+
+async def test_a_blocked_long_job_does_not_jump_the_short_one(session_factory):
+    short, long_ = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, short, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, long_, estimate_seconds=3 * 3600, estimate_status="done", status="blocked")
+    await _block(session_factory)
+
+    items = _lane(await _build(session_factory), 1)["items"]
+
+    assert [i["job_id"] for i in items] == [short, long_]                   # the claim moves up queued jobs only
+
+
+async def test_the_block_is_read_on_the_themis_timezone(session_factory):
+    from app.models import QueueConfig
+    short, long_ = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}])
+    await _edit(session_factory, Job, short, estimate_seconds=1800, estimate_status="done")
+    await _edit(session_factory, Job, long_, estimate_seconds=3 * 3600, estimate_status="done")
+    async with session_factory() as s:
+        cfg = await s.get(QueueConfig, 1)
+        if cfg is None:
+            s.add(QueueConfig(id=1, timezone="Asia/Kathmandu"))
+        else:
+            cfg.timezone = "Asia/Kathmandu"
+        await s.commit()
+    await _block(session_factory, "12:00", "18:00")                          # 07:00 UTC is 12:45 in Kathmandu (UTC+5:45)
+
+    items = _lane(await _build(session_factory), 1)["items"]
+
+    assert [i["job_id"] for i in items] == [long_, short]

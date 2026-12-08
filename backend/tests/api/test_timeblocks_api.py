@@ -65,10 +65,11 @@ async def test_blocks_run_on_the_themis_timezone(client):
 async def test_the_active_block_says_when_it_started_and_ends_and_how_many_waiting_jobs_it_puts_first(client, session_factory):
     from app.models import Job
     from tests.services.test_queue_ordering import seed
-    long_, short, unknown, printing = await seed(session_factory, {1: {}}, [
+    long_, short, unknown, printing, later = await seed(session_factory, {1: {}}, [
         {"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}, {"position": 3.0, "printers": [1]},
-        {"position": 4.0, "printers": [1]}])
+        {"position": 4.0, "printers": [1]}, {"position": 5.0, "printers": [1]}])
     async with session_factory() as s:
+        (await s.get(Job, later)).not_before = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()   # not due: not counted
         for jid, secs in ((long_, 4 * 3600), (short, 600), (printing, 5 * 3600)):
             job = await s.get(Job, jid)
             job.estimate_seconds, job.estimate_status = secs, "done"
