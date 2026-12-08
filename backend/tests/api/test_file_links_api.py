@@ -124,14 +124,18 @@ async def test_models_missing_on_disk_are_not_suggested_and_a_missing_artifact_s
     from app.models import UploadedFile
     gcode = await _upload(client, "Gear_v2.gcode", GCODE)
     gear = await _upload(client, "Gear.stl", b"solid gear\nendsolid\n")
+    cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
     hull = await _upload(client, "Benchy_Hull.stl", b"solid hull\nendsolid\n")
     async with session_factory() as s:
         (await s.get(UploadedFile, hull)).missing = True
         await s.commit()
-    assert [s["file_id"] for s in (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()] == [gear]
+    before = [(s["file_id"], s["reason"]) for s in (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()]
+    assert before == [(cube, "object"), (gear, "filename")]                  # Benchy_Hull is on the plate but missing
 
-    for p in lib.rglob("Gear_v2.gcode"):
+    gone = list(lib.rglob("Gear_v2.gcode"))
+    for p in gone:
         p.unlink()                                          # the G-code itself gone from disk: no labels, name still works
+    assert gone
     out = (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()
 
     assert [(s["file_id"], s["reason"]) for s in out] == [(gear, "filename")]
