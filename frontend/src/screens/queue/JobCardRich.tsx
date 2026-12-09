@@ -1,4 +1,5 @@
 // Queue: one job as a card in the list.
+import { useState } from 'react';
 import { SliceCacheMarkers } from '../../components/SliceCache';
 import { fmtTime, matColor } from '../../data/helpers';
 import { StatusPill, Progress, MaterialChip, Kv } from '../../components/ui';
@@ -10,6 +11,9 @@ import { startsIn } from '../../lib/schedule';
 import { StartsIn } from './widgets';
 import { DisplayJob, getErrorCategory, getErrorMessage } from './model';
 
+// Waiting or dead jobs only: cancelling one that holds a printer stops a print, which stays in the detail panel.
+const REMOVABLE = ['queued', 'blocked', 'failed'];
+
 // ---- JobCardRich ----
 export function JobCardRich({
   job,
@@ -17,13 +21,18 @@ export function JobCardRich({
   selected,
   onClick,
   showStatus,
+  onRemove,
 }: {
   job: DisplayJob;
   position: number;
   selected: boolean;
   onClick: () => void;
   showStatus: boolean;
+  /** Remove the job from the queue (cancel) straight from the card; offered only for a job that holds no printer. */
+  onRemove?: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const removable = onRemove !== undefined && REMOVABLE.includes(job.status);
   const isActive = job.status === 'printing' || job.status === 'paused';
   const isFailed = job.status === 'failed';
   const isBlocked = job.status === 'blocked';
@@ -89,6 +98,22 @@ export function JobCardRich({
             <div className="row gap-2">
               <SliceCacheMarkers job={job.sliceCache} />
               {(showStatus || isFailed) && <StatusPill status={job.status as StatusKey} />}
+              {removable && (confirming ? (
+                <span className="row gap-1" onClick={e => e.stopPropagation()} role="group" aria-label="Confirm removal">
+                  <button className="btn sm" style={{ color: 'var(--err)' }} autoFocus
+                          onClick={() => { setConfirming(false); onRemove(); }}
+                          onKeyDown={e => { if (e.key === 'Escape') setConfirming(false); }}>
+                    {Icons.trash} Remove
+                  </button>
+                  <button className="btn ghost sm" onClick={() => setConfirming(false)}>Keep</button>
+                </span>
+              ) : (
+                <button className="btn ghost icon sm" title="Remove from queue"
+                        aria-label={`Remove ${job.plateName} from queue`}
+                        onClick={e => { e.stopPropagation(); setConfirming(true); }}>
+                  {Icons.trash}
+                </button>
+              ))}
             </div>
           </div>
 
