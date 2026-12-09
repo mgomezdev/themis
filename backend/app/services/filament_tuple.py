@@ -14,7 +14,8 @@ PLUS = "plus"
 
 # Suffix text -> canonical subtype. Anything else is kept (lower-cased) as the subtype text.
 _SUFFIX_ALIASES = {"+": PLUS, "plus": PLUS, "silk": "silk", "cf": "cf", "gf": "gf", "hf": "hf", "carbon fiber": "cf",
-                   "carbon": "cf", "glass fiber": "gf", "glass": "gf", "high flow": "hf", "basic": STANDARD, "standard": STANDARD}
+                   "carbon": "cf", "glass fiber": "gf", "glass": "gf", "high flow": "hf", "matte": "matte", "matt": "matte",
+                   "metal": "metal", "metallic": "metal", "basic": STANDARD, "standard": STANDARD}
 # Base materials: "PC-ABS" is a blend of two of these, so it is one type, not PC with an "abs" subtype.
 _BASE_TYPES = frozenset({"pla", "petg", "pet", "abs", "asa", "pc", "pa", "tpu", "hips", "pp", "pva", "pps", "pei", "pctg"})
 _SPLIT = re.compile(r"[\s_/-]+")

@@ -13,9 +13,9 @@ from ..contract import (
     Artifact, ArtifactKind, CancelToken, CuratedSetting, DEFAULT_HEALTH_TIMEOUT_S, DEFAULT_PRODUCE_TIMEOUT_S, ErrorCode, GcodeProducer,
     InputKind, ProduceRequest, Profile, ProviderError, ProviderIdentity, ProviderStatus, Readiness, TargetPrinter,
 )
-from ..slicing import SliceSpec, SlicingProviderNotReady, SlicingProviderError, default_compatible_presets
+from ..slicing import SliceSpec, SlicingProviderNotReady, SlicingProviderError
 from . import overrides
-from .adapter import LaminusSlicingProvider
+from .adapter import LaminusSlicingProvider, laminus_compatible_presets
 from .sidecar_client import SidecarCancelled, SidecarTimeout, SidecarUnreachable
 from .translation import TranslationRule
 
@@ -79,7 +79,7 @@ class LaminusGcodeProducer(GcodeProducer):
                     if x.get("name")]
         except SlicingProviderError:
             pass
-        return [Profile(p.name, kind) for p in default_compatible_presets(catalog, target.machine_profile, kind) if p.name]
+        return [Profile(p.name, kind) for p in laminus_compatible_presets(catalog, target.machine_profile, kind) if p.name]
 
     def curated_settings(self) -> tuple[CuratedSetting, ...]:
         return overrides.CURATED_SETTINGS

@@ -9,7 +9,7 @@ from app.services.providers import contract as c
 from app.services.providers.laminus.adapter import LaminusSlicingProvider, catalog_from_legacy
 from app.services.providers.laminus.connection import PLUGIN_VERSION, LaminusConnection, LaminusSettings
 from app.services.providers.laminus.producer import ENGINE_ID, PROVIDER_ID, LaminusGcodeProducer
-from tests.services.test_slicing_provider_contract import _RAW_CATALOG, URL, sidecar  # noqa: F401  (fixture)
+from tests.services.test_slicing_provider_contract import _RAW_CATALOG, URL, _orca_catalog, sidecar  # noqa: F401  (fixture)
 
 BED = (256.0, 256.0, 256.0)
 TARGET = c.TargetPrinter(BED, "uuid-x1c")
@@ -113,8 +113,17 @@ def test_profiles_fall_back_to_the_catalog_filter_when_laminus_cannot_answer(sid
     monkeypatch.setattr(catalog_service, "_catalog", catalog_from_legacy(_RAW_CATALOG))
     sidecar.handler = lambda request: httpx.Response(404, json={"catalog_version": "v", "error": "unknown_machine_ref"})
     target = c.TargetPrinter(BED, "uuid-x1c", machine_profile="Printer A")
-    assert [x.name for x in producer().profiles("filament", target)] == ["PLA @A"]       # PETG names no machine
+    assert [x.name for x in producer().profiles("filament", target)] == ["PLA @A"]       # PETG names another machine
     assert [x.name for x in producer().profiles("process", target)] == ["0.20mm Standard"]
+
+
+def test_profiles_fallback_keeps_orcas_universal_presets(sidecar, monkeypatch):  # noqa: F811
+    """The catalog fallback offers universal presets (empty compatible_printers) too, as the sidecar itself does."""
+    monkeypatch.setattr(catalog_service, "_catalog", _orca_catalog())
+    sidecar.handler = lambda request: httpx.Response(404, json={"catalog_version": "v", "error": "unknown_machine_ref"})
+    target = c.TargetPrinter(BED, "uuid-x1c", machine_profile="Elegoo Centauri Carbon 0.4 nozzle")
+    assert {x.name for x in producer().profiles("filament", target)} == {
+        "Elegoo PLA @ECC", "Generic PLA @System", "Elegoo Generic PETG", "My PLA"}
 
 
 def test_produce_rejects_gcode_inputs_and_honours_cancel(tmp_path):

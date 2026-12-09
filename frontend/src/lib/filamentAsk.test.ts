@@ -51,6 +51,8 @@ describe('helpers', () => {
     expect(splitType('PC ABS')).toEqual({ type: 'PC ABS', subtype: 'standard' });
     expect(splitType('PLA/PETG')).toEqual({ type: 'PLA/PETG', subtype: 'standard' });
     expect(splitType('ABS+')).toEqual({ type: 'ABS', subtype: 'plus' });
+    expect(splitType('PLA Matt')).toEqual({ type: 'PLA', subtype: 'matte' });
+    expect(splitType('PLA Metallic')).toEqual({ type: 'PLA', subtype: 'metal' });
     expect(splitType('PETG')).toEqual({ type: 'PETG', subtype: STANDARD });
     expect(splitType('')).toEqual({ type: null, subtype: null });
   });

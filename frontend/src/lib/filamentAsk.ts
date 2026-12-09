@@ -15,7 +15,7 @@ export type FilamentAsk = {
 export const NO_ASK: FilamentAsk = { filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null };
 export const ANY = 'any';
 export const STANDARD = 'standard';
-export const SUBTYPES = [ANY, STANDARD, 'plus', 'silk', 'cf', 'gf', 'hf'];
+export const SUBTYPES = [ANY, STANDARD, 'plus', 'silk', 'matte', 'metal', 'cf', 'gf', 'hf'];
 export const FILAMENT_TYPES = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA', 'PC', 'HIPS'];
 
 const clean = (v: string | null | undefined): string | null => {
@@ -27,7 +27,8 @@ export const normColor = (v: string | null | undefined): string | null => clean(
 
 const SUFFIX: Record<string, string> = {
   '+': 'plus', plus: 'plus', silk: 'silk', cf: 'cf', gf: 'gf', hf: 'hf', basic: STANDARD, standard: STANDARD,
-  'carbon fiber': 'cf', carbon: 'cf', 'glass fiber': 'gf', glass: 'gf', 'high flow': 'hf',    // same aliases as the server's split_type
+  'carbon fiber': 'cf', carbon: 'cf', 'glass fiber': 'gf', glass: 'gf', 'high flow': 'hf',
+  matte: 'matte', matt: 'matte', metal: 'metal', metallic: 'metal',    // same aliases as the server's split_type
 };
 
 const BASE_TYPES = new Set(['pla', 'petg', 'pet', 'abs', 'asa', 'pc', 'pa', 'tpu', 'hips', 'pp', 'pva', 'pps', 'pei', 'pctg']);   // as the server's
