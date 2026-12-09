@@ -175,7 +175,6 @@ describe('QueueScreen - health banner', () => {
 });
 
 describe('QueueScreen - removing a job from its card', () => {
-  const PRINTING = job(12, 3, 'printing', { assigned_printer_id: 1, queue_position: null });
 
   it('removes the job after a confirm, without opening its details', async () => {
     let queue: object[] = [QUEUED, OTHER];
@@ -194,22 +193,54 @@ describe('QueueScreen - removing a job from its card', () => {
     expect(screen.getByText('Plate 1')).toBeTruthy();
   });
 
-  it('keeps the job when the removal is not confirmed', async () => {
+  it.each(['Keep', 'Escape'])('keeps the job on %s, with focus back on the trash button and the panel closed', async how => {
     const api = open([QUEUED, OTHER]);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Plate 2 from queue' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    if (how === 'Keep') await userEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    else { await userEvent.tab(); await userEvent.keyboard('{Escape}'); }        // Escape works from either button
 
     expect(screen.queryByRole('group', { name: 'Confirm removal' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove Plate 2 from queue' })).toBeTruthy();
+    const trash = screen.getByRole('button', { name: 'Remove Plate 2 from queue' });
+    await waitFor(() => expect(document.activeElement).toBe(trash));
+    expect(screen.queryByRole('button', { name: /^remove from queue$/i })).toBeNull();   // the detail panel did not open
     expect(api.calls.filter(c => c.url.endsWith('/cancel'))).toHaveLength(0);
   });
 
-  it('offers it on blocked and failed jobs but not on one holding a printer', async () => {
-    open([BLOCKED, job(13, 1, 'failed'), PRINTING]);
+  it('offers it on queued, blocked and failed jobs only, never on one holding or claimed for a printer', async () => {
+    const statuses = ['queued', 'blocked', 'failed', 'sliced', 'slicing', 'uploading', 'printing', 'paused'];
+    open(statuses.map((st, i) => job(20 + i, i + 1, st, st === 'queued' || st === 'blocked' ? {} : { assigned_printer_id: 1 })),
+         { 'GET /api/v1/files/10/plates': { filename: 'gear.3mf', plates: statuses.map((_, i) => ({ plate_number: i + 1, estimated_time: 600, filament_g: 12, thumbnail_path: null })) } });
 
-    expect(await screen.findByRole('button', { name: 'Remove Plate 3 from queue' })).toBeTruthy();   // blocked
-    expect(screen.getAllByRole('button', { name: /^Remove Plate \d from queue$/ })).toHaveLength(2);
+    await screen.findByText('Plate 8');
+    const offered = screen.getAllByRole('button', { name: /^Remove Plate \d from queue$/ }).map(b => b.getAttribute('aria-label'));
+
+    expect(offered).toEqual(['Remove Plate 1 from queue', 'Remove Plate 2 from queue', 'Remove Plate 3 from queue']);
+  });
+
+  it('drops an open confirm when its job starts on a printer, so it does not come back when the job fails', async () => {
+    const third = job(10, 3, 'queued');
+    let queue: object[] = [QUEUED, OTHER, third];
+    open(queue, {
+      'GET /api/v1/queue': () => queue,
+      'POST /api/v1/jobs/8/cancel': () => { queue = [{ ...OTHER, status: 'printing', assigned_printer_id: 1 }, third]; return {}; },
+      'POST /api/v1/jobs/10/cancel': () => { queue = [{ ...OTHER, status: 'failed' }]; return {}; },
+    });
+    const confirmOf = (plate: number) => screen.queryByRole('group', { name: 'Confirm removal' }) &&
+      within(screen.getByText(`Plate ${plate}`).closest('.card') as HTMLElement).queryByRole('group', { name: 'Confirm removal' });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Plate 2 from queue' }));    // open, never answered
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Plate 1 from queue' }));
+    await userEvent.click(within(screen.getByText('Plate 1').closest('.card') as HTMLElement).getByRole('button', { name: /^remove$/i }));
+    await waitFor(() => expect(screen.queryByText('Plate 1')).toBeNull());                               // Plate 2 now printing
+    expect(confirmOf(2)).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Plate 3 from queue' }));
+    await userEvent.click(within(screen.getByText('Plate 3').closest('.card') as HTMLElement).getByRole('button', { name: /^remove$/i }));
+    await waitFor(() => expect(screen.queryByText('Plate 3')).toBeNull());                               // Plate 2 now failed
+
+    expect(await screen.findByRole('button', { name: 'Remove Plate 2 from queue' })).toBeTruthy();
+    expect(confirmOf(2)).toBeFalsy();
   });
 
   it('says so when the removal is refused', async () => {
