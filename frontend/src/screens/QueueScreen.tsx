@@ -279,6 +279,7 @@ export function QueueScreen() {
               selected={selectedJobId === job.rawId}
               showStatus={showStatusPill(job)}
               onClick={() => setSelectedJobId(selectedJobId === job.rawId ? null : job.rawId)}
+              onRemove={() => void handleCancel(job.rawId)}
             />
           ))}
           {filtered.length === 0 && (
