@@ -71,6 +71,11 @@ def canon_subtype(raw: object, default: str | None = STANDARD) -> str | None:
     return _SUFFIX_ALIASES.get(text.casefold(), text.casefold())
 
 
+def subtype_key(value: object) -> str | None:
+    """Comparison key for a subtype: aliases folded ("metallic" stored before it was an alias == "metal"), else case-insensitive."""
+    return canon_subtype(value, default=None)
+
+
 @dataclass(frozen=True)
 class FilamentTuple:
     manufacturer: str | None = None
@@ -127,7 +132,7 @@ def mismatches(ask: FilamentTuple, slot: FilamentTuple) -> list[str]:
         out.append("manufacturer")                      # an unknown slot manufacturer fails a manufacturer ask
     if ask.type and norm_name(ask.type) != norm_name(slot.type):
         out.append("type")
-    if ask.subtype and norm_name(ask.subtype) != ANY and norm_name(ask.subtype) != norm_name(slot.subtype):
+    if ask.subtype and norm_name(ask.subtype) != ANY and subtype_key(ask.subtype) != subtype_key(slot.subtype):
         out.append("subtype")
     if ask.color and norm_color(ask.color) != norm_color(slot.color):
         out.append("color")
@@ -141,7 +146,7 @@ def satisfies(ask: FilamentTuple, slot: FilamentTuple) -> bool:
 def conflicts(slot: FilamentTuple, spool: FilamentTuple) -> bool:
     """A slot is in conflict with its bound spool's material when they differ in any part known on both sides."""
     for a, b, norm in ((slot.manufacturer, spool.manufacturer, norm_name), (slot.type, spool.type, norm_name),
-                       (slot.subtype, spool.subtype, norm_name), (slot.color, spool.color, norm_color)):
+                       (slot.subtype, spool.subtype, subtype_key), (slot.color, spool.color, norm_color)):
         if a and b and norm(a) != norm(b):
             return True
     return False

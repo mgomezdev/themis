@@ -90,3 +90,11 @@ def test_describe():
 def test_canon_subtype_matte_and_metal(raw, expected):
     from app.services.filament_tuple import canon_subtype
     assert canon_subtype(raw) == expected
+
+
+def test_subtype_aliases_match_values_stored_before_they_were_aliases():
+    """A slot stored as "metallic"/"matt" (older parse) satisfies an ask for metal/matte, and does not conflict with it."""
+    assert satisfies(T(None, "PLA", "metal", None), T(None, "PLA", "metallic", None))
+    assert satisfies(T(None, "PLA", "matte", None), T(None, "PLA", "Matt", None))
+    assert not satisfies(T(None, "PLA", "metal", None), T(None, "PLA", "silk", None))
+    assert not conflicts(T(None, "PLA", "metallic", None), T(None, "PLA", "metal", None))

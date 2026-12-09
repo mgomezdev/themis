@@ -33,6 +33,9 @@ const SUFFIX: Record<string, string> = {
 
 const BASE_TYPES = new Set(['pla', 'petg', 'pet', 'abs', 'asa', 'pc', 'pa', 'tpu', 'hips', 'pp', 'pva', 'pps', 'pei', 'pctg']);   // as the server's
 
+/** Subtype comparison key: aliases folded ("metallic" == "metal"), else case-insensitive (the server's `subtype_key`). */
+export const subKey = (v: string | null | undefined): string | null => { const n = name(v); return n ? (SUFFIX[n] ?? n) : null; };
+
 /** "PLA+" -> PLA/plus, "PLA-CF" -> PLA/cf, "PLA Silk" -> PLA/silk, plain -> standard (same suffix rules as the server). */
 export function splitType(raw: string | null | undefined): { type: string | null; subtype: string | null } {
   const text = clean(raw);
@@ -92,7 +95,7 @@ export function slotSatisfies(ask: FilamentAsk, slot: SlotLike): boolean {
   const t = slotTuple(slot);
   if (ask.filament_manufacturer && name(ask.filament_manufacturer) !== name(t.manufacturer)) return false;
   if (ask.filament_type && name(ask.filament_type) !== name(t.type)) return false;
-  if (ask.filament_subtype && name(ask.filament_subtype) !== ANY && name(ask.filament_subtype) !== name(t.subtype)) return false;
+  if (ask.filament_subtype && name(ask.filament_subtype) !== ANY && subKey(ask.filament_subtype) !== subKey(t.subtype)) return false;
   if (ask.filament_color && normColor(ask.filament_color) !== normColor(t.color)) return false;
   return true;
 }

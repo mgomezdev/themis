@@ -42,11 +42,13 @@ def _vendor_dir(raw: dict) -> str | None:
 def _universal_applies(machine: dict | None, preset: dict) -> bool:
     """A preset with an empty `compatible_printers` is universal (OrcaSlicer's rule) *within its vendor bundle*, plus user presets
     and the shared library: Laminus loads every vendor bundle, the desktop app only the installed ones. Mirrors the sidecar's
-    `machine_presets` rule. Without the paths to scope it (unknown machine, no `rel_path`) it is universal, as in Orca."""
+    `machine_presets` rule. An unknown machine (not in the catalog) gets only user and shared-library presets."""
     vendor = _vendor_dir(preset)
-    if preset.get("source") == "user" or vendor in _SHARED_VENDORS or machine is None or vendor is None:
+    if preset.get("source") == "user" or vendor in _SHARED_VENDORS:
         return True
-    return machine.get("source") == preset.get("source") and _vendor_dir(machine) in (vendor, None)
+    if machine is None:
+        return False
+    return machine.get("source") == preset.get("source") and _vendor_dir(machine) == vendor
 
 
 def _instantiable(raw: dict) -> bool:
@@ -56,20 +58,19 @@ def _instantiable(raw: dict) -> bool:
 
 def laminus_compatible_presets(catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
     """Presets of `kind` usable with `machine_preset`: named in `compatible_printers`, or universal (empty list, see
-    `_universal_applies`). Pure function of a (cached) catalog."""
+    `_universal_applies`). One preset per name, the last (user) wins, as the sidecar does. Pure function of a (cached) catalog."""
     if not machine_preset:
         return []
     machine = next((m.raw for m in catalog.machines if m.name == machine_preset), None)
-    out: list[Preset] = []
+    out: dict[str, Preset] = {}
     for p in catalog.presets_of(kind):
         if not _instantiable(p.raw):
             continue
-        if p.compatible_printers:
-            if machine_preset in p.compatible_printers:
-                out.append(p)
-        elif _universal_applies(machine, p.raw):
-            out.append(p)
-    return out
+        ok = machine_preset in p.compatible_printers if p.compatible_printers else _universal_applies(machine, p.raw)
+        if ok:
+            out.pop(p.name, None)     # re-insert so a later duplicate (user over system) keeps the later position too
+            out[p.name] = p
+    return list(out.values())
 
 
 def catalog_from_legacy(raw: dict) -> Catalog:
