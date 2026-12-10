@@ -74,9 +74,11 @@ async def _compatible_profiles(printer: Printer, resolution: slicer_profiles.Mac
     source = resolution.preferred_provider_id(printer) or resolution.conversion_default_id
     catalog, adapter = await _profile_catalog(source)
     if catalog is not None:
-        compatible = adapter.compatible_presets if adapter else default_compatible_presets
-        return {"print_profiles": sorted(p.name for p in compatible(catalog, resolution.profile, "process")),
-                "filament_profiles": sorted(p.name for p in compatible(catalog, resolution.profile, "filament"))}
+        compatible = adapter.resolved_compatible_presets if adapter else default_compatible_presets
+        processes, filaments = await asyncio.gather(asyncio.to_thread(compatible, catalog, resolution.profile, "process"),
+                                                    asyncio.to_thread(compatible, catalog, resolution.profile, "filament"))
+        return {"print_profiles": sorted({p.name for p in processes if p.name}),
+                "filament_profiles": sorted({p.name for p in filaments if p.name})}
     producer = gcode_producer_for(resolution.provider_id)
     if producer is None or adapter is not None:
         return None

@@ -2,6 +2,7 @@
 (defaults: 630s client timeout, 620s poll ceiling; both are Laminus plugin settings, BIZ-288)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -56,17 +57,52 @@ def _instantiable(raw: dict) -> bool:
     return str(raw.get("instantiation", "true")).lower() != "false"
 
 
+def machine_ref(name: str) -> str:
+    """Laminus's neutral profile ref, `<kind>:<slug(name)>` (its documented contract, `app/neutral_profiles.make_ref`). The
+    profile list carries no `ref`, so Themis derives it from the machine profile name it stores."""
+    return "machine:" + re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-")
+
+
+def _names_machine(p: Preset, machine_preset: str, machine: dict | None) -> bool:
+    """OrcaSlicer's rule (Preset.cpp `is_compatible_with_printer`): the list names the machine, or - for a user machine only -
+    its direct parent (`inherits`, which Laminus reports on machine entries). One level, as Orca checks."""
+    if machine_preset in p.compatible_printers:
+        return True
+    parent = machine.get("inherits") if machine and machine.get("source") == "user" else None
+    return bool(parent) and parent in p.compatible_printers
+
+
+def _by_name(catalog: Catalog, name: str | None) -> dict | None:
+    """The last instantiable machine of that name (a user machine shadows a system one), as the sidecar resolves it."""
+    found = None
+    for m in catalog.machines:
+        if m.name == name and _instantiable(m.raw):
+            found = m.raw
+    return found
+
+
+def _scope(catalog: Catalog, machine: dict | None) -> dict | None:
+    """The machine whose vendor bundle scopes universal presets: a user machine built directly on a system machine is scoped
+    by that parent; any other by itself."""
+    if machine is None or machine.get("source") != "user":
+        return machine
+    parent = _by_name(catalog, machine.get("inherits"))
+    return parent if parent is not None and parent.get("source") != "user" else machine
+
+
 def laminus_compatible_presets(catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
-    """Presets of `kind` usable with `machine_preset`: named in `compatible_printers`, or universal (empty list, see
-    `_universal_applies`). One preset per name, the last (user) wins, as the sidecar does. Pure function of a (cached) catalog."""
+    """Presets of `kind` usable with `machine_preset`: named in `compatible_printers` (directly or through a user machine's
+    parent), or universal (empty list, see `_universal_applies`). One preset per name, the last (user) wins. Mirrors the
+    sidecar's `machine_presets`; pure function of a (cached) catalog - the fallback when the sidecar can't answer."""
     if not machine_preset:
         return []
-    machine = next((m.raw for m in catalog.machines if m.name == machine_preset), None)
+    machine = _by_name(catalog, machine_preset)
+    scope = _scope(catalog, machine)
     out: dict[str, Preset] = {}
     for p in catalog.presets_of(kind):
         if not _instantiable(p.raw):
             continue
-        ok = machine_preset in p.compatible_printers if p.compatible_printers else _universal_applies(machine, p.raw)
+        ok = _names_machine(p, machine_preset, machine) if p.compatible_printers else _universal_applies(scope, p.raw)
         if ok:
             out.pop(p.name, None)     # re-insert so a later duplicate (user over system) keeps the later position too
             out[p.name] = p
@@ -157,6 +193,25 @@ class LaminusSlicingProvider(SlicingProvider):
 
     def compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
         return laminus_compatible_presets(catalog, machine_preset, kind)
+
+    def resolved_compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
+        """Laminus's own answer (`machine_presets`), mapped onto the catalog's presets; the local rule when it can't answer
+        (unreachable, or 404 unknown_machine_ref). Network I/O: call off the event loop."""
+        if not machine_preset:
+            return []
+        try:
+            answer = self.machine_presets(machine_ref(machine_preset), kind)
+        except SlicingProviderError:
+            return laminus_compatible_presets(catalog, machine_preset, kind)
+        by_ref = {p.ref: p for p in catalog.presets_of(kind) if p.ref}
+        by_name = {p.name: p for p in catalog.presets_of(kind) if p.name}
+        out: list[Preset] = []
+        for x in answer:
+            name = x.get("name")
+            if not name:
+                continue
+            out.append(by_ref.get(x.get("uuid") or "") or by_name.get(name) or Preset(ref=x.get("uuid") or "", name=name))
+        return out
 
     def machine_presets(self, machine_ref: str, kind: str) -> list[dict]:
         """Laminus's own compatibility answer for one machine (BIZ-293); raw preset dicts."""

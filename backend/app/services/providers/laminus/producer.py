@@ -4,7 +4,6 @@ through `produce()` (via core's `SlicerService`): profile names -> catalog refs,
 tool mapping on a job-scoped copy, `SlicingProvider.slice` with a cancel check between polls (docs/architecture/laminus-contract.md §8)."""
 from __future__ import annotations
 
-import re
 import shutil
 from collections.abc import Sequence
 from pathlib import Path
@@ -15,18 +14,12 @@ from ..contract import (
 )
 from ..slicing import SliceSpec, SlicingProviderNotReady, SlicingProviderError
 from . import overrides
-from .adapter import LaminusSlicingProvider, laminus_compatible_presets
+from .adapter import LaminusSlicingProvider, laminus_compatible_presets, machine_ref
 from .sidecar_client import SidecarCancelled, SidecarTimeout, SidecarUnreachable
 from .translation import TranslationRule
 
 PROVIDER_ID = "laminus"
 ENGINE_ID = "orcaslicer"
-
-
-def machine_ref(name: str) -> str:
-    """Laminus's neutral profile ref, `<kind>:<slug(name)>` (its documented contract, `app/neutral_profiles.make_ref`). The
-    profile list carries no `ref`, so Themis derives it from the machine profile name it stores."""
-    return "machine:" + re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-")
 
 
 class LaminusGcodeProducer(GcodeProducer):
