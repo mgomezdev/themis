@@ -109,6 +109,8 @@ async def test_get_profiles_uses_the_providers_resolved_answer(client):
 
     class Provider:
         def resolved_compatible_presets(self, catalog, machine, kind):
+            import threading
+            assert threading.current_thread() is not threading.main_thread()   # network I/O: never on the event loop
             calls.append((machine, kind))
             return [Preset(ref="x", name=f"Live {kind}"), Preset(ref="y", name=f"Live {kind}")]   # duplicate names collapse
 

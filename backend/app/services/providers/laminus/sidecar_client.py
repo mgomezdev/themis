@@ -272,11 +272,11 @@ class LaminusSidecarClient:
                                {"manufacturer": manufacturer, "model": model, "model_key": model_key}, "profiles/machines/suggest")
         return list(body.get("candidates") or [])
 
-    def machine_presets(self, machine_ref: str, kind: str) -> list[dict]:
+    def machine_presets(self, machine_ref: str, kind: str, timeout: float = 15) -> list[dict]:
         """GET /api/v1/profiles/machines/{ref}/presets?kind= -> the process/filament presets compatible with that machine
         (`[{ref, uuid, name, kind, compatible_models?}]`). 404 = unknown machine ref (a bare `{"error": ...}` body)."""
         try:
-            r = self._client.get(f"/api/v1/profiles/machines/{machine_ref}/presets", params={"kind": kind}, timeout=15)
+            r = self._client.get(f"/api/v1/profiles/machines/{machine_ref}/presets", params={"kind": kind}, timeout=timeout)
         except httpx.HTTPError as e:
             raise SidecarError(f"machine presets request failed: {e}") from e
         if r.status_code != 200:

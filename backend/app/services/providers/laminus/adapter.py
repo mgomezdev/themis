@@ -57,6 +57,10 @@ def _instantiable(raw: dict) -> bool:
     return str(raw.get("instantiation", "true")).lower() != "false"
 
 
+# An interactive list (the editor's profile dropdowns): a hung sidecar falls back to the local rule quickly instead of stalling it.
+_LIVE_COMPAT_TIMEOUT_S = 3.0
+
+
 def machine_ref(name: str) -> str:
     """Laminus's neutral profile ref, `<kind>:<slug(name)>` (its documented contract, `app/neutral_profiles.make_ref`). The
     profile list carries no `ref`, so Themis derives it from the machine profile name it stores."""
@@ -200,7 +204,7 @@ class LaminusSlicingProvider(SlicingProvider):
         if not machine_preset:
             return []
         try:
-            answer = self.machine_presets(machine_ref(machine_preset), kind)
+            answer = self.machine_presets(machine_ref(machine_preset), kind, timeout=_LIVE_COMPAT_TIMEOUT_S)
         except SlicingProviderError:
             return laminus_compatible_presets(catalog, machine_preset, kind)
         by_ref = {p.ref: p for p in catalog.presets_of(kind) if p.ref}
@@ -213,10 +217,10 @@ class LaminusSlicingProvider(SlicingProvider):
             out.append(by_ref.get(x.get("uuid") or "") or by_name.get(name) or Preset(ref=x.get("uuid") or "", name=name))
         return out
 
-    def machine_presets(self, machine_ref: str, kind: str) -> list[dict]:
+    def machine_presets(self, machine_ref: str, kind: str, timeout: float = 15) -> list[dict]:
         """Laminus's own compatibility answer for one machine (BIZ-293); raw preset dicts."""
         try:
-            return self._client(15).machine_presets(machine_ref, kind)
+            return self._client(timeout).machine_presets(machine_ref, kind, timeout=timeout)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 

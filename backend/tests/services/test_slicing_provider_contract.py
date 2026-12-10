@@ -388,12 +388,26 @@ def test_resolved_compatible_presets_take_laminus_answer_mapped_to_the_catalog(s
         seen["path"] = request.url.path
         return httpx.Response(200, json={"catalog_version": "v", "machine_ref": "machine:my-centauri", "presets": [
             {"ref": "filament:elegoo-pla-ecc", "uuid": "Elegoo/filament/ECC/pla.json", "name": "Elegoo PLA @ECC", "kind": "filament"},
+            {"ref": "filament:my-pla", "uuid": "default/filament/my.json", "name": "My PLA", "kind": "filament"},  # by ref: the 1st of two
             {"ref": "filament:new", "uuid": "n-1", "name": "Not In Cache Yet", "kind": "filament"}]})
     sidecar.handler = handler
     got = LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")
     assert seen["path"] == "/api/v1/profiles/machines/machine:my-centauri/presets"
-    assert [p.name for p in got] == ["Elegoo PLA @ECC", "Not In Cache Yet"]
+    assert [p.name for p in got] == ["Elegoo PLA @ECC", "My PLA", "Not In Cache Yet"]
     assert got[0].raw.get("rel_path") == "Elegoo/filament/ECC/pla.json"     # the catalog's own preset, not a stub
+    assert got[1].raw.get("rel_path") == "default/filament/my.json"          # matched by uuid, not the last same-named one
+
+
+def test_resolved_compatible_presets_fall_back_when_laminus_is_unreachable_and_use_a_short_timeout(sidecar):
+    timeouts = []
+
+    def handler(request):
+        timeouts.append(request.extensions.get("timeout", {}).get("read"))
+        raise httpx.ConnectError("refused", request=request)
+    sidecar.handler = handler
+    got = {p.name for p in LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")}
+    assert got == {"Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"}
+    assert timeouts and all(t is not None and t <= 3.0 for t in timeouts)
 
 
 def test_resolved_compatible_presets_fall_back_to_the_local_rule(sidecar):
