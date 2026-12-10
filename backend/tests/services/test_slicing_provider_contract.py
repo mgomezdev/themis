@@ -340,6 +340,82 @@ def test_laminus_compatible_presets_follow_orcas_universal_rule():
     assert names == ["Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"]
 
 
+def _with_user_machines():
+    from app.services.providers.laminus.adapter import catalog_from_legacy
+    cat = _orca_catalog()
+    raw = dict(cat.raw)
+    raw["machine"] = raw["machine"] + [
+        {"name": "My Centauri", "uuid": "u-1", "rel_path": "default/machine/my.json", "source": "user",
+         "inherits": "Elegoo Centauri Carbon 0.4 nozzle"},
+        {"name": "My Centauri Fork", "uuid": "u-2", "rel_path": "default/machine/fork.json", "source": "user",
+         "inherits": "My Centauri"},
+        {"name": "Elegoo Centauri Clone 0.4 nozzle", "uuid": "s-2", "rel_path": "Elegoo/machine/clone.json",
+         "source": "system", "inherits": "Elegoo Centauri Carbon 0.4 nozzle"},
+    ]
+    return catalog_from_legacy(raw)
+
+
+def test_laminus_compatible_presets_follow_a_user_machines_direct_parent():
+    """Orca offers a user printer the presets naming its direct parent, and its parent's vendor universals."""
+    names = sorted(p.name for p in LaminusSlicingProvider(URL).compatible_presets(_with_user_machines(), "My Centauri", "filament"))
+    assert names == ["Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"]
+
+
+def test_laminus_parent_rule_is_one_level_and_user_machines_only():
+    cat = _with_user_machines()
+    fork = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(cat, "My Centauri Fork", "filament")}
+    assert fork == {"Generic PLA @System", "My PLA"}                   # built on a user machine: no grandparent matching
+    clone = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(cat, "Elegoo Centauri Clone 0.4 nozzle", "filament")}
+    assert "Elegoo PLA @ECC" not in clone and "Elegoo Generic PETG" in clone   # a system machine: own name + own bundle only
+
+
+def test_laminus_compatible_presets_use_the_last_same_named_machine():
+    """A user machine shadowing a system one of the same name is the one compatibility is judged for (the sidecar's lookup)."""
+    from app.services.providers.laminus.adapter import catalog_from_legacy
+    cat = _orca_catalog()
+    raw = dict(cat.raw)
+    raw["machine"] = raw["machine"] + [{"name": "Elegoo Centauri Carbon 0.4 nozzle", "uuid": "u-9",
+                                        "rel_path": "default/machine/cc.json", "source": "user"}]
+    names = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(catalog_from_legacy(raw),
+                                                                           "Elegoo Centauri Carbon 0.4 nozzle", "filament")}
+    assert "Elegoo Generic PETG" not in names and "Elegoo PLA @ECC" in names
+
+
+def test_resolved_compatible_presets_take_laminus_answer_mapped_to_the_catalog(sidecar):
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        return httpx.Response(200, json={"catalog_version": "v", "machine_ref": "machine:my-centauri", "presets": [
+            {"ref": "filament:elegoo-pla-ecc", "uuid": "Elegoo/filament/ECC/pla.json", "name": "Elegoo PLA @ECC", "kind": "filament"},
+            {"ref": "filament:my-pla", "uuid": "default/filament/my.json", "name": "My PLA", "kind": "filament"},  # by ref: the 1st of two
+            {"ref": "filament:new", "uuid": "n-1", "name": "Not In Cache Yet", "kind": "filament"}]})
+    sidecar.handler = handler
+    got = LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")
+    assert seen["path"] == "/api/v1/profiles/machines/machine:my-centauri/presets"
+    assert [p.name for p in got] == ["Elegoo PLA @ECC", "My PLA", "Not In Cache Yet"]
+    assert got[0].raw.get("rel_path") == "Elegoo/filament/ECC/pla.json"     # the catalog's own preset, not a stub
+    assert got[1].raw.get("rel_path") == "default/filament/my.json"          # matched by uuid, not the last same-named one
+
+
+def test_resolved_compatible_presets_fall_back_when_laminus_is_unreachable_and_use_a_short_timeout(sidecar):
+    timeouts = []
+
+    def handler(request):
+        timeouts.append(request.extensions.get("timeout", {}).get("read"))
+        raise httpx.ConnectError("refused", request=request)
+    sidecar.handler = handler
+    got = {p.name for p in LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")}
+    assert got == {"Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"}
+    assert timeouts and all(t is not None and t <= 3.0 for t in timeouts)
+
+
+def test_resolved_compatible_presets_fall_back_to_the_local_rule(sidecar):
+    sidecar.handler = lambda request: httpx.Response(404, json={"catalog_version": "v", "error": "unknown_machine_ref"})
+    got = {p.name for p in LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")}
+    assert got == {"Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"}
+
+
 def test_laminus_compatible_presets_without_a_machine_is_empty():
     assert LaminusSlicingProvider(URL).compatible_presets(_orca_catalog(), None, "filament") == []
 

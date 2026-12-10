@@ -171,6 +171,11 @@ class SlicingProvider(ABC):
         machine in its `compatible_printers`; a provider with richer rules overrides this."""
         return default_compatible_presets(catalog, machine_preset, kind)
 
+    def resolved_compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
+        """`compatible_presets` as the provider itself answers it when it can (may do network I/O: call it off the event loop,
+        e.g. `asyncio.to_thread`). Default: the catalog rule."""
+        return self.compatible_presets(catalog, machine_preset, kind)
+
 
 # The slicing provider is whichever plugin the host resolves for the `gcode.produce` capability (BIZ-290): core names none. The plugin
 # id is the provider name in cache keys, so a second slicing plugin is selected on the capability and the keys follow.
