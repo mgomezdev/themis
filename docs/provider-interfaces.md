@@ -144,7 +144,7 @@ These are core routes, not routes a provider implements. The active `inventory.f
 | `merged_config(machine_ref, process_ref, filament_refs, timeout=None)` | Slice-cache fingerprint uses `timeout=10`. |
 | `slice(SliceSpec, output_dir) -> artifact path` | Start → poll (≤ ~620 s) → download. `SliceSpec.prepared` = a ready-to-slice project (`PREPARED_PROJECT`). |
 | `catalog_health(timeout)` / `request_catalog_rebuild(timeout)` | Catalog readiness (200 → body, 503 → "building" marker) and "rebuild now"; used by `catalog_service` status/rescan. |
-| `compatible_presets(catalog, machine_preset, kind)` | Default: presets naming the machine in `compatible_printers` (needs a catalog, so it stays here; `default_compatible_presets` is the pure rule). |
+| `compatible_presets(catalog, machine_preset, kind)` | Default: presets naming the machine in `compatible_printers` (needs a catalog, so it stays here; `default_compatible_presets` is the pure rule). Laminus overrides it with OrcaSlicer's rule (`laminus_compatible_presets`): an empty `compatible_printers` is universal — shared `OrcaFilamentLibrary`, user presets and the machine's own vendor bundle — and abstract bases (`instantiation: "false"`) are skipped, mirroring the sidecar's `machine_presets`. |
 
 Offline **`FormatProvider`** (`providers/format_provider.py`; Laminus: `providers/laminus/format.py`) — local file work, no network, no URL:
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANY, NO_ASK, STANDARD, askFromMaterial, askIsUndefined, describeAsk, firstMatchingSlot, normalizeAsk, slotIsLoaded, splitType,
+  ANY, NO_ASK, STANDARD, askFromMaterial, askIsUndefined, describeAsk, firstMatchingSlot, normalizeAsk, slotIsLoaded, slotSatisfies, splitType,
   type FilamentAsk,
 } from './filamentAsk';
 
@@ -51,6 +51,8 @@ describe('helpers', () => {
     expect(splitType('PC ABS')).toEqual({ type: 'PC ABS', subtype: 'standard' });
     expect(splitType('PLA/PETG')).toEqual({ type: 'PLA/PETG', subtype: 'standard' });
     expect(splitType('ABS+')).toEqual({ type: 'ABS', subtype: 'plus' });
+    expect(splitType('PLA Matt')).toEqual({ type: 'PLA', subtype: 'matte' });
+    expect(splitType('PLA Metallic')).toEqual({ type: 'PLA', subtype: 'metal' });
     expect(splitType('PETG')).toEqual({ type: 'PETG', subtype: STANDARD });
     expect(splitType('')).toEqual({ type: null, subtype: null });
   });
@@ -75,5 +77,13 @@ describe('helpers', () => {
     expect(slotIsLoaded({ type: '', color: '' })).toBe(true);
     expect(slotIsLoaded({ type: '', color: '', empty: true })).toBe(false);
     expect(slotIsLoaded({ type: 'PLA', color: '#519F61', empty: true })).toBe(false);
+  });
+});
+
+describe('subtype aliases', () => {
+  it('a slot stored as "metallic" satisfies an ask for metal (aliases fold at compare time)', () => {
+    const ask = { filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'metal', filament_color: null };
+    expect(slotSatisfies(ask, { type: 'PLA', subtype: 'metallic', color: '' })).toBe(true);
+    expect(slotSatisfies(ask, { type: 'PLA', subtype: 'silk', color: '' })).toBe(false);
   });
 });
