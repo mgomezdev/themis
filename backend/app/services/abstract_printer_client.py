@@ -256,6 +256,12 @@ class AbstractPrinterClient(ABC):
     def get_capabilities(self) -> PrinterCapabilities:
         return PrinterCapabilities()
 
+    def dispatch_exclusion(self) -> str | None:
+        """A vendor's own reason this printer must take no queue work right now (a door open, a firmware update running,
+        a vendor-side lock ...), as a short sentence for a person; None = no objection. The queue skips the printer while
+        it returns one, and the dispatch explainer shows it (BIZ-411). Must be cheap and non-blocking: read cached state."""
+        return None
+
     @property
     def is_idle(self) -> bool:
         return False

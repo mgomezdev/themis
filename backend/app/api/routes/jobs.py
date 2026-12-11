@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Order, Printer, PrinterModelRecord, Project, QueueConfig, SlicedVersion, UploadedFile
-from ...services import job_details, slice_cache, slice_overrides
+from ...services import dispatch_explainer, job_details, slice_cache, slice_overrides
 from ...services.bed_requirement import MinBed
 from ...services.slicer_intent import OverrideFields, PrinterPreference, validate_preference
 from ...services import gcode_eligibility as eligibility
@@ -31,7 +31,7 @@ from ...services.providers.slicing import get_format_provider
 from ...services.printer_manager import printer_manager
 from ...enums import EstimateStatus, JobStatus
 from ..schemas.jobs import (
-    JobDetailFieldsOut, JobDetailsOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
+    JobDetailFieldsOut, JobDetailsOut, JobDispatchOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
 )
 from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
 from collections.abc import Iterable
@@ -707,6 +707,19 @@ async def get_job(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     return _to_dict(await _get_or_404(job_id, session))
+
+
+@router.get(
+    "/{job_id}/dispatch",
+    summary="Why each printer was or wasn't picked for a job",
+    response_model=JobDispatchOut,
+    responses={404: {"description": "Job not found"}},
+    dependencies=[Depends(require_scope("jobs:read"))],
+)
+async def get_job_dispatch(job_id: JobId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-411: every printer with a pass, or the first rule that excludes it — from the same rules the queue dispatches by.
+    `job_reason` is set when no printer looks at the job at all (not queued, project not queued, scheduled for later)."""
+    return await dispatch_explainer.explain_job(queue_engine, session, await _get_or_404(job_id, session))
 
 
 MAX_DETAIL_FIELDS = 50

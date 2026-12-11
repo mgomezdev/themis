@@ -31,6 +31,7 @@ from .printers import (  # noqa: I001
     router,
 )
 from ...enums import JobStatus
+from ..schemas.jobs import PrinterDispatchOut
 from ..schemas.printer_controls import OkOut
 from ...ids import PrinterId
 from ...services.abstract_printer_client import AbstractPrinterClient
@@ -357,3 +358,17 @@ async def resume_hold(printer_id: PrinterId, session: AsyncSession = Depends(get
         await session.commit()
         _printers.queue_engine.wake()
     return {"ok": True}
+
+
+@router.get(
+    "/{printer_id}/dispatch",
+    summary="Why a printer is or isn't taking queue work",
+    response_model=PrinterDispatchOut,
+    responses={404: {"description": "Printer not found"}},
+    dependencies=[Depends(require_scope("printers:read"))],
+)
+async def get_printer_dispatch(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a
+    verdict for each queued job targeting it (first 50 in queue order) — from the same rules the queue dispatches by."""
+    from ...services import dispatch_explainer
+    return await dispatch_explainer.explain_printer(_printers.queue_engine, session, await _get_or_404(printer_id, session))

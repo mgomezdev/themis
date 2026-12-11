@@ -10,6 +10,7 @@ import { type MaintenanceStatusRow } from '../../api/maintenance';
 import { DueMaintenanceHat } from '../../components/DueMaintenanceHat';
 import { type FleetVendorModel } from '../../api/maintenance';
 import { MaintenancePanel } from './MaintenancePanel';
+import { PrinterDispatchExplainer } from '../../components/DispatchExplainer';
 import { EditPrinterModal } from './EditPrinterModal';
 import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
@@ -106,6 +107,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
   const [nickname, setNickname] = useState(p.nickname);
   const [editingName, setEditingName] = useState(false);
   const [editingPrinter, setEditingPrinter] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [pickingFilament, setPickingFilament] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [addingMaintenance, setAddingMaintenance] = useState(false);
@@ -331,6 +333,15 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
 
             <MaintenancePanel printerId={asPrinterId(Number(p.id))} dueRows={dueRowsByPrinter[p.id] ?? []}
                               refetchMaintenance={refetchMaintenance} />
+
+            {/* BIZ-411: why this printer is or isn't taking queue work */}
+            <div className="col gap-2" style={{ marginTop: 12 }}>
+              <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} aria-expanded={whyOpen}
+                      onClick={() => setWhyOpen(o => !o)}>
+                {Icons.search} Why isn&apos;t this printer taking work?
+              </button>
+              {whyOpen && <PrinterDispatchExplainer printerId={asPrinterId(Number(p.id))} />}
+            </div>
           </div>
         </div>
       </div>

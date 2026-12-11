@@ -315,3 +315,42 @@ class SlicerSendOut(ApiModel):
     created: SlicerSendCreated
     can_update: bool
     status: str | None
+
+
+# --- dispatch explainer (BIZ-411) ---------------------------------------------------------------------------------------------
+
+
+class DispatchVerdictOut(ApiModel):
+    """One printer's or job's verdict: eligible, or the first rule that excludes it. `level` says whether the printer takes no
+    queue work at all ("printer") or passes over this job ("job")."""
+    eligible: bool
+    reason: str | None
+    rule: str | None
+    level: Literal["printer", "job"] | None
+
+
+class JobDispatchPrinterOut(DispatchVerdictOut):
+    printer_id: PrinterId
+    printer_name: str
+
+
+class JobDispatchOut(ApiModel):
+    job_id: JobId
+    status: JobStatus
+    job_reason: str | None          # why no printer looks at the job at all (its state, project, not-before), or None
+    printers: list[JobDispatchPrinterOut]
+
+
+class PrinterDispatchJobOut(DispatchVerdictOut):
+    job_id: JobId
+    name: str
+
+
+class PrinterDispatchOut(ApiModel):
+    printer_id: PrinterId
+    printer_name: str
+    eligible: bool                  # takes queue work now
+    reason: str | None
+    rule: str | None
+    next_job_id: JobId | None       # the job it would claim next (first eligible in queue order)
+    jobs: list[PrinterDispatchJobOut]

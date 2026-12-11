@@ -1086,6 +1086,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/{printer_id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why a printer is or isn't taking queue work
+         * @description BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a
+         *     verdict for each queued job targeting it (first 50 in queue order) — from the same rules the queue dispatches by.
+         */
+        get: operations["get_printer_dispatch_api_v1_printers__printer_id__dispatch_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printers/{printer_id}/upload": {
         parameters: {
             query?: never;
@@ -2051,6 +2072,27 @@ export interface paths {
         };
         /** Get job */
         get: operations["get_job_api_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why each printer was or wasn't picked for a job
+         * @description BIZ-411: every printer with a pass, or the first rule that excludes it — from the same rules the queue dispatches by.
+         *     `job_reason` is set when no printer looks at the job at all (not queued, project not queued, scheduled for later).
+         */
+        get: operations["get_job_dispatch_api_v1_jobs__job_id__dispatch_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6888,6 +6930,31 @@ export interface components {
             /** Estimated Seconds Live */
             estimated_seconds_live: number | null;
         };
+        /** JobDispatchOut */
+        JobDispatchOut: {
+            /** Job Id */
+            job_id: JobId;
+            status: components["schemas"]["JobStatus"];
+            /** Job Reason */
+            job_reason: string | null;
+            /** Printers */
+            printers: components["schemas"]["JobDispatchPrinterOut"][];
+        };
+        /** JobDispatchPrinterOut */
+        JobDispatchPrinterOut: {
+            /** Eligible */
+            eligible: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Rule */
+            rule: string | null;
+            /** Level */
+            level: ("printer" | "job") | null;
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Printer Name */
+            printer_name: string;
+        };
         /** JobFieldOut */
         JobFieldOut: {
             /** Name */
@@ -8928,6 +8995,38 @@ export interface components {
             slice_overrides?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** PrinterDispatchJobOut */
+        PrinterDispatchJobOut: {
+            /** Eligible */
+            eligible: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Rule */
+            rule: string | null;
+            /** Level */
+            level: ("printer" | "job") | null;
+            /** Job Id */
+            job_id: JobId;
+            /** Name */
+            name: string;
+        };
+        /** PrinterDispatchOut */
+        PrinterDispatchOut: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Printer Name */
+            printer_name: string;
+            /** Eligible */
+            eligible: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Rule */
+            rule: string | null;
+            /** Next Job Id */
+            next_job_id: JobId | null;
+            /** Jobs */
+            jobs: components["schemas"]["PrinterDispatchJobOut"][];
         };
         /** PrinterFileListOut */
         PrinterFileListOut: {
@@ -13801,6 +13900,44 @@ export interface operations {
             };
         };
     };
+    get_printer_dispatch_api_v1_printers__printer_id__dispatch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterDispatchOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_to_printer_api_v1_printers__printer_id__upload_post: {
         parameters: {
             query?: never;
@@ -15887,6 +16024,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_dispatch_api_v1_jobs__job_id__dispatch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: JobId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDispatchOut"];
                 };
             };
             /** @description Job not found */

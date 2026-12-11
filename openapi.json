@@ -2970,6 +2970,53 @@
         }
       }
     },
+    "/api/v1/printers/{printer_id}/dispatch": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Why a printer is or isn't taking queue work",
+        "description": "BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a\nverdict for each queued job targeting it (first 50 in queue order) \u2014 from the same rules the queue dispatches by.",
+        "operationId": "get_printer_dispatch_api_v1_printers__printer_id__dispatch_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrinterDispatchOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/printers/{printer_id}/upload": {
       "post": {
         "tags": [
@@ -5740,6 +5787,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/dispatch": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Why each printer was or wasn't picked for a job",
+        "description": "BIZ-411: every printer with a pass, or the first rule that excludes it \u2014 from the same rules the queue dispatches by.\n`job_reason` is set when no printer looks at the job at all (not queued, project not queued, scheduled for later).",
+        "operationId": "get_job_dispatch_api_v1_jobs__job_id__dispatch_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDispatchOut"
                 }
               }
             }
@@ -20831,6 +20925,108 @@
         "title": "JobDetailsOut",
         "description": "`GET /jobs/{id}/details`: the job screen's shape. Serve with `response_model_exclude_unset=True` (nested `overrides`)."
       },
+      "JobDispatchOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "job_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Reason"
+          },
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/JobDispatchPrinterOut"
+            },
+            "type": "array",
+            "title": "Printers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "job_reason",
+          "printers"
+        ],
+        "title": "JobDispatchOut"
+      },
+      "JobDispatchPrinterOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "printer",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "rule",
+          "level",
+          "printer_id",
+          "printer_name"
+        ],
+        "title": "JobDispatchPrinterOut"
+      },
       "JobFieldOut": {
         "properties": {
           "name": {
@@ -28110,6 +28306,139 @@
           "connection_config"
         ],
         "title": "PrinterCreate"
+      },
+      "PrinterDispatchJobOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "printer",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "rule",
+          "level",
+          "job_id",
+          "name"
+        ],
+        "title": "PrinterDispatchJobOut"
+      },
+      "PrinterDispatchOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "next_job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Job Id"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterDispatchJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "eligible",
+          "reason",
+          "rule",
+          "next_job_id",
+          "jobs"
+        ],
+        "title": "PrinterDispatchOut"
       },
       "PrinterFileListOut": {
         "properties": {

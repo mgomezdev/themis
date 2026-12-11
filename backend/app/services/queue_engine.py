@@ -38,7 +38,7 @@ from .providers.contract import CancelToken, NothingFits, ProjectConstructor
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
-from . import filament_matching, planned_printer, pools, bed_requirement, schedules, timeblocks
+from . import filament_matching, planned_printer, pools, bed_requirement, schedules, timeblocks  # noqa: F401 -- patch points (_qe.<name>)
 from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
@@ -52,7 +52,7 @@ from .queue.liveness import LivenessMixin
 from .queue.slicing import SlicingMixin
 from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
-from .queue import preference
+from .queue import dispatch_rules, preference
 from ..enums import JobStatus
 from ..ids import GroupId, JobId, PrinterId
 from ..models import ProjectGroup
@@ -568,6 +568,8 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                         continue
                     if printer_id in held:
                         continue
+                    if dispatch_rules.plugin_exclusion(self._mgr, printer_id):
+                        continue                  # BIZ-411: the printer's plugin objects (shown by the dispatch explainer)
                     if not power_budget.slot_free(printer_id, printer_rows, power):
                         await self._wait_for_power(session, printer_id)
                         continue
@@ -629,21 +631,18 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             .where(or_(Job.not_before.is_(None), Job.not_before <= _now()))
             .order_by(Job.queue_position.asc())
         )
-        loaded = list(printer.loaded_filaments or [])
-        conflicts = await filament_matching.conflicts_for(loaded)
         # BIZ-365: a waived printer skips jobs carrying a part it keeps failing; at its stop threshold, or while a test print
         # is pending, it claims nothing but that test print.
-        waived = await part_waivers.waived_keys(session, printer_id)
         if printer.test_print_job_id is not None:
             await part_waivers.end_stale_test_print(session, printer)
             await session.commit()
-        only_job = printer.test_print_job_id
+        ctx = await dispatch_rules.claim_context(session, printer)    # BIZ-411: the rules the explainer shows, too
+        conflicts, waived, only_job = ctx.conflicts, ctx.waived, ctx.only_job
         if only_job is None and part_waivers.stopped(printer, len(waived), await part_waivers.fleet_limits(session)):
             return
         job: Job | None = None
         config: JobPrinterConfig | None = None
         fit = None
-        plan_memo: dict[Any, Any] = {}       # BIZ-397: planned_printer.holds' per-printer checks, for this pass
         # The inner join means every row has both; the trailing (None, None) is the sentinel that lets pools queued after the last job run.
         candidates: list[tuple[Job | None, JobPrinterConfig | None]] = [(j, c) for j, c in (await session.execute(stmt)).all()]
         candidates.append((None, None))
@@ -668,32 +667,16 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     return
             if cand_job is None or cand_config is None:
                 break
-            if only_job is not None and cand_job.id != only_job:
-                continue
-            if await bed_requirement.reason(session, cand_job.min_bed_mm, printer):
-                continue
-            planned = cand_job.planned_printer_id
-            if planned is not None and planned != printer_id \
-                    and await planned_printer.holds(session, cand_job, lambda pid: self._mgr.is_dead(PrinterId(pid)), plan_memo):
-                continue                     # BIZ-397: planned for another printer that can still take it
-            if planned == printer_id:
-                if not preference.allowed(cand_job.printer_preference, printer):
-                    continue                 # a plan never overrides a strict preference
-            elif await preference.defer(self,session,cand_job,printer):
-                continue
-            if waived and cand_job.id != only_job and await part_waivers.keys_of_job(session, cand_job) & waived:
-                continue
-            # If this job can't run on this printer, block it and STOP — do not look
-            # further down the queue for this printer (head-of-line blocking).
-            if cand_config.slice_failed:
-                await self._block_job(session, cand_job, cand_config.slice_error or "slicing failed")
+            # Every rule lives in dispatch_rules.job_exclusion (BIZ-411): test print only, bed, plan (BIZ-397), preference,
+            # waiver, slice failed, filament, process profile. A failed slice blocks the job and STOPS here (head-of-line);
+            # anything else skips to the next job (a filament mismatch or missing default process may suit another printer;
+            # the unmatched sweep blocks it when no printer can, BIZ-358).
+            exclusion = await dispatch_rules.job_exclusion(self, session, cand_job, cand_config, printer, ctx)
+            if exclusion.blocks:
+                await self._block_job(session, cand_job, exclusion.reason or "slicing failed")
                 return
-            cand_fit = filament_matching.evaluate_for_printer(cand_config, printer, conflicts)
-            # A "Printer default" config on a printer with no default can't be sliced HERE: skip it like a filament mismatch
-            # (another printer may run it); the unmatched sweep blocks it when no printer can (BIZ-358).
-            if cand_fit.eligible and not missing_process_reason(
-                    await session.get(UploadedFile, cand_job.uploaded_file_id), cand_config, printer):
-                job, config, fit = cand_job, cand_config, cand_fit
+            if exclusion.eligible:
+                job, config, fit = cand_job, cand_config, exclusion.fit
                 break
         if job is None or config is None or fit is None:
             return
