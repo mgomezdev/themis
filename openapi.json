@@ -10551,6 +10551,201 @@
         }
       }
     },
+    "/api/v1/backups": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Backup settings, stored backups and any pending restore",
+        "operationId": "list_backups_api_v1_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/config": {
+      "put": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Update scheduled backups",
+        "description": "Omitted fields are left unchanged. A folder must be an absolute path; \"\" goes back to `<data dir>/backups`.",
+        "operationId": "update_backup_config_api_v1_backups_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/run": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Run a scheduled-style backup now",
+        "description": "A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.",
+        "operationId": "run_backup_now_api_v1_backups_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupManifestOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/archive": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Download a full backup",
+        "description": "The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library\nfiles, leaving out any over `max_file_mb` (0 = none). Credentials are left out unless `include_credentials=true`, as with\nthe fleet backup. Signed-in admin only.",
+        "operationId": "download_backup_api_v1_backups_archive_get",
+        "parameters": [
+          {
+            "name": "include_library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Library"
+            }
+          },
+          {
+            "name": "include_credentials",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Credentials"
+            }
+          },
+          {
+            "name": "max_file_mb",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Max File Mb"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backup archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/restore": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Stage a backup to restore on the next start",
+        "description": "Checks the archive (format, a schema no newer than this Themis, a sound database) and unpacks it. Nothing changes until\nThemis restarts: the current database is then moved to `<data dir>/pre-restore-<time>/`, the backup's goes in its place\nand is migrated to this version. Signed-in admin only.",
+        "operationId": "stage_restore_api_v1_backups_restore_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_stage_restore_api_v1_backups_restore_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStagedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a Themis backup, a newer schema, or a damaged database"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Cancel a staged restore",
+        "description": "Idempotent: succeeds whether or not a restore was staged.",
+        "operationId": "cancel_restore_api_v1_backups_restore_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/v1/inventory/materials": {
       "get": {
         "tags": [
@@ -14623,6 +14818,347 @@
         "title": "AssumedPlate",
         "description": "A plate cleared without a report; `requeued_job_ids`/`held`/`requeue_errors` appear only when the repack produced them."
       },
+      "BackupConfigIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 720.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "include_library": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max File Mb"
+          }
+        },
+        "type": "object",
+        "title": "BackupConfigIn"
+      },
+      "BackupConfigOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "effective_folder": {
+            "type": "string",
+            "title": "Effective Folder"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "interval_hours",
+          "keep",
+          "folder",
+          "effective_folder",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "last_run_at",
+          "last_error"
+        ],
+        "title": "BackupConfigOut"
+      },
+      "BackupFileOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "created_at"
+        ],
+        "title": "BackupFileOut"
+      },
+      "BackupManifestOut": {
+        "properties": {
+          "format": {
+            "type": "integer",
+            "title": "Format"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "schema_version",
+          "created_at",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "files",
+          "skipped"
+        ],
+        "title": "BackupManifestOut"
+      },
+      "BackupsOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "effective_folder": {
+            "type": "string",
+            "title": "Effective Folder"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/BackupFileOut"
+            },
+            "type": "array",
+            "title": "Backups"
+          },
+          "pending_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupManifestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "interval_hours",
+          "keep",
+          "folder",
+          "effective_folder",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "last_run_at",
+          "last_error",
+          "backups",
+          "pending_restore"
+        ],
+        "title": "BackupsOut"
+      },
       "BedOut": {
         "properties": {
           "width": {
@@ -14688,6 +15224,21 @@
           "file"
         ],
         "title": "Body_install_upload_api_v1_plugins_install_post"
+      },
+      "Body_stage_restore_api_v1_backups_restore_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_stage_restore_api_v1_backups_restore_post"
       },
       "Body_upload_file_api_v1_files_upload_post": {
         "properties": {
@@ -32980,6 +33531,23 @@
           "restarting"
         ],
         "title": "RestartingOut"
+      },
+      "RestoreStagedOut": {
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/BackupManifestOut"
+          },
+          "restart_required": {
+            "type": "boolean",
+            "title": "Restart Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manifest",
+          "restart_required"
+        ],
+        "title": "RestoreStagedOut"
       },
       "ResumeBody": {
         "properties": {

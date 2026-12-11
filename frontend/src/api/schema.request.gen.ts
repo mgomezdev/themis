@@ -3631,6 +3631,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup settings, stored backups and any pending restore */
+        get: operations["list_backups_api_v1_backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update scheduled backups
+         * @description Omitted fields are left unchanged. A folder must be an absolute path; "" goes back to `<data dir>/backups`.
+         */
+        put: operations["update_backup_config_api_v1_backups_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a scheduled-style backup now
+         * @description A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.
+         */
+        post: operations["run_backup_now_api_v1_backups_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a full backup
+         * @description The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library
+         *     files, leaving out any over `max_file_mb` (0 = none). Credentials are left out unless `include_credentials=true`, as with
+         *     the fleet backup. Signed-in admin only.
+         */
+        get: operations["download_backup_api_v1_backups_archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stage a backup to restore on the next start
+         * @description Checks the archive (format, a schema no newer than this Themis, a sound database) and unpacks it. Nothing changes until
+         *     Themis restarts: the current database is then moved to `<data dir>/pre-restore-<time>/`, the backup's goes in its place
+         *     and is migrated to this version. Signed-in admin only.
+         */
+        post: operations["stage_restore_api_v1_backups_restore_post"];
+        /**
+         * Cancel a staged restore
+         * @description Idempotent: succeeds whether or not a restore was staged.
+         */
+        delete: operations["cancel_restore_api_v1_backups_restore_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/materials": {
         parameters: {
             query?: never;
@@ -5036,6 +5141,100 @@ export interface components {
             /** Requeue Errors */
             requeue_errors?: string[] | null;
         };
+        /** BackupConfigIn */
+        BackupConfigIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Interval Hours */
+            interval_hours?: number | null;
+            /** Keep */
+            keep?: number | null;
+            /** Folder */
+            folder?: string | null;
+            /** Include Library */
+            include_library?: boolean | null;
+            /** Include Credentials */
+            include_credentials?: boolean | null;
+            /** Max File Mb */
+            max_file_mb?: number | null;
+        };
+        /** BackupConfigOut */
+        BackupConfigOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Hours */
+            interval_hours: number;
+            /** Keep */
+            keep: number;
+            /** Folder */
+            folder: string | null;
+            /** Effective Folder */
+            effective_folder: string;
+            /** Include Library */
+            include_library: boolean;
+            /** Include Credentials */
+            include_credentials: boolean;
+            /** Max File Mb */
+            max_file_mb: number;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+        };
+        /** BackupFileOut */
+        BackupFileOut: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Created At */
+            created_at: string;
+        };
+        /** BackupManifestOut */
+        BackupManifestOut: {
+            /** Format */
+            format: number;
+            /** Schema Version */
+            schema_version: number;
+            /** Created At */
+            created_at: string;
+            /** Include Library */
+            include_library: boolean;
+            /** Include Credentials */
+            include_credentials: boolean;
+            /** Max File Mb */
+            max_file_mb: number;
+            /** Files */
+            files: number;
+            /** Skipped */
+            skipped: string[];
+        };
+        /** BackupsOut */
+        BackupsOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Hours */
+            interval_hours: number;
+            /** Keep */
+            keep: number;
+            /** Folder */
+            folder: string | null;
+            /** Effective Folder */
+            effective_folder: string;
+            /** Include Library */
+            include_library: boolean;
+            /** Include Credentials */
+            include_credentials: boolean;
+            /** Max File Mb */
+            max_file_mb: number;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Backups */
+            backups: components["schemas"]["BackupFileOut"][];
+            pending_restore: components["schemas"]["BackupManifestOut"] | null;
+        };
         /**
          * BedOut
          * @description Printable bed in mm; `origin`: where the slicer's (0,0) sits, in mm from the bed's front-left corner.
@@ -5062,6 +5261,14 @@ export interface components {
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_stage_restore_api_v1_backups_restore_post */
+        Body_stage_restore_api_v1_backups_restore_post: {
             /**
              * File
              * Format: binary
@@ -10236,6 +10443,12 @@ export interface components {
         RestartingOut: {
             /** Restarting */
             restarting: boolean;
+        };
+        /** RestoreStagedOut */
+        RestoreStagedOut: {
+            manifest: components["schemas"]["BackupManifestOut"];
+            /** Restart Required */
+            restart_required: boolean;
         };
         /** ResumeBody */
         ResumeBody: {
@@ -19679,6 +19892,161 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_backups_api_v1_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
+                };
+            };
+        };
+    };
+    update_backup_config_api_v1_backups_config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_backup_now_api_v1_backups_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupManifestOut"];
+                };
+            };
+        };
+    };
+    download_backup_api_v1_backups_archive_get: {
+        parameters: {
+            query?: {
+                include_library?: boolean;
+                include_credentials?: boolean;
+                max_file_mb?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backup archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_restore_api_v1_backups_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_stage_restore_api_v1_backups_restore_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStagedOut"];
+                };
+            };
+            /** @description Not a Themis backup, a newer schema, or a damaged database */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_restore_api_v1_backups_restore_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

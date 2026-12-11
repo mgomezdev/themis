@@ -1231,3 +1231,19 @@ class AvailabilitySchedule(Base):
     start_time: Mapped[str] = mapped_column(String(5))
     end_time: Mapped[str] = mapped_column(String(5))
     created_at: Mapped[str] = mapped_column(String(32))
+
+
+class BackupConfig(Base):
+    """BIZ-415: scheduled full backups (services/full_backup.py). One row, id=1."""
+    __tablename__ = "backup_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    interval_hours: Mapped[int] = mapped_column(Integer, default=24, server_default="24")
+    keep: Mapped[int] = mapped_column(Integer, default=7, server_default="7")
+    folder: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)     # None = <data dir>/backups
+    include_library: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    include_credentials: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    max_file_mb: Mapped[int] = mapped_column(Integer, default=0, server_default="0")   # library files over this are left out (0 = none)
+    last_run_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)

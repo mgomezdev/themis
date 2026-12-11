@@ -12,6 +12,7 @@ GET /api/v1/printers/{printer_id}/camera                                 # binar
 GET /api/v1/printers/{printer_id}/image                                  # binary image: FileResponse (response_class), no JSON body
 GET /api/v1/printers/{printer_id}/snapshot                               # binary/stream: image/jpeg Response
 GET /api/v1/settings/fleet-backup                                        # binary/stream: JSON file download (Response, Content-Disposition: attachment)
+GET /api/v1/backups/archive                                              # binary/stream: zip FileResponse (BIZ-415 full backup)
 GET /api/v1/spoolman/filaments                                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 GET /api/v1/spoolman/spools                                              # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)
 PATCH /api/v1/capabilities/{cap}/{rest:path}                             # proxy: relays a plugin-mounted route's own response (StreamingResponse, include_in_schema=False)
