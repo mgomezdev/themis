@@ -48,6 +48,10 @@ class Printer(Base):
     hold_kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     hold_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     hold_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # BIZ-412 power budget (services/power_budget.py): heat-up draw estimate in watts (None = default) and a circuit label;
+    # the heating limits apply per circuit (None = the shared default circuit).
+    heat_watts: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    power_circuit: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     loaded_filaments: Mapped[list[Any]] = mapped_column(JSON, default=list)
     build_plate_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     no_snapshots_while_idle: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -475,6 +479,11 @@ class QueueConfig(Base):
     hold_on_print_halt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     hold_offline_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     hold_on_external_use: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # BIZ-412 staggered starts: at most this many printers (or watts) heating at once per circuit (0 = no limit); a printer
+    # leaves the heat-up phase when its bed reaches target, it starts printing, or after heating_timeout_minutes.
+    max_heating_printers: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    max_heating_watts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    heating_timeout_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
     # Slicing cache (BIZ-191): True = automatic reuse reslices a cached version whose presets/slicer changed since it
     # was sliced; False = it is still printed (flagged stale), pinning a known-good print across profile updates.
     slice_cache_use_latest_settings: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")

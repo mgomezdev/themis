@@ -43,7 +43,7 @@ from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
 from . import webhook_service
-from . import printer_holds
+from . import power_budget, printer_holds
 from ..plugins.host import plugin_host
 
 # The engine's method groups live in app/services/queue/ (one mixin per concern; see its README).
@@ -68,6 +68,7 @@ _monotonic = time.monotonic
 
 
 _DEFAULT_CHECK_MINUTES = 5
+_HEATING_POLL_SECONDS = 15.0        # BIZ-412: how often a heating printer is re-checked while it holds a power slot
 
 
 def _now() -> str:
@@ -426,6 +427,8 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             dead_wait = self._mgr.seconds_until_next_dead(await self._dead_after_minutes())
             if isinstance(dead_wait, (int, float)):
                 interval = min(interval, dead_wait)           # a printer crossing its offline cutoff is acted on when it happens
+            if power_budget.heating_ids():
+                interval = min(interval, _HEATING_POLL_SECONDS)   # BIZ-412: notice a finished heat-up soon, so the next start goes
             try:
                 await asyncio.wait_for(self._event.wait(), timeout=interval)
             except asyncio.TimeoutError:
@@ -535,13 +538,19 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         ready_set = {pid for pid in all_ids if self._mgr.is_printer_ready(pid)}
         # BIZ-413/414: a held printer claims and starts nothing (slice-ahead included); a slice already running finishes and
         # waits as `sliced` (dispatch re-checks the hold before upload).
+        printer_rows: dict[PrinterId, Printer] = {}
+        power = power_budget.Budget()
         try:
             async with self._factory() as session:
-                held = set(await printer_holds.reasons(
-                    session, list((await session.execute(select(Printer).where(Printer.id.in_(all_ids)))).scalars().all())))
+                printer_rows = {p.id: p for p in (await session.execute(select(Printer).where(Printer.id.in_(all_ids)))).scalars()}
+                held = set(await printer_holds.reasons(session, list(printer_rows.values())))
+                power = await power_budget.budget(session)
         except Exception:
             logger.exception("Queue engine error reading printer holds")
             held = set()
+        # BIZ-412: end finished heat-ups, then a ready printer with no free heating slot starts nothing (it may still slice).
+        power_budget.refresh(self._mgr, power)
+        power_budget.clear_waiting()
         # Ready printers: resume pre-sliced gcode if available, else claim and slice.
         # Each printer is isolated in its own try/except — a poisoned job (e.g.
         # malformed stored data) must not stall printers processed after it.
@@ -558,6 +567,9 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
                         continue
                     if printer_id in held:
+                        continue
+                    if not power_budget.slot_free(printer_id, printer_rows, power):
+                        await self._wait_for_power(session, printer_id)
                         continue
                     if not await self._try_resume_sliced_job(session, printer_id):
                         await self._try_claim_for_printer(session, printer_id)
@@ -576,6 +588,16 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:
             logger.exception("Queue engine error sweeping unmatched jobs")
 
+
+    async def _wait_for_power(self, session: AsyncSession, printer_id: PrinterId) -> None:
+        """BIZ-412: no heating slot for this printer. Its next sliced job shows as waiting; with none, slice one ahead."""
+        job_id = (await session.execute(
+            select(Job.id).join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
+            .where(Job.status == JobStatus.SLICED).order_by(Job.queue_position.asc()).limit(1))).scalar()
+        if job_id is not None:
+            power_budget.mark_waiting(job_id)
+        else:
+            await self._try_claim_for_printer(session, printer_id, slice_only=True)
 
     async def _try_claim_for_printer(self, session: AsyncSession, printer_id: PrinterId, slice_only: bool = False) -> None:
         printer = await session.get(Printer, printer_id)

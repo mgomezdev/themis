@@ -13,6 +13,7 @@ export interface DisplayJob {
   plateName: string;
   status: string;
   blockReason: string | null;
+  waitingReason: string | null;     // BIZ-412: sliced but not starting yet, e.g. "Waiting for power slot"
   notBefore: string | null;
   materials: string[];
   eligiblePrinters: Array<{ id: PrinterId; name: string }>;

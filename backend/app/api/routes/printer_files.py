@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Printer, UploadedFile
-from ...services import print_start
+from ...services import power_budget, print_start
 from ...services.library_scanner import is_presliced_name
 from ...services.printer_topology import check_device, lock_for
 
@@ -64,15 +64,23 @@ async def _direct_start(session: AsyncSession, client: AbstractPrinterClient, pr
             select(Job.id).where(Job.assigned_printer_id == printer_id, Job.status.in_(_BUSY_JOB_STATUSES)).limit(1))
         if busy.first() is not None:
             raise HTTPException(409, "A queued job currently holds this printer")
-        if upload is not None:
-            await upload()
-        async with print_start.lock_for(printer_id):
-            await _check_start_client(session, client, printer_id)
-            if not await print_start.reserve_plate(session, manager, printer_id, queued=False):
-                raise HTTPException(409, plate_error)
-            options = StartPrintOptions(gcode_path=os.path.basename(file_id))
-            if not await print_start.send(client, file_id, options):
-                raise HTTPException(502, failure)
+        # BIZ-412: a direct start counts against the power budget too; with no heating slot free it is refused, not queued
+        peers = {p.id: p for p in (await session.execute(select(Printer))).scalars()}
+        if not power_budget.try_reserve(printer_id, peers, await power_budget.budget(session)):
+            raise HTTPException(409, f"{power_budget.WAITING_REASON}: too many printers are heating; try again shortly")
+        try:
+            if upload is not None:
+                await upload()
+            async with print_start.lock_for(printer_id):
+                await _check_start_client(session, client, printer_id)
+                if not await print_start.reserve_plate(session, manager, printer_id, queued=False):
+                    raise HTTPException(409, plate_error)
+                options = StartPrintOptions(gcode_path=os.path.basename(file_id))
+                if not await print_start.send(client, file_id, options):
+                    raise HTTPException(502, failure)
+                power_budget.started(printer_id)
+        finally:
+            power_budget.release_unsent(printer_id)
 
 
 _UPLOAD_EXTENSIONS = (".gcode", ".gcode.3mf", ".3mf", ".bgcode")

@@ -585,6 +585,19 @@ describe('FleetScreen — edit printer machine rate', () => {
     const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
     expect(body.machine_rate_per_hour).toBe(4.5);
   });
+
+  it('round-trips the heat-up watts and power circuit (BIZ-412), blank meaning the default', async () => {
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, heat_watts: 800, power_circuit: 'garage' })));
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(screen.getByLabelText<HTMLInputElement>('Heat-up draw (watts)').value).toBe('800');
+    fireEvent.change(screen.getByLabelText('Power circuit'), { target: { value: '  ' } });
+    fireEvent.change(screen.getByLabelText('Heat-up draw (watts)'), { target: { value: '1200' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
+    const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
+    expect([body.heat_watts, body.power_circuit]).toEqual([1200, null]);
+  });
 });
 
 // ── Ready-for-work gate + reconnect (fetch-level: asserts the real request and the resulting UI) ───

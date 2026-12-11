@@ -168,6 +168,15 @@ async def _settle_queue_engines(monkeypatch):
                 pytest.fail(f"queue engine tasks did not stop when cancelled: {names}")
 
 
+@pytest.fixture(autouse=True)
+def _reset_power_budget():
+    """BIZ-412: the heating slots are process-global; a slot one test took must not block another test's start."""
+    from app.services import power_budget
+    power_budget.reset()
+    yield
+    power_budget.reset()
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def _reset_login_throttle():
     """Failed-login throttle is process-global; don't let one test's failures leak into another."""

@@ -28841,6 +28841,28 @@
             ],
             "title": "Test Print Job Id"
           },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
+          },
           "connected": {
             "type": "boolean",
             "title": "Connected"
@@ -29316,6 +29338,31 @@
               }
             ],
             "title": "Waiver Stop At"
+          },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
           }
         },
         "type": "object",
@@ -31374,6 +31421,45 @@
             ],
             "title": "Hold On External Use"
           },
+          "max_heating_printers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Heating Printers"
+          },
+          "max_heating_watts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Heating Watts"
+          },
+          "heating_timeout_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heating Timeout Minutes"
+          },
           "operator_name": {
             "anyOf": [
               {
@@ -31520,6 +31606,21 @@
             "type": "boolean",
             "title": "Hold On External Use",
             "default": true
+          },
+          "max_heating_printers": {
+            "type": "integer",
+            "title": "Max Heating Printers",
+            "default": 0
+          },
+          "max_heating_watts": {
+            "type": "integer",
+            "title": "Max Heating Watts",
+            "default": 0
+          },
+          "heating_timeout_minutes": {
+            "type": "integer",
+            "title": "Heating Timeout Minutes",
+            "default": 15
           },
           "operator_name": {
             "anyOf": [
@@ -31762,6 +31863,17 @@
               }
             ],
             "title": "Pool Group Id"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Reason"
           },
           "materials": {
             "items": {

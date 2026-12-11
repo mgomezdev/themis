@@ -53,6 +53,8 @@ class PrinterOut(ApiModel):
     waiver_flag_at: int
     waiver_stop_at: int
     test_print_job_id: JobId | None
+    heat_watts: int | None = None          # BIZ-412: heat-up draw estimate (None = the default estimate)
+    power_circuit: str | None = None       # BIZ-412: the power budget applies per circuit (None = the default circuit)
     connected: bool
 
 

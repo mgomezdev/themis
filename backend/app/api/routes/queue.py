@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, JobPrinterConfig, Printer, UploadedFile
+from ...services import power_budget
 from ...services.queue_engine import _slot_for_config
 from ._filament_ask import type_labels
 from ...services.model_targets import target_dicts_by_job
@@ -61,6 +62,7 @@ def _base_dict(j: Job) -> dict:
         "sliced_version_id": j.sliced_version_id,
         "slice_cache_info": j.slice_cache_info,
         "pool_group_id": j.pool_group_id,          # BIZ-362: the pool this plate was packed from at claim time
+        "waiting_reason": power_budget.waiting_reason(j.id),   # BIZ-412: sliced, but its printer has no heating slot yet
     }
 
 

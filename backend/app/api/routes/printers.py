@@ -151,6 +151,9 @@ class PrinterUpdate(BaseModel):
     # BIZ-365: flag / stop the printer at this many waived parts (0 = off)
     waiver_flag_at: int | None = Field(default=None, ge=0, le=1000)
     waiver_stop_at: int | None = Field(default=None, ge=0, le=1000)
+    # BIZ-412: heat-up draw estimate (null clears = the default estimate) and power circuit label (null / "" = default circuit)
+    heat_watts: int | None = Field(default=None, ge=1, le=20_000)
+    power_circuit: str | None = Field(default=None, max_length=40)
 
 
 class PartResult(BaseModel):
@@ -280,6 +283,8 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
         "waiver_flag_at": p.waiver_flag_at or 0,
         "waiver_stop_at": p.waiver_stop_at or 0,
         "test_print_job_id": p.test_print_job_id,
+        "heat_watts": p.heat_watts,
+        "power_circuit": p.power_circuit,
         "connected": live_client.connected if live_client else False,
     }
 
@@ -878,6 +883,10 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
         printer.waiver_flag_at = body.waiver_flag_at
     if body.waiver_stop_at is not None:
         printer.waiver_stop_at = body.waiver_stop_at
+    if "heat_watts" in body.model_fields_set:
+        printer.heat_watts = body.heat_watts
+    if "power_circuit" in body.model_fields_set:
+        printer.power_circuit = (body.power_circuit or "").strip() or None
     if topology_contents_changed:
         printer.topology_error = 'Filament contents changed; topology refresh required'
     variant_touched = "nozzle_variant" in body.model_fields_set or old_model_uuid != printer.model_uuid

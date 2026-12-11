@@ -9134,6 +9134,10 @@ export interface components {
             waiver_stop_at: number;
             /** Test Print Job Id */
             test_print_job_id: JobId | null;
+            /** Heat Watts */
+            heat_watts?: number | null;
+            /** Power Circuit */
+            power_circuit?: string | null;
             /** Connected */
             connected: boolean;
         };
@@ -9242,6 +9246,10 @@ export interface components {
             waiver_flag_at?: number | null;
             /** Waiver Stop At */
             waiver_stop_at?: number | null;
+            /** Heat Watts */
+            heat_watts?: number | null;
+            /** Power Circuit */
+            power_circuit?: string | null;
         };
         /** PrinterUploadOut */
         PrinterUploadOut: {
@@ -9760,6 +9768,12 @@ export interface components {
             hold_offline_minutes?: number | null;
             /** Hold On External Use */
             hold_on_external_use?: boolean | null;
+            /** Max Heating Printers */
+            max_heating_printers?: number | null;
+            /** Max Heating Watts */
+            max_heating_watts?: number | null;
+            /** Heating Timeout Minutes */
+            heating_timeout_minutes?: number | null;
             /** Operator Name */
             operator_name?: string | null;
             /** Snapshot Interval Seconds */
@@ -9819,6 +9833,21 @@ export interface components {
              * @default true
              */
             hold_on_external_use: boolean;
+            /**
+             * Max Heating Printers
+             * @default 0
+             */
+            max_heating_printers: number;
+            /**
+             * Max Heating Watts
+             * @default 0
+             */
+            max_heating_watts: number;
+            /**
+             * Heating Timeout Minutes
+             * @default 15
+             */
+            heating_timeout_minutes: number;
             /** Operator Name */
             operator_name: string | null;
             /** Snapshot Interval Seconds */
@@ -9877,6 +9906,8 @@ export interface components {
             } | null;
             /** Pool Group Id */
             pool_group_id: GroupId | null;
+            /** Waiting Reason */
+            waiting_reason?: string | null;
             /** Materials */
             materials: string[];
             /** Eligible Printers */

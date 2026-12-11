@@ -274,6 +274,8 @@ class QueueJobOut(ApiModel):
     sliced_version_id: SlicedVersionId | None
     slice_cache_info: JsonObject | None
     pool_group_id: GroupId | None
+    # BIZ-412: why a sliced job isn't starting yet ("Waiting for power slot"); None = nothing transient holds it
+    waiting_reason: str | None = None
     materials: list[str]
     eligible_printers: list[EligiblePrinterOut]
     model_targets: list[ModelTargetOut]

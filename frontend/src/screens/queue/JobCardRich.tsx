@@ -165,9 +165,11 @@ export function JobCardRich({
                   ? <span className="text-err">failed</span>
                   : isBlocked
                     ? <span className="text-warn">blocked</span>
-                    : job.sliced
-                      ? 'ready'
-                      : <span title="Will slice when a printer claims this job">on claim</span>
+                    : job.waitingReason
+                      ? <span className="text-warn" data-testid="waiting-reason">{job.waitingReason.toLowerCase()}</span>
+                      : job.sliced
+                        ? 'ready'
+                        : <span title="Will slice when a printer claims this job">on claim</span>
               } />
             )}
             {isActive && job.printerName && (
