@@ -18,19 +18,27 @@ export interface ItemDraft {
   scope: 'general' | 'model';
   machine_vendor: string;
   machine_model: string;
+  can_hold: boolean;                 // BIZ-413: may hold the printer's queue once overdue past a trigger's hold_after
   triggers: MaintenanceTrigger[];
 }
 
 export function emptyDraft(): ItemDraft {
-  return { name: '', scope: 'general', machine_vendor: '', machine_model: '', triggers: [] };
+  return { name: '', scope: 'general', machine_vendor: '', machine_model: '', can_hold: false, triggers: [] };
 }
 
 export function draftFromTemplate(t: MaintenanceTemplate): ItemDraft {
-  return { name: t.name, scope: 'general', machine_vendor: '', machine_model: '', triggers: t.triggers };
+  return { name: t.name, scope: 'general', machine_vendor: '', machine_model: '', can_hold: false, triggers: t.triggers };
 }
 
-export function TriggerRow({ trigger, onChange, onRemove }: {
-  trigger: MaintenanceTrigger; onChange: (t: MaintenanceTrigger) => void; onRemove: () => void;
+/** The unit a trigger's amount (and its hold-after grace) is counted in. */
+export function triggerUnit(t: Pick<MaintenanceTrigger, 'trigger_type' | 'unit'>): string {
+  if (t.trigger_type === 'job_count') return 'jobs';
+  if (t.trigger_type === 'job_time') return 'print hours';
+  return t.unit ?? 'months';
+}
+
+export function TriggerRow({ trigger, onChange, onRemove, canHold = false }: {
+  trigger: MaintenanceTrigger; onChange: (t: MaintenanceTrigger) => void; onRemove: () => void; canHold?: boolean;
 }) {
   return (
     <div className="row gap-2">
@@ -51,6 +59,15 @@ export function TriggerRow({ trigger, onChange, onRemove }: {
           <option value="weeks">weeks</option>
           <option value="months">months</option>
         </select>
+      )}
+      {canHold && (
+        <label className="row gap-1 tiny muted" title="How far past due it may run before the printer stops taking jobs">
+          hold after
+          <input type="number" min={0} className="input sm" style={{ width: 64 }} aria-label="Hold after"
+                 value={trigger.hold_after ?? 0}
+                 onChange={e => onChange({ ...trigger, hold_after: Math.max(0, Number(e.target.value)) })} />
+          {triggerUnit(trigger)} overdue
+        </label>
       )}
       <button type="button" className="btn ghost icon sm" onClick={onRemove}>{Icons.x}</button>
     </div>
@@ -105,7 +122,7 @@ export function MaintenanceItemForm({ draft, catalog, onChange, onSave, onCancel
       <div className="col gap-1">
         <div className="tiny muted">Triggers (due on whichever fires first)</div>
         {draft.triggers.map((t, i) => (
-          <TriggerRow key={i} trigger={t}
+          <TriggerRow key={i} trigger={t} canHold={draft.can_hold}
                       onChange={next => onChange({ ...draft, triggers: draft.triggers.map((x, j) => j === i ? next : x) })}
                       onRemove={() => onChange({ ...draft, triggers: draft.triggers.filter((_, j) => j !== i) })} />
         ))}
@@ -114,6 +131,12 @@ export function MaintenanceItemForm({ draft, catalog, onChange, onSave, onCancel
           {Icons.plus} Add trigger
         </button>
       </div>
+
+      <label className="row gap-2" style={{ fontSize: 13 }}>
+        <input type="checkbox" checked={draft.can_hold} onChange={e => onChange({ ...draft, can_hold: e.target.checked })} />
+        Stop taking jobs when overdue
+        <span className="tiny muted">(otherwise it only warns; set how far overdue on each trigger)</span>
+      </label>
 
       <div className="row gap-2">
         <button className="btn primary sm" onClick={onSave}>Save</button>

@@ -57,6 +57,14 @@ describe('Fleet: out-of-queue states (BIZ-369)', () => {
     expect(screen.getByText('QUEUE OFF')).toBeTruthy();
   });
 
+  it('shows a hold only while the queue is on (BIZ-413)', () => {
+    const { unmount } = render(<QueueStateBadges printer={printer({ queueOn: true, holds: ['Maintenance overdue: Wash plate (due now)', 'x'] })} />);
+    expect(screen.getByTestId('hold-badge')).toHaveTextContent('Held: Maintenance overdue: Wash plate (due now) (+1)');
+    unmount();
+    render(<QueueStateBadges printer={printer({ queueOn: false, holds: ['Maintenance overdue'] })} />);
+    expect(screen.queryByTestId('hold-badge')).toBeNull();
+  });
+
   it('a configured printer (or an older server without the field) shows no setup card', () => {
     const { container } = render(<SetupIncompleteCard printer={printer({ configured: undefined })} refetchFleet={() => {}} />);
     expect(container.innerHTML).toBe('');

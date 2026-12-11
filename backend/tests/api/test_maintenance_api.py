@@ -208,3 +208,57 @@ async def test_complete_missing_printer_404(client):
     item_id = r.json()["id"]
     r = await client.post(f"/api/v1/maintenance/printers/999/items/{item_id}/complete")
     assert r.status_code == 404
+
+
+async def _printer(client, ip="10.0.0.9"):
+    r = await client.post("/api/v1/printers", json={
+        "name": "P9", "printer_type": "elegoo_centauri", "connection_config": {"ip_address": ip}})
+    return r.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_can_hold_and_hold_after_round_trip(client):
+    r = await client.post("/api/v1/maintenance/items", json={
+        "name": "Lube rails", "scope": "general", "can_hold": True,
+        "triggers": [{"trigger_type": "job_time", "amount": 100, "unit": None, "hold_after": 20}]})
+    assert r.status_code == 201, r.text
+    item = r.json()
+    assert item["can_hold"] is True and item["triggers"][0]["hold_after"] == 20
+    r = await client.patch(f"/api/v1/maintenance/items/{item['id']}", json={"can_hold": False})
+    assert r.json()["can_hold"] is False
+    r = await client.put(f"/api/v1/maintenance/items/{item['id']}/triggers",
+                         json={"triggers": [{"trigger_type": "job_count", "amount": 5, "hold_after": 2}]})
+    assert r.json()["triggers"][0]["hold_after"] == 2
+    r = await client.put(f"/api/v1/maintenance/items/{item['id']}/triggers",
+                         json={"triggers": [{"trigger_type": "job_count", "amount": 5, "hold_after": -1}]})
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_status_reports_hold_snooze_and_done_history(client):
+    printer_id = await _printer(client)
+    r = await client.post("/api/v1/maintenance/items", json={
+        "name": "Wash plate", "scope": "general", "can_hold": True,
+        "triggers": [{"trigger_type": "job_count", "amount": 0}]})
+    item_id = r.json()["id"]
+
+    row = next(x for x in (await client.get("/api/v1/maintenance/status")).json() if x["printer_id"] == printer_id)
+    assert row["held"] is True and row["hold_reason"] == "Maintenance overdue: Wash plate (due now)"
+    fleet = next(p for p in (await client.get("/api/v1/fleet")).json() if p["id"] == printer_id)
+    assert fleet["holds"] == ["Maintenance overdue: Wash plate (due now)"]
+
+    r = await client.post(f"/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze", json={"hours": 2})
+    assert r.status_code == 200 and r.json()["snoozed_until"]
+    row = next(x for x in (await client.get("/api/v1/maintenance/status")).json() if x["printer_id"] == printer_id)
+    assert row["held"] is False and row["snoozed_until"] and row["hold_reason"]
+    assert next(p for p in (await client.get("/api/v1/fleet")).json() if p["id"] == printer_id)["holds"] == []
+    assert (await client.post(f"/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze",
+                              json={"hours": 0})).status_code == 422
+
+    r = await client.post(f"/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete", json={"note": "IPA wipe"})
+    assert r.status_code == 200
+    await client.post(f"/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete")
+    hist = (await client.get(f"/api/v1/maintenance/printers/{printer_id}/history?item_id={item_id}")).json()
+    assert [h["note"] for h in hist] == [None, "IPA wipe"]           # newest first
+    assert hist[0]["item_name"] == "Wash plate" and hist[0]["job_count"] == 0
+    assert (await client.get("/api/v1/maintenance/printers/999/history")).status_code == 404

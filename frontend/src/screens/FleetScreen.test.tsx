@@ -72,6 +72,8 @@ const PRINTER_CONTROLS = fleetPrinter({
   fan_box: 40,
 });
 
+const NOT_HELD = { can_hold: false, overdue: 'due now', held: false, hold_reason: null, snoozed_until: null };
+
 function mockFetch(data: FleetPrinter[], maintenanceRows: MaintenanceStatusRow[] = []) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (url === '/api/v1/maintenance/status') {
@@ -279,7 +281,7 @@ describe('FleetScreen', () => {
 
   it('shows the due-maintenance hat with a tooltip on the matching printer card', async () => {
     mockFetch([PRINTER_1], [
-      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00' },
+      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00', ...NOT_HELD },
     ]);
     render(<FleetScreen />);
     await waitFor(() => expect(screen.getByText('Forge')).toBeInTheDocument());
@@ -354,19 +356,39 @@ describe('FleetScreen', () => {
 
   it('lists due maintenance items in the expanded card and acknowledges one', async () => {
     mockFetch([PRINTER_1], [
-      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00' },
+      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00', ...NOT_HELD },
     ]);
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Forge')); // expand the card
 
     expect(await screen.findByText('Wash plate')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /acknowledge/i }));
+    fireEvent.click(screen.getByRole('button', { name: /mark done/i }));
+    fireEvent.change(screen.getByLabelText('Maintenance note'), { target: { value: 'new sheet' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(
       (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
         (c: unknown[]) => typeof c[0] === 'string' && (c[0]) === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/complete`
-          && (c[1] as RequestInit)?.method === 'POST'
+          && (c[1] as RequestInit)?.method === 'POST' && JSON.parse(String((c[1] as RequestInit).body)).note === 'new sheet'
       )
+    ).toBe(true));
+  });
+
+  it('shows a maintenance hold and snoozes it (BIZ-413)', async () => {
+    mockFetch([PRINTER_1], [
+      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true,
+        last_done_at: '2026-01-01T00:00:00', can_hold: true, overdue: '3 jobs past due', held: true,
+        hold_reason: 'Maintenance overdue: Wash plate (3 jobs past due)', snoozed_until: null },
+    ]);
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByText('Forge'));
+    expect(await screen.findByText('Holding queue')).toBeInTheDocument();
+    expect(screen.getByText(/3 jobs past due/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Snooze Wash plate'), { target: { value: '4' } });
+    await waitFor(() => expect(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
+        (c: unknown[]) => c[0] === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/snooze`
+          && JSON.parse(String((c[1] as RequestInit).body)).hours === 4)
     ).toBe(true));
   });
 

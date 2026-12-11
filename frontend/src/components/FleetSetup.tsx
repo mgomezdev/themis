@@ -23,6 +23,13 @@ export function QueueStateBadges({ printer: p }: { printer: Printer }) {
     ) : !p.queueOn && (
       <span className="tiny tone-idle tint-bg" data-testid="queue-off-badge" style={{ padding: '1px 6px', borderRadius: 4, whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--text-3)' }}>QUEUE OFF</span>
     )}
+    {/* BIZ-413/414: held with its queue on — the hold ends when its cause does (maintenance done, error cleared) */}
+    {p.queueOn && (p.holds ?? []).length > 0 && (
+      <span className="tiny tone-warn tint tone-text" data-testid="hold-badge" title={(p.holds ?? []).join('\n')}
+            style={{ padding: '1px 6px', borderRadius: 4, whiteSpace: 'nowrap', fontWeight: 600 }}>
+        Held: {(p.holds ?? [])[0]}{(p.holds ?? []).length > 1 ? ` (+${(p.holds ?? []).length - 1})` : ''}
+      </span>
+    )}
   </>;
 }
 

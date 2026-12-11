@@ -811,6 +811,8 @@ class MaintenanceItem(Base):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
+    # BIZ-413: once overdue past a trigger's `hold_after`, the printer claims no queue work (False = it only warns).
+    can_hold: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class MaintenanceTrigger(Base):
@@ -823,6 +825,8 @@ class MaintenanceTrigger(Base):
     trigger_type: Mapped[str] = mapped_column(String(20))  # "calendar" | "job_time" | "job_count"
     amount: Mapped[float] = mapped_column(Float)
     unit: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # calendar only
+    # BIZ-413: how far past due (in this trigger's own unit) before a `can_hold` item holds the printer; None = at once.
+    hold_after: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
 
 class PrinterMaintenanceState(Base):
@@ -837,6 +841,20 @@ class PrinterMaintenanceState(Base):
     last_done_at: Mapped[str] = mapped_column(String(32))
     baseline_job_count: Mapped[int] = mapped_column(Integer, default=0)
     baseline_print_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    snoozed_until: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)   # BIZ-413: hold lifted until then
+
+
+class MaintenanceHistory(Base):
+    """BIZ-413: one row per mark-done, so past services are kept (the state row only holds the latest)."""
+    __tablename__ = "maintenance_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"))
+    maintenance_item_id: Mapped[int] = mapped_column(ForeignKey("maintenance_items.id", ondelete="CASCADE"))
+    done_at: Mapped[str] = mapped_column(String(40))
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    print_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    job_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class ApiKey(Base):

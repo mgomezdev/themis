@@ -2783,6 +2783,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snooze a maintenance hold on a printer
+         * @description BIZ-413: lifts the item's hold for `hours`; the hold comes back when the snooze ends if the item is still not done.
+         *     Marking the item done ends the snooze too.
+         */
+        post: operations["snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/printers/{printer_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A printer's maintenance done history
+         * @description BIZ-413: every mark-done for the printer (newest first), optionally for one item.
+         */
+        get: operations["printer_history_api_v1_maintenance_printers__printer_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/groups": {
         parameters: {
             query?: never;
@@ -5194,6 +5235,11 @@ export interface components {
             /** Celsius */
             celsius: number;
         };
+        /** CompleteIn */
+        CompleteIn: {
+            /** Note */
+            note?: string | null;
+        };
         /** CompleteManuallyBody */
         CompleteManuallyBody: {
             /** Printer Id */
@@ -5585,6 +5631,16 @@ export interface components {
             due: boolean;
             /** Last Done At */
             last_done_at: string;
+            /** Can Hold */
+            can_hold: boolean;
+            /** Overdue */
+            overdue: string | null;
+            /** Held */
+            held: boolean;
+            /** Hold Reason */
+            hold_reason: string | null;
+            /** Snoozed Until */
+            snoozed_until: string | null;
         };
         /** EligibilityBody */
         EligibilityBody: {
@@ -5958,6 +6014,11 @@ export interface components {
             queue_on: boolean;
             /** Queue Paused Reason */
             queue_paused_reason: string | null;
+            /**
+             * Holds
+             * @default []
+             */
+            holds?: string[];
             /** Configured */
             configured: boolean;
             /** Config Error */
@@ -7513,6 +7574,25 @@ export interface components {
             /** Last Done At */
             last_done_at: string;
         };
+        /** MaintenanceHistoryOut */
+        MaintenanceHistoryOut: {
+            /** Id */
+            id: number;
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Item Id */
+            item_id: number;
+            /** Item Name */
+            item_name: string;
+            /** Done At */
+            done_at: string;
+            /** Note */
+            note: string | null;
+            /** Print Hours */
+            print_hours: number;
+            /** Job Count */
+            job_count: number;
+        };
         /** MaintenanceItemCreate */
         MaintenanceItemCreate: {
             /** Name */
@@ -7528,6 +7608,11 @@ export interface components {
             machine_model?: string | null;
             /** Notes */
             notes?: string | null;
+            /**
+             * Can Hold
+             * @default false
+             */
+            can_hold?: boolean;
             /**
              * Triggers
              * @default []
@@ -7553,6 +7638,8 @@ export interface components {
             enabled: boolean;
             /** Notes */
             notes: string | null;
+            /** Can Hold */
+            can_hold: boolean;
             /** Triggers */
             triggers: components["schemas"]["TriggerOut"][];
         };
@@ -7570,6 +7657,17 @@ export interface components {
             enabled?: boolean | null;
             /** Notes */
             notes?: string | null;
+            /** Can Hold */
+            can_hold?: boolean | null;
+        };
+        /** MaintenanceSnoozeOut */
+        MaintenanceSnoozeOut: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Item Id */
+            item_id: number;
+            /** Snoozed Until */
+            snoozed_until: string | null;
         };
         /** MaintenanceTemplateOut */
         MaintenanceTemplateOut: {
@@ -10357,6 +10455,11 @@ export interface components {
             /** Printer Slots */
             printer_slots: number;
         };
+        /** SnoozeIn */
+        SnoozeIn: {
+            /** Hours */
+            hours: number;
+        };
         /** SourceOut */
         SourceOut: {
             /** Plugin Id */
@@ -10760,6 +10863,8 @@ export interface components {
             amount: number;
             /** Unit */
             unit?: ("hours" | "days" | "weeks" | "months") | null;
+            /** Hold After */
+            hold_after?: number | null;
         };
         /** TriggerOut */
         TriggerOut: {
@@ -10774,6 +10879,8 @@ export interface components {
             amount: number;
             /** Unit */
             unit: ("hours" | "days" | "weeks" | "months") | null;
+            /** Hold After */
+            hold_after?: number | null;
         };
         /** TriggersReplace */
         TriggersReplace: {
@@ -17154,7 +17261,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompleteIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -17166,6 +17277,89 @@ export interface operations {
                 };
             };
             /** @description Printer or maintenance item not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnoozeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSnoozeOut"];
+                };
+            };
+            /** @description Printer or maintenance item not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    printer_history_api_v1_maintenance_printers__printer_id__history_get: {
+        parameters: {
+            query?: {
+                item_id?: number | null;
+            };
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceHistoryOut"][];
+                };
+            };
+            /** @description Printer not found */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -43,6 +43,7 @@ from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
 from . import webhook_service
+from . import printer_holds
 from ..plugins.host import plugin_host
 
 # The engine's method groups live in app/services/queue/ (one mixin per concern; see its README).
@@ -531,6 +532,15 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         await self._reconcile_printing_jobs()
         all_ids = sorted(self._mgr.get_all_printer_ids())
         ready_set = {pid for pid in all_ids if self._mgr.is_printer_ready(pid)}
+        # BIZ-413/414: a held printer claims and starts nothing (slice-ahead included); a slice already running finishes and
+        # waits as `sliced` (dispatch re-checks the hold before upload).
+        try:
+            async with self._factory() as session:
+                held = set(await printer_holds.reasons(
+                    session, list((await session.execute(select(Printer).where(Printer.id.in_(all_ids)))).scalars().all())))
+        except Exception:
+            logger.exception("Queue engine error reading printer holds")
+            held = set()
         # Ready printers: resume pre-sliced gcode if available, else claim and slice.
         # Each printer is isolated in its own try/except — a poisoned job (e.g.
         # malformed stored data) must not stall printers processed after it.
@@ -540,18 +550,20 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     printer = await session.get(Printer, printer_id)
                     if printer is not None and schedules.is_off_schedule(printer) and not printer.awaiting_plate_clear:
                         # BIZ-403: outside its schedule a printer starts nothing, but slices its next job just before its start
-                        if await schedules.slice_ahead_due(session, printer) \
+                        if printer_id not in held and await schedules.slice_ahead_due(session, printer) \
                                 and not await self._has_pending_sliced_job(session, printer_id):
                             await self._try_claim_for_printer(session, printer_id, slice_only=True)
                         continue
                     if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
+                        continue
+                    if printer_id in held:
                         continue
                     if not await self._try_resume_sliced_job(session, printer_id):
                         await self._try_claim_for_printer(session, printer_id)
             except Exception:
                 logger.exception("Queue engine error processing printer %s", printer_id)
         # Offline printers: run the slice step now so gcode is ready when they come online.
-        for printer_id in sorted(pid for pid in all_ids if pid not in ready_set):
+        for printer_id in sorted(pid for pid in all_ids if pid not in ready_set and pid not in held):
             try:
                 async with self._factory() as session:
                     if not await self._has_pending_sliced_job(session, printer_id):

@@ -8,7 +8,8 @@ import type { Printer } from '../../data/types';
 import { pausePrinter, resumePrinter, stopPrinter, updatePrinter, reconnectPrinter, type PrinterType } from '../../api/printers';
 import { type MaintenanceStatusRow } from '../../api/maintenance';
 import { DueMaintenanceHat } from '../../components/DueMaintenanceHat';
-import { completeMaintenanceItem, type FleetVendorModel } from '../../api/maintenance';
+import { type FleetVendorModel } from '../../api/maintenance';
+import { MaintenancePanel } from './MaintenancePanel';
 import { EditPrinterModal } from './EditPrinterModal';
 import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
@@ -327,28 +328,8 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               </div>
             </div>
 
-            {(dueRowsByPrinter[p.id] ?? []).length > 0 && (
-              <div className="card" style={{ padding: 14, background: 'var(--bg-0)', borderColor: 'var(--warn)' }}>
-                <div className="tag-key" style={{ marginBottom: 10 }}>👷 Maintenance due</div>
-                <div className="col gap-2">
-                  {(dueRowsByPrinter[p.id] ?? []).map(row => (
-                    <div key={row.item_id} className="row between">
-                      <div style={{ fontWeight: 500, fontSize: 13 }}>{row.item_name}</div>
-                      <button
-                        className="btn sm"
-                        onClick={() => {
-                          completeMaintenanceItem(asPrinterId(Number(p.id)), row.item_id)
-                            .then(refetchMaintenance)
-                            .catch(console.error);
-                        }}
-                      >
-                        Acknowledge
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <MaintenancePanel printerId={asPrinterId(Number(p.id))} dueRows={dueRowsByPrinter[p.id] ?? []}
+                              refetchMaintenance={refetchMaintenance} />
           </div>
         </div>
       </div>

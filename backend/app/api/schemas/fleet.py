@@ -18,6 +18,7 @@ class FleetPrinterOut(OpenModel):
     enabled: bool
     queue_on: bool
     queue_paused_reason: str | None
+    holds: list[str] = []          # BIZ-413/414: reasons it claims no queue work although its queue is on
     configured: bool
     config_error: str | None
     awaiting_plate_clear: bool

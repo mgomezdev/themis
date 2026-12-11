@@ -22,7 +22,7 @@ from ...models import (
 )
 from .. import completion_events, job_details, print_snapshot, print_start, schedules
 from ...eventing.hub import hub as event_hub
-from .. import filament_matching
+from .. import filament_matching, printer_holds
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
@@ -173,7 +173,8 @@ class PrintingMixin(EngineContract):
                     printer = await check_assignment(session, job_id, printer_id)
                     client = self._mgr.get_client(printer_id)
                     if (not printer.queue_on or printer.awaiting_plate_clear or not client.is_idle
-                            or self._mgr.is_awaiting_plate_clear(printer_id)):
+                            or self._mgr.is_awaiting_plate_clear(printer_id)
+                            or await printer_holds.reasons(session, [printer])):     # BIZ-413/414: held since the claim
                         await self._park_upload(session, job_id, printer_id)
                         return
                 await self._upload_and_start_current(job_id, printer_id, gcode_path, plate_number, filament_selection)

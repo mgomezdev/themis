@@ -7552,6 +7552,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CompleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7565,6 +7582,139 @@
           },
           "404": {
             "description": "Printer or maintenance item not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Snooze a maintenance hold on a printer",
+        "description": "BIZ-413: lifts the item's hold for `hours`; the hold comes back when the snooze ends if the item is still not done.\nMarking the item done ends the snooze too.",
+        "operationId": "snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSnoozeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or maintenance item not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/printers/{printer_id}/history": {
+      "get": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "A printer's maintenance done history",
+        "description": "BIZ-413: every mark-done for the printer (newest first), optionally for one item.",
+        "operationId": "printer_history_api_v1_maintenance_printers__printer_id__history_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceHistoryOut"
+                  },
+                  "title": "Response Printer History Api V1 Maintenance Printers  Printer Id  History Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
           },
           "422": {
             "description": "Validation Error",
@@ -15040,6 +15190,23 @@
         ],
         "title": "ChamberTempBody"
       },
+      "CompleteIn": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "CompleteIn"
+      },
       "CompleteManuallyBody": {
         "properties": {
           "printer_id": {
@@ -16365,6 +16532,47 @@
           "last_done_at": {
             "type": "string",
             "title": "Last Done At"
+          },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
           }
         },
         "type": "object",
@@ -16374,7 +16582,12 @@
           "item_id",
           "item_name",
           "due",
-          "last_done_at"
+          "last_done_at",
+          "can_hold",
+          "overdue",
+          "held",
+          "hold_reason",
+          "snoozed_until"
         ],
         "title": "DueStatusOut"
       },
@@ -17550,6 +17763,14 @@
               }
             ],
             "title": "Queue Paused Reason"
+          },
+          "holds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Holds",
+            "default": []
           },
           "configured": {
             "type": "boolean",
@@ -23416,6 +23637,69 @@
         ],
         "title": "MaintenanceDoneOut"
       },
+      "MaintenanceHistoryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name"
+          },
+          "done_at": {
+            "type": "string",
+            "title": "Done At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "print_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Print Hours"
+          },
+          "job_count": {
+            "type": "integer",
+            "title": "Job Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "printer_id",
+          "item_id",
+          "item_name",
+          "done_at",
+          "note",
+          "print_hours",
+          "job_count"
+        ],
+        "title": "MaintenanceHistoryOut"
+      },
       "MaintenanceItemCreate": {
         "properties": {
           "name": {
@@ -23459,6 +23743,11 @@
               }
             ],
             "title": "Notes"
+          },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold",
+            "default": false
           },
           "triggers": {
             "items": {
@@ -23530,6 +23819,10 @@
             ],
             "title": "Notes"
           },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold"
+          },
           "triggers": {
             "items": {
               "$ref": "#/components/schemas/TriggerOut"
@@ -23547,6 +23840,7 @@
           "machine_model",
           "enabled",
           "notes",
+          "can_hold",
           "triggers"
         ],
         "title": "MaintenanceItemOut"
@@ -23618,10 +23912,52 @@
               }
             ],
             "title": "Notes"
+          },
+          "can_hold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Hold"
           }
         },
         "type": "object",
         "title": "MaintenanceItemPatch"
+      },
+      "MaintenanceSnoozeOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "item_id",
+          "snoozed_until"
+        ],
+        "title": "MaintenanceSnoozeOut"
       },
       "MaintenanceTemplateOut": {
         "properties": {
@@ -33264,6 +33600,21 @@
         ],
         "title": "SlotWarningOut"
       },
+      "SnoozeIn": {
+        "properties": {
+          "hours": {
+            "type": "number",
+            "maximum": 8760.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hours"
+        ],
+        "title": "SnoozeIn"
+      },
       "SourceOut": {
         "properties": {
           "plugin_id": {
@@ -34566,6 +34917,18 @@
               }
             ],
             "title": "Unit"
+          },
+          "hold_after": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold After"
           }
         },
         "type": "object",
@@ -34617,6 +34980,20 @@
               }
             ],
             "title": "Unit"
+          },
+          "hold_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold After"
           }
         },
         "type": "object",

@@ -92,6 +92,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     bedTempTarget: p.temperatures?.bed_target ?? 0,
     queueOn: p.queue_on ?? true,
     queuePausedReason: p.queue_paused_reason ?? null,
+    holds: p.holds ?? [],
     scheduleId: p.schedule_id ?? null,
     schedulePaused: p.schedule_paused ?? false,
     configured: p.configured ?? true,
