@@ -137,7 +137,8 @@ def key_inputs(
         printer_overrides=dict(getattr(req, "printer_overrides", None) or {}),
         nozzle_sizes_mm=tuple(req.nozzle_sizes_mm),
         provider_salt=provider_cache_salt(provider_id),
-        slicer_version_pin=normalize_version(getattr(req, "slicer_version", None)) or "",
+        # The raw release name: "2.3.1-beta" and "2.3.1" are different installs, so they never share a key.
+        slicer_version_pin=(getattr(req, "slicer_version", None) or "").strip(),
     )
 
 

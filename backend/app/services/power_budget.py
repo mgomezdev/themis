@@ -136,6 +136,10 @@ def heat_done(state: Mapping[str, Any], *, idle: bool, h: _Heating, now: float, 
     elapsed = now - h.since
     if elapsed >= timeout_s:
         return True
+    if idle:
+        # An idle printer's progress / layer / bed readings are the previous print's (a finished print keeps reporting
+        # 100% until the new one's first report): only a printer that reports it is working ends its heat-up early.
+        return elapsed >= IDLE_GRACE_S
     try:
         if float(state.get("progress") or 0) > 0 or int(state.get("layer_num") or 0) >= 1:
             return True
@@ -147,7 +151,7 @@ def heat_done(state: Mapping[str, Any], *, idle: bool, h: _Heating, now: float, 
         if isinstance(target, (int, float)) and isinstance(bed, (int, float)) and target > 0 \
                 and bed >= target - BED_TOLERANCE_C:
             return True
-    return idle and elapsed >= IDLE_GRACE_S
+    return False
 
 
 class _Manager(Protocol):

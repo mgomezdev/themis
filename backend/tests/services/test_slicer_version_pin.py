@@ -49,7 +49,9 @@ def test_the_slicer_service_hands_the_pin_to_the_producer(tmp_path):
     src.write_bytes(b"PK")
     req = SliceRequest(job_id=1, source_3mf=str(src), plate_number=1, machine_preset="M", process_preset="P",
                        filament_presets=["F"], provider_id="fake", slicer_version="2.2.0")
-    with patch("app.services.slicer_service.gcode_producer_for", return_value=Producer()), pytest.raises(RuntimeError):
+    pins = MagicMock(ENGINE_VERSIONS=True)
+    with patch("app.services.slicer_service.gcode_producer_for", return_value=Producer()), \
+         patch("app.services.slicer_service.slicing_provider_for", return_value=pins), pytest.raises(RuntimeError):
         SlicerService(str(tmp_path)).slice(req)
     assert captured[0].pin_engine_version == "2.2.0"
 
@@ -109,3 +111,21 @@ async def test_report_survives_an_unreachable_provider(session_factory):
             out = await slicer_versions.report(s)
     assert out["providers"][0]["error"] == "down"
     assert out["pinned"][0]["installed"] is None and out["pinned"][0]["behind"] is False
+
+
+def test_a_pin_the_provider_cannot_honour_is_refused_not_ignored(tmp_path):
+    from app.services.slicer_service import SliceError
+
+    class NoPins:
+        ENGINE_VERSIONS = False
+
+    src = tmp_path / "m.3mf"
+    src.write_bytes(b"PK")
+    req = SliceRequest(job_id=1, source_3mf=str(src), plate_number=1, machine_preset="M", process_preset="P",
+                       filament_presets=["F"], provider_id="fake", slicer_version="2.2.0")
+    producer = MagicMock()
+    with patch("app.services.slicer_service.gcode_producer_for", return_value=producer), \
+         patch("app.services.slicer_service.slicing_provider_for", return_value=NoPins()), \
+         pytest.raises(SliceError, match="pinned to slicer version 2.2.0"):
+        SlicerService(str(tmp_path)).slice(req)
+    producer.produce.assert_not_called()

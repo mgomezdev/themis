@@ -281,7 +281,8 @@ def test_a_pinned_slice_keys_apart_from_the_default_engine_and_unpinned_keys_are
     assert _key(_req(slicer_version=None)) == unpinned == _key(_req(slicer_version=""))
     pinned = _key(_req(slicer_version="2.2.0"))
     assert pinned != unpinned
-    assert _key(_req(slicer_version="OrcaSlicer 2.2.0")) == pinned          # spelled differently, same release
+    assert _key(_req(slicer_version=" 2.2.0 ")) == pinned
+    assert _key(_req(slicer_version="2.2.0-beta")) != pinned                  # a different install, never shared
     assert _key(_req(slicer_version="2.3.0")) != pinned
     assert sc.key_fields(sc.key_inputs(_req(slicer_version="2.2.0"), "abc", None, None))["slicer_version_pin"] == "2.2.0"
     assert "slicer_version_pin" not in sc.key_fields(sc.key_inputs(_req(), "abc", None, None))

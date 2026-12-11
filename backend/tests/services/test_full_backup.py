@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.migrations.runner import run_migrations
-from app.models import (BackupConfig, Customer, Job, MaintenanceItem, PluginConfig, Printer, Project, SpoolmanConfig,
-                        UploadedFile, WebhookConfig)
+from app.models import (BackupConfig, Customer, Job, MaintenanceItem, NotificationConfig, PluginConfig, Printer, Project,
+                        SpoolmanConfig, UploadedFile, WebhookConfig)
 from app.services import backup_schedule, full_backup
 from tests.fake_topology import declared_topology
 
@@ -48,6 +48,9 @@ async def _seed(session_factory):
         s.add(PluginConfig(plugin_id="spoolman", enabled=True, settings={"url": "http://spool"}, secrets={"token": "s3cret"}))
         s.add(SpoolmanConfig(id=1, api_key="spool-key"))
         s.add(WebhookConfig(id=1, url="http://hook", secret="hook-secret"))
+        # pre-v048 notification columns: v048 copied them into plugin secrets but left them in place
+        s.add(NotificationConfig(id=1, discord_webhook_url="https://chat.example/hooks/legacy-hook-token",
+                                 ntfy_topic="legacy-topic-secret", email_password="legacy-mail-pw"))
         await s.commit()
 
 
@@ -114,7 +117,9 @@ async def test_a_seeded_install_round_trips_without_credentials(tmp_path, sessio
     raw = Path(archive).read_bytes()
     with zipfile.ZipFile(archive) as z:
         raw_db = z.read("db/themis.db")
-    for secret in (b"12345678", b"s3cret", b"spool-key", b"hook-secret"):
+    assert _rows(db, "SELECT discord_webhook_url, ntfy_topic, email_password FROM notification_config") == [(None, None, None)]
+    for secret in (b"12345678", b"s3cret", b"spool-key", b"hook-secret", b"legacy-hook-token", b"legacy-topic-secret",
+                   b"legacy-mail-pw"):
         assert secret not in raw_db and secret not in raw              # nowhere in the archive
 
 
@@ -181,6 +186,33 @@ async def test_restore_moves_the_current_database_aside(tmp_path, session_factor
     assert not (target / "themis.db-wal").exists()
 
 
+async def test_a_restore_whose_file_copy_fails_leaves_the_current_database_and_retries(tmp_path, session_factory, install,
+                                                                                         monkeypatch):
+    data, library = install
+    archive = tmp_path / "a.zip"
+    full_backup.create_archive(archive, full_backup.BackupOptions(), db_path=_db_of(session_factory), data_dir=data,
+                               library_dir=library)
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "themis.db").write_bytes(b"current")
+    full_backup.stage_restore(archive, target)
+
+    def disk_full(*_a, **_k):
+        raise OSError(28, "No space left on device")
+    real_copytree = full_backup.shutil.copytree
+    monkeypatch.setattr(full_backup.shutil, "copytree", disk_full)
+    with pytest.raises(OSError):
+        full_backup.apply_pending_restore(db_path=target / "themis.db", data_dir=target, library_dir=target / "library")
+    assert (target / "themis.db").read_bytes() == b"current"                 # untouched
+    assert not list(target.glob("pre-restore-*"))
+    assert full_backup.pending_restore(target) is not None                    # still staged: retried at the next start
+
+    monkeypatch.setattr(full_backup.shutil, "copytree", real_copytree)
+    assert full_backup.apply_pending_restore(db_path=target / "themis.db", data_dir=target, library_dir=target / "library")
+    assert (target / "themis.db").read_bytes() != b"current"
+    assert full_backup.pending_restore(target) is None
+
+
 def _zip(path: Path, entries: dict[str, bytes]) -> Path:
     with zipfile.ZipFile(path, "w") as z:
         for name, body in entries.items():
@@ -200,6 +232,8 @@ def _manifest(**kw) -> bytes:
     ({"manifest.json": _manifest()}, "no database"),
     ({"manifest.json": _manifest(), "db/themis.db": b"garbage" * 100}, "damaged"),
     ({"manifest.json": _manifest(), "db/themis.db": b"", "../evil": b"x"}, "unsafe path"),
+    ({"manifest.json": _manifest(), "db/themis.db": b"", "data/themis.db": b"x"}, "must not restore"),
+    ({"manifest.json": _manifest(), "db/themis.db": b"", "data/restore-pending/x": b"x"}, "must not restore"),
 ])
 def test_bad_archives_are_refused_and_nothing_is_staged(tmp_path, entries, message):
     archive = _zip(tmp_path / "bad.zip", entries)

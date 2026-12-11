@@ -13,7 +13,7 @@ from .print_artifacts import SUFFIXES, model_input
 from .providers.contract import (
     ArtifactKind, CancelToken, ErrorCode, FilamentChoice, ProduceRequest, ProviderError, SliceSettings, TargetPrinter,
 )
-from .providers.slicing import SlicingProvider, default_provider_id, gcode_producer_for
+from .providers.slicing import SlicingProvider, default_provider_id, gcode_producer_for, slicing_provider_for
 from .three_mf_parser import plate_thumbnail_bytes
 from .abstract_printer_client import AbstractPrinterClient
 from typing import Any
@@ -180,6 +180,14 @@ class SlicerService:
                 raise SliceError(f"Slicing provider {pid} is unavailable")
             label = plugin.name
             raise SliceError(f"{label} is not configured — set its URL in Settings -> {label}; it is required for slicing")
+
+        if req.slicer_version:
+            # A pin the provider can't honour would slice on its default engine and be recorded as pinned: refuse it
+            # (the job blocks with this message) instead (BIZ-416).
+            sp = slicing_provider_for(pid)
+            if sp is None or not getattr(sp, "ENGINE_VERSIONS", False):
+                raise SliceError(f"This printer is pinned to slicer version {req.slicer_version}, but {pid} can't slice "
+                                 "with a pinned version; clear the pin on the printer's edit form")
 
         if req.source_key is not None:
             # The provider reads a local path: hold a materialized copy of the library artifact for the whole slice.

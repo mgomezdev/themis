@@ -52,10 +52,12 @@ async def list_backups(session: AsyncSession = Depends(get_session)) -> dict:
     cfg = await backup_schedule.config(session)
     await session.commit()
     folder = backup_schedule.folder_of(cfg, data_dir())
-    files = [{"name": p.name, "size": p.stat().st_size,
-              "created_at": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()}
-             for p in full_backup.list_archives(folder)]
-    pending = full_backup.pending_restore(data_dir())
+    def scan() -> tuple[list[dict], full_backup.Manifest | None]:   # filesystem: off the event loop
+        found = [{"name": p.name, "size": p.stat().st_size,
+                  "created_at": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()}
+                 for p in full_backup.list_archives(folder)]
+        return found, full_backup.pending_restore(data_dir())
+    files, pending = await asyncio.to_thread(scan)
     return {**_config_dict(cfg), "backups": files, "pending_restore": full_backup.to_dict(pending) if pending else None}
 
 
@@ -150,4 +152,4 @@ async def stage_restore(file: UploadFile = File(...), _key: ApiKey | None = _adm
 @router.delete("/restore", summary="Cancel a staged restore", status_code=204)
 async def cancel_restore(_key: ApiKey | None = _admin) -> None:
     """Idempotent: succeeds whether or not a restore was staged."""
-    full_backup.cancel_pending_restore(data_dir())
+    await asyncio.to_thread(full_backup.cancel_pending_restore, data_dir())

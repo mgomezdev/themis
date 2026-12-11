@@ -62,6 +62,8 @@ def _h(sent=True, since=0.0):
     ({}, False, 15 * 60, True),                                                  # timeout
     ({}, True, 30, False),                                                       # idle right after the start: not yet
     ({}, True, 120, True),                                                       # still idle long after: start didn't take
+    ({"progress": 100.0, "layer_num": 250}, True, 5, False),                     # the last print's stale 100%, still idle
+    ({"temperatures": {"bed": 60, "bed_target": 60}}, True, 5, False),           # idle readings never end heat-up early
 ])
 def test_heat_done(state, idle, now, done):
     assert pb.heat_done(state, idle=idle, h=_h(), now=now, timeout_s=15 * 60) is done

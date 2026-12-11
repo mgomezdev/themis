@@ -50,6 +50,9 @@ _SKIP_TOP = {"filecache", "gcode_estimates", "gcode_verify", BACKUP_DIR, PENDING
 # The data directory's library-like folders: left out with the library.
 _LIBRARY_TOP = {"uploads", "gcode"}
 _SECRET_COLUMNS = {"api_key", "secret", "token", "password", "access_token", "refresh_token"}
+# Column-name suffixes that hold a bearer secret: a chat webhook URL carries its token, a push topic is its own password
+# (the legacy pre-v048 notification columns kept both after the move into plugin secrets).
+_SECRET_SUFFIXES = ("_password", "_webhook_url", "_topic")
 
 
 class BackupError(ValueError):
@@ -118,7 +121,7 @@ def scrub_credentials(conn: sqlite3.Connection) -> None:
         for _cid, column, _type, notnull, _default, _pk in conn.execute(f'PRAGMA table_info("{table}")').fetchall():
             if column == "secrets":
                 conn.execute(f'UPDATE "{table}" SET "{column}" = ?', ("{}",))
-            elif column in _SECRET_COLUMNS or column.endswith("_password"):
+            elif column in _SECRET_COLUMNS or column.endswith(_SECRET_SUFFIXES):
                 conn.execute(f'UPDATE "{table}" SET "{column}" = ?', ("" if notnull else None,))
     conn.commit()
 
@@ -243,6 +246,9 @@ def _safe_member(name: str) -> PurePosixPath:
     p = PurePosixPath(name)
     if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] not in {"db", "data", "library", "manifest.json"}:
         raise BackupError(f"The backup holds an unsafe path: {name!r}")
+    if p.parts[0] == "data" and len(p.parts) > 1 and (
+            p.parts[1].startswith(DB_NAME) or p.parts[1] in (PENDING_DIR, "backups") or p.parts[1].startswith("pre-restore-")):
+        raise BackupError(f"The backup holds a file it must not restore: {name!r}")   # the live DB / restore bookkeeping
     return p
 
 
@@ -309,11 +315,18 @@ def cancel_pending_restore(data_dir: Path) -> bool:
 
 
 def apply_pending_restore(*, db_path: Path, data_dir: Path, library_dir: Path) -> bool:
-    """At startup, before the database is opened: put a staged backup in place. True if one was applied."""
+    """At startup, before the database is opened: put a staged backup in place. True if one was applied.
+
+    Files are copied first and the database is swapped in last, so a failed copy (disk full) leaves the current database
+    and the staged backup untouched: the restore is retried at the next start. The staging folder goes only on success."""
     pending = data_dir / PENDING_DIR
     staged_db = pending / "db" / DB_NAME
     if not staged_db.is_file():
         return False
+    for sub, target in (("data", data_dir), ("library", library_dir)):
+        src = pending / sub
+        if src.is_dir():
+            shutil.copytree(src, target, dirs_exist_ok=True)
     aside = data_dir / f"pre-restore-{_now().strftime('%Y%m%d-%H%M%S')}"
     aside.mkdir(parents=True, exist_ok=True)
     for suffix in ("", "-wal", "-shm"):
@@ -321,10 +334,6 @@ def apply_pending_restore(*, db_path: Path, data_dir: Path, library_dir: Path) -
         if current.exists():
             shutil.move(str(current), str(aside / current.name))
     shutil.move(str(staged_db), str(db_path))
-    for sub, target in (("data", data_dir), ("library", library_dir)):
-        src = pending / sub
-        if src.is_dir():
-            shutil.copytree(src, target, dirs_exist_ok=True)
     shutil.rmtree(pending, ignore_errors=True)
     logger.warning("Restored a full backup; the previous database is in %s", aside)
     return True
