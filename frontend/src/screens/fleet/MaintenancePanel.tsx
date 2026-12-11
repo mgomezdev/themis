@@ -7,7 +7,7 @@ import {
 } from '../../api/maintenance';
 import type { PrinterId } from '../../api/ids';
 
-export const SNOOZE_CHOICES: { hours: number; label: string }[] = [
+const SNOOZE_CHOICES: { hours: number; label: string }[] = [
   { hours: 1, label: '1 hour' }, { hours: 4, label: '4 hours' }, { hours: 24, label: '1 day' }, { hours: 72, label: '3 days' },
 ];
 

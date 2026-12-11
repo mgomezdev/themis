@@ -42,6 +42,7 @@ def _fleet_dict(p: Printer) -> dict:
         "enabled": p.enabled,
         "queue_on": p.queue_on,
         "queue_paused_reason": p.queue_paused_reason,
+        "hold_kind": p.hold_kind,                 # BIZ-414: a hold Themis placed (resume via POST /printers/{id}/resume-hold)
         "configured": p.configured,
         "config_error": p.config_error,
         "awaiting_plate_clear": p.awaiting_plate_clear,

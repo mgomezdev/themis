@@ -220,6 +220,18 @@ export async function saveQueueConfig(body: Partial<QueueConfig>): Promise<Queue
   return request(api.PUT('/api/v1/settings/queue', { body }));
 }
 
+/** BIZ-414: when Themis puts a printer on hold by itself. `hold_alarm_severity: 'off'` switches alarm holds off. */
+export interface HoldSettingsIn {
+  hold_alarm_severity?: NonNullable<QueueConfig['hold_alarm_severity']> | 'off';
+  hold_on_print_halt?: boolean;
+  hold_offline_minutes?: number;
+  hold_on_external_use?: boolean;
+}
+
+export async function saveHoldSettings(body: HoldSettingsIn): Promise<QueueConfig> {
+  return request(api.PUT('/api/v1/settings/queue', { body }));
+}
+
 export function useQueueConfig(): { config: QueueConfig | null; refetch: () => void } {
   const [config, setConfig] = useState<QueueConfig | null>(null);
   const [tick, setTick] = useState(0);

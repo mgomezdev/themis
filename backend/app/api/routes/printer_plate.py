@@ -275,6 +275,8 @@ async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, ke
             await part_waivers.clear(session, printer_id, printer.test_print_waiver_id)
         printer.test_print_job_id = printer.test_print_waiver_id = None
     printer.awaiting_plate_clear = False
+    if printer.hold_kind == "external":    # BIZ-414: a print Themis didn't send ends at its plate clear
+        printer.hold_kind = printer.hold_reason = printer.hold_at = None
     await session.commit()                 # results + the clear are in before any repacking
     _printers.printer_manager.set_awaiting_plate_clear(printer_id, False)
     return job, recorded, assumed

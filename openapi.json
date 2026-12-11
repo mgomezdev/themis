@@ -2923,6 +2923,53 @@
         }
       }
     },
+    "/api/v1/printers/{printer_id}/resume-hold": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Resume a printer Themis put on hold",
+        "description": "BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer\ntakes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves\nthe plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended.",
+        "operationId": "resume_hold_api_v1_printers__printer_id__resume_hold_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/printers/{printer_id}/upload": {
       "post": {
         "tags": [
@@ -17772,6 +17819,23 @@
             "title": "Holds",
             "default": []
           },
+          "hold_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "alarm",
+                  "halt",
+                  "offline"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Kind"
+          },
           "configured": {
             "type": "boolean",
             "title": "Configured"
@@ -31254,6 +31318,62 @@
             ],
             "title": "Pause After Failed Prints"
           },
+          "hold_alarm_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "off"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Alarm Severity"
+          },
+          "hold_on_print_halt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Print Halt"
+          },
+          "hold_offline_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10080.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Offline Minutes"
+          },
+          "hold_on_external_use": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On External Use"
+          },
           "operator_name": {
             "anyOf": [
               {
@@ -31368,6 +31488,38 @@
           "pause_after_failed_prints": {
             "type": "integer",
             "title": "Pause After Failed Prints"
+          },
+          "hold_alarm_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Alarm Severity"
+          },
+          "hold_on_print_halt": {
+            "type": "boolean",
+            "title": "Hold On Print Halt",
+            "default": false
+          },
+          "hold_offline_minutes": {
+            "type": "integer",
+            "title": "Hold Offline Minutes",
+            "default": 0
+          },
+          "hold_on_external_use": {
+            "type": "boolean",
+            "title": "Hold On External Use",
+            "default": true
           },
           "operator_name": {
             "anyOf": [

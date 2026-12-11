@@ -13,7 +13,7 @@ import { MaintenancePanel } from './MaintenancePanel';
 import { EditPrinterModal } from './EditPrinterModal';
 import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
-import { AlarmBadge, DormantBadge, ReadyForWorkButton, WaiverBadge } from './PrinterTile';
+import { AlarmBadge, DormantBadge, ReadyForWorkButton, ResumeHoldButton, WaiverBadge } from './PrinterTile';
 import { cardCueStyle } from './cardCue';
 import { asPrinterId } from '../../api/ids';
 import { getSchedules, type Schedule } from '../../api/schedules';
@@ -184,6 +184,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             {p.awaitingPlateClear && (
               <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} />
             )}
+            <ResumeHoldButton printer={p} refetchFleet={refetchFleet} />
             <button
               className={`btn sm${p.queueOn ? '' : ' ghost'}`}
               title={p.queueOn ? 'Disable queue pulling' : 'Enable queue pulling'}

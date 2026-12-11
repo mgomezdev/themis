@@ -1064,6 +1064,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/{printer_id}/resume-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a printer Themis put on hold
+         * @description BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer
+         *     takes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves
+         *     the plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended.
+         */
+        post: operations["resume_hold_api_v1_printers__printer_id__resume_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printers/{printer_id}/upload": {
         parameters: {
             query?: never;
@@ -6019,6 +6041,8 @@ export interface components {
              * @default []
              */
             holds?: string[];
+            /** Hold Kind */
+            hold_kind?: ("external" | "alarm" | "halt" | "offline") | null;
             /** Configured */
             configured: boolean;
             /** Config Error */
@@ -9728,6 +9752,14 @@ export interface components {
             plate_clear_failed?: ("assume_failed" | "ask") | null;
             /** Pause After Failed Prints */
             pause_after_failed_prints?: number | null;
+            /** Hold Alarm Severity */
+            hold_alarm_severity?: ("info" | "warning" | "error" | "fatal") | "off" | null;
+            /** Hold On Print Halt */
+            hold_on_print_halt?: boolean | null;
+            /** Hold Offline Minutes */
+            hold_offline_minutes?: number | null;
+            /** Hold On External Use */
+            hold_on_external_use?: boolean | null;
             /** Operator Name */
             operator_name?: string | null;
             /** Snapshot Interval Seconds */
@@ -9770,6 +9802,23 @@ export interface components {
             plate_clear_failed: "assume_failed" | "ask";
             /** Pause After Failed Prints */
             pause_after_failed_prints: number;
+            /** Hold Alarm Severity */
+            hold_alarm_severity?: ("info" | "warning" | "error" | "fatal") | null;
+            /**
+             * Hold On Print Halt
+             * @default false
+             */
+            hold_on_print_halt?: boolean;
+            /**
+             * Hold Offline Minutes
+             * @default 0
+             */
+            hold_offline_minutes?: number;
+            /**
+             * Hold On External Use
+             * @default true
+             */
+            hold_on_external_use?: boolean;
             /** Operator Name */
             operator_name: string | null;
             /** Snapshot Interval Seconds */
@@ -13680,6 +13729,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    resume_hold_api_v1_printers__printer_id__resume_hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

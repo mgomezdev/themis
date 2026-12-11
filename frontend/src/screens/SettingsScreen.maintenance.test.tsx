@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsScreen } from './SettingsScreen';
+import { jsonBodyOf } from '../test/requestBody';
 
 function stubFetch() {
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -87,9 +88,9 @@ describe('Settings → Maintenance page', () => {
       const call = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(
         (c: unknown[]) => c[0] === '/api/v1/maintenance/items' && (c[1] as RequestInit)?.method === 'POST');
       expect(call).toBeTruthy();
-      const body = JSON.parse(String((call![1] as RequestInit).body));
+      const body = jsonBodyOf<{ can_hold: boolean; triggers: { hold_after: number }[] }>(call![1] as RequestInit);
       expect(body.can_hold).toBe(true);
-      expect(body.triggers[0].hold_after).toBe(2);
+      expect(body.triggers[0]?.hold_after).toBe(2);
     });
   });
 });

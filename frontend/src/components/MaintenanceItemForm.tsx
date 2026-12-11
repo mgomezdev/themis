@@ -31,7 +31,7 @@ export function draftFromTemplate(t: MaintenanceTemplate): ItemDraft {
 }
 
 /** The unit a trigger's amount (and its hold-after grace) is counted in. */
-export function triggerUnit(t: Pick<MaintenanceTrigger, 'trigger_type' | 'unit'>): string {
+function triggerUnit(t: Pick<MaintenanceTrigger, 'trigger_type' | 'unit'>): string {
   if (t.trigger_type === 'job_count') return 'jobs';
   if (t.trigger_type === 'job_time') return 'print hours';
   return t.unit ?? 'months';

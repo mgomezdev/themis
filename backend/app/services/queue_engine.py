@@ -531,6 +531,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         await self._liveness_pass()
         await self._reconcile_printing_jobs()
         all_ids = sorted(self._mgr.get_all_printer_ids())
+        await self._hold_pass(all_ids)
         ready_set = {pid for pid in all_ids if self._mgr.is_printer_ready(pid)}
         # BIZ-413/414: a held printer claims and starts nothing (slice-ahead included); a slice already running finishes and
         # waits as `sliced` (dispatch re-checks the hold before upload).

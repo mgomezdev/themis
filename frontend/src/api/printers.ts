@@ -244,6 +244,11 @@ export function reconnectPrinter(id: string): Promise<void> {
   return request(api.POST('/api/v1/printers/{printer_id}/reconnect', { params: { path: { printer_id: asPrinterId(Number(id)) } } }));
 }
 
+/** BIZ-414: end the hold Themis placed itself (a print it didn't send, an alarm, a halted print, a lost connection). */
+export function resumeHold(id: string): Promise<void> {
+  return request(api.POST('/api/v1/printers/{printer_id}/resume-hold', { params: { path: { printer_id: asPrinterId(Number(id)) } } }));
+}
+
 /** Mark the printer ready for new work (plate cleared) so it can claim the next job.
  *  Same endpoint a QR code / home-automation trigger would hit. */
 export function markPlateCleared(id: string | number, results?: PlateResultsIn): Promise<PlateClearedOut> {

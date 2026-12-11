@@ -43,6 +43,11 @@ class Printer(Base):
     queue_on: Mapped[bool] = mapped_column(Boolean, default=True)
     # Why Themis switched this printer's queue off by itself (failed prints in a row); cleared when the queue is switched on.
     queue_paused_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # BIZ-414: Themis put the printer on hold (services/printer_holds.py): "external" | "alarm" | "halt" | "offline"; None = not
+    # held. The queue stays on; a person resumes it (an external-use hold also ends at plate-cleared).
+    hold_kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    hold_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    hold_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     loaded_filaments: Mapped[list[Any]] = mapped_column(JSON, default=list)
     build_plate_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     no_snapshots_while_idle: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -464,6 +469,12 @@ class QueueConfig(Base):
     estimates_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     # Lowest alarm severity that raises a `printer.alarm` webhook/notification (info < warning < error < fatal).
     alarm_min_severity: Mapped[str] = mapped_column(String(10), default="warning", server_default="warning")
+    # BIZ-414 printer holds: an alarm at/above this severity holds the printer (None = never); a print the printer halted
+    # (runout, fault) holds it; offline this many minutes holds it (0 = never); a print Themis didn't send holds it.
+    hold_alarm_severity: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    hold_on_print_halt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    hold_offline_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    hold_on_external_use: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     # Slicing cache (BIZ-191): True = automatic reuse reslices a cached version whose presets/slicer changed since it
     # was sliced; False = it is still printed (flagged stale), pinning a known-good print across profile updates.
     slice_cache_use_latest_settings: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")

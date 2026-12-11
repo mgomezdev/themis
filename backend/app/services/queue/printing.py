@@ -451,6 +451,16 @@ class PrintingMixin(EngineContract):
                 return False
             await job_details.set_details(session, job_id, who, {"blocked_reason": reason, **(details or {})})
             await session.commit()
+            # BIZ-414: with `hold_on_print_halt`, the printer takes no queue work after this print until a person resumes it.
+            held_name: str | None = None
+            cfg = await printer_holds.config(session)
+            if cfg is not None and cfg.hold_on_print_halt \
+                    and await printer_holds.place(session, printer_id, "halt", f"Print halted: {reason}"):
+                await session.commit()
+                printer = await session.get(Printer, printer_id)
+                held_name = printer.name if printer is not None else f"printer {printer_id}"
+        if held_name is not None:
+            await printer_holds.announce(held_name, printer_id, f"Print halted: {reason}")
         await self._publish_job_event("job.blocked", job_id, printer_id, origin, {"reason": reason, "phase": "print"},
                                       dedup=f"job.blocked:{job_id}:print:{_qe._now()}")
         await self._fire_webhooks(job_id, "job.blocked")

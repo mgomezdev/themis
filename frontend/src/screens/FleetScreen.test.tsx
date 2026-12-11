@@ -369,9 +369,27 @@ describe('FleetScreen', () => {
     await waitFor(() => expect(
       (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
         (c: unknown[]) => typeof c[0] === 'string' && (c[0]) === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/complete`
-          && (c[1] as RequestInit)?.method === 'POST' && JSON.parse(String((c[1] as RequestInit).body)).note === 'new sheet'
+          && (c[1] as RequestInit)?.method === 'POST' && jsonBodyOf<{ note?: string }>(c[1] as RequestInit).note === 'new sheet'
       )
     ).toBe(true));
+  });
+
+  it('shows a hold Themis placed and resumes it in one click (BIZ-414)', async () => {
+    mockFetch([{ ...PRINTER_1, state: 'IDLE', hold_kind: 'alarm', holds: ['Error: Nozzle clog'] }]);
+    render(<FleetScreen />);
+    expect(await screen.findByTestId('hold-badge')).toHaveTextContent('Held: Error: Nozzle clog');
+    fireEvent.click(screen.getAllByRole('button', { name: /resume/i })[0]!);
+    await waitFor(() => expect(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
+        (c: unknown[]) => c[0] === `/api/v1/printers/${PRINTER_1.id}/resume-hold` && (c[1] as RequestInit)?.method === 'POST')
+    ).toBe(true));
+  });
+
+  it('offers no Resume without a hold of Themis\' own (BIZ-414)', async () => {
+    mockFetch([{ ...PRINTER_1, state: 'IDLE', hold_kind: null, holds: ['Maintenance overdue: Wash plate (due now)'] }]);
+    render(<FleetScreen />);
+    expect(await screen.findByTestId('hold-badge')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^.?resume$/i })).toBeNull();
   });
 
   it('shows a maintenance hold and snoozes it (BIZ-413)', async () => {
@@ -388,7 +406,7 @@ describe('FleetScreen', () => {
     await waitFor(() => expect(
       (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
         (c: unknown[]) => c[0] === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/snooze`
-          && JSON.parse(String((c[1] as RequestInit).body)).hours === 4)
+          && jsonBodyOf<{ hours: number }>(c[1] as RequestInit).hours === 4)
     ).toBe(true));
   });
 
