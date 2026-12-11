@@ -22,7 +22,7 @@ Elegoo `bed_type/bed_leveling/timelapse`, Moonraker `toolheads`) whose edit neve
 `set_fan_speeds`/`set_chamber_light`, `printer_type` (ClassVar, the legacy key rows/backups/discovery still carry),
 `serialize_state(printer_id)` (the vendor's normalized status dict — see below; base default = identity only),
 `camera_configured` (default: a camera URL is stored; override when the feed isn't URL-based) / `camera_stream()` / `camera_snapshot()` / `camera_unavailable_reason()` (the client produces its own camera feed for the core camera hub; defaults proxy `camera_mjpeg_url`; Bambu transcodes RTSP in `plugins/bambu/camera.py`),
-`slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
+`dispatch_exclusion()` (BIZ-411; default None — a plugin may return a reason its printer takes no queue work, shown by the dispatch explainer and honoured by the claim loop), `slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
 `SSDP_PORTS` (optional ClassVar tuple; discovery listens for announcements on these — Bambu). The camera routes only serve a client whose `camera_configured` is true (404 otherwise; default = a camera URL is stored); the feed itself comes from the client.
 
 **Callbacks** (set by `printer_manager.connect_printer`, fired from the client's bg thread via
@@ -132,6 +132,8 @@ it against its profiles API; manual pick always works), the add-printer wizard a
 listing just the variants the model maps.
 
 ## Slicing pipeline (`SlicerService` → Laminus sidecar)
+
+**Engine version pin (BIZ-416):** a printer's `pinned_slicer_version` rides `SliceRequest.slicer_version` → `ProduceRequest.pin_engine_version` → `SliceSpec.engine_version`; Laminus gets it as the `slicer_version` form field of `/api/v1/jobs` and `/slice/prepared` (422 if that release isn't installed under its `ORCA_VERSIONS_DIR`). `SlicingProvider.ENGINE_VERSIONS` / `engine_versions()` lists releases (Laminus `GET /api/v1/slicer/versions`; an older sidecar's 404 falls back to its one health version).
 
 **As of the 2026-06-23 Orca-sidecar migration, Themis does not invoke OrcaSlicer locally for
 production slicing.** `SlicerService.slice(SliceRequest)` hands the slice to the resolved `gcode.produce` plugin's
