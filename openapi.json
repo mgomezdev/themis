@@ -10746,6 +10746,28 @@
         }
       }
     },
+    "/api/v1/slicer/versions": {
+      "get": {
+        "tags": [
+          "slicing"
+        ],
+        "summary": "Get Slicer Versions",
+        "description": "Each slicing provider's default engine release and installed releases, and every printer pinned to a release \u2014\n`behind` when the pin is older than its provider's default (e.g. after the default was upgraded).",
+        "operationId": "get_slicer_versions_api_v1_slicer_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlicerVersionsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inventory/materials": {
       "get": {
         "tags": [
@@ -26902,6 +26924,70 @@
         ],
         "title": "PendingWritesOut"
       },
+      "PinnedPrinterOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "pinned_version": {
+            "type": "string",
+            "title": "Pinned Version"
+          },
+          "default_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Version"
+          },
+          "behind": {
+            "type": "boolean",
+            "title": "Behind"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "provider_id",
+          "pinned_version",
+          "default_version",
+          "behind",
+          "installed"
+        ],
+        "title": "PinnedPrinterOut"
+      },
       "PlateClearedOut": {
         "properties": {
           "ok": {
@@ -29743,6 +29829,17 @@
             ],
             "title": "Power Circuit"
           },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
+          },
           "connected": {
             "type": "boolean",
             "title": "Connected"
@@ -30243,6 +30340,18 @@
               }
             ],
             "title": "Power Circuit"
+          },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
           }
         },
         "type": "object",
@@ -31958,6 +32067,56 @@
           "explicit"
         ],
         "title": "ProviderChoiceOut"
+      },
+      "ProviderVersionsOut": {
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "versions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_id",
+          "supported",
+          "default",
+          "versions",
+          "error"
+        ],
+        "title": "ProviderVersionsOut"
       },
       "PublicItemOut": {
         "properties": {
@@ -34726,6 +34885,30 @@
           "error"
         ],
         "title": "SlicerSuggestionsOut"
+      },
+      "SlicerVersionsOut": {
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderVersionsOut"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "pinned": {
+            "items": {
+              "$ref": "#/components/schemas/PinnedPrinterOut"
+            },
+            "type": "array",
+            "title": "Pinned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "providers",
+          "pinned"
+        ],
+        "title": "SlicerVersionsOut"
       },
       "SlotConflictsOut": {
         "properties": {

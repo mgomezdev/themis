@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio
+import dataclasses
 import contextlib
 import io
 import os
@@ -788,7 +789,10 @@ async def list_sliced_versions(
     out = []
     for v, f in rows:
         fkey = (v.provider_plugin_id, v.machine_preset, v.process_preset, tuple(v.filament_presets or []))
-        stale, reasons = slice_cache.staleness(v.preset_content_hash, v.slicer_version, fingerprints.get(fkey, unknown))
+        current = fingerprints.get(fkey, unknown)
+        if v.slicer_pinned:   # sliced on a pinned engine: the default's upgrades never make it stale (BIZ-416)
+            current = dataclasses.replace(current, slicer_version=v.slicer_version)
+        stale, reasons = slice_cache.staleness(v.preset_content_hash, v.slicer_version, current)
         overrides = {k: val for k, val in (v.extra_config or {}).items() if k != "curr_bed_type"}
         out.append({
             "id": v.id, "file_id": f.id, "name": f.original_filename, "kind": sliced_kind(v.artifact_kind),

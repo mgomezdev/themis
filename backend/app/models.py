@@ -52,6 +52,7 @@ class Printer(Base):
     # the heating limits apply per circuit (None = the shared default circuit).
     heat_watts: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     power_circuit: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    pinned_slicer_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     loaded_filaments: Mapped[list[Any]] = mapped_column(JSON, default=list)
     build_plate_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     no_snapshots_while_idle: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -228,6 +229,7 @@ class SlicedVersion(Base):
     provider_plugin_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     preset_content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     slicer_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    slicer_pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     filament_type: Mapped[str] = mapped_column(String(100), default="any")
     filament_color: Mapped[str] = mapped_column(String(20), default="any")
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

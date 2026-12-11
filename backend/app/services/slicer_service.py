@@ -70,6 +70,8 @@ class SliceRequest:
     artifact_basename: str | None = None
     model_uuid: str | None = None
     nozzle_sizes_mm: tuple[float, ...] = ()
+    # The printer's pinned slicer engine release (BIZ-416); None = the provider's default engine.
+    slicer_version: str | None = None
 
 
 def slice_side_mapping(client: AbstractPrinterClient, tool_index: int | None, filament_map: list[dict[str, Any]] | None) -> "tuple[int | None, list | None]":
@@ -201,7 +203,7 @@ class SlicerService:
             source=source, input_kind=model_input(source.name), plate=req.plate_number,
             target=TargetPrinter(req.bed_mm, model_uuid=req.model_uuid, machine_profile=req.machine_preset or None,
                                  toolheads=len(req.nozzle_sizes_mm) or 1, nozzle_sizes_mm=req.nozzle_sizes_mm),
-            settings=_settings_of(req), want=kind,
+            settings=_settings_of(req), want=kind, pin_engine_version=req.slicer_version or None,
         )
         if request.input_kind not in producer.accepted_inputs or kind not in producer.output_kinds:
             raise SliceError(f"{pid} cannot convert {request.input_kind.value} to {SUFFIXES[kind]}")

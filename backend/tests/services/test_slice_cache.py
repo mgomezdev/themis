@@ -272,3 +272,44 @@ def test_a_06_variant_and_a_04_variant_of_one_model_never_share_a_cache_key():
 def test_per_tool_nozzle_sizes_change_slice_cache_identity():
     assert _key(_req(nozzle_sizes_mm=(.4, .6))) != _key(_req(nozzle_sizes_mm=(.4, .4)))
     assert _key(_req(nozzle_sizes_mm=(.6, .4))) != _key(_req(nozzle_sizes_mm=(.4, .6)))
+
+
+# ── BIZ-416: a printer pinned to a slicer version ─────────────────────────────────────────────────────────────────
+
+def test_a_pinned_slice_keys_apart_from_the_default_engine_and_unpinned_keys_are_unchanged():
+    unpinned = _key(_req())
+    assert _key(_req(slicer_version=None)) == unpinned == _key(_req(slicer_version=""))
+    pinned = _key(_req(slicer_version="2.2.0"))
+    assert pinned != unpinned
+    assert _key(_req(slicer_version="OrcaSlicer 2.2.0")) == pinned          # spelled differently, same release
+    assert _key(_req(slicer_version="2.3.0")) != pinned
+    assert sc.key_fields(sc.key_inputs(_req(slicer_version="2.2.0"), "abc", None, None))["slicer_version_pin"] == "2.2.0"
+    assert "slicer_version_pin" not in sc.key_fields(sc.key_inputs(_req(), "abc", None, None))
+
+
+def test_a_pinned_fingerprint_reports_the_pin_not_the_providers_default():
+    client = _client(merged={"a": 1}, health={"orca_version": "2.5.1"})
+    with patch("app.services.slicer_service.resolve_preset_uuids", return_value=("m", "p", ["f"])):
+        fp = sc.current_fingerprint("M", "P", ["F"], client, "2.2.0")
+    assert fp == FP(sc.sha256_of({"a": 1}), "2.2.0")
+    assert not [c for c in client.calls if c[0] == "health"]                 # the default isn't asked for at all
+    assert sc.current_fingerprint("M", "P", ["F"], None, "2.2.0") == FP(None, "2.2.0")
+
+
+def test_a_default_upgrade_never_makes_a_pinned_slice_stale():
+    client = _client(merged={"a": 1}, health={"orca_version": "2.6.0"})     # the default was upgraded since
+    with patch("app.services.slicer_service.resolve_preset_uuids", return_value=("m", "p", ["f"])):
+        pinned_now = sc.current_fingerprint("M", "P", ["F"], client, "2.2.0")
+        unpinned_now = sc.current_fingerprint("M", "P", ["F"], client)
+    stored_hash = sc.sha256_of({"a": 1})
+    assert sc.staleness(stored_hash, "2.2.0", pinned_now) == (False, [])
+    assert sc.staleness(stored_hash, "2.5.1", unpinned_now) == (True, ["slicer_version_changed"])
+
+
+def test_the_fingerprint_memo_is_keyed_per_pin():
+    with patch("app.services.slice_cache.current_fingerprint", side_effect=lambda *a: FP("h", a[4] or "2.5.1")) as fp:
+        provider = FakeSlicingProvider(identity="fake://pin")
+        assert sc.cached_fingerprint("M", "P", ["F"], provider, provider_id="fake").slicer_version == "2.5.1"
+        assert sc.cached_fingerprint("M", "P", ["F"], provider, provider_id="fake",
+                                     pinned_version="2.2.0").slicer_version == "2.2.0"
+    assert fp.call_count == 2

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.models import GcodeFile, Job, JobPrinterConfig, Printer, SlicedVersion, UploadedFile
 from app.services import slice_cache
 from app.services.queue_engine import QueueEngine
+from app.services.slice_saver import inputs_from_dict
 from app.services.slicer_service import SliceRequest
 from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import settle_background_tasks, wait_until
@@ -134,6 +135,7 @@ async def test_a_flagged_job_saves_its_slice_next_to_the_model(session_factory, 
         3723, 12.5, job_id)
     assert job.slice_cache_info["save"]["outcome"] == "saved"
     assert job.slice_cache_info["save"]["sliced_version_id"] == version.id
+    assert version.slicer_pinned is False
     lines = [r.getMessage() for r in caplog.records if "event=saved" in r.getMessage()]
     assert len(lines) == 1 and f"cache_key={version.cache_key}" in lines[0] and f"cached_file_hash={f.content_hash}" in lines[0]
 
@@ -462,3 +464,25 @@ async def test_a_saved_slice_from_a_printer_with_no_registered_model_stays_unkno
     (version,) = await _versions(session_factory)
     async with session_factory() as s:
         assert (await s.get(UploadedFile, version.file_id)).eligibility_known is False
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_printers_slice_is_saved_as_pinned_with_its_release(session_factory, tmp_path, env):
+    """BIZ-416: the version records the pinned release, not the provider's default, and is flagged pinned so a later
+    default upgrade never makes it stale; its cache key is the pinned one."""
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory)
+    async with session_factory() as s:
+        (await s.get(Printer, 1)).pinned_slicer_version = "2.2.0"
+        await s.commit()
+
+    with patch("app.services.slice_cache.current_fingerprint",
+               side_effect=lambda *a: slice_cache.SlicerFingerprint("presethash", a[4] or "2.3.1")):
+        await _run_to_printing(qe, session_factory, job_id)
+
+    (version,) = await _versions(session_factory)
+    assert (version.slicer_version, version.slicer_pinned) == ("2.2.0", True)
+    async with session_factory() as s:
+        gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
+    assert gcode.slice_inputs["slicer_version_pin"] == "2.2.0"
+    assert version.cache_key == slice_cache.cache_key(inputs_from_dict(gcode.slice_inputs))

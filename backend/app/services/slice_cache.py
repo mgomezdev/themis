@@ -79,6 +79,9 @@ class CacheKeyInputs:
     # The provider's own output-changing settings (`slicing.provider_cache_salt`, e.g. Laminus' setting translations, BIZ-385):
     # hashed only when set, so keys under the shipped settings are unchanged.
     provider_salt: str = ""
+    # A printer's pinned engine release (BIZ-416): a pinned slice is a different output from the default engine's, so it
+    # keys separately. Hashed only when set, so unpinned keys are unchanged. Known offline (it's a setting, not a probe).
+    slicer_version_pin: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -90,6 +93,8 @@ class CacheKeyInputs:
             del d["printer_overrides"]
         if not d["provider_salt"]:
             del d["provider_salt"]
+        if not d["slicer_version_pin"]:
+            del d["slicer_version_pin"]
         return d
 
 
@@ -132,6 +137,7 @@ def key_inputs(
         printer_overrides=dict(getattr(req, "printer_overrides", None) or {}),
         nozzle_sizes_mm=tuple(req.nozzle_sizes_mm),
         provider_salt=provider_cache_salt(provider_id),
+        slicer_version_pin=normalize_version(getattr(req, "slicer_version", None)) or "",
     )
 
 
@@ -153,6 +159,7 @@ def key_fields(inputs: CacheKeyInputs) -> dict[str, Any]:
         "tool_index": inputs.tool_index,
         "artifact_kind": inputs.artifact_kind,
         "provider": inputs.provider,
+        **({"slicer_version_pin": inputs.slicer_version_pin} if inputs.slicer_version_pin else {}),
     }
 
 
@@ -168,11 +175,15 @@ class SlicerFingerprint:
 
 def current_fingerprint(
     machine_preset: str, process_preset: str, filament_presets: list[str], provider: "SlicingProvider | None",
+    pinned_version: str | None = None,
 ) -> SlicerFingerprint:
     """Blocking (HTTP to the slicing provider) — call via asyncio.to_thread. Never raises: an unreachable provider or
-    an unresolvable preset yields None parts, which `staleness` treats as unknown."""
+    an unresolvable preset yields None parts, which `staleness` treats as unknown.
+
+    `pinned_version` (a printer's pin, BIZ-416) is the engine that slices for it, so it IS the current version: an upgrade
+    of the provider's default never makes a pinned slice stale."""
     if provider is None:
-        return SlicerFingerprint(None, None)
+        return SlicerFingerprint(None, normalize_version(pinned_version))
     from .slicer_service import resolve_preset_uuids
     preset_hash: str | None = None
     version: str | None = None
@@ -182,6 +193,8 @@ def current_fingerprint(
         preset_hash = sha256_of(provider.merged_config(machine_uuid, process_uuid, filament_uuids, timeout=10))
     except Exception as exc:   # SliceError (unresolvable preset), SlicingProviderError, transport errors
         logger.debug("slice_cache could not fingerprint presets: %s", exc)
+    if pinned_version:
+        return SlicerFingerprint(preset_hash, normalize_version(pinned_version))
     try:
         health = provider.health(timeout=10)
         version = health.get("orca_version") or health.get("orcaslicer_version") or None
@@ -206,18 +219,19 @@ _fingerprints: dict[tuple, tuple[float, SlicerFingerprint]] = {}
 
 def cached_fingerprint(
     machine_preset: str, process_preset: str, filament_presets: list[str], provider: "SlicingProvider | None",
-    *, provider_id: str,
+    *, provider_id: str, pinned_version: str | None = None,
 ) -> SlicerFingerprint:
     """`current_fingerprint`, memoised for a minute per preset set — listing a model's versions or a burst of claims
     shouldn't each pay the sidecar round-trips. Blocking; call via asyncio.to_thread."""
     import time
-    key = (provider_id, machine_preset, process_preset, tuple(filament_presets), provider.identity if provider else None)
+    key = (provider_id, machine_preset, process_preset, tuple(filament_presets), provider.identity if provider else None,
+           pinned_version or None)
     hit = _fingerprints.get(key)
     now = time.monotonic()
     if hit and now - hit[0] < (_FINGERPRINT_TTL if (hit[1].preset_content_hash or hit[1].slicer_version)
                                else _UNKNOWN_TTL):
         return hit[1]
-    fp = current_fingerprint(machine_preset, process_preset, filament_presets, provider)
+    fp = current_fingerprint(machine_preset, process_preset, filament_presets, provider, pinned_version)
     _fingerprints[key] = (now, fp)   # "unknown" too, briefly: a hung sidecar shouldn't stall every request
     return fp
 

@@ -194,6 +194,7 @@
       "name": "Fixture P1",
       "no_snapshots_while_idle": 0,
       "orca_printer_profiles": "[]",
+      "pinned_slicer_version": null,
       "plugin_id": null,
       "power_circuit": null,
       "preferred_slicer_plugin_id": null,

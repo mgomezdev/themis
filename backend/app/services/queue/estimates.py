@@ -180,6 +180,7 @@ class EstimatesMixin(EngineContract):
             extra_config=estimate_extra,
             printer_overrides=estimate_printer_overrides,
             provider_id=provider_id,
+            slicer_version=printer.pinned_slicer_version or None,
         )
 
         fut: asyncio.Future[str] = asyncio.get_running_loop().create_future()

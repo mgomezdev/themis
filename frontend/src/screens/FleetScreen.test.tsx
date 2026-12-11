@@ -19,6 +19,10 @@ class MockWS {
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
+const SLICER_VERSIONS = {
+  providers: [{ provider_id: 'laminus', supported: true, default: '2.5.1', versions: ['2.5.1', '2.2.0'], error: null }],
+  pinned: [],
+};
 const PRINTER_1 = fleetPrinter({
   id: asPrinterId(1),
   name: 'Forge',
@@ -558,6 +562,7 @@ describe('FleetScreen — edit printer machine rate', () => {
       calls.push([url, init]);
       if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
       if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return printerFetch(url);
+      if (url === '/api/v1/slicer/versions') return Promise.resolve(jsonResponse(SLICER_VERSIONS));
       return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
     }));
     render(<FleetScreen />);
@@ -597,6 +602,31 @@ describe('FleetScreen — edit printer machine rate', () => {
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
     const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
     expect([body.heat_watts, body.power_circuit]).toEqual([1200, null]);
+  });
+
+  it('pins the slicer version from the installed releases and unpins with Default (BIZ-416)', async () => {
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, pinned_slicer_version: '1.9.0' })));
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    const select = screen.getByLabelText<HTMLSelectElement>('Slicer version');
+    expect(select.value).toBe('1.9.0');
+    await screen.findByRole('option', { name: '2.2.0' });
+    expect(screen.getByRole('option', { name: '1.9.0 (not installed)' })).toBeTruthy();   // a pin the sidecar dropped
+    expect(screen.getByRole('option', { name: 'Default (2.5.1)' })).toBeTruthy();
+    fireEvent.change(select, { target: { value: '2.2.0' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
+    expect(jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]).pinned_slicer_version).toBe('2.2.0');
+  });
+
+  it('sends null when the pin is set back to Default (BIZ-416)', async () => {
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, pinned_slicer_version: '2.2.0' })));
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText('Slicer version'), { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
+    expect(jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]).pinned_slicer_version).toBeNull();
   });
 });
 

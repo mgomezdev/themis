@@ -62,6 +62,7 @@ from .api.routes.tags import router as tags_router
 from .api.routes.timeblocks import router as timeblocks_router
 from .api.routes.schedules import router as schedules_router
 from .api.routes.backups import router as backups_router
+from .api.routes.slicer_versions import router as slicer_versions_router
 from .api.websocket import connection_manager, websocket_endpoint
 from .api.ws_openapi import install_ws_schemas
 from .database import SessionLocal, init_db
@@ -275,6 +276,7 @@ app.include_router(public_router)
 app.include_router(queue_router)
 app.include_router(settings_router)
 app.include_router(backups_router)
+app.include_router(slicer_versions_router)
 app.include_router(inventory_router)
 app.include_router(plugin_install_router)
 app.include_router(plugins_router)

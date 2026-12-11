@@ -3736,6 +3736,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/slicer/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Slicer Versions
+         * @description Each slicing provider's default engine release and installed releases, and every printer pinned to a release —
+         *     `behind` when the pin is older than its provider's default (e.g. after the default was upgraded).
+         */
+        get: operations["get_slicer_versions_api_v1_slicer_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/materials": {
         parameters: {
             query?: never;
@@ -8602,6 +8623,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["PendingWriteOut"][];
         };
+        /** PinnedPrinterOut */
+        PinnedPrinterOut: {
+            /** Printer Id */
+            printer_id: number;
+            /** Printer Name */
+            printer_name: string;
+            /** Provider Id */
+            provider_id: string | null;
+            /** Pinned Version */
+            pinned_version: string;
+            /** Default Version */
+            default_version: string | null;
+            /** Behind */
+            behind: boolean;
+            /** Installed */
+            installed: boolean | null;
+        };
         /**
          * PlateClearedOut
          * @description Serve with `response_model_exclude_unset=True`: each outcome key is present only when that step produced it.
@@ -9444,6 +9482,8 @@ export interface components {
             heat_watts?: number | null;
             /** Power Circuit */
             power_circuit?: string | null;
+            /** Pinned Slicer Version */
+            pinned_slicer_version?: string | null;
             /** Connected */
             connected: boolean;
         };
@@ -9556,6 +9596,8 @@ export interface components {
             heat_watts?: number | null;
             /** Power Circuit */
             power_circuit?: string | null;
+            /** Pinned Slicer Version */
+            pinned_slicer_version?: string | null;
         };
         /** PrinterUploadOut */
         PrinterUploadOut: {
@@ -9997,6 +10039,19 @@ export interface components {
             plugin_id: string | null;
             /** Explicit */
             explicit: boolean;
+        };
+        /** ProviderVersionsOut */
+        ProviderVersionsOut: {
+            /** Provider Id */
+            provider_id: string;
+            /** Supported */
+            supported: boolean;
+            /** Default */
+            default: string | null;
+            /** Versions */
+            versions: string[];
+            /** Error */
+            error: string | null;
         };
         /** PublicItemOut */
         PublicItemOut: {
@@ -10834,6 +10889,13 @@ export interface components {
             variants: components["schemas"]["NozzleVariantOut"][];
             /** Error */
             error: string | null;
+        };
+        /** SlicerVersionsOut */
+        SlicerVersionsOut: {
+            /** Providers */
+            providers: components["schemas"]["ProviderVersionsOut"][];
+            /** Pinned */
+            pinned: components["schemas"]["PinnedPrinterOut"][];
         };
         /** SlotConflictsOut */
         SlotConflictsOut: {
@@ -20047,6 +20109,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_slicer_versions_api_v1_slicer_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlicerVersionsOut"];
+                };
             };
         };
     };

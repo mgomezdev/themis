@@ -123,7 +123,8 @@ class LaminusGcodeProducer(GcodeProducer):
         if request.target.nozzle_sizes_mm:
             extra['nozzle_diameter'] = [str(size) for size in request.target.nozzle_sizes_mm]
         spec = SliceSpec(source_file=source, plate=request.plate, machine_ref=machine_ref, process_ref=process_ref,
-                         filament_refs=filament_refs, export_3mf=request.want is ArtifactKind.GCODE_3MF, extra_config=extra)
+                         filament_refs=filament_refs, export_3mf=request.want is ArtifactKind.GCODE_3MF, extra_config=extra,
+                         engine_version=request.pin_engine_version)
         try:
             path = Path(self._slicing.slice(spec, Path(output_dir),
                                             should_stop=(lambda: cancel.cancelled) if cancel is not None else None))

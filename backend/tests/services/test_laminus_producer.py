@@ -345,3 +345,19 @@ def test_live_nozzle_sizes_are_applied_by_slicing_plugin(sidecar, primed, tmp_pa
     target = replace(MAPPED, nozzle_sizes_mm=(.4, .6))
     producer().produce(c.ProduceRequest(src, c.InputKind.MODEL_3MF, 1, target, SETTINGS), out)
     assert _sent_extra_config(sidecar)['nozzle_diameter'] == ['0.4', '0.6']
+
+
+def test_produce_passes_a_pinned_engine_version_to_laminus(sidecar, primed, tmp_path):  # noqa: F811
+    src = tmp_path / "m.3mf"
+    src.write_bytes(b"PK")
+    out = tmp_path / "out"
+    out.mkdir()
+    producer().produce(c.ProduceRequest(src, c.InputKind.MODEL_3MF, 2, MAPPED, SETTINGS, pin_engine_version="2.2.0"), out)
+    body = next(r for r in sidecar.requests if r.url.path == "/api/v1/jobs").content.decode(errors="ignore")
+    assert 'name="slicer_version"\r\n\r\n2.2.0' in body
+
+
+def test_produce_unpinned_names_no_engine_version(sidecar, primed, tmp_path):  # noqa: F811
+    _produce(tmp_path)
+    body = next(r for r in sidecar.requests if r.url.path == "/api/v1/jobs").content.decode(errors="ignore")
+    assert "slicer_version" not in body
