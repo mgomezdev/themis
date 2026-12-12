@@ -43,6 +43,16 @@ class Printer(Base):
     queue_on: Mapped[bool] = mapped_column(Boolean, default=True)
     # Why Themis switched this printer's queue off by itself (failed prints in a row); cleared when the queue is switched on.
     queue_paused_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # BIZ-414: Themis put the printer on hold (services/printer_holds.py): "external" | "alarm" | "halt" | "offline"; None = not
+    # held. The queue stays on; a person resumes it (an external-use hold also ends at plate-cleared).
+    hold_kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    hold_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    hold_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # BIZ-412 power budget (services/power_budget.py): heat-up draw estimate in watts (None = default) and a circuit label;
+    # the heating limits apply per circuit (None = the shared default circuit).
+    heat_watts: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    power_circuit: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    pinned_slicer_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     loaded_filaments: Mapped[list[Any]] = mapped_column(JSON, default=list)
     build_plate_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     no_snapshots_while_idle: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -219,6 +229,7 @@ class SlicedVersion(Base):
     provider_plugin_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     preset_content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     slicer_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    slicer_pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     filament_type: Mapped[str] = mapped_column(String(100), default="any")
     filament_color: Mapped[str] = mapped_column(String(20), default="any")
     estimated_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -464,6 +475,17 @@ class QueueConfig(Base):
     estimates_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     # Lowest alarm severity that raises a `printer.alarm` webhook/notification (info < warning < error < fatal).
     alarm_min_severity: Mapped[str] = mapped_column(String(10), default="warning", server_default="warning")
+    # BIZ-414 printer holds: an alarm at/above this severity holds the printer (None = never); a print the printer halted
+    # (runout, fault) holds it; offline this many minutes holds it (0 = never); a print Themis didn't send holds it.
+    hold_alarm_severity: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    hold_on_print_halt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    hold_offline_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    hold_on_external_use: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # BIZ-412 staggered starts: at most this many printers (or watts) heating at once per circuit (0 = no limit); a printer
+    # leaves the heat-up phase when its bed reaches target, it starts printing, or after heating_timeout_minutes.
+    max_heating_printers: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    max_heating_watts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    heating_timeout_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
     # Slicing cache (BIZ-191): True = automatic reuse reslices a cached version whose presets/slicer changed since it
     # was sliced; False = it is still printed (flagged stale), pinning a known-good print across profile updates.
     slice_cache_use_latest_settings: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
@@ -811,6 +833,8 @@ class MaintenanceItem(Base):
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
+    # BIZ-413: once overdue past a trigger's `hold_after`, the printer claims no queue work (False = it only warns).
+    can_hold: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class MaintenanceTrigger(Base):
@@ -823,6 +847,8 @@ class MaintenanceTrigger(Base):
     trigger_type: Mapped[str] = mapped_column(String(20))  # "calendar" | "job_time" | "job_count"
     amount: Mapped[float] = mapped_column(Float)
     unit: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # calendar only
+    # BIZ-413: how far past due (in this trigger's own unit) before a `can_hold` item holds the printer; None = at once.
+    hold_after: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
 
 class PrinterMaintenanceState(Base):
@@ -837,6 +863,20 @@ class PrinterMaintenanceState(Base):
     last_done_at: Mapped[str] = mapped_column(String(32))
     baseline_job_count: Mapped[int] = mapped_column(Integer, default=0)
     baseline_print_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    snoozed_until: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)   # BIZ-413: hold lifted until then
+
+
+class MaintenanceHistory(Base):
+    """BIZ-413: one row per mark-done, so past services are kept (the state row only holds the latest)."""
+    __tablename__ = "maintenance_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    printer_id: Mapped[PrinterId] = mapped_column(ForeignKey("printers.id", ondelete="CASCADE"))
+    maintenance_item_id: Mapped[int] = mapped_column(ForeignKey("maintenance_items.id", ondelete="CASCADE"))
+    done_at: Mapped[str] = mapped_column(String(40))
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    print_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    job_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class ApiKey(Base):
@@ -1193,3 +1233,19 @@ class AvailabilitySchedule(Base):
     start_time: Mapped[str] = mapped_column(String(5))
     end_time: Mapped[str] = mapped_column(String(5))
     created_at: Mapped[str] = mapped_column(String(32))
+
+
+class BackupConfig(Base):
+    """BIZ-415: scheduled full backups (services/full_backup.py). One row, id=1."""
+    __tablename__ = "backup_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    interval_hours: Mapped[int] = mapped_column(Integer, default=24, server_default="24")
+    keep: Mapped[int] = mapped_column(Integer, default=7, server_default="7")
+    folder: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)     # None = <data dir>/backups
+    include_library: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    include_credentials: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    max_file_mb: Mapped[int] = mapped_column(Integer, default=0, server_default="0")   # library files over this are left out (0 = none)
+    last_run_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)

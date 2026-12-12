@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Printer
-from ...services import printer_setup
+from ...services import printer_holds, printer_setup
 
 from . import printers as _printers
 from .printers import (  # noqa: I001
@@ -31,6 +31,7 @@ from .printers import (  # noqa: I001
     router,
 )
 from ...enums import JobStatus
+from ..schemas.jobs import PrinterDispatchOut
 from ..schemas.printer_controls import OkOut
 from ...ids import PrinterId
 from ...services.abstract_printer_client import AbstractPrinterClient
@@ -339,3 +340,35 @@ async def set_chamber_temp(printer_id: PrinterId, body: ChamberTempBody, session
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "chamber_temp", "a chamber setpoint")
     return _ok_or_502(await asyncio.to_thread(client.set_chamber_temp, body.celsius))
+
+
+@router.post(
+    "/{printer_id}/resume-hold",
+    summary="Resume a printer Themis put on hold",
+    response_model=OkOut,
+    responses={404: {"description": "Printer not found"}},
+    dependencies=[Depends(require_scope("printers:control"))],
+)
+async def resume_hold(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer
+    takes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves
+    the plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended."""
+    await _get_or_404(printer_id, session)
+    if await printer_holds.release(session, printer_id):
+        await session.commit()
+        _printers.queue_engine.wake()
+    return {"ok": True}
+
+
+@router.get(
+    "/{printer_id}/dispatch",
+    summary="Why a printer is or isn't taking queue work",
+    response_model=PrinterDispatchOut,
+    responses={404: {"description": "Printer not found"}},
+    dependencies=[Depends(require_scope("printers:read"))],
+)
+async def get_printer_dispatch(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a
+    verdict for each queued job targeting it (first 50 in queue order) — from the same rules the queue dispatches by."""
+    from ...services import dispatch_explainer
+    return await dispatch_explainer.explain_printer(_printers.queue_engine, session, await _get_or_404(printer_id, session))

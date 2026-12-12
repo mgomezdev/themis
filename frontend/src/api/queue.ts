@@ -58,7 +58,7 @@ type QueueRow = Refine<Schemas['QueueJobOut'], Pick<JobJson, 'slice_cache_info'>
  * One job as the screens read it. The backend returns three shapes: `/queue` rows (`QueueJobOut`: block reason, pool, low-stock
  * warning, project, not-before and slice estimates), `/jobs` rows (`JobListOut`) and the job mutations (`JobOut`, no materials/eligible printers), so
  * only the keys they share are required. */
-export type ApiJob = Pick<JobRow, JobCommonKey> & Partial<Omit<JobRow, JobCommonKey>> & Partial<Pick<QueueRow, 'block_reason' | 'pool_group_id' | 'low_stock_warning'>>;
+export type ApiJob = Pick<JobRow, JobCommonKey> & Partial<Omit<JobRow, JobCommonKey>> & Partial<Pick<QueueRow, 'block_reason' | 'pool_group_id' | 'low_stock_warning' | 'waiting_reason'>>;
 
 /** What the job mutations (`POST /jobs`, cancel, schedule, cost, project, ...) return: the full job row, without materials or eligible printers. */
 export type ApiJobOut = Refine<Schemas['JobOut'], JobJson>;
@@ -217,6 +217,28 @@ export async function getQueueConfig(): Promise<QueueConfig> {
 }
 
 export async function saveQueueConfig(body: Partial<QueueConfig>): Promise<QueueConfig> {
+  return request(api.PUT('/api/v1/settings/queue', { body }));
+}
+
+/** BIZ-414: when Themis puts a printer on hold by itself. `hold_alarm_severity: 'off'` switches alarm holds off. */
+export interface HoldSettingsIn {
+  hold_alarm_severity?: NonNullable<QueueConfig['hold_alarm_severity']> | 'off';
+  hold_on_print_halt?: boolean;
+  hold_offline_minutes?: number;
+  hold_on_external_use?: boolean;
+}
+
+export async function saveHoldSettings(body: HoldSettingsIn): Promise<QueueConfig> {
+  return request(api.PUT('/api/v1/settings/queue', { body }));
+}
+
+export interface PowerBudgetIn {
+  max_heating_printers?: number;
+  max_heating_watts?: number;
+  heating_timeout_minutes?: number;
+}
+
+export async function savePowerBudget(body: PowerBudgetIn): Promise<QueueConfig> {
   return request(api.PUT('/api/v1/settings/queue', { body }));
 }
 

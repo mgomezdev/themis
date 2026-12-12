@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...services import printer_ownership
 from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
+from ..schemas.literals import Severity
 from ...auth import require_scope
 from ...database import get_session
 from ...models import AvailabilitySchedule, BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
@@ -133,6 +134,17 @@ class QueueConfigOut(BaseModel):
     plate_clear_failed: Literal["assume_failed", "ask"]
     # Switch a printer's queue off after this many failed prints in a row (0 = never).
     pause_after_failed_prints: int
+    # BIZ-414 printer holds: alarm severity that holds a printer (None = never), a halted print (runout ...) holds it,
+    # offline this many minutes holds it (0 = never), a print Themis didn't send holds it.
+    hold_alarm_severity: Severity | None = None
+    hold_on_print_halt: bool = False
+    hold_offline_minutes: int = 0
+    hold_on_external_use: bool = True
+    # BIZ-412 staggered starts: at most this many printers / watts heating at once per circuit (0 = no limit); a printer
+    # leaves the heat-up phase at bed target, first progress, or after heating_timeout_minutes.
+    max_heating_printers: int = 0
+    max_heating_watts: int = 0
+    heating_timeout_minutes: int = 15
     operator_name: str | None
     snapshot_interval_seconds: int
     estimates_enabled: bool
@@ -153,6 +165,14 @@ class QueueConfigIn(BaseModel):
     plate_clear_complete: Literal["assume_good", "ask"] | None = None
     plate_clear_failed: Literal["assume_failed", "ask"] | None = None
     pause_after_failed_prints: int | None = Field(default=None, ge=0, le=20)
+    # "off" switches alarm holds off (null means "leave unchanged", like every other field here)
+    hold_alarm_severity: Severity | Literal["off"] | None = None
+    hold_on_print_halt: bool | None = None
+    hold_offline_minutes: int | None = Field(default=None, ge=0, le=7 * 24 * 60)
+    hold_on_external_use: bool | None = None
+    max_heating_printers: int | None = Field(default=None, ge=0, le=1000)
+    max_heating_watts: int | None = Field(default=None, ge=0, le=1_000_000)
+    heating_timeout_minutes: int | None = Field(default=None, ge=1, le=240)
     operator_name: str | None = None
     snapshot_interval_seconds: int | None = None
     estimates_enabled: bool | None = None
@@ -244,6 +264,20 @@ async def update_queue_config(
         row.plate_clear_failed = body.plate_clear_failed
     if body.pause_after_failed_prints is not None:
         row.pause_after_failed_prints = body.pause_after_failed_prints
+    if body.hold_alarm_severity is not None:
+        row.hold_alarm_severity = None if body.hold_alarm_severity == "off" else body.hold_alarm_severity
+    if body.hold_on_print_halt is not None:
+        row.hold_on_print_halt = body.hold_on_print_halt
+    if body.hold_offline_minutes is not None:
+        row.hold_offline_minutes = body.hold_offline_minutes
+    if body.hold_on_external_use is not None:
+        row.hold_on_external_use = body.hold_on_external_use
+    power_changed = False
+    for field in ("max_heating_printers", "max_heating_watts", "heating_timeout_minutes"):
+        value = getattr(body, field)
+        if value is not None and value != getattr(row, field):
+            setattr(row, field, value)
+            power_changed = True
     if body.operator_name is not None:
         row.operator_name = body.operator_name or None
     if body.snapshot_interval_seconds is not None:
@@ -265,8 +299,8 @@ async def update_queue_config(
                               .values(schedule_last_event_at=schedules.utcnow().isoformat()))
     await session.commit()
     await session.refresh(row)
-    if zone_changed:
-        queue_engine.wake()
+    if zone_changed or power_changed:
+        queue_engine.wake()                                  # a raised power budget lets waiting starts go now
     return row
 
 

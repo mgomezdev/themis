@@ -77,7 +77,8 @@ class SlicingMixin(EngineContract):
             use_latest = True if cfg is None else bool(cfg.slice_cache_use_latest_settings)
             current = await asyncio.to_thread(
                 slice_cache.cached_fingerprint, inputs.machine_preset, inputs.process_preset,
-                list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider)
+                list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider,
+                pinned_version=inputs.slicer_version_pin or None)
             stale, _ = slice_cache.staleness(version.preset_content_hash, version.slicer_version, current)
             if stale and use_latest:
                 return None
@@ -370,7 +371,8 @@ class SlicingMixin(EngineContract):
         version, cached_file = found
         current = await asyncio.to_thread(
             slice_cache.cached_fingerprint, inputs.machine_preset, inputs.process_preset,
-            list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider)
+            list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider,
+            pinned_version=inputs.slicer_version_pin or None)
         stale, reasons = slice_cache.staleness(version.preset_content_hash, version.slicer_version, current)
         policy = slice_cache.policy_name(use_latest)
         detail: dict[str, Any] = {"sliced_version_id": version.id, "cached_file_id": cached_file.id,

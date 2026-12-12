@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsScreen } from './SettingsScreen';
+import { jsonBodyOf } from '../test/requestBody';
 
 function stubFetch() {
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -73,5 +74,23 @@ describe('Settings → Maintenance page', () => {
 
     await waitFor(() => expect(screen.getByRole('option', { name: 'Elegoo' })).toBeInTheDocument());
     expect(screen.queryByRole('option', { name: 'Bambu Lab' })).toBeNull(); // no Bambu printer in the fleet fixture
+  });
+
+  it('sends the hold switch and each trigger\'s grace (BIZ-413)', async () => {
+    render(<MemoryRouter initialEntries={['/settings/maintenance']}><SettingsScreen /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText('Wash build plate')).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: /add.*clean fans/i }));
+    expect(screen.queryByLabelText('Hold after')).toBeNull();          // grace only matters for an item that can hold
+    fireEvent.click(screen.getByLabelText(/stop taking jobs when overdue/i));
+    fireEvent.change(screen.getByLabelText('Hold after'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => {
+      const call = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(
+        (c: unknown[]) => c[0] === '/api/v1/maintenance/items' && (c[1] as RequestInit)?.method === 'POST');
+      expect(call).toBeTruthy();
+      const body = jsonBodyOf<{ can_hold: boolean; triggers: { hold_after: number }[] }>(call![1] as RequestInit);
+      expect(body.can_hold).toBe(true);
+      expect(body.triggers[0]?.hold_after).toBe(2);
+    });
   });
 });

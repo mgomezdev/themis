@@ -24,6 +24,7 @@ function MaintenanceItemRow({ item, onEdit, onDelete, onToggle }: {
         <div className="fw-500">{item.name}</div>
         <div className="tiny muted">
           {item.scope === 'general' ? 'General' : `${item.machine_vendor} ${item.machine_model}`}
+          {item.can_hold ? ' · stops taking jobs when overdue' : ''}
         </div>
       </div>
       <div className="row gap-1" style={{ flex: 1, flexWrap: 'wrap' }}>
@@ -33,7 +34,7 @@ function MaintenanceItemRow({ item, onEdit, onDelete, onToggle }: {
             fontSize: 11.5, padding: '3px 9px', borderRadius: 0,
             background: 'var(--bg-2)', color: 'var(--text-3)', border: '1px solid var(--border-2)',
             whiteSpace: 'nowrap',
-          }}>{triggerChipText(t)}</span>
+          }}>{triggerChipText(t)}{item.can_hold && t.hold_after ? ` (+${t.hold_after} grace)` : ''}</span>
         ))}
       </div>
       <Toggle checked={item.enabled} onChange={onToggle} label={`Enable ${item.name}`} />
@@ -66,7 +67,7 @@ export function MaintenancePage() {
     setDraft({
       name: item.name, scope: item.scope,
       machine_vendor: item.machine_vendor ?? '', machine_model: item.machine_model ?? '',
-      triggers: item.triggers,
+      can_hold: item.can_hold, triggers: item.triggers,
     });
     setCreating(false);
     setEditingId(item.id);
@@ -80,6 +81,7 @@ export function MaintenancePage() {
           name: draft.name, scope: draft.scope,
           machine_vendor: draft.scope === 'model' ? draft.machine_vendor : null,
           machine_model: draft.scope === 'model' ? draft.machine_model : null,
+          can_hold: draft.can_hold,
         });
         await setMaintenanceTriggers(editingId, draft.triggers);
       } else {
@@ -87,7 +89,7 @@ export function MaintenancePage() {
           name: draft.name, scope: draft.scope,
           machine_vendor: draft.scope === 'model' ? draft.machine_vendor : null,
           machine_model: draft.scope === 'model' ? draft.machine_model : null,
-          triggers: draft.triggers,
+          can_hold: draft.can_hold, triggers: draft.triggers,
         });
       }
       setCreating(false);

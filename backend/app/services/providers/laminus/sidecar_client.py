@@ -77,6 +77,22 @@ class LaminusSidecarClient:
             raise SidecarNotReady(f"health check returned {r.status_code}")
         return r.json()
 
+    def slicer_versions(self) -> dict:
+        """GET /api/v1/slicer/versions → {default, versions}. A sidecar too old to have it (404) reports its one install,
+        read from health, so pins still resolve against what it actually runs."""
+        try:
+            r = self._client.get("/api/v1/slicer/versions")
+        except httpx.HTTPError as e:
+            raise SidecarError(f"slicer versions request failed: {e}") from e
+        if r.status_code == 404:
+            default = self.health().get("orca_version")
+            return {"default": default, "versions": [default] if default else []}
+        if r.status_code != 200:
+            raise SidecarError(f"slicer versions returned {r.status_code}: {_detail(r)}")
+        body = r.json()
+        versions = [str(v) for v in (body.get("versions") or []) if v]
+        return {"default": body.get("default") or None, "versions": versions}
+
     def catalog_state(self, timeout: float = 5.0) -> dict:
         """GET /api/v1/health as catalog readiness: the body on 200, a "building" marker on 503
         (the sidecar answers 503 while it builds its catalog), SidecarError otherwise."""
@@ -109,6 +125,7 @@ class LaminusSidecarClient:
         plate: int,
         export_3mf: bool = False,
         extra_config: "dict | None" = None,
+        slicer_version: "str | None" = None,
     ) -> str:
         """POST /api/v1/jobs → job id string.
 
@@ -128,6 +145,8 @@ class LaminusSidecarClient:
             data["export_3mf"] = source_file.stem + ".gcode.3mf"
         if extra_config:
             data["extra_config"] = _json.dumps(extra_config)
+        if slicer_version:
+            data["slicer_version"] = slicer_version
 
         try:
             with open(source_file, "rb") as fh:
@@ -149,6 +168,7 @@ class LaminusSidecarClient:
         plate: int,
         export_3mf: bool = False,
         geometry_only_retry: bool = False,
+        slicer_version: "str | None" = None,
     ) -> str:
         """POST /api/v1/slice/prepared → job_id string."""
         data: dict[str, str] = {
@@ -158,6 +178,8 @@ class LaminusSidecarClient:
         if export_3mf:
             # Non-empty value activates gcode_3mf output; the sidecar picks the filename
             data["export_3mf"] = prepared_3mf.stem + ".gcode.3mf"
+        if slicer_version:
+            data["slicer_version"] = slicer_version
 
         try:
             with open(prepared_3mf, "rb") as fh:

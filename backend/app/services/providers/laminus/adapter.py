@@ -126,6 +126,7 @@ class LaminusSlicingProvider(SlicingProvider):
     PREPARED_PROJECT = True
     TOOL_MAPPING = True
     SUGGEST_PROFILES = True
+    ENGINE_VERSIONS = True
 
     def __init__(self, url: str, *, request_timeout_s: float = DEFAULT_REQUEST_TIMEOUT_S,
                  poll_timeout_s: float = DEFAULT_POLL_TIMEOUT_S) -> None:
@@ -154,6 +155,12 @@ class LaminusSlicingProvider(SlicingProvider):
             return self._client(timeout).health()
         except SidecarNotReady as e:
             raise SlicingProviderNotReady(str(e)) from e
+        except SidecarError as e:
+            raise SlicingProviderError(str(e)) from e
+
+    def engine_versions(self, timeout: float | None = None) -> dict:
+        try:
+            return self._client(timeout).slicer_versions()
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
@@ -237,12 +244,13 @@ class LaminusSlicingProvider(SlicingProvider):
         client = self._client()
         try:
             if spec.prepared:
-                job_id = client.slice_prepared(spec.source_file, spec.plate, export_3mf=spec.export_3mf)
+                job_id = client.slice_prepared(spec.source_file, spec.plate, export_3mf=spec.export_3mf,
+                                               slicer_version=spec.engine_version)
             else:
                 job_id = client.slice_start(
                     spec.source_file, spec.machine_ref, spec.process_ref, spec.filament_refs,
                     spec.plate, export_3mf=spec.export_3mf,
-                    extra_config=spec.extra_config or None,
+                    extra_config=spec.extra_config or None, slicer_version=spec.engine_version,
                 )
             status = client.poll_status(job_id, timeout=self._poll_timeout_s, should_stop=should_stop)
             return str(client.download(job_id, output_dir / status["artifact"]["name"]))

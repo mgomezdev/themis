@@ -8,11 +8,13 @@ import type { Printer } from '../../data/types';
 import { pausePrinter, resumePrinter, stopPrinter, updatePrinter, reconnectPrinter, type PrinterType } from '../../api/printers';
 import { type MaintenanceStatusRow } from '../../api/maintenance';
 import { DueMaintenanceHat } from '../../components/DueMaintenanceHat';
-import { completeMaintenanceItem, type FleetVendorModel } from '../../api/maintenance';
+import { type FleetVendorModel } from '../../api/maintenance';
+import { MaintenancePanel } from './MaintenancePanel';
+import { PrinterDispatchExplainer } from '../../components/DispatchExplainer';
 import { EditPrinterModal } from './EditPrinterModal';
 import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
-import { AlarmBadge, DormantBadge, ReadyForWorkButton, WaiverBadge } from './PrinterTile';
+import { AlarmBadge, DormantBadge, ReadyForWorkButton, ResumeHoldButton, WaiverBadge } from './PrinterTile';
 import { cardCueStyle } from './cardCue';
 import { asPrinterId } from '../../api/ids';
 import { getSchedules, type Schedule } from '../../api/schedules';
@@ -105,6 +107,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
   const [nickname, setNickname] = useState(p.nickname);
   const [editingName, setEditingName] = useState(false);
   const [editingPrinter, setEditingPrinter] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [pickingFilament, setPickingFilament] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [addingMaintenance, setAddingMaintenance] = useState(false);
@@ -183,6 +186,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             {p.awaitingPlateClear && (
               <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} />
             )}
+            <ResumeHoldButton printer={p} refetchFleet={refetchFleet} />
             <button
               className={`btn sm${p.queueOn ? '' : ' ghost'}`}
               title={p.queueOn ? 'Disable queue pulling' : 'Enable queue pulling'}
@@ -327,28 +331,17 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
               </div>
             </div>
 
-            {(dueRowsByPrinter[p.id] ?? []).length > 0 && (
-              <div className="card" style={{ padding: 14, background: 'var(--bg-0)', borderColor: 'var(--warn)' }}>
-                <div className="tag-key" style={{ marginBottom: 10 }}>👷 Maintenance due</div>
-                <div className="col gap-2">
-                  {(dueRowsByPrinter[p.id] ?? []).map(row => (
-                    <div key={row.item_id} className="row between">
-                      <div style={{ fontWeight: 500, fontSize: 13 }}>{row.item_name}</div>
-                      <button
-                        className="btn sm"
-                        onClick={() => {
-                          completeMaintenanceItem(asPrinterId(Number(p.id)), row.item_id)
-                            .then(refetchMaintenance)
-                            .catch(console.error);
-                        }}
-                      >
-                        Acknowledge
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <MaintenancePanel printerId={asPrinterId(Number(p.id))} dueRows={dueRowsByPrinter[p.id] ?? []}
+                              refetchMaintenance={refetchMaintenance} />
+
+            {/* BIZ-411: why this printer is or isn't taking queue work */}
+            <div className="col gap-2" style={{ marginTop: 12 }}>
+              <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} aria-expanded={whyOpen}
+                      onClick={() => setWhyOpen(o => !o)}>
+                {Icons.search} Why isn&apos;t this printer taking work?
+              </button>
+              {whyOpen && <PrinterDispatchExplainer printerId={asPrinterId(Number(p.id))} />}
+            </div>
           </div>
         </div>
       </div>

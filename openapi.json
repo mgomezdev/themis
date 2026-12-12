@@ -2923,6 +2923,100 @@
         }
       }
     },
+    "/api/v1/printers/{printer_id}/resume-hold": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Resume a printer Themis put on hold",
+        "description": "BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer\ntakes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves\nthe plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended.",
+        "operationId": "resume_hold_api_v1_printers__printer_id__resume_hold_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/dispatch": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Why a printer is or isn't taking queue work",
+        "description": "BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a\nverdict for each queued job targeting it (first 50 in queue order) \u2014 from the same rules the queue dispatches by.",
+        "operationId": "get_printer_dispatch_api_v1_printers__printer_id__dispatch_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrinterDispatchOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/printers/{printer_id}/upload": {
       "post": {
         "tags": [
@@ -5713,6 +5807,53 @@
         }
       }
     },
+    "/api/v1/jobs/{job_id}/dispatch": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Why each printer was or wasn't picked for a job",
+        "description": "BIZ-411: every printer with a pass, or the first rule that excludes it \u2014 from the same rules the queue dispatches by.\n`job_reason` is set when no printer looks at the job at all (not queued, project not queued, scheduled for later).",
+        "operationId": "get_job_dispatch_api_v1_jobs__job_id__dispatch_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDispatchOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}/detail-fields": {
       "get": {
         "tags": [
@@ -7552,6 +7693,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CompleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7565,6 +7723,139 @@
           },
           "404": {
             "description": "Printer or maintenance item not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Snooze a maintenance hold on a printer",
+        "description": "BIZ-413: lifts the item's hold for `hours`; the hold comes back when the snooze ends if the item is still not done.\nMarking the item done ends the snooze too.",
+        "operationId": "snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSnoozeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or maintenance item not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/printers/{printer_id}/history": {
+      "get": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "A printer's maintenance done history",
+        "description": "BIZ-413: every mark-done for the printer (newest first), optionally for one item.",
+        "operationId": "printer_history_api_v1_maintenance_printers__printer_id__history_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceHistoryOut"
+                  },
+                  "title": "Response Printer History Api V1 Maintenance Printers  Printer Id  History Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
           },
           "422": {
             "description": "Validation Error",
@@ -10253,6 +10544,223 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Backup settings, stored backups and any pending restore",
+        "operationId": "list_backups_api_v1_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/config": {
+      "put": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Update scheduled backups",
+        "description": "Omitted fields are left unchanged. A folder must be an absolute path; \"\" goes back to `<data dir>/backups`.",
+        "operationId": "update_backup_config_api_v1_backups_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/run": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Run a scheduled-style backup now",
+        "description": "A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.",
+        "operationId": "run_backup_now_api_v1_backups_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupManifestOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/archive": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Download a full backup",
+        "description": "The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library\nfiles, leaving out any over `max_file_mb` (0 = none). Credentials are left out unless `include_credentials=true`, as with\nthe fleet backup. Signed-in admin only.",
+        "operationId": "download_backup_api_v1_backups_archive_get",
+        "parameters": [
+          {
+            "name": "include_library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Library"
+            }
+          },
+          {
+            "name": "include_credentials",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Credentials"
+            }
+          },
+          {
+            "name": "max_file_mb",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Max File Mb"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backup archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/restore": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Stage a backup to restore on the next start",
+        "description": "Checks the archive (format, a schema no newer than this Themis, a sound database) and unpacks it. Nothing changes until\nThemis restarts: the current database is then moved to `<data dir>/pre-restore-<time>/`, the backup's goes in its place\nand is migrated to this version. Signed-in admin only.",
+        "operationId": "stage_restore_api_v1_backups_restore_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_stage_restore_api_v1_backups_restore_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStagedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a Themis backup, a newer schema, or a damaged database"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Cancel a staged restore",
+        "description": "Idempotent: succeeds whether or not a restore was staged.",
+        "operationId": "cancel_restore_api_v1_backups_restore_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/slicer/versions": {
+      "get": {
+        "tags": [
+          "slicing"
+        ],
+        "summary": "Get Slicer Versions",
+        "description": "Each slicing provider's default engine release and installed releases, and every printer pinned to a release \u2014\n`behind` when the pin is older than its provider's default (e.g. after the default was upgraded).",
+        "operationId": "get_slicer_versions_api_v1_slicer_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlicerVersionsOut"
                 }
               }
             }
@@ -14332,6 +14840,347 @@
         "title": "AssumedPlate",
         "description": "A plate cleared without a report; `requeued_job_ids`/`held`/`requeue_errors` appear only when the repack produced them."
       },
+      "BackupConfigIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 720.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "include_library": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max File Mb"
+          }
+        },
+        "type": "object",
+        "title": "BackupConfigIn"
+      },
+      "BackupConfigOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "effective_folder": {
+            "type": "string",
+            "title": "Effective Folder"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "interval_hours",
+          "keep",
+          "folder",
+          "effective_folder",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "last_run_at",
+          "last_error"
+        ],
+        "title": "BackupConfigOut"
+      },
+      "BackupFileOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "created_at"
+        ],
+        "title": "BackupFileOut"
+      },
+      "BackupManifestOut": {
+        "properties": {
+          "format": {
+            "type": "integer",
+            "title": "Format"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "schema_version",
+          "created_at",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "files",
+          "skipped"
+        ],
+        "title": "BackupManifestOut"
+      },
+      "BackupsOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "effective_folder": {
+            "type": "string",
+            "title": "Effective Folder"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/BackupFileOut"
+            },
+            "type": "array",
+            "title": "Backups"
+          },
+          "pending_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupManifestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "interval_hours",
+          "keep",
+          "folder",
+          "effective_folder",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "last_run_at",
+          "last_error",
+          "backups",
+          "pending_restore"
+        ],
+        "title": "BackupsOut"
+      },
       "BedOut": {
         "properties": {
           "width": {
@@ -14397,6 +15246,21 @@
           "file"
         ],
         "title": "Body_install_upload_api_v1_plugins_install_post"
+      },
+      "Body_stage_restore_api_v1_backups_restore_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_stage_restore_api_v1_backups_restore_post"
       },
       "Body_upload_file_api_v1_files_upload_post": {
         "properties": {
@@ -15039,6 +15903,23 @@
           "celsius"
         ],
         "title": "ChamberTempBody"
+      },
+      "CompleteIn": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "CompleteIn"
       },
       "CompleteManuallyBody": {
         "properties": {
@@ -16365,6 +17246,47 @@
           "last_done_at": {
             "type": "string",
             "title": "Last Done At"
+          },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
           }
         },
         "type": "object",
@@ -16374,7 +17296,12 @@
           "item_id",
           "item_name",
           "due",
-          "last_done_at"
+          "last_done_at",
+          "can_hold",
+          "overdue",
+          "held",
+          "hold_reason",
+          "snoozed_until"
         ],
         "title": "DueStatusOut"
       },
@@ -17550,6 +18477,31 @@
               }
             ],
             "title": "Queue Paused Reason"
+          },
+          "holds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Holds",
+            "default": []
+          },
+          "hold_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "alarm",
+                  "halt",
+                  "offline"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Kind"
           },
           "configured": {
             "type": "boolean",
@@ -20546,6 +21498,108 @@
         "title": "JobDetailsOut",
         "description": "`GET /jobs/{id}/details`: the job screen's shape. Serve with `response_model_exclude_unset=True` (nested `overrides`)."
       },
+      "JobDispatchOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "job_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Reason"
+          },
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/JobDispatchPrinterOut"
+            },
+            "type": "array",
+            "title": "Printers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "job_reason",
+          "printers"
+        ],
+        "title": "JobDispatchOut"
+      },
+      "JobDispatchPrinterOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "printer",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "rule",
+          "level",
+          "printer_id",
+          "printer_name"
+        ],
+        "title": "JobDispatchPrinterOut"
+      },
       "JobFieldOut": {
         "properties": {
           "name": {
@@ -23416,6 +24470,69 @@
         ],
         "title": "MaintenanceDoneOut"
       },
+      "MaintenanceHistoryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name"
+          },
+          "done_at": {
+            "type": "string",
+            "title": "Done At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "print_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Print Hours"
+          },
+          "job_count": {
+            "type": "integer",
+            "title": "Job Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "printer_id",
+          "item_id",
+          "item_name",
+          "done_at",
+          "note",
+          "print_hours",
+          "job_count"
+        ],
+        "title": "MaintenanceHistoryOut"
+      },
       "MaintenanceItemCreate": {
         "properties": {
           "name": {
@@ -23459,6 +24576,11 @@
               }
             ],
             "title": "Notes"
+          },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold",
+            "default": false
           },
           "triggers": {
             "items": {
@@ -23530,6 +24652,10 @@
             ],
             "title": "Notes"
           },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold"
+          },
           "triggers": {
             "items": {
               "$ref": "#/components/schemas/TriggerOut"
@@ -23547,6 +24673,7 @@
           "machine_model",
           "enabled",
           "notes",
+          "can_hold",
           "triggers"
         ],
         "title": "MaintenanceItemOut"
@@ -23618,10 +24745,52 @@
               }
             ],
             "title": "Notes"
+          },
+          "can_hold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Hold"
           }
         },
         "type": "object",
         "title": "MaintenanceItemPatch"
+      },
+      "MaintenanceSnoozeOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "item_id",
+          "snoozed_until"
+        ],
+        "title": "MaintenanceSnoozeOut"
       },
       "MaintenanceTemplateOut": {
         "properties": {
@@ -25755,6 +26924,70 @@
         ],
         "title": "PendingWritesOut"
       },
+      "PinnedPrinterOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "pinned_version": {
+            "type": "string",
+            "title": "Pinned Version"
+          },
+          "default_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Version"
+          },
+          "behind": {
+            "type": "boolean",
+            "title": "Behind"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "provider_id",
+          "pinned_version",
+          "default_version",
+          "behind",
+          "installed"
+        ],
+        "title": "PinnedPrinterOut"
+      },
       "PlateClearedOut": {
         "properties": {
           "ok": {
@@ -27711,6 +28944,139 @@
         ],
         "title": "PrinterCreate"
       },
+      "PrinterDispatchJobOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "printer",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "rule",
+          "level",
+          "job_id",
+          "name"
+        ],
+        "title": "PrinterDispatchJobOut"
+      },
+      "PrinterDispatchOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "next_job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Job Id"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterDispatchJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "eligible",
+          "reason",
+          "rule",
+          "next_job_id",
+          "jobs"
+        ],
+        "title": "PrinterDispatchOut"
+      },
       "PrinterFileListOut": {
         "properties": {
           "printer_id": {
@@ -28441,6 +29807,39 @@
             ],
             "title": "Test Print Job Id"
           },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
+          },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
+          },
           "connected": {
             "type": "boolean",
             "title": "Connected"
@@ -28916,6 +30315,43 @@
               }
             ],
             "title": "Waiver Stop At"
+          },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
+          },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
           }
         },
         "type": "object",
@@ -30632,6 +32068,56 @@
         ],
         "title": "ProviderChoiceOut"
       },
+      "ProviderVersionsOut": {
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "versions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_id",
+          "supported",
+          "default",
+          "versions",
+          "error"
+        ],
+        "title": "ProviderVersionsOut"
+      },
       "PublicItemOut": {
         "properties": {
           "name": {
@@ -30918,6 +32404,101 @@
             ],
             "title": "Pause After Failed Prints"
           },
+          "hold_alarm_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "off"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Alarm Severity"
+          },
+          "hold_on_print_halt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Print Halt"
+          },
+          "hold_offline_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10080.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Offline Minutes"
+          },
+          "hold_on_external_use": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On External Use"
+          },
+          "max_heating_printers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Heating Printers"
+          },
+          "max_heating_watts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Heating Watts"
+          },
+          "heating_timeout_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heating Timeout Minutes"
+          },
           "operator_name": {
             "anyOf": [
               {
@@ -31032,6 +32613,53 @@
           "pause_after_failed_prints": {
             "type": "integer",
             "title": "Pause After Failed Prints"
+          },
+          "hold_alarm_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Alarm Severity"
+          },
+          "hold_on_print_halt": {
+            "type": "boolean",
+            "title": "Hold On Print Halt",
+            "default": false
+          },
+          "hold_offline_minutes": {
+            "type": "integer",
+            "title": "Hold Offline Minutes",
+            "default": 0
+          },
+          "hold_on_external_use": {
+            "type": "boolean",
+            "title": "Hold On External Use",
+            "default": true
+          },
+          "max_heating_printers": {
+            "type": "integer",
+            "title": "Max Heating Printers",
+            "default": 0
+          },
+          "max_heating_watts": {
+            "type": "integer",
+            "title": "Max Heating Watts",
+            "default": 0
+          },
+          "heating_timeout_minutes": {
+            "type": "integer",
+            "title": "Heating Timeout Minutes",
+            "default": 15
           },
           "operator_name": {
             "anyOf": [
@@ -31274,6 +32902,17 @@
               }
             ],
             "title": "Pool Group Id"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Reason"
           },
           "materials": {
             "items": {
@@ -32051,6 +33690,23 @@
           "restarting"
         ],
         "title": "RestartingOut"
+      },
+      "RestoreStagedOut": {
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/BackupManifestOut"
+          },
+          "restart_required": {
+            "type": "boolean",
+            "title": "Restart Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manifest",
+          "restart_required"
+        ],
+        "title": "RestoreStagedOut"
       },
       "ResumeBody": {
         "properties": {
@@ -33230,6 +34886,30 @@
         ],
         "title": "SlicerSuggestionsOut"
       },
+      "SlicerVersionsOut": {
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderVersionsOut"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "pinned": {
+            "items": {
+              "$ref": "#/components/schemas/PinnedPrinterOut"
+            },
+            "type": "array",
+            "title": "Pinned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "providers",
+          "pinned"
+        ],
+        "title": "SlicerVersionsOut"
+      },
       "SlotConflictsOut": {
         "properties": {
           "conflicts": {
@@ -33263,6 +34943,21 @@
           "printer_slots"
         ],
         "title": "SlotWarningOut"
+      },
+      "SnoozeIn": {
+        "properties": {
+          "hours": {
+            "type": "number",
+            "maximum": 8760.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hours"
+        ],
+        "title": "SnoozeIn"
       },
       "SourceOut": {
         "properties": {
@@ -34566,6 +36261,18 @@
               }
             ],
             "title": "Unit"
+          },
+          "hold_after": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold After"
           }
         },
         "type": "object",
@@ -34617,6 +36324,20 @@
               }
             ],
             "title": "Unit"
+          },
+          "hold_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold After"
           }
         },
         "type": "object",

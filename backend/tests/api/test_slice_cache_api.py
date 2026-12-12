@@ -340,7 +340,7 @@ async def test_sliced_versions_report_and_filter_the_producer_and_check_its_fing
 
     url = f"/api/v1/files/{model}/sliced-versions"
     with patch("app.api.routes.files.slicing_provider_for", side_effect=adapters.get), \
-         patch("app.services.slice_cache.current_fingerprint", side_effect=lambda m, p, f, adapter: fingerprints[adapter]):
+         patch("app.services.slice_cache.current_fingerprint", side_effect=lambda m, p, f, adapter, *_: fingerprints[adapter]):
         by_provider = {v["provider_plugin_id"]: v for v in (await client.get(url)).json()}
         filtered = (await client.get(url, params={"plate": 1, "provider_plugin_id": "slicer_b"})).json()
 

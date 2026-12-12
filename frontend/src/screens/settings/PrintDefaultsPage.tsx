@@ -15,6 +15,9 @@ import {
 import { RemapModal } from '../../components/RemapModal';
 import { Icons } from '../../components/icons';
 import { FieldRow, PageHeader, Toggle } from '../../components/settingsUi';
+import { PowerBudgetSettings } from './PowerBudgetSettings';
+import { SlicerVersionSettings } from './SlicerVersionSettings';
+import { PrinterHoldSettings } from './PrinterHoldSettings';
 
 export function PrintDefaultsPage() {
   // Last values the server confirmed, so a refused save can put the field back instead of leaving the
@@ -440,6 +443,12 @@ export function PrintDefaultsPage() {
           <span className="muted small">prints{savingPauseAfter ? ' · saving…' : ''}</span>
         </div>
       </FieldRow>
+
+      <PrinterHoldSettings />
+
+      <PowerBudgetSettings />
+
+      <SlicerVersionSettings />
 
       <FieldRow label="Pack new print groups"
                 hint="When a printer picks it up: each free printer packs the fullest plate for its own bed from the parts still to print. Now, for one bed size: plates are fixed when the project is generated. Applies to new groups; change any group on its project page.">

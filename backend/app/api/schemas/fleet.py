@@ -1,6 +1,8 @@
 """Responses of `/api/v1/fleet`."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import JsonValue
 
 from .common import ApiModel, JsonObject, Number, OpenModel
@@ -18,6 +20,8 @@ class FleetPrinterOut(OpenModel):
     enabled: bool
     queue_on: bool
     queue_paused_reason: str | None
+    holds: list[str] = []          # BIZ-413/414: reasons it claims no queue work although its queue is on
+    hold_kind: Literal["external", "alarm", "halt", "offline"] | None = None   # BIZ-414: Themis' own hold (resume-hold ends it)
     configured: bool
     config_error: str | None
     awaiting_plate_clear: bool

@@ -61,6 +61,8 @@ from .api.routes.plugin_install import router as plugin_install_router
 from .api.routes.tags import router as tags_router
 from .api.routes.timeblocks import router as timeblocks_router
 from .api.routes.schedules import router as schedules_router
+from .api.routes.backups import router as backups_router
+from .api.routes.slicer_versions import router as slicer_versions_router
 from .api.websocket import connection_manager, websocket_endpoint
 from .api.ws_openapi import install_ws_schemas
 from .database import SessionLocal, init_db
@@ -76,6 +78,14 @@ STATIC_DIR = Path(os.environ.get("THEMIS_STATIC_DIR", str(_default_static)))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    from . import config as _cfg
+    from .database import DB_PATH
+    from .services import backup_schedule, full_backup
+    try:                                   # BIZ-415: a staged restore goes in before the database is opened (then migrated)
+        full_backup.apply_pending_restore(db_path=DB_PATH, data_dir=_cfg._resolve_data_dir(),
+                                          library_dir=_cfg.get_library_dir())
+    except Exception:
+        logging.getLogger("app").exception("Applying the staged backup failed; starting with the current database")
     await init_db()
     try:
         from .plugins import loader as _loader, migrations as _plugin_migrations
@@ -177,8 +187,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from .services import catalog_service
         warm_task = asyncio.create_task(catalog_service.warm(), name="catalog-warm")
 
+    backup_task = asyncio.create_task(backup_schedule.loop(
+        SessionLocal, db_path=DB_PATH, data_dir=_cfg._resolve_data_dir(), library_dir=_cfg.get_library_dir()),
+        name="backup-schedule")
+
     yield
 
+    backup_task.cancel()
+    try:
+        await backup_task
+    except (asyncio.CancelledError, Exception):
+        pass
     if not resume_requeues_task.done():
         resume_requeues_task.cancel()
         try:
@@ -256,6 +275,8 @@ app.include_router(payments_router)
 app.include_router(public_router)
 app.include_router(queue_router)
 app.include_router(settings_router)
+app.include_router(backups_router)
+app.include_router(slicer_versions_router)
 app.include_router(inventory_router)
 app.include_router(plugin_install_router)
 app.include_router(plugins_router)

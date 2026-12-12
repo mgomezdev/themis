@@ -22,7 +22,7 @@ from ...models import (
 )
 from .. import completion_events, job_details, print_snapshot, print_start, schedules
 from ...eventing.hub import hub as event_hub
-from .. import filament_matching
+from .. import filament_matching, power_budget, printer_holds
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
@@ -173,10 +173,20 @@ class PrintingMixin(EngineContract):
                     printer = await check_assignment(session, job_id, printer_id)
                     client = self._mgr.get_client(printer_id)
                     if (not printer.queue_on or printer.awaiting_plate_clear or not client.is_idle
-                            or self._mgr.is_awaiting_plate_clear(printer_id)):
+                            or self._mgr.is_awaiting_plate_clear(printer_id)
+                            or await printer_holds.reasons(session, [printer])):     # BIZ-413/414: held since the claim
                         await self._park_upload(session, job_id, printer_id)
                         return
-                await self._upload_and_start_current(job_id, printer_id, gcode_path, plate_number, filament_selection)
+                    # BIZ-412: take a heating slot before the upload; none free = wait as `sliced` for one
+                    peers = {p.id: p for p in (await session.execute(select(Printer))).scalars()}
+                    if not power_budget.try_reserve(printer_id, peers, await power_budget.budget(session)):
+                        power_budget.mark_waiting(job_id)
+                        await self._park_upload(session, job_id, printer_id)
+                        return
+                try:
+                    await self._upload_and_start_current(job_id, printer_id, gcode_path, plate_number, filament_selection)
+                finally:
+                    power_budget.release_unsent(printer_id)
             except ValueError as exc:
                 async with self._factory() as session:
                     current = await session.get(Job, job_id)
@@ -228,6 +238,7 @@ class PrintingMixin(EngineContract):
                     return
             start_error_msg = await self._send_start(client, printer_id, job_id, gcode_filename, opts)
             if not start_error_msg:
+                power_budget.started(printer_id)
                 async with self._factory() as session:
                     origin = await self._origin_of(session, printer_id)
                 if not await self.mark_printing(job_id, printer_id, origin=origin):
@@ -450,6 +461,16 @@ class PrintingMixin(EngineContract):
                 return False
             await job_details.set_details(session, job_id, who, {"blocked_reason": reason, **(details or {})})
             await session.commit()
+            # BIZ-414: with `hold_on_print_halt`, the printer takes no queue work after this print until a person resumes it.
+            held_name: str | None = None
+            cfg = await printer_holds.config(session)
+            if cfg is not None and cfg.hold_on_print_halt \
+                    and await printer_holds.place(session, printer_id, "halt", f"Print halted: {reason}"):
+                await session.commit()
+                printer = await session.get(Printer, printer_id)
+                held_name = printer.name if printer is not None else f"printer {printer_id}"
+        if held_name is not None:
+            await printer_holds.announce(held_name, printer_id, f"Print halted: {reason}")
         await self._publish_job_event("job.blocked", job_id, printer_id, origin, {"reason": reason, "phase": "print"},
                                       dedup=f"job.blocked:{job_id}:print:{_qe._now()}")
         await self._fire_webhooks(job_id, "job.blocked")

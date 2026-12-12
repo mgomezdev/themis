@@ -158,7 +158,8 @@ async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, arti
 
         fingerprint = await asyncio.to_thread(   # uncached: this is what the version will record as "sliced with"
             slice_cache.current_fingerprint, inputs.machine_preset, inputs.process_preset,
-            list(inputs.filament_presets), slicing_provider_for(inputs.provider))   # the provider that made this slice
+            list(inputs.filament_presets), slicing_provider_for(inputs.provider),   # the provider that made this slice
+            inputs.slicer_version_pin or None)
         existing = await _find_duplicate(session, source.id, key, fingerprint)
         if existing is not None:   # an up-to-date same-key version is already there: drop the copy
             _cleanup(library, filecache, dest_key, None)
@@ -192,6 +193,7 @@ async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, arti
             extra_config=inputs.extra_config, tool_index=inputs.tool_index, filament_map=inputs.filament_map,
             artifact_kind=inputs.artifact_kind, cache_key=key, provider_plugin_id=inputs.provider,
             preset_content_hash=fingerprint.preset_content_hash, slicer_version=fingerprint.slicer_version,
+            slicer_pinned=bool(inputs.slicer_version_pin),
             filament_type=filament_type, filament_color=filament_color,
             estimated_seconds=secs, filament_grams=grams, filament_breakdown=job.actual_filament_breakdown,
             created_from_job_id=job_id, created_at=slice_cache.now_iso(),

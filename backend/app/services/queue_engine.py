@@ -38,11 +38,12 @@ from .providers.contract import CancelToken, NothingFits, ProjectConstructor
 from .slicer_service import DEFAULT_BED_MM, SliceRequest, SlicerService, slice_side_mapping
 from . import gcode_eligibility, model_targets, slicer_profiles, part_waivers
 from . import completion_events, slice_cache
-from . import filament_matching, planned_printer, pools, bed_requirement, schedules, timeblocks
+from . import filament_matching, planned_printer, pools, bed_requirement, schedules, timeblocks  # noqa: F401 -- patch points (_qe.<name>)
 from .filament_matching import SlotUse
 from .library_store import get_library_store
 from .notify import notify
 from . import webhook_service
+from . import power_budget, printer_holds
 from ..plugins.host import plugin_host
 
 # The engine's method groups live in app/services/queue/ (one mixin per concern; see its README).
@@ -51,7 +52,7 @@ from .queue.liveness import LivenessMixin
 from .queue.slicing import SlicingMixin
 from .queue.printing import PrintingMixin
 from .queue.events import EventsMixin
-from .queue import preference
+from .queue import dispatch_rules, preference
 from ..enums import JobStatus
 from ..ids import GroupId, JobId, PrinterId
 from ..models import ProjectGroup
@@ -67,6 +68,7 @@ _monotonic = time.monotonic
 
 
 _DEFAULT_CHECK_MINUTES = 5
+_HEATING_POLL_SECONDS = 15.0        # BIZ-412: how often a heating printer is re-checked while it holds a power slot
 
 
 def _now() -> str:
@@ -134,6 +136,7 @@ def _slice_params(job: Job | None, config: JobPrinterConfig | None, printer: Pri
         # win over the printer's overrides; the provider does that merge (SliceSettings.printer_overrides < file < overrides).
         "overrides": {**((job.overrides or {}) if job else {}), **(getattr(config,"overrides",None) or {})},
         "printer_overrides": dict((printer.slice_overrides or {}) if printer else {}),
+        "slicer_version": (getattr(printer, "pinned_slicer_version", None) or None) if printer else None,
         "preferred_slicer": printer.preferred_slicer_plugin_id if printer else None,
         "printer_type": printer.printer_type if printer else "",
         "model_uuid": printer.model_uuid if printer else None,
@@ -208,6 +211,7 @@ def build_slice_request(job_id: JobId, printer_id: PrinterId, plate_number: int,
         nozzle_sizes_mm=tuple(p.get("nozzle_sizes_mm") or ()),
         extra_config=plate_config,
         printer_overrides=dict(p.get("printer_overrides") or {}),
+        slicer_version=p.get("slicer_version"),
         provider_id=provider_id,
         tool_index=slice_tool,
         filament_map=slice_map,
@@ -425,6 +429,8 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             dead_wait = self._mgr.seconds_until_next_dead(await self._dead_after_minutes())
             if isinstance(dead_wait, (int, float)):
                 interval = min(interval, dead_wait)           # a printer crossing its offline cutoff is acted on when it happens
+            if power_budget.heating_ids():
+                interval = min(interval, _HEATING_POLL_SECONDS)   # BIZ-412: notice a finished heat-up soon, so the next start goes
             try:
                 await asyncio.wait_for(self._event.wait(), timeout=interval)
             except asyncio.TimeoutError:
@@ -530,7 +536,23 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         await self._liveness_pass()
         await self._reconcile_printing_jobs()
         all_ids = sorted(self._mgr.get_all_printer_ids())
+        await self._hold_pass(all_ids)
         ready_set = {pid for pid in all_ids if self._mgr.is_printer_ready(pid)}
+        # BIZ-413/414: a held printer claims and starts nothing (slice-ahead included); a slice already running finishes and
+        # waits as `sliced` (dispatch re-checks the hold before upload).
+        printer_rows: dict[PrinterId, Printer] = {}
+        power = power_budget.Budget()
+        try:
+            async with self._factory() as session:
+                printer_rows = {p.id: p for p in (await session.execute(select(Printer).where(Printer.id.in_(all_ids)))).scalars()}
+                held = set(await printer_holds.reasons(session, list(printer_rows.values())))
+                power = await power_budget.budget(session)
+        except Exception:
+            logger.exception("Queue engine error reading printer holds")
+            held = set()
+        # BIZ-412: end finished heat-ups, then a ready printer with no free heating slot starts nothing (it may still slice).
+        power_budget.refresh(self._mgr, power)
+        power_budget.clear_waiting()
         # Ready printers: resume pre-sliced gcode if available, else claim and slice.
         # Each printer is isolated in its own try/except — a poisoned job (e.g.
         # malformed stored data) must not stall printers processed after it.
@@ -540,18 +562,25 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     printer = await session.get(Printer, printer_id)
                     if printer is not None and schedules.is_off_schedule(printer) and not printer.awaiting_plate_clear:
                         # BIZ-403: outside its schedule a printer starts nothing, but slices its next job just before its start
-                        if await schedules.slice_ahead_due(session, printer) \
+                        if printer_id not in held and await schedules.slice_ahead_due(session, printer) \
                                 and not await self._has_pending_sliced_job(session, printer_id):
                             await self._try_claim_for_printer(session, printer_id, slice_only=True)
                         continue
                     if printer is None or not printer.queue_on or printer.awaiting_plate_clear:
+                        continue
+                    if printer_id in held:
+                        continue
+                    if dispatch_rules.plugin_exclusion(self._mgr, printer_id):
+                        continue                  # BIZ-411: the printer's plugin objects (shown by the dispatch explainer)
+                    if not power_budget.slot_free(printer_id, printer_rows, power):
+                        await self._wait_for_power(session, printer_id)
                         continue
                     if not await self._try_resume_sliced_job(session, printer_id):
                         await self._try_claim_for_printer(session, printer_id)
             except Exception:
                 logger.exception("Queue engine error processing printer %s", printer_id)
         # Offline printers: run the slice step now so gcode is ready when they come online.
-        for printer_id in sorted(pid for pid in all_ids if pid not in ready_set):
+        for printer_id in sorted(pid for pid in all_ids if pid not in ready_set and pid not in held):
             try:
                 async with self._factory() as session:
                     if not await self._has_pending_sliced_job(session, printer_id):
@@ -563,6 +592,16 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         except Exception:
             logger.exception("Queue engine error sweeping unmatched jobs")
 
+
+    async def _wait_for_power(self, session: AsyncSession, printer_id: PrinterId) -> None:
+        """BIZ-412: no heating slot for this printer. Its next sliced job shows as waiting; with none, slice one ahead."""
+        job_id = (await session.execute(
+            select(Job.id).join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
+            .where(Job.status == JobStatus.SLICED).order_by(Job.queue_position.asc()).limit(1))).scalar()
+        if job_id is not None:
+            power_budget.mark_waiting(job_id)
+        else:
+            await self._try_claim_for_printer(session, printer_id, slice_only=True)
 
     async def _try_claim_for_printer(self, session: AsyncSession, printer_id: PrinterId, slice_only: bool = False) -> None:
         printer = await session.get(Printer, printer_id)
@@ -594,21 +633,18 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
             .where(or_(Job.not_before.is_(None), Job.not_before <= _now()))
             .order_by(Job.queue_position.asc())
         )
-        loaded = list(printer.loaded_filaments or [])
-        conflicts = await filament_matching.conflicts_for(loaded)
         # BIZ-365: a waived printer skips jobs carrying a part it keeps failing; at its stop threshold, or while a test print
         # is pending, it claims nothing but that test print.
-        waived = await part_waivers.waived_keys(session, printer_id)
         if printer.test_print_job_id is not None:
             await part_waivers.end_stale_test_print(session, printer)
             await session.commit()
-        only_job = printer.test_print_job_id
+        ctx = await dispatch_rules.claim_context(session, printer)    # BIZ-411: the rules the explainer shows, too
+        conflicts, waived, only_job = ctx.conflicts, ctx.waived, ctx.only_job
         if only_job is None and part_waivers.stopped(printer, len(waived), await part_waivers.fleet_limits(session)):
             return
         job: Job | None = None
         config: JobPrinterConfig | None = None
         fit = None
-        plan_memo: dict[Any, Any] = {}       # BIZ-397: planned_printer.holds' per-printer checks, for this pass
         # The inner join means every row has both; the trailing (None, None) is the sentinel that lets pools queued after the last job run.
         candidates: list[tuple[Job | None, JobPrinterConfig | None]] = [(j, c) for j, c in (await session.execute(stmt)).all()]
         candidates.append((None, None))
@@ -633,32 +669,16 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
                     return
             if cand_job is None or cand_config is None:
                 break
-            if only_job is not None and cand_job.id != only_job:
-                continue
-            if await bed_requirement.reason(session, cand_job.min_bed_mm, printer):
-                continue
-            planned = cand_job.planned_printer_id
-            if planned is not None and planned != printer_id \
-                    and await planned_printer.holds(session, cand_job, lambda pid: self._mgr.is_dead(PrinterId(pid)), plan_memo):
-                continue                     # BIZ-397: planned for another printer that can still take it
-            if planned == printer_id:
-                if not preference.allowed(cand_job.printer_preference, printer):
-                    continue                 # a plan never overrides a strict preference
-            elif await preference.defer(self,session,cand_job,printer):
-                continue
-            if waived and cand_job.id != only_job and await part_waivers.keys_of_job(session, cand_job) & waived:
-                continue
-            # If this job can't run on this printer, block it and STOP — do not look
-            # further down the queue for this printer (head-of-line blocking).
-            if cand_config.slice_failed:
-                await self._block_job(session, cand_job, cand_config.slice_error or "slicing failed")
+            # Every rule lives in dispatch_rules.job_exclusion (BIZ-411): test print only, bed, plan (BIZ-397), preference,
+            # waiver, slice failed, filament, process profile. A failed slice blocks the job and STOPS here (head-of-line);
+            # anything else skips to the next job (a filament mismatch or missing default process may suit another printer;
+            # the unmatched sweep blocks it when no printer can, BIZ-358).
+            exclusion = await dispatch_rules.job_exclusion(self, session, cand_job, cand_config, printer, ctx)
+            if exclusion.blocks:
+                await self._block_job(session, cand_job, exclusion.reason or "slicing failed")
                 return
-            cand_fit = filament_matching.evaluate_for_printer(cand_config, printer, conflicts)
-            # A "Printer default" config on a printer with no default can't be sliced HERE: skip it like a filament mismatch
-            # (another printer may run it); the unmatched sweep blocks it when no printer can (BIZ-358).
-            if cand_fit.eligible and not missing_process_reason(
-                    await session.get(UploadedFile, cand_job.uploaded_file_id), cand_config, printer):
-                job, config, fit = cand_job, cand_config, cand_fit
+            if exclusion.eligible:
+                job, config, fit = cand_job, cand_config, exclusion.fit
                 break
         if job is None or config is None or fit is None:
             return

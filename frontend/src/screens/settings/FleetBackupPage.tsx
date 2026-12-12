@@ -4,6 +4,7 @@ import { downloadFleetBackup, importFleetBackup, type FleetImportReport } from '
 import { Icons } from '../../components/icons';
 import { FieldRow, PageHeader } from '../../components/settingsUi';
 import { SettingsIcons } from './icons';
+import { FullBackupCard } from './FullBackupCard';
 
 export function FleetBackupPage() {
   const [downloading, setDownloading] = useState(false);
@@ -137,6 +138,7 @@ export function FleetBackupPage() {
           </div>
         )}
       </div>
+      <FullBackupCard />
     </div>
   );
 }

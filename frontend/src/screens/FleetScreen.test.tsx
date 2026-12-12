@@ -19,6 +19,10 @@ class MockWS {
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
+const SLICER_VERSIONS = {
+  providers: [{ provider_id: 'laminus', supported: true, default: '2.5.1', versions: ['2.5.1', '2.2.0'], error: null }],
+  pinned: [],
+};
 const PRINTER_1 = fleetPrinter({
   id: asPrinterId(1),
   name: 'Forge',
@@ -71,6 +75,8 @@ const PRINTER_CONTROLS = fleetPrinter({
   fan_aux: 60,
   fan_box: 40,
 });
+
+const NOT_HELD = { can_hold: false, overdue: 'due now', held: false, hold_reason: null, snoozed_until: null };
 
 function mockFetch(data: FleetPrinter[], maintenanceRows: MaintenanceStatusRow[] = []) {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
@@ -279,7 +285,7 @@ describe('FleetScreen', () => {
 
   it('shows the due-maintenance hat with a tooltip on the matching printer card', async () => {
     mockFetch([PRINTER_1], [
-      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00' },
+      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00', ...NOT_HELD },
     ]);
     render(<FleetScreen />);
     await waitFor(() => expect(screen.getByText('Forge')).toBeInTheDocument());
@@ -354,19 +360,57 @@ describe('FleetScreen', () => {
 
   it('lists due maintenance items in the expanded card and acknowledges one', async () => {
     mockFetch([PRINTER_1], [
-      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00' },
+      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true, last_done_at: '2026-01-01T00:00:00', ...NOT_HELD },
     ]);
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Forge')); // expand the card
 
     expect(await screen.findByText('Wash plate')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /acknowledge/i }));
+    fireEvent.click(screen.getByRole('button', { name: /mark done/i }));
+    fireEvent.change(screen.getByLabelText('Maintenance note'), { target: { value: 'new sheet' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(
       (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
         (c: unknown[]) => typeof c[0] === 'string' && (c[0]) === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/complete`
-          && (c[1] as RequestInit)?.method === 'POST'
+          && (c[1] as RequestInit)?.method === 'POST' && jsonBodyOf<{ note?: string }>(c[1] as RequestInit).note === 'new sheet'
       )
+    ).toBe(true));
+  });
+
+  it('shows a hold Themis placed and resumes it in one click (BIZ-414)', async () => {
+    mockFetch([{ ...PRINTER_1, state: 'IDLE', hold_kind: 'alarm', holds: ['Error: Nozzle clog'] }]);
+    render(<FleetScreen />);
+    expect(await screen.findByTestId('hold-badge')).toHaveTextContent('Held: Error: Nozzle clog');
+    fireEvent.click(screen.getAllByRole('button', { name: /resume/i })[0]!);
+    await waitFor(() => expect(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
+        (c: unknown[]) => c[0] === `/api/v1/printers/${PRINTER_1.id}/resume-hold` && (c[1] as RequestInit)?.method === 'POST')
+    ).toBe(true));
+  });
+
+  it('offers no Resume without a hold of Themis\' own (BIZ-414)', async () => {
+    mockFetch([{ ...PRINTER_1, state: 'IDLE', hold_kind: null, holds: ['Maintenance overdue: Wash plate (due now)'] }]);
+    render(<FleetScreen />);
+    expect(await screen.findByTestId('hold-badge')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^.?resume$/i })).toBeNull();
+  });
+
+  it('shows a maintenance hold and snoozes it (BIZ-413)', async () => {
+    mockFetch([PRINTER_1], [
+      { printer_id: PRINTER_1.id, printer_name: PRINTER_1.name, item_id: 1, item_name: 'Wash plate', due: true,
+        last_done_at: '2026-01-01T00:00:00', can_hold: true, overdue: '3 jobs past due', held: true,
+        hold_reason: 'Maintenance overdue: Wash plate (3 jobs past due)', snoozed_until: null },
+    ]);
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByText('Forge'));
+    expect(await screen.findByText('Holding queue')).toBeInTheDocument();
+    expect(screen.getByText(/3 jobs past due/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Snooze Wash plate'), { target: { value: '4' } });
+    await waitFor(() => expect(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
+        (c: unknown[]) => c[0] === `/api/v1/maintenance/printers/${PRINTER_1.id}/items/1/snooze`
+          && jsonBodyOf<{ hours: number }>(c[1] as RequestInit).hours === 4)
     ).toBe(true));
   });
 
@@ -518,6 +562,7 @@ describe('FleetScreen — edit printer machine rate', () => {
       calls.push([url, init]);
       if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
       if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return printerFetch(url);
+      if (url === '/api/v1/slicer/versions') return Promise.resolve(jsonResponse(SLICER_VERSIONS));
       return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
     }));
     render(<FleetScreen />);
@@ -544,6 +589,44 @@ describe('FleetScreen — edit printer machine rate', () => {
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
     const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
     expect(body.machine_rate_per_hour).toBe(4.5);
+  });
+
+  it('round-trips the heat-up watts and power circuit (BIZ-412), blank meaning the default', async () => {
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, heat_watts: 800, power_circuit: 'garage' })));
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(screen.getByLabelText<HTMLInputElement>('Heat-up draw (watts)').value).toBe('800');
+    fireEvent.change(screen.getByLabelText('Power circuit'), { target: { value: '  ' } });
+    fireEvent.change(screen.getByLabelText('Heat-up draw (watts)'), { target: { value: '1200' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
+    const body = jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]);
+    expect([body.heat_watts, body.power_circuit]).toEqual([1200, null]);
+  });
+
+  it('pins the slicer version from the installed releases and unpins with Default (BIZ-416)', async () => {
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, pinned_slicer_version: '1.9.0' })));
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    const select = screen.getByLabelText<HTMLSelectElement>('Slicer version');
+    expect(select.value).toBe('1.9.0');
+    await screen.findByRole('option', { name: '2.2.0' });
+    expect(screen.getByRole('option', { name: '1.9.0 (not installed)' })).toBeTruthy();   // a pin the sidecar dropped
+    expect(screen.getByRole('option', { name: 'Default (2.5.1)' })).toBeTruthy();
+    fireEvent.change(select, { target: { value: '2.2.0' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
+    expect(jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]).pinned_slicer_version).toBe('2.2.0');
+  });
+
+  it('sends null when the pin is set back to Default (BIZ-416)', async () => {
+    const calls = await openEdit(() => Promise.resolve(jsonResponse({ ...MOCK_API_PRINTER, pinned_slicer_version: '2.2.0' })));
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: /save changes/i });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText('Slicer version'), { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
+    expect(jsonBodyOf(calls.find(([, i]) => i?.method === 'PATCH')![1]).pinned_slicer_version).toBeNull();
   });
 });
 

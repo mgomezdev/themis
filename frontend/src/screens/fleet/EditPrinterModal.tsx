@@ -15,6 +15,7 @@ import {
 import { PrinterTopologyPanel } from '../../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
 import { scalarText } from '../../lib/scalarText';
+import { getSlicerVersions, installedVersions } from '../../api/slicerVersions';
 import { asPrinterId } from '../../api/ids';
 
 export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted, onClose }: {
@@ -30,6 +31,11 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const [apiPrinter, setApiPrinter] = useState<ApiPrinter | null>(null);
   const [noSnapshotsWhileIdle, setNoSnapshotsWhileIdle] = useState(false);
   const [machineRate, setMachineRate] = useState('');   // '' = use the shop rate
+  const [heatWatts, setHeatWatts] = useState('');       // BIZ-412: '' = the default estimate
+  const [powerCircuit, setPowerCircuit] = useState(''); // '' = the default circuit
+  const [pinnedVersion, setPinnedVersion] = useState(''); // BIZ-416: '' = slice with the provider's default release
+  const [versions, setVersions] = useState<string[]>([]);
+  const [defaultVersion, setDefaultVersion] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);   // Save stays off until the printer's real values are in the form
   const [saving, setSaving] = useState(false);
@@ -56,11 +62,23 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         });
         setNoSnapshotsWhileIdle(api.no_snapshots_while_idle ?? false);
         setMachineRate(api.machine_rate_per_hour != null ? String(api.machine_rate_per_hour) : '');
+        setHeatWatts(api.heat_watts != null ? String(api.heat_watts) : '');
+        setPowerCircuit(api.power_circuit ?? '');
+        setPinnedVersion(api.pinned_slicer_version ?? '');
         setLoaded(true);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
   }, [p.id]);
+
+  useEffect(() => {
+    getSlicerVersions()
+      .then(v => {
+        setVersions(installedVersions(v));
+        setDefaultVersion(v.providers.find(x => x.default)?.default ?? null);
+      })
+      .catch(() => { /* the sidecar is optional here: the field still shows the current pin */ });
+  }, []);
 
   const runTestConnection = async () => {
     if (!printerType) return;
@@ -87,6 +105,9 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         ...printerSlicerPatch(slicing, apiPrinter),
         no_snapshots_while_idle: noSnapshotsWhileIdle,
         machine_rate_per_hour: machineRate.trim() === '' ? null : Number(machineRate),
+        heat_watts: heatWatts.trim() === '' ? null : Math.round(Number(heatWatts)),
+        power_circuit: powerCircuit.trim() || null,
+        pinned_slicer_version: pinnedVersion || null,
       });
       onSaved();
     } catch (e) {
@@ -210,6 +231,40 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
                    placeholder="Shop rate" value={machineRate} onChange={e => setMachineRate(e.target.value)} />
             <div className="tiny muted">
               Leave blank to use the shop rate (Settings → Costs). Prices the completed jobs this printer ran in each project&apos;s expenses.
+            </div>
+          </div>
+
+          <div className="col gap-2">
+            <div className="tag-key">Power</div>
+            <div className="row gap-3" style={{ flexWrap: 'wrap' }}>
+              <div className="col gap-1">
+                <label className="label" htmlFor="heat-watts">Heat-up draw (watts)</label>
+                <input id="heat-watts" className="input" type="number" min="1" step="1" style={{ maxWidth: 160 }}
+                       placeholder="350" value={heatWatts} onChange={e => setHeatWatts(e.target.value)} />
+              </div>
+              <div className="col gap-1">
+                <label className="label" htmlFor="power-circuit">Power circuit</label>
+                <input id="power-circuit" className="input" maxLength={40} style={{ maxWidth: 200 }}
+                       placeholder="Shared" value={powerCircuit} onChange={e => setPowerCircuit(e.target.value)} />
+              </div>
+            </div>
+            <div className="tiny muted">
+              The power budget (Settings → Print defaults) limits how many printers heat up at once on each circuit.
+            </div>
+          </div>
+
+          <div className="col gap-2">
+            <div className="tag-key">Slicer version</div>
+            <select id="slicer-version" className="select" aria-label="Slicer version" style={{ maxWidth: 260 }}
+                    value={pinnedVersion} onChange={e => setPinnedVersion(e.target.value)}>
+              <option value="">Default{defaultVersion ? ` (${defaultVersion})` : ''}</option>
+              {versions.map(v => <option key={v} value={v}>{v}</option>)}
+              {pinnedVersion && !versions.includes(pinnedVersion) && (
+                <option value={pinnedVersion}>{pinnedVersion} (not installed)</option>
+              )}
+            </select>
+            <div className="tiny muted">
+              Pin to keep slicing with one release when the default is upgraded; its saved slices stay current.
             </div>
           </div>
 

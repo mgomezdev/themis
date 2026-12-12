@@ -97,6 +97,7 @@ export function QueueScreen() {
         plateName: `Plate ${j.plate_number}`,
         status: j.status,
         blockReason: j.block_reason ?? null,
+        waitingReason: j.waiting_reason ?? null,
         notBefore: j.not_before,
         materials: j.materials ?? [],
         eligiblePrinters: j.eligible_printers ?? [],
