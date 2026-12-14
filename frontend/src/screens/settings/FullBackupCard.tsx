@@ -69,14 +69,11 @@ export function FullBackupCard() {
           </div>
         </FieldRow>
       )}
-      <FieldRow label="Include credentials"
-                hint="Printer access codes, plugin secrets and webhook secrets. Off: they are left out and re-entered after a restore, and the archive is safe to store anywhere.">
-        <Toggle checked={data.include_credentials} label="Include credentials" onChange={v => save({ include_credentials: v })} />
-      </FieldRow>
-      <FieldRow label="Download a backup" hint="With the options above.">
+      <FieldRow label="Download a backup"
+                hint="With the options above. Credentials (printer access codes, plugin and webhook secrets) are never included: re-enter them after a restore.">
         <button className="btn primary sm" disabled={busy !== null} style={{ width: 'fit-content' }}
                 onClick={() => void act('download', () => downloadFullBackup({
-                  includeLibrary: data.include_library, includeCredentials: data.include_credentials, maxFileMb: data.max_file_mb }))}>
+                  includeLibrary: data.include_library, maxFileMb: data.max_file_mb }))}>
           {busy === 'download' ? 'Preparing…' : 'Download full backup'}
         </button>
       </FieldRow>
@@ -115,7 +112,13 @@ export function FullBackupCard() {
       {data.backups.length > 0 && (
         <div className="col gap-1" style={{ marginBottom: 16 }}>
           {data.backups.map(b => (
-            <div key={b.name} className="row between small"><span className="mono">{b.name}</span><span className="muted">{(b.size / MB).toFixed(1)} MB</span></div>
+            <div key={b.name} className="row between small">
+              <span className="mono">{b.name}</span>
+              {b.holds_credentials && (
+                <span className="small text-err" data-testid="holds-credentials">Holds credentials in plain text (older Themis): delete this file</span>
+              )}
+              <span className="muted">{(b.size / MB).toFixed(1)} MB</span>
+            </div>
           ))}
         </div>
       )}

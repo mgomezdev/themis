@@ -11,9 +11,10 @@ One zip archive:
 
 Library files (`library/`, and the data directory's `uploads` and `gcode`) can be left out, or only the large ones.
 
-Credentials follow the fleet backup's `include_credentials` choice: left out by default (printer password fields, plugin
-secrets, provider API keys, webhook secrets, the e-mail password) — the archive is then safe to store anywhere, and each
-secret is re-entered after a restore. Password and API-key hashes stay: they let nobody in, and sign-in keeps working.
+Credentials are always left out (printer password fields, plugin secrets, provider API keys, webhook secrets, the e-mail
+password): a backup never holds a credential in plain text, so the archive is safe to store anywhere, and each secret is
+re-entered after a restore. Password and API-key hashes stay: they let nobody in, and sign-in keeps working. A manifest's
+`include_credentials` is always false for an archive made now; it is kept so an older archive that held them says so.
 
 Restore is two-step, so a running Themis never has its database swapped under it:
 
@@ -49,10 +50,15 @@ ARCHIVE_PREFIX = "themis-backup-"
 _SKIP_TOP = {"filecache", "gcode_estimates", "gcode_verify", BACKUP_DIR, PENDING_DIR}
 # The data directory's library-like folders: left out with the library.
 _LIBRARY_TOP = {"uploads", "gcode"}
-_SECRET_COLUMNS = {"api_key", "secret", "token", "password", "access_token", "refresh_token"}
+# `share_token`: a public project link works as an access credential.
+_SECRET_COLUMNS = {"api_key", "secret", "token", "password", "access_token", "refresh_token", "share_token"}
 # Column-name suffixes that hold a bearer secret: a chat webhook URL carries its token, a push topic is its own password
 # (the legacy pre-v048 notification columns kept both after the move into plugin secrets).
 _SECRET_SUFFIXES = ("_password", "_webhook_url", "_topic")
+# Endpoint URLs (`url`, `*_url`) can carry a credential (userinfo, a token in the path or query): stored masked, as the API
+# shows them. These hold plain links, not endpoints, and are kept as they are.
+_PLAIN_URL_COLUMNS = {("project_links", "url"), ("printer_alarms", "help_url"), ("installed_plugins", "source_url"),
+                      ("library_catalog_entries", "source_url")}
 
 
 class BackupError(ValueError):
@@ -62,7 +68,6 @@ class BackupError(ValueError):
 @dataclass(frozen=True)
 class BackupOptions:
     include_library: bool = True
-    include_credentials: bool = False
     max_file_mb: int = 0                     # library files larger than this are left out (0 = keep all)
 
 
@@ -90,28 +95,26 @@ def _now() -> datetime:
 # --- credentials ------------------------------------------------------------------------------------------------------------
 
 
-def _secret_fields(printer_type: str | None) -> set[str]:
-    from .printer_client_factory import client_class
-    cls = client_class(printer_type) if printer_type else None
-    return {f.name for f in cls.connection_fields() if f.field_type == "password"} if cls is not None else set()
-
-
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
 
 
 def scrub_credentials(conn: sqlite3.Connection) -> None:
     """Leave every stored secret out of a database copy (the fleet backup's redaction, applied to the whole database)."""
-    if "connection_config" in _columns(conn, "printers"):
-        for pid, ptype, raw in conn.execute("SELECT id, printer_type, connection_config FROM printers").fetchall():
+    from .credential_redaction import redact_connection_config
+    from .webhook_service import mask_url
+    cols = _columns(conn, "printers")
+    if "connection_config" in cols:
+        plugin = "plugin_id" if "plugin_id" in cols else "NULL"
+        for pid, plugin_id, ptype, raw in conn.execute(
+                f"SELECT id, {plugin}, printer_type, connection_config FROM printers").fetchall():
             try:
                 cfg = json.loads(raw) if raw else {}
             except ValueError:
                 cfg = {}
             if not isinstance(cfg, dict):
                 continue
-            secrets = _secret_fields(ptype)
-            cleaned = {k: v for k, v in cfg.items() if k not in secrets}
+            cleaned = redact_connection_config(cfg, plugin_id, ptype)
             if cleaned != cfg:
                 conn.execute("UPDATE printers SET connection_config = ? WHERE id = ?", (json.dumps(cleaned), pid))
     # Every other stored secret, found by column name across all tables (a plugin's own table included): `secrets` maps
@@ -123,21 +126,25 @@ def scrub_credentials(conn: sqlite3.Connection) -> None:
                 conn.execute(f'UPDATE "{table}" SET "{column}" = ?', ("{}",))
             elif column in _SECRET_COLUMNS or column.endswith(_SECRET_SUFFIXES):
                 conn.execute(f'UPDATE "{table}" SET "{column}" = ?', ("" if notnull else None,))
+            elif (column == "url" or column.endswith("_url")) and (table, column) not in _PLAIN_URL_COLUMNS:
+                for rowid, url in conn.execute(f'SELECT rowid, "{column}" FROM "{table}"').fetchall():
+                    masked = mask_url(url) if isinstance(url, str) else url
+                    if masked != url:
+                        conn.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE rowid = ?', (masked, rowid))
     conn.commit()
 
 
 # --- create -----------------------------------------------------------------------------------------------------------------
 
 
-def _copy_database(db_path: Path, dest: Path, include_credentials: bool) -> None:
+def _copy_database(db_path: Path, dest: Path) -> None:
     src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         dst = sqlite3.connect(dest)
         try:
             src.backup(dst)
             dst.execute("PRAGMA journal_mode=DELETE")       # a single self-contained file in the archive
-            if not include_credentials:
-                scrub_credentials(dst)
+            scrub_credentials(dst)                          # never a credential in plain text
             dst.execute("VACUUM")                           # scrubbed values leave no trace in free pages
         finally:
             dst.close()
@@ -163,13 +170,12 @@ def _walk(root: Path) -> Iterator[Path]:
 def create_archive(dest: Path, opts: BackupOptions, *, db_path: Path, data_dir: Path, library_dir: Path) -> Manifest:
     """Write a full backup to `dest` (written to a temp name, then renamed: a half-written archive is never left as `dest`)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    manifest = Manifest(FORMAT, schema_version(), _now().isoformat(), opts.include_library, opts.include_credentials,
-                        opts.max_file_mb)
+    manifest = Manifest(FORMAT, schema_version(), _now().isoformat(), opts.include_library, False, opts.max_file_mb)
     limit = opts.max_file_mb * 1024 * 1024
     library_inside = _inside(library_dir, data_dir)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".backup-") as tmp:
         db_copy = Path(tmp) / DB_NAME
-        _copy_database(db_path, db_copy, opts.include_credentials)
+        _copy_database(db_path, db_copy)
         partial = Path(tmp) / "archive.zip"
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             z.write(db_copy, f"db/{DB_NAME}")
@@ -228,6 +234,14 @@ def prune(folder: Path, keep: int) -> list[Path]:
 
 
 # --- restore ----------------------------------------------------------------------------------------------------------------
+
+
+def holds_credentials(archive: Path) -> bool:
+    """An archive an older Themis made with credentials in plain text (an unreadable one counts as not)."""
+    try:
+        return read_manifest(archive).include_credentials
+    except (BackupError, OSError):
+        return False
 
 
 def read_manifest(archive: Path) -> Manifest:

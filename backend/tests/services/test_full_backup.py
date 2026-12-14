@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.migrations.runner import run_migrations
-from app.models import (BackupConfig, Customer, Job, MaintenanceItem, NotificationConfig, PluginConfig, Printer, Project,
-                        SpoolmanConfig, UploadedFile, WebhookConfig)
+from app.models import (BackupConfig, Customer, Job, MaintenanceItem, NotificationConfig, PluginConfig, Printer, Project, ProjectLink,
+                        SpoolmanConfig, UploadedFile, WebhookConfig, WebhookDestination)
 from app.services import backup_schedule, full_backup
 from tests.fake_topology import declared_topology
 
@@ -110,7 +110,7 @@ async def test_a_seeded_install_round_trips_without_credentials(tmp_path, sessio
     assert not (fresh / "filecache").exists()
     # credentials left out, everything else of the printer kept
     cfg = json.loads(_rows(db, "SELECT connection_config FROM printers")[0][0])
-    assert cfg == {"ip_address": "192.0.2.5", "serial_number": "01P"}
+    assert cfg == {"ip_address": "192.0.2.5", "serial_number": "01P", "access_code": ""}
     assert _rows(db, "SELECT secrets FROM plugin_configs") == [("{}",)]
     assert _rows(db, "SELECT api_key FROM spoolman_config") == [(None,)]
     assert _rows(db, "SELECT url, secret FROM webhook_config") == [("http://hook", None)]
@@ -123,11 +123,9 @@ async def test_a_seeded_install_round_trips_without_credentials(tmp_path, sessio
         assert secret not in raw_db and secret not in raw              # nowhere in the archive
 
 
-async def test_credentials_go_in_when_asked(tmp_path, session_factory, install):
-    await _seed(session_factory)
-    *_, db = await _round_trip(tmp_path, session_factory, install, full_backup.BackupOptions(include_credentials=True))
-    assert json.loads(_rows(db, "SELECT connection_config FROM printers")[0][0])["access_code"] == "12345678"
-    assert _rows(db, "SELECT api_key FROM spoolman_config") == [("spool-key",)]
+def test_no_option_puts_credentials_in_a_backup():
+    """Credentials never go into a backup in plain text: there is no option to ask for them."""
+    assert set(full_backup.BackupOptions.__dataclass_fields__) == {"include_library", "max_file_mb"}
 
 
 async def test_library_files_can_be_left_out_whole_or_over_a_size(tmp_path, session_factory, install):
@@ -284,3 +282,67 @@ async def _bump_name():
     import asyncio
     await asyncio.sleep(1.05)          # archive names have one-second resolution
 
+
+
+def _archived_db(tmp_path: Path, archive: Path) -> Path:
+    out = tmp_path / "archived.db"
+    out.write_bytes(zipfile.ZipFile(archive).read("db/themis.db"))
+    return out
+
+
+async def test_leaks_the_column_scan_alone_missed_are_scrubbed(tmp_path, session_factory, install):
+    """A printer whose plugin is gone fails closed; endpoint URLs are stored masked; a public share link is dropped.
+    Plain links (a project's link) are kept as they are."""
+    data, library = install
+    async with session_factory() as s:
+        s.add(Printer(topology=declared_topology(), id=7, name="Ghost", printer_type="gone_plugin", plugin_id="gone_plugin",
+                      connection_config={"ip_address": "192.0.2.9", "access_code": "ghost-secret", "lan_key": "ghost-key"}))
+        s.add(SpoolmanConfig(id=1, url="http://u:spool-pass@spool.lan/api"))
+        s.add(WebhookDestination(name="ops", url="https://hooks.example/x?token=dest-token", events=[], created_at="t",
+                                 updated_at="t"))
+        project = Project(name="Gears", created_at="t", updated_at="t", share_token="share-secret")
+        s.add(project)
+        await s.flush()
+        s.add(ProjectLink(project_id=project.id, label="docs", url="https://docs.example/page?id=7", created_at="t"))
+        await s.commit()
+    archive = tmp_path / full_backup.archive_name()
+    full_backup.create_archive(archive, full_backup.BackupOptions(include_library=False), db_path=_db_of(session_factory),
+                               data_dir=data, library_dir=library)
+    db = _archived_db(tmp_path, archive)
+    assert json.loads(_rows(db, "SELECT connection_config FROM printers WHERE id=7")[0][0]) == \
+        {"ip_address": "192.0.2.9", "access_code": "", "lan_key": ""}
+    assert _rows(db, "SELECT url FROM spoolman_config") == [("http://***@spool.lan/api",)]
+    assert _rows(db, "SELECT url FROM webhook_destinations") == [("https://hooks.example/x?token=***",)]
+    assert _rows(db, "SELECT share_token FROM projects") == [(None,)]
+    assert _rows(db, "SELECT url FROM project_links") == [("https://docs.example/page?id=7",)]
+    raw = archive.read_bytes() + zipfile.ZipFile(archive).read("db/themis.db")
+    for secret in (b"ghost-secret", b"ghost-key", b"spool-pass", b"dest-token", b"share-secret"):
+        assert secret not in raw
+
+
+async def test_a_scheduled_backup_holds_no_credentials(tmp_path, session_factory, install):
+    data, library = install
+    await _seed(session_factory)
+    async with session_factory() as s:
+        s.add(BackupConfig(id=1, enabled=True, include_library=False))
+        await s.commit()
+    await backup_schedule.run_backup(session_factory, db_path=_db_of(session_factory), data_dir=data, library_dir=library)
+    (archive,) = full_backup.list_archives(data / "backups")
+    assert not full_backup.holds_credentials(archive)
+    db = zipfile.ZipFile(archive).read("db/themis.db")
+    for secret in (b"12345678", b"s3cret", b"spool-key", b"hook-secret"):
+        assert secret not in db
+
+
+def test_an_older_archive_with_credentials_is_flagged(tmp_path):
+    def archive(name: str, include_credentials: bool) -> Path:
+        path = tmp_path / name
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("manifest.json", json.dumps({"format": 1, "schema_version": 95, "created_at": "t",
+                                                    "include_library": True, "include_credentials": include_credentials,
+                                                    "max_file_mb": 0}))
+        return path
+    assert full_backup.holds_credentials(archive("old.zip", True))
+    assert not full_backup.holds_credentials(archive("new.zip", False))
+    (tmp_path / "junk.zip").write_bytes(b"not a zip")
+    assert not full_backup.holds_credentials(tmp_path / "junk.zip")

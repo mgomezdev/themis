@@ -1245,7 +1245,6 @@ class BackupConfig(Base):
     keep: Mapped[int] = mapped_column(Integer, default=7, server_default="7")
     folder: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)     # None = <data dir>/backups
     include_library: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
-    include_credentials: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     max_file_mb: Mapped[int] = mapped_column(Integer, default=0, server_default="0")   # library files over this are left out (0 = none)
     last_run_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)

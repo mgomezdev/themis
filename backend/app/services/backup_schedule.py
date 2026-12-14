@@ -50,7 +50,7 @@ async def run_backup(factory: async_sessionmaker[AsyncSession], *, db_path: Path
         async with factory() as session:
             cfg = await config(session)
             folder = folder_of(cfg, data_dir)
-            opts = full_backup.BackupOptions(cfg.include_library, cfg.include_credentials, cfg.max_file_mb)
+            opts = full_backup.BackupOptions(cfg.include_library, cfg.max_file_mb)
             keep = cfg.keep
             await session.commit()
         started = datetime.now(timezone.utc)
