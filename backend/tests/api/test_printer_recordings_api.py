@@ -10,6 +10,7 @@ from app.services.abstract_printer_client import (
     PrinterCapabilities, PrinterRecording, RangeNotSatisfiable, RecordingStream, RecordingUnavailable,
 )
 from app.services.printer_manager import printer_manager
+from tests.waiting import wait_until
 
 VIDEO = bytes(range(256)) * 64          # 16 KiB
 
@@ -40,10 +41,12 @@ class FakeClient:
         return list(self.recordings)
 
     def _track(self, s: RecordingStream) -> RecordingStream:
-        inner = s.close
+        inner, done = s.close, []
 
-        def close():
-            self.closed += 1
+        def close():                             # counts streams released, however many times each is closed
+            if not done:
+                done.append(True)
+                self.closed += 1
             inner()
         s.close = close
         return s
@@ -56,6 +59,9 @@ class FakeClient:
             raise ValueError("Invalid recording id: '../x'")
         if recording_id == "boom":
             raise ConnectionError("printer reset the connection")
+        if recording_id == "page.mp4":
+            return self._track(stream_bytes(b"<script>alert(1)</script>", byte_range, content_type="text/html",
+                                            filename="page.mp4"))
         if recording_id != "dir/Benchy é.mp4":
             return None
         return self._track(stream_bytes(VIDEO, byte_range, content_type="video/mp4", filename="Benchy é.mp4"))
@@ -63,6 +69,8 @@ class FakeClient:
     def open_recording_thumbnail(self, recording_id):
         if recording_id == "html":
             return self._track(stream_bytes(b"<script>", content_type="text/html"))
+        if recording_id == "svg":
+            return self._track(stream_bytes(b"<svg onload=alert(1)>", content_type="image/svg+xml"))
         if recording_id != "dir/Benchy é.mp4":
             return None
         return self._track(stream_bytes(b"\xff\xd8thumb", content_type="image/jpeg"))
@@ -115,6 +123,7 @@ async def test_merged_view_lists_capable_printers_and_isolates_failures(client, 
     slow = await create_printer(name="Crawl", printer_type="elegoo_centauri", connection_config={"ip_address": "192.0.2.3"})
     without = await create_printer(name="Dumb", printer_type="elegoo_centauri", connection_config={"ip_address": "192.0.2.4"})
     offline = await create_printer(name="Echo", printer_type="elegoo_centauri", connection_config={"ip_address": "192.0.2.5"})
+    await create_printer(name="Fog", printer_type="elegoo_centauri", connection_config={"ip_address": "192.0.2.6"})  # no client
     printer_manager._clients[pid] = FakeClient(recordings=True)
     printer_manager._clients[other] = broken = FakeClient(recordings=True, recording_delete=True)
     broken.list_error = OSError("connection refused")
@@ -128,7 +137,7 @@ async def test_merged_view_lists_capable_printers_and_isolates_failures(client, 
 
     entries = {e["printer_name"]: e for e in (await client.get("/api/v1/printers/recordings/all")).json()["printers"]}
 
-    assert sorted(entries) == ["Atlas", "Bolt", "Crawl", "Echo"]                      # Dumb has no recordings capability
+    assert sorted(entries) == ["Atlas", "Bolt", "Crawl", "Echo"]    # Dumb has no recordings capability; Fog no client to ask
     assert len(entries["Atlas"]["recordings"]) == 2 and entries["Atlas"]["error"] is None
     assert "connection refused" in entries["Bolt"]["error"] and entries["Bolt"]["can_delete"] is True
     assert entries["Crawl"]["error"] == "Timed out listing recordings"
@@ -196,6 +205,49 @@ async def test_thumbnail_serves_images_only(client, pid):
     assert (await client.get(url, params={"recording_id": "nope"})).status_code == 404
     html = await client.get(url, params={"recording_id": "html"})        # a printer can't make Themis serve it a page
     assert html.status_code == 502 and fake.closed == 2
+    svg = await client.get(url, params={"recording_id": "svg"})          # an SVG is an image that can run script
+    assert svg.status_code == 502 and fake.closed == 3
+
+
+async def test_content_that_is_not_video_is_only_ever_a_download(client, pid):
+    printer_manager._clients[pid] = FakeClient(recordings=True)
+    resp = await client.get(f"/api/v1/printers/{pid}/recordings/content", params={"recording_id": "page.mp4"})
+    assert resp.status_code == 200 and resp.headers["content-type"] == "application/octet-stream"
+    assert resp.headers["content-disposition"].startswith("attachment;")
+    assert "sandbox" in resp.headers["content-security-policy"]
+    ok = await client.get(f"/api/v1/printers/{pid}/recordings/content", params={"recording_id": RID})
+    assert "sandbox" in ok.headers["content-security-policy"]
+
+
+async def test_a_stream_that_opens_after_the_timeout_is_closed(client, pid, monkeypatch):
+    import app.api.routes.printer_recordings as mod
+    fake = printer_manager._clients[pid] = FakeClient(recordings=True)
+    inner = fake.open_recording
+    fake.open_recording = lambda rid, br=None: time.sleep(0.3) or inner(rid, br)
+    monkeypatch.setattr(mod, "_OPEN_TIMEOUT_S", 0.05)
+    resp = await client.get(f"/api/v1/printers/{pid}/recordings/content", params={"recording_id": RID})
+    assert resp.status_code == 502
+    await wait_until(lambda: fake.closed == 1)                           # the late stream was released, not leaked
+
+
+async def test_a_206_without_content_range_is_refused(client, pid):
+    fake = printer_manager._clients[pid] = FakeClient(recordings=True)
+    inner = fake.open_recording
+
+    def no_range(rid, br=None):
+        s = inner(rid, "bytes=0-9")
+        s.content_range = None
+        return s
+    fake.open_recording = no_range
+    resp = await client.get(f"/api/v1/printers/{pid}/recordings/content", params={"recording_id": RID})
+    assert resp.status_code == 502 and fake.closed == 1
+
+
+async def test_a_zero_suffix_range_is_ignored(client, pid):
+    fake = printer_manager._clients[pid] = FakeClient(recordings=True)
+    resp = await client.get(f"/api/v1/printers/{pid}/recordings/content", params={"recording_id": RID},
+                            headers={"Range": "bytes=-0"})
+    assert resp.status_code == 200 and fake.opened[-1] == (RID, None)
 
 
 async def test_delete_needs_its_own_capability_and_reports_the_plugins_answer(client, pid):
@@ -205,6 +257,15 @@ async def test_delete_needs_its_own_capability_and_reports_the_plugins_answer(cl
     ok = await client.delete(f"/api/v1/printers/{pid}/recordings", params={"recording_id": RID})
     assert ok.status_code == 200 and ok.json() == {"ok": True} and fake.deleted == [RID]
     assert (await client.delete(f"/api/v1/printers/{pid}/recordings", params={"recording_id": "other"})).status_code == 502
+
+    def fail(rid):
+        raise fake.delete_error
+    fake.delete_recording = fail
+    fake.delete_error = RecordingUnavailable("no timelapse storage")
+    assert (await client.delete(f"/api/v1/printers/{pid}/recordings", params={"recording_id": RID})).status_code == 409
+    fake.delete_error = ConnectionError("reset")
+    gone = await client.delete(f"/api/v1/printers/{pid}/recordings", params={"recording_id": RID})
+    assert gone.status_code == 502 and "reset" in gone.json()["detail"]
 
 
 async def test_range_not_satisfiable_without_a_known_size_has_no_content_range(client, pid):

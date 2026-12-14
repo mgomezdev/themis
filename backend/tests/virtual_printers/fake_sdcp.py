@@ -32,6 +32,8 @@ class VirtualSdcp:
         self.requests: list[tuple[int, dict]] = []       # (Cmd, Data) as received
         self.fetched: list[str] = []                      # every URL the HTTP side was asked for
         self.honour_ranges = True
+        self.sent_headers: list[dict] = []                # request headers of each HTTP fetch
+        self.open_streams = 0                             # HTTP responses entered and not yet closed
         self.client: Any = None
 
     # --- WebSocket side ---
@@ -60,6 +62,7 @@ class VirtualSdcp:
     def http_stream(self, method: str, url: str, headers: dict | None = None, **_: Any):
         req = httpx.Request(method, url)
         self.fetched.append(url)
+        self.sent_headers.append(dict(headers or {}))
         parts = urllib.parse.urlsplit(url)
         path = urllib.parse.unquote(parts.path)
         if parts.hostname != self.ip or path not in self.http_files:
@@ -67,17 +70,19 @@ class VirtualSdcp:
         else:
             kind = "video/mp4" if path.endswith(".mp4") else "image/png" if path.endswith(".png") else "image/jpeg"
             resp = http_range.serve(req, self.http_files[path], kind, headers, honour_ranges=self.honour_ranges)
-        return _Ctx(resp)
+        return _Ctx(resp, self)
 
 
 class _Ctx:
-    def __init__(self, resp: httpx.Response) -> None:
-        self.resp = resp
+    def __init__(self, resp: httpx.Response, printer: VirtualSdcp) -> None:
+        self.resp, self.printer = resp, printer
 
     def __enter__(self) -> httpx.Response:
+        self.printer.open_streams += 1
         return self.resp
 
     def __exit__(self, *exc: Any) -> bool:
+        self.printer.open_streams -= 1
         return False
 
 

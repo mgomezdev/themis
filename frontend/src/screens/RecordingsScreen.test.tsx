@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RecordingsScreen } from './RecordingsScreen';
 import { dayLabel, flatten, groupItems } from './recordingsModel';
@@ -187,5 +187,34 @@ describe('recording helpers', () => {
     expect(groupItems(items, 'none')).toHaveLength(1);
     expect(groupItems(items, 'printer').map(g => [g.label, g.items.map(x => x.index)])).toEqual([['Atlas', [0, 1]], ['Bolt', [2]]]);
     expect(groupItems([], 'none')).toEqual([]);
+  });
+
+  it('keeps playing the same recording when the list behind the player changes, and hands focus back on close', async () => {
+    stubFetch({ [ALL]: { printers: [ATLAS, BOLT] } });
+    render(<RecordingsScreen />);
+    const opener = await screen.findByRole('button', { name: 'Play Cube.mp4' });
+    opener.focus();
+    await userEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Recording Cube.mp4' });
+    expect(dialog.contains(document.activeElement)).toBe(true);                  // focus moved into the player
+
+    fireEvent.change(screen.getByLabelText('Filter recordings'), { target: { value: 'cube' } });   // Benchy drops out above it
+    expect(screen.getByRole('dialog', { name: 'Recording Cube.mp4' })).toBeTruthy();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Play Cube.mp4' }));
+  });
+
+  it('shows every printer again when a refresh drops the one being filtered on', async () => {
+    let printers = [ATLAS, BOLT];
+    stubFetch({ [ALL]: () => ({ printers }) });
+    render(<RecordingsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Bolt · 1' }));
+    expect((await screen.findAllByTestId('rec-card')).length).toBe(1);
+    printers = [ATLAS];
+    await userEvent.click(screen.getByRole('button', { name: /Refresh/ }));
+    await waitFor(() => expect(screen.getAllByTestId('rec-card').length).toBe(2));   // Atlas's two, not an empty page
+    expect(screen.queryByText(/No recordings match/)).toBeNull();
   });
 });

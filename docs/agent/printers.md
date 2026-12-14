@@ -213,7 +213,7 @@ Contract (`services/abstract_printer_client.py`): `list_recordings() -> list[Pri
 and `open_recording_thumbnail(id)` -> `RecordingStream | None` (sync chunk iterator + `close()`, `status` 200/206, `content_range`,
 `accept_ranges`; None = not found), `delete_recording(id)`. Raise `RecordingUnavailable` (feature off on the printer -> 409 / a note in the
 merged view) or `RangeNotSatisfiable(size)` (-> 416). Core (`api/routes/printer_recordings.py`) passes the single `Range` header through,
-streams via `iterate_in_threadpool` and always closes upstream; thumbnails must be `image/*`. Shared HTTP plumbing: `plugins/_protocols/http_media.py`
+streams via `iterate_in_threadpool` and always closes upstream (a stream that opens after the 30 s timeout is closed too). Printer bytes are served from Themis's origin, so only `video/*` plays inline (anything else is an `application/octet-stream` attachment), thumbnails must be raster (jpeg/png/webp/gif, never SVG), and both carry a sandboxing CSP. Shared HTTP plumbing: `plugins/_protocols/http_media.py`
 (`pin_to_host` rebuilds any printer-reported URL onto the printer's own host so a reply can't point Themis elsewhere; `open_http_media`, no redirects).
 
 | Vendor | Source | Delete |

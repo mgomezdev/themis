@@ -40,10 +40,15 @@ def pin_to_host(ref: str, host: str, default_port: int) -> str | None:
             port = parts.port
         except ValueError:
             return None
-        netloc = f"{host}:{port}" if port else host
+        netloc = f"{_bracket(host)}:{port}" if port else _bracket(host)
         return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
     path = ref if ref.startswith("/") else f"/{ref}"
-    return f"http://{host}:{default_port}{path}"
+    return f"http://{_bracket(host)}:{default_port}{path}"
+
+
+def _bracket(host: str) -> str:
+    """An IPv6 literal goes in brackets inside a URL."""
+    return f"[{host}]" if ":" in host and not host.startswith("[") else host
 
 
 def open_http_media(url: str, *, headers: dict[str, str] | None = None, byte_range: str | None = None,
@@ -52,6 +57,7 @@ def open_http_media(url: str, *, headers: dict[str, str] | None = None, byte_ran
     """GET `url` as a stream. None when the printer answers 404; RangeNotSatisfiable on 416; any other non-2xx raises
     httpx.HTTPStatusError (connection errors propagate as httpx errors)."""
     req_headers = dict(headers or {})
+    req_headers["Accept-Encoding"] = "identity"     # forwarded Content-Length must match the bytes we pass on
     if byte_range:
         req_headers["Range"] = byte_range
     ctx = httpx.stream("GET", url, headers=req_headers, timeout=timeout, follow_redirects=False)

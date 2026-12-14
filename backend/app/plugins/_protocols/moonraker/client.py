@@ -13,6 +13,7 @@ from __future__ import annotations
 from ....enums import PrinterState
 from ..gcode_controls import GcodeControls
 
+import os
 import asyncio
 import itertools
 import json
@@ -627,12 +628,19 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def delete_recording(self, recording_id: str) -> bool:
         if not recording_id.lower().endswith(mrec.VIDEO_EXTENSIONS):
             return False
+        path = mrec.url_path(recording_id)       # a bad id is the caller's error (ValueError → 422), not the printer's
         try:
-            r = httpx.delete(f"{self._http_base}{mrec.url_path(recording_id)}", headers=self._headers(), timeout=30)
+            r = httpx.delete(f"{self._http_base}{path}", headers=self._headers(), timeout=30)
             r.raise_for_status()
         except Exception:
             logger.exception("%s %s: delete of recording %s failed", self.label, self._ip, recording_id)
             return False
+        stem = os.path.splitext(recording_id)[0]
+        try:                                     # foo.mp4 and foo.mkv share foo.jpg: keep it while a sibling video remains
+            if any(os.path.splitext(r.id)[0] == stem for r in self.list_recordings()):
+                return True
+        except Exception:
+            return True                          # can't tell: leaving a stray preview beats deleting a sibling's
         for candidate in mrec.thumbnail_candidates(recording_id):      # its preview goes with it (best effort, usually 1 of 3)
             try:
                 httpx.delete(f"{self._http_base}{mrec.url_path(candidate)}", headers=self._headers(), timeout=30)

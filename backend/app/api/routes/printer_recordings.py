@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
 import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Any
@@ -19,6 +20,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 from starlette.concurrency import iterate_in_threadpool
 
 from ...auth import require_scope
@@ -35,8 +37,9 @@ from .printer_controls import _ok_or_502, _require_capability
 from .printers import _get_or_404, router
 
 _LIST_TIMEOUT_S = 45            # SDCP history is one round trip per 20 prints; a large history takes a while
+_THUMB_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 _OPEN_TIMEOUT_S = 30            # until the printer starts answering; the stream itself is not time-limited
-_RANGE = re.compile(r"^bytes=(\d+-\d*|-\d+)$")        # a single range; anything else is ignored and the whole file served
+_RANGE = re.compile(r"^bytes=(\d+-\d*|-0*[1-9]\d*)$")        # a single range; anything else is ignored and the whole file served
 
 RecordingIdQuery = Query(..., min_length=1, max_length=1024, description="A recording `id` from the listing, verbatim")
 
@@ -89,9 +92,8 @@ async def list_all_printer_recordings(session: AsyncSession = Depends(get_sessio
     async def one(p: Printer) -> dict | None:
         try:
             client = _printers.printer_manager.get_client(p.id)
-        except (KeyError, ValueError) as exc:
-            return {"printer_id": p.id, "printer_name": p.name, "recordings": [], "unavailable": None, "can_delete": False,
-                    "error": str(exc) if isinstance(exc, ValueError) else "Printer not connected"}
+        except (KeyError, ValueError):
+            return None                          # dormant plugin / no client yet: can't tell whether it has recordings
         if not client.get_capabilities().recordings:
             return None
         if not client.connected:
@@ -123,9 +125,36 @@ def _content_disposition(kind: str, filename: str) -> str:
     return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{urllib.parse.quote(filename, safe='')}"
 
 
+def _abandonable(opener: Any, *args: Any) -> tuple[Any, Any]:
+    """`opener(*args)` for a worker thread, plus `abandon()` for when the caller stops waiting: a stream that arrives after
+    that is closed (wait_for cancels the wait, not the thread, and an unclosed stream holds a socket on the printer)."""
+    lock = threading.Lock()
+    state: dict[str, Any] = {"abandoned": False, "result": None}
+
+    def run() -> Any:
+        result = opener(*args)
+        with lock:
+            if state["abandoned"]:
+                if result is not None:
+                    result.close()
+                return None
+            state["result"] = result
+        return result
+
+    def abandon() -> None:
+        with lock:
+            state["abandoned"] = True
+            late, state["result"] = state["result"], None
+        if late is not None:
+            late.close()
+
+    return run, abandon
+
+
 async def _open(client: AbstractPrinterClient, opener: Any, *args: Any) -> RecordingStream:
+    run, abandon = _abandonable(opener, *args)
     try:
-        stream = await asyncio.wait_for(asyncio.to_thread(opener, *args), _OPEN_TIMEOUT_S)
+        stream = await asyncio.wait_for(asyncio.to_thread(run), _OPEN_TIMEOUT_S)
     except ValueError as e:
         raise HTTPException(422, str(e))
     except RecordingUnavailable as e:
@@ -133,7 +162,10 @@ async def _open(client: AbstractPrinterClient, opener: Any, *args: Any) -> Recor
     except RangeNotSatisfiable as e:
         raise HTTPException(416, "Requested range not satisfiable",
                             headers={"Content-Range": f"bytes */{e.size}"} if e.size is not None else None)
-    except asyncio.TimeoutError:
+    except (asyncio.TimeoutError, asyncio.CancelledError) as e:
+        abandon()
+        if isinstance(e, asyncio.CancelledError):
+            raise
         raise HTTPException(502, "The printer did not answer in time")
     except Exception as e:
         raise HTTPException(502, f"Could not read the recording from the printer: {e}")
@@ -142,12 +174,17 @@ async def _open(client: AbstractPrinterClient, opener: Any, *args: Any) -> Recor
     return stream
 
 
-def _respond(stream: RecordingStream, disposition: str | None, cache: str) -> StreamingResponse:
-    headers = {"Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
+def _respond(stream: RecordingStream, disposition: str | None, cache: str, media_type: str) -> StreamingResponse:
+    if stream.status_code == 206 and not stream.content_range:
+        stream.close()
+        raise HTTPException(502, "The printer sent a partial answer without saying which part")
+    # The bytes come from the printer but are served from Themis's origin: never let them run as a page.
+    headers = {"Cache-Control": cache, "X-Content-Type-Options": "nosniff",
+               "Content-Security-Policy": "default-src 'none'; media-src 'self'; img-src 'self'; sandbox"}
     if stream.content_length is not None:
         headers["Content-Length"] = str(stream.content_length)
-    if stream.status_code == 206 and stream.content_range:
-        headers["Content-Range"] = stream.content_range
+    if stream.status_code == 206:
+        headers["Content-Range"] = stream.content_range or ""
     if stream.accept_ranges:
         headers["Accept-Ranges"] = "bytes"
     if disposition:
@@ -160,8 +197,8 @@ def _respond(stream: RecordingStream, disposition: str | None, cache: str) -> St
         finally:
             stream.close()                       # also when the browser leaves mid-video (seek, close the player)
 
-    return StreamingResponse(body(), status_code=206 if stream.status_code == 206 else 200,
-                             media_type=stream.content_type, headers=headers)
+    return StreamingResponse(body(), status_code=206 if stream.status_code == 206 else 200, media_type=media_type,
+                             headers=headers, background=BackgroundTask(stream.close))   # closes even if body() never started
 
 
 @router.get(
@@ -187,7 +224,10 @@ async def recording_content(
     byte_range = range_header.strip() if range_header and _RANGE.match(range_header.strip()) else None
     stream = await _open(client, client.open_recording, recording_id, byte_range)
     name = stream.filename or "recording"
-    return _respond(stream, _content_disposition("attachment" if download else "inline", name), "private, max-age=300")
+    video = stream.content_type.lower().startswith("video/")
+    kind = "inline" if video and not download else "attachment"           # anything that isn't video is only ever saved
+    return _respond(stream, _content_disposition(kind, name), "private, max-age=300",
+                    stream.content_type if video else "application/octet-stream")
 
 
 @router.get(
@@ -205,10 +245,11 @@ async def recording_thumbnail(
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "recordings", "recordings")
     stream = await _open(client, client.open_recording_thumbnail, recording_id)
-    if not stream.content_type.startswith("image/"):
+    ctype = stream.content_type.lower()
+    if ctype not in _THUMB_TYPES:                                        # raster only: an SVG can carry script
         stream.close()
         raise HTTPException(502, "The printer's thumbnail is not an image")
-    return _respond(stream, None, "private, max-age=3600")
+    return _respond(stream, None, "private, max-age=3600", ctype)
 
 
 @router.delete(
@@ -226,7 +267,13 @@ async def delete_recording(
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "recording_delete", "deleting recordings")
     try:
-        ok = await asyncio.to_thread(client.delete_recording, recording_id)
+        ok = await asyncio.wait_for(asyncio.to_thread(client.delete_recording, recording_id), _OPEN_TIMEOUT_S)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    except RecordingUnavailable as e:
+        raise HTTPException(409, str(e))
+    except asyncio.TimeoutError:
+        raise HTTPException(502, "The printer did not answer in time")
+    except Exception as e:
+        raise HTTPException(502, f"Could not delete the recording: {e}")
     return _ok_or_502(ok)

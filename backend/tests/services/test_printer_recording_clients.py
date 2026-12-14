@@ -34,6 +34,11 @@ def test_pin_to_host_never_leaves_the_printer(ref, expected):
     assert pin_to_host(ref, "192.0.2.40", 3030) == expected
 
 
+def test_pin_to_host_brackets_an_ipv6_printer():
+    assert pin_to_host("/t.mp4", "fd00::7", 3030) == "http://[fd00::7]:3030/t.mp4"
+    assert pin_to_host("http://evil.example:8080/t.mp4", "fd00::7", 3030) == "http://[fd00::7]:8080/t.mp4"
+
+
 @pytest.mark.parametrize("ref", ["", "   ", "file:///etc/passwd", "ftp://192.0.2.40/x", "/x\r\nHost: evil", "http://h:notaport/x"])
 def test_pin_to_host_refuses_what_is_not_an_http_reference(ref):
     assert pin_to_host(ref, "192.0.2.40", 3030) is None
@@ -76,6 +81,8 @@ def test_open_http_media_passes_the_range_through_and_reports_the_answer(monkeyp
     printer.honour_ranges = True
     with pytest.raises(RangeNotSatisfiable):
         open_http_media("http://192.0.2.40:3030/v.mp4", byte_range="bytes=99999-")
+    assert printer.open_streams == 0                                   # every answer released, the 404 and 416 included
+    assert all(h.get("Accept-Encoding") == "identity" for h in printer.sent_headers)   # Content-Length stays true
 
 
 # ── Moonraker (Snapmaker U1 + generic Klipper share the base) ────────────────
@@ -138,6 +145,21 @@ def test_moonraker_delete_removes_the_video_and_its_preview(moon):
     assert "timelapse_benchy_20261201_0930.jpg" not in server.timelapse
     assert [r.id for r in client.list_recordings()] == ["timelapse_cube_20261205_1200.mp4", "old/clip.mkv"]
     assert client.delete_recording("notes.txt") is False and "notes.txt" in server.timelapse
+
+
+def test_moonraker_delete_keeps_a_preview_another_video_still_uses(moon):
+    client, server = moon
+    server.timelapse["timelapse_benchy_20261201_0930.mkv"] = {"data": b"mkv", "modified": 1_764_581_400.0}
+    assert client.delete_recording("timelapse_benchy_20261201_0930.mp4") is True
+    assert "timelapse_benchy_20261201_0930.jpg" in server.timelapse
+
+
+def test_moonraker_delete_of_a_bad_id_is_the_callers_error(moon):
+    client, server = moon
+    before = len(server.requests)
+    with pytest.raises(ValueError):
+        client.delete_recording("../escape.mp4")
+    assert len(server.requests) == before
 
 
 def test_moonraker_without_a_timelapse_root_is_unavailable_not_empty(moon):
@@ -220,6 +242,7 @@ def test_elegoo_streams_the_video_from_the_printer_itself(elegoo):
     thumb = client.open_recording_thumbnail("t-old")
     assert thumb.content_type == "image/png" and _read(thumb) == b"\x89PNG"
     assert client.open_recording_thumbnail("t-new") is None           # no Thumbnail reported
+    assert printer.open_streams == 0                                   # read to the end = released
 
 
 def test_elegoo_unready_recordings_say_why(elegoo):
@@ -241,16 +264,13 @@ def test_elegoo_refuses_ids_that_are_not_task_ids(elegoo, bad):
     assert printer.requests == []
 
 
-def test_elegoo_history_request_that_is_not_answered_is_an_error(elegoo):
+def test_elegoo_history_request_that_is_not_answered_is_an_error(elegoo, monkeypatch):
     client, printer = elegoo
     printer.send = lambda text: None                                   # the printer never answers
     import app.plugins.elegoo_centauri.client as mod
-    mod._ACK_TIMEOUT = 0.05
-    try:
-        with pytest.raises(RuntimeError):
-            client.list_recordings()
-    finally:
-        mod._ACK_TIMEOUT = 10.0
+    monkeypatch.setattr(mod, "_ACK_TIMEOUT", 0.05)
+    with pytest.raises(RuntimeError):
+        client.list_recordings()
 
 
 def test_elegoo_advertises_recordings_without_delete():
