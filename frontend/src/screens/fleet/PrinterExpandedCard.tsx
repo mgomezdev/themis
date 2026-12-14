@@ -19,6 +19,7 @@ import { cardCueStyle } from './cardCue';
 import { asPrinterId } from '../../api/ids';
 import { getSchedules, type Schedule } from '../../api/schedules';
 import { ScheduleBadge } from './ScheduleBadge';
+import { SkipObjectsModal } from '../../components/SkipObjectsModal';
 import { scheduleNotice } from './scheduleNotice';
 
 // ── Telem row ────────────────────────────────────────────────────────────────
@@ -110,6 +111,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
   const [whyOpen, setWhyOpen] = useState(false);
   const [pickingFilament, setPickingFilament] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   const [addingMaintenance, setAddingMaintenance] = useState(false);
   const [schedule, setSchedule] = useState<Schedule | undefined>(undefined);
   const [queueNotice, setQueueNotice] = useState<string | null>(null);
@@ -256,14 +258,17 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
                 <>
                   <button className="btn" onClick={() => void pausePrinter(p.id).catch(console.error)}>{Icons.pause} Pause</button>
                   <button className="btn" onClick={() => void stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
+                  {p.canSkipObjects && <button className="btn" onClick={() => setSkipping(true)}>Skip objects</button>}
                 </>
               )}
               {isPaused && (
                 <>
                   <button className="btn" onClick={() => void resumePrinter(p.id).catch(console.error)}>{Icons.play} Resume</button>
                   <button className="btn" onClick={() => void stopPrinter(p.id).catch(console.error)}>{Icons.stop} Stop</button>
+                  {p.canSkipObjects && <button className="btn" onClick={() => setSkipping(true)}>Skip objects</button>}
                 </>
               )}
+              {skipping && <SkipObjectsModal printerId={asPrinterId(Number(p.id))} onClose={() => setSkipping(false)} />}
               {!isPrinting && !isPaused && (
                 <button className="btn primary">{Icons.play} Claim next from queue</button>
               )}
