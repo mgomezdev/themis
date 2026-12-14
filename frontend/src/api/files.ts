@@ -39,9 +39,11 @@ export type FileLinkSuggestion = Schemas['FileLinkSuggestionOut'];
 /** BIZ-392: the models a pre-sliced file prints, or the pre-sliced files that print a model, with completed-job counts. */
 export const getFileLinks = (id: FileId) =>
   request<FileLinks>(api.GET('/api/v1/files/{file_id}/links', { params: { path: { file_id: id } } }));
-/** Replace the models a pre-sliced file prints. */
-export const setFileLinks = (id: FileId, modelFileIds: number[]) =>
-  request<FileLinks>(api.PUT('/api/v1/files/{file_id}/links', { params: { path: { file_id: id } }, body: { model_file_ids: modelFileIds } }));
+/** One link target: a model file, and for a 3MF the plate or object of it that the pre-sliced file prints. */
+export type FileLinkTarget = { model_file_id: number; target_kind?: 'file' | '3mf_plate' | '3mf_object'; target_ref?: string | null };
+/** Replace the models (and 3MF parts) a pre-sliced file prints. */
+export const setFileLinks = (id: FileId, targets: FileLinkTarget[]) =>
+  request<FileLinks>(api.PUT('/api/v1/files/{file_id}/links', { params: { path: { file_id: id } }, body: { links: targets } }));
 export const getFileLinkSuggestions = (id: FileId) =>
   request<FileLinkSuggestion[]>(api.GET('/api/v1/files/{file_id}/link-suggestions', { params: { path: { file_id: id } } }));
 
