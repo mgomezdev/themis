@@ -305,3 +305,17 @@ export type DiscoveryResult = Refine<Schemas['DiscoverOut'], { found: Discovered
 export function discoverPrinters(ranges: string[], pluginId?: string): Promise<DiscoveryResult> {
   return request(api.POST('/api/v1/printers/discover', { body: { ranges, ...(pluginId ? { plugin_id: pluginId } : {}) } }));
 }
+
+/** The active print's objects and their live state, for skipping (BIZ-396). `job_id` null = nothing to skip. */
+export type PrintObjects = Refine<Schemas['PrintObjectsOut'], {
+  objects: (Omit<Schemas['PrintObjectOut'], 'footprint'> & { footprint: { polygon: [number, number][] } | null })[];
+}>;
+
+export function getPrintObjects(id: PrinterId): Promise<PrintObjects> {
+  return request(api.GET('/api/v1/printers/{printer_id}/print-objects', { params: { path: { printer_id: id } } }));
+}
+
+/** Stop printing these objects; the rest of the plate keeps printing. Returns the updated states. */
+export function skipObjects(id: PrinterId, labels: string[]): Promise<PrintObjects> {
+  return request(api.POST('/api/v1/printers/{printer_id}/skip-objects', { params: { path: { printer_id: id } }, body: { labels } }));
+}

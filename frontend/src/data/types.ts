@@ -17,6 +17,8 @@ export interface Printer {
   badge: string;
   buildVolume: string;
   capabilities: string[];
+  /** The printer can skip objects on its active print (capability `skip_objects`, BIZ-396). */
+  canSkipObjects?: boolean;
   chamber: boolean;
   status: 'printing' | 'idle' | 'paused' | 'error' | 'offline' | 'claiming';
   progress: number;
