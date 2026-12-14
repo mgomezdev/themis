@@ -41,16 +41,17 @@ async def test_a_gcode_links_to_the_models_it_prints_and_their_prints_count_for_
     await _complete_jobs(session_factory, gcode, 2)
     await _complete_jobs(session_factory, hull, 1)
 
-    put = await client.put(f"/api/v1/files/{gcode}/links", json={"model_file_ids": [cube, hull]})
+    put = await client.put(f"/api/v1/files/{gcode}/links", json={"links": [{"model_file_id": i} for i in [cube, hull]]})
 
     assert put.status_code == 200, put.text
     assert [(p["file_id"], p["filename"]) for p in put.json()["prints"]] == [(hull, "Benchy Hull.stl"), (cube, "Cube.stl")]
     assert put.json()["completed_jobs"] == 2
     model = (await client.get(f"/api/v1/files/{hull}/links")).json()
-    assert model["printed_by"] == [{"file_id": gcode, "filename": "history_plate.gcode", "completed_jobs": 2}]
+    assert model["printed_by"] == [{"file_id": gcode, "filename": "history_plate.gcode", "target_kind": "file",
+                                    "target_ref": None, "target_label": None, "completed_jobs": 2}]
     assert model["completed_jobs"] == 3                                      # its own job plus the linked G-code's
 
-    again = await client.put(f"/api/v1/files/{gcode}/links", json={"model_file_ids": [cube]})          # replaces the set
+    again = await client.put(f"/api/v1/files/{gcode}/links", json={"links": [{"model_file_id": i} for i in [cube]]})          # replaces the set
 
     assert [p["file_id"] for p in again.json()["prints"]] == [cube]
     assert (await client.get(f"/api/v1/files/{hull}/links")).json() == {"prints": [], "printed_by": [], "completed_jobs": 1}
@@ -59,7 +60,7 @@ async def test_a_gcode_links_to_the_models_it_prints_and_their_prints_count_for_
 async def test_deleting_a_model_drops_its_link(client, lib):
     gcode = await _upload(client, "plate.gcode", GCODE)
     cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
-    await client.put(f"/api/v1/files/{gcode}/links", json={"model_file_ids": [cube]})
+    await client.put(f"/api/v1/files/{gcode}/links", json={"links": [{"model_file_id": i} for i in [cube]]})
 
     assert (await client.delete(f"/api/v1/files/{cube}")).status_code == 200
 
@@ -73,7 +74,7 @@ async def test_only_a_presliced_file_links_and_only_to_library_models(client, li
     cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
     src, ids = {"from_model": (cube, [cube]), "to_gcode": (gcode, [other]), "unknown": (gcode, [cube, 99999])}[case]
 
-    r = await client.put(f"/api/v1/files/{src}/links", json={"model_file_ids": ids})
+    r = await client.put(f"/api/v1/files/{src}/links", json={"links": [{"model_file_id": i} for i in ids]})
 
     assert r.status_code == 422
     assert (await client.get(f"/api/v1/files/{gcode}/links")).json()["prints"] == []
@@ -87,7 +88,7 @@ async def test_suggestions_come_from_plate_object_labels_and_the_file_name(clien
     cube = await _upload(client, "Cube.3mf", b"PK-not-really")
     gear = await _upload(client, "Gear.stl", b"solid gear\nendsolid\n")
     await _upload(client, "Unrelated.stl", b"solid u\nendsolid\n")
-    await client.put(f"/api/v1/files/{gcode}/links", json={"model_file_ids": [cube]})            # already linked: not offered
+    await client.put(f"/api/v1/files/{gcode}/links", json={"links": [{"model_file_id": cube, "target_kind": "3mf_plate", "target_ref": "1"}]})   # linked: not offered
 
     out = (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()
 
@@ -143,5 +144,101 @@ async def test_models_missing_on_disk_are_not_suggested_and_a_missing_artifact_s
 
 @pytest.mark.parametrize("method,path", [("GET", "links"), ("PUT", "links"), ("GET", "link-suggestions")])
 async def test_an_unknown_file_is_404(client, lib, method, path):
-    r = await client.request(method, f"/api/v1/files/99999/{path}", json={"model_file_ids": []} if method == "PUT" else None)
+    r = await client.request(method, f"/api/v1/files/99999/{path}", json={"links": [{"model_file_id": i} for i in []]} if method == "PUT" else None)
     assert r.status_code == 404
+
+
+# ---- a 3MF link names the part it prints (owner, 2026-12-14) -----------------------------------------------------------
+
+def _gear_builder():
+    from app.services.providers.contract import ModelObject
+    from tests.fake_providers import FakeProjectConstructor
+    packer = FakeProjectConstructor()
+    packer.list_objects = lambda path: [ModelObject("8", "Gear", 2), ModelObject("9", "Axle", 1)]
+    return packer
+
+
+async def _put(client, gcode, *links):
+    return await client.put(f"/api/v1/files/{gcode}/links", json={"links": list(links)})
+
+
+async def test_a_3mf_link_names_a_plate_or_object_and_one_file_can_link_several_parts(client, lib, session_factory):
+    from unittest.mock import patch
+    from tests.api.test_mixed_project_items import _two_plate_3mf
+    gcode = await _upload(client, "kit.gcode", GCODE)
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
+    await _complete_jobs(session_factory, gcode, 2)
+
+    with patch("app.services.providers.construction.get_project_constructor", return_value=_gear_builder()):
+        r = await _put(client, gcode, {"model_file_id": kit, "target_kind": "3mf_plate", "target_ref": "2"},
+                       {"model_file_id": kit, "target_kind": "3mf_object", "target_ref": "8"}, {"model_file_id": cube})
+
+    assert r.status_code == 200, r.text
+    assert [(p["file_id"], p["target_kind"], p["target_ref"], p["target_label"]) for p in r.json()["prints"]] == [
+        (cube, "file", None, None), (kit, "3mf_object", "8", "Gear"), (kit, "3mf_plate", "2", "Plate 2")]
+    model = (await client.get(f"/api/v1/files/{kit}/links")).json()
+    assert [(p["target_label"], p["completed_jobs"]) for p in model["printed_by"]] == [("Gear", 2), ("Plate 2", 2)]
+    assert model["completed_jobs"] == 2                                     # the file's jobs count once, not per part
+
+
+@pytest.mark.parametrize("target, detail", [
+    ({}, "Choose the plate or object"),
+    ({"target_kind": "3mf_plate", "target_ref": "3"}, "has no plate 3"),
+    ({"target_kind": "3mf_plate", "target_ref": "x"}, "has no plate x"),
+    ({"target_kind": "3mf_object", "target_ref": "77"}, "has no object 77"),
+    ({"target_kind": "3mf_object"}, "Name the object"),
+])
+async def test_a_3mf_link_without_a_valid_part_is_refused(client, lib, target, detail):
+    from unittest.mock import patch
+    from tests.api.test_mixed_project_items import _two_plate_3mf
+    gcode = await _upload(client, "kit.gcode", GCODE)
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    with patch("app.services.providers.construction.get_project_constructor", return_value=_gear_builder()):
+        r = await _put(client, gcode, {"model_file_id": kit, **target})
+    assert r.status_code == 422 and detail in r.json()["detail"], r.text
+    assert (await client.get(f"/api/v1/files/{gcode}/links")).json()["prints"] == []
+
+
+async def test_an_stl_cannot_name_a_part(client, lib):
+    gcode = await _upload(client, "kit.gcode", GCODE)
+    cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
+    r = await _put(client, gcode, {"model_file_id": cube, "target_kind": "3mf_plate", "target_ref": "1"})
+    assert r.status_code == 422 and "linked whole" in r.json()["detail"]
+
+
+async def test_without_a_project_builder_an_object_link_keeps_its_id_as_the_label(client, lib):
+    from unittest.mock import patch
+    from tests.api.test_mixed_project_items import _two_plate_3mf
+    gcode = await _upload(client, "kit.gcode", GCODE)
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    with patch("app.services.providers.construction.get_project_constructor", return_value=None):
+        r = await _put(client, gcode, {"model_file_id": kit, "target_kind": "3mf_object", "target_ref": "8"})
+    assert r.status_code == 200 and r.json()["prints"][0]["target_label"] == "Object 8"
+
+
+async def test_a_whole_file_3mf_link_from_before_parts_is_kept_while_sent_back(client, lib, session_factory):
+    from app.models import FileLink
+    from tests.api.test_mixed_project_items import _two_plate_3mf
+    gcode = await _upload(client, "kit.gcode", GCODE)
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
+    async with session_factory() as s:
+        s.add(FileLink(sliced_file_id=gcode, model_file_id=kit, created_at="t"))    # as v098 migrates an old link
+        await s.commit()
+
+    r = await _put(client, gcode, {"model_file_id": kit}, {"model_file_id": cube})   # the UI re-sends it with a new link
+
+    assert r.status_code == 200, r.text
+    assert [(p["file_id"], p["target_kind"]) for p in r.json()["prints"]] == [(cube, "file"), (kit, "file")]
+    await _put(client, gcode, {"model_file_id": cube})                               # unlinked: it can't come back whole
+    assert (await _put(client, gcode, {"model_file_id": kit})).status_code == 422
+
+
+async def test_suggestions_say_when_linking_needs_a_part(client, lib):
+    gcode = await _upload(client, "Gear_kit.gcode", GCODE)
+    from tests.api.test_mixed_project_items import _two_plate_3mf
+    gear = await _upload(client, "Gear.3mf", _two_plate_3mf())
+    hull = await _upload(client, "Benchy_Hull.stl", b"solid hull\nendsolid\n")
+    out = {s["file_id"]: s["needs_part"] for s in (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()}
+    assert out == {hull: False, gear: True}

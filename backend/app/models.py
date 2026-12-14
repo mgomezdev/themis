@@ -166,11 +166,16 @@ class FileLink(Base):
     """A person's link (BIZ-392) from a pre-sliced library file to a library model file it prints. Not a slice-cache entry:
     `sliced_versions` is Themis's own slices only, which the cache may reuse."""
     __tablename__ = "file_links"
-    __table_args__ = (UniqueConstraint("sliced_file_id", "model_file_id"),)
+    __table_args__ = (UniqueConstraint("sliced_file_id", "model_file_id", "target_kind", "target_ref"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     sliced_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"))
     model_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
+    # The part of the model it prints (v098): "file" (an STL, or a whole-file link made before v098) | "3mf_plate" (ref =
+    # plate number) | "3mf_object" (ref = object id); ref '' for "file". `target_label` is what the UI shows.
+    target_kind: Mapped[str] = mapped_column(String(20), default="file", server_default="file")
+    target_ref: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    target_label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[str] = mapped_column(String(40))
 
 

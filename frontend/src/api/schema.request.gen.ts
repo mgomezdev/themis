@@ -1689,7 +1689,8 @@ export interface paths {
         get: operations["get_links_api_v1_files__file_id__links_get"];
         /**
          * Set the library models a pre-sliced file prints
-         * @description Replace the whole set; an empty list unlinks every model.
+         * @description Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this
+         *     file prints (a whole-file 3MF link made before that was required is kept while sent back unchanged).
          */
         put: operations["put_links_api_v1_files__file_id__links_put"];
         post?: never;
@@ -6272,6 +6273,22 @@ export interface components {
             file_id: number;
             /** Filename */
             filename: string;
+            /**
+             * Target Kind
+             * @description file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id; null for a whole file
+             */
+            target_ref: string | null;
+            /**
+             * Target Label
+             * @description The part as shown: 'Plate 2' or the object's name; null for a whole file
+             */
+            target_label: string | null;
             /** Completed Jobs */
             completed_jobs: number;
         };
@@ -6283,11 +6300,33 @@ export interface components {
             filename: string;
             /** Reason */
             reason: string;
+            /**
+             * Needs Part
+             * @description A 3MF: linking it names the plate or object this file prints
+             */
+            needs_part: boolean;
+        };
+        /** FileLinkTargetIn */
+        FileLinkTargetIn: {
+            /** Model File Id */
+            model_file_id: number;
+            /**
+             * Target Kind
+             * @description file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)
+             * @default file
+             * @enum {string}
+             */
+            target_kind?: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id (GET /files/{id}/objects)
+             */
+            target_ref?: string | null;
         };
         /** FileLinksBody */
         FileLinksBody: {
-            /** Model File Ids */
-            model_file_ids: number[];
+            /** Links */
+            links: components["schemas"]["FileLinkTargetIn"][];
         };
         /**
          * FileLinksOut
@@ -15891,7 +15930,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a pre-sliced file, or a listed file is missing or not a model */
+            /** @description Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown */
             422: {
                 headers: {
                     [name: string]: unknown;

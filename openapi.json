@@ -4798,7 +4798,7 @@
           "files"
         ],
         "summary": "Set the library models a pre-sliced file prints",
-        "description": "Replace the whole set; an empty list unlinks every model.",
+        "description": "Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this\nfile prints (a whole-file 3MF link made before that was required is kept while sent back unchanged).",
         "operationId": "put_links_api_v1_files__file_id__links_put",
         "parameters": [
           {
@@ -4837,7 +4837,7 @@
             "description": "File not found"
           },
           "422": {
-            "description": "Not a pre-sliced file, or a listed file is missing or not a model"
+            "description": "Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown"
           }
         }
       }
@@ -18361,6 +18361,40 @@
             "type": "string",
             "title": "Filename"
           },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
+            "title": "Target Kind",
+            "description": "file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref",
+            "description": "Plate number or object id; null for a whole file"
+          },
+          "target_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Label",
+            "description": "The part as shown: 'Plate 2' or the object's name; null for a whole file"
+          },
           "completed_jobs": {
             "type": "integer",
             "title": "Completed Jobs"
@@ -18370,6 +18404,9 @@
         "required": [
           "file_id",
           "filename",
+          "target_kind",
+          "target_ref",
+          "target_label",
           "completed_jobs"
         ],
         "title": "FileLinkOut"
@@ -18387,29 +18424,73 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "needs_part": {
+            "type": "boolean",
+            "title": "Needs Part",
+            "description": "A 3MF: linking it names the plate or object this file prints"
           }
         },
         "type": "object",
         "required": [
           "file_id",
           "filename",
-          "reason"
+          "reason",
+          "needs_part"
         ],
         "title": "FileLinkSuggestionOut"
       },
-      "FileLinksBody": {
+      "FileLinkTargetIn": {
         "properties": {
-          "model_file_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Model File Ids"
+          "model_file_id": {
+            "type": "integer",
+            "title": "Model File Id"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
+            "title": "Target Kind",
+            "description": "file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)",
+            "default": "file"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref",
+            "description": "Plate number or object id (GET /files/{id}/objects)"
           }
         },
         "type": "object",
         "required": [
-          "model_file_ids"
+          "model_file_id"
+        ],
+        "title": "FileLinkTargetIn"
+      },
+      "FileLinksBody": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkTargetIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "links"
         ],
         "title": "FileLinksBody"
       },
