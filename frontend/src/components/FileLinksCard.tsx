@@ -63,7 +63,7 @@ export function FileLinksCard({ file }: { file: Pick<LibraryFile, 'id' | 'kind'>
 
   // The links as they stand, sent back whole with each change (a legacy whole-file 3MF link is kept only while re-sent as is).
   const current: FileLinkTarget[] = links.prints.map(p => ({
-    model_file_id: p.file_id, target_kind: p.target_kind as FileLinkTarget['target_kind'], target_ref: p.target_ref,
+    model_file_id: p.file_id, target_kind: p.target_kind, target_ref: p.target_ref,
   }));
   const wholeLinked = links.prints.filter(p => p.target_kind === 'file').map(p => p.file_id);
   const addable = models.filter(m => m.kind === '3mf' || !wholeLinked.includes(m.id));

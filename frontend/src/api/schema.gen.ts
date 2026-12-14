@@ -6238,8 +6238,9 @@ export interface components {
             /**
              * Target Kind
              * @description file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object
+             * @enum {string}
              */
-            target_kind: string;
+            target_kind: "file" | "3mf_plate" | "3mf_object";
             /**
              * Target Ref
              * @description Plate number or object id; null for a whole file

@@ -6,6 +6,8 @@ indexed by an older build may lack a plate's estimate keys), so a plate's keys b
 `GET /files/{id}/plates` uses `response_model_exclude_unset=True`."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, JsonValue
 
 from .common import ApiModel, JsonObject, Number
@@ -166,7 +168,7 @@ class EmbeddedSettingOut(ApiModel):
 class FileLinkOut(ApiModel):
     file_id: int
     filename: str
-    target_kind: str = Field(description="file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object")
+    target_kind: Literal["file", "3mf_plate", "3mf_object"] = Field(description="file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object")
     target_ref: str | None = Field(description="Plate number or object id; null for a whole file")
     target_label: str | None = Field(description="The part as shown: 'Plate 2' or the object's name; null for a whole file")
     completed_jobs: int

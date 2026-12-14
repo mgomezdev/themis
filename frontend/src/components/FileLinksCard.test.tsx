@@ -178,4 +178,23 @@ describe('FileLinksCard', () => {
     render(<FileLinksCard file={{ id: id(4), kind: '3mf' }} />);
     expect(await screen.findByText('kit.gcode · Gear')).toBeTruthy();
   });
+
+  it('unlinks one part of a 3MF and keeps its other part', async () => {
+    const puts: { links: T[] }[] = [];
+    stubFetch({
+      'GET /api/v1/files/7/links': links([
+        { file_id: 4, filename: 'Kit.3mf', target_kind: '3mf_plate', target_ref: '2', target_label: 'Plate 2' },
+        { file_id: 4, filename: 'Kit.3mf', target_kind: '3mf_object', target_ref: '8', target_label: 'Gear' }]),
+      'GET /api/v1/files/7/link-suggestions': [],
+      'GET /api/v1/files?kind=models': [],
+      'PUT /api/v1/files/7/links': ({ body }: { body: { links: T[] } }) => { puts.push(body); return echo(body); },
+    });
+    render(<FileLinksCard file={GCODE} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink Kit.3mf · Plate 2' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlink Kit.3mf · Plate 2' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Unlink Kit.3mf · Gear' })).toBeTruthy();
+    expect(puts).toEqual([{ links: [{ model_file_id: 4, target_kind: '3mf_object', target_ref: '8' }] }]);
+  });
 });

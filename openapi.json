@@ -18252,6 +18252,11 @@
           },
           "target_kind": {
             "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
             "title": "Target Kind",
             "description": "file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object"
           },

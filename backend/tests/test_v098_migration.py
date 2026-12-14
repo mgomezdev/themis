@@ -49,3 +49,12 @@ async def test_down_keeps_one_whole_file_link_per_pair_and_up_round_trips(conn):
     await v098.up(conn)
     kinds = (await conn.execute(text("SELECT target_kind FROM file_links"))).scalars().all()
     assert kinds == ["file", "file"]
+
+
+async def test_the_rebuilt_table_still_cascades_when_a_file_is_deleted(conn):
+    await v098.up(conn)
+    await conn.execute(text("PRAGMA foreign_keys=ON"))
+    await conn.execute(text("DELETE FROM uploaded_files WHERE id = 2"))
+    assert (await conn.execute(text("SELECT model_file_id FROM file_links"))).scalars().all() == [3]
+    await conn.execute(text("DELETE FROM uploaded_files WHERE id = 1"))
+    assert (await conn.execute(text("SELECT COUNT(*) FROM file_links"))).scalar_one() == 0
