@@ -35,13 +35,15 @@ async def test_backup_redacts_credentials_by_default(client):
     assert cfg["serial_number"] == "SN12345"
 
 
-async def test_backup_include_credentials_true_keeps_them(client):
+async def test_backup_never_includes_credentials_even_when_asked(client):
+    """A backup never holds a credential in plain text: the old `include_credentials=true` is ignored."""
     await _create_bambu_printer(client, access_code="87654321")
     resp = await client.get("/api/v1/settings/fleet-backup", params={"include_credentials": "true"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["credentials_redacted"] is False
-    assert data["printers"][0]["connection_config"]["access_code"] == "87654321"
+    assert data["credentials_redacted"] is True
+    assert data["printers"][0]["connection_config"]["access_code"] == ""
+    assert "87654321" not in resp.text
 
 
 async def test_import_of_redacted_backup_warns_about_missing_credentials(client):

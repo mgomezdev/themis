@@ -385,17 +385,14 @@ def _redact_connection_config(printer_type: str, cfg: dict) -> dict:
     dependencies=[Depends(require_scope("settings:read"))],
 )
 async def fleet_backup(
-    include_credentials: bool = False,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """Export all printer configs as a downloadable JSON file.
 
-    By default, credential fields in each printer's `connection_config` (access codes,
-    API keys — whatever that printer's client marks as `field_type: "password"`) are
-    blanked out. The file is a plaintext download that ends up in ~/Downloads and
-    whatever syncs it; printer LAN credentials shouldn't ride along by default. Pass
-    `include_credentials=true` to export them anyway (e.g. for a personal encrypted
-    backup you control end to end).
+    Credential fields in each printer's `connection_config` (access codes, API keys —
+    whatever that printer's client marks as `field_type: "password"`) are always blanked
+    out: the file is a plaintext download that ends up in ~/Downloads and whatever syncs
+    it, and a backup never holds a credential in plain text.
 
     The response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`
     so browsers will prompt to save it. Import with `POST /settings/fleet-import`."""
@@ -417,7 +414,7 @@ async def fleet_backup(
     data = {
         "themis_backup_version": _BACKUP_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "credentials_redacted": not include_credentials,
+        "credentials_redacted": True,
         "printers": [
             {
                 "name": p.name,
@@ -425,10 +422,7 @@ async def fleet_backup(
                 "plugin_id": p.plugin_id,
                 "manufacturer_id": p.manufacturer_id,
                 "model_id": p.model_id,
-                "connection_config": (
-                    (p.connection_config or {}) if include_credentials
-                    else _redact_connection_config(p.printer_type, p.connection_config or {})
-                ),
+                "connection_config": _redact_connection_config(p.printer_type, p.connection_config or {}),
                 "orca_printer_profiles": p.orca_printer_profiles or [],
                 "machine_profile_override": p.machine_profile_override,
                 "preferred_slicer_plugin_id": p.preferred_slicer_plugin_id,
@@ -483,9 +477,9 @@ async def fleet_import(
 ) -> FleetImportReport:
     """Import printer configs from a backup file. Profile resolution failures are non-fatal.
 
-    Backups exported without `include_credentials=true` (the default) have blank
-    credential fields — imported printers will need those re-entered before they can
-    connect; the report's `warnings` flags which ones.
+    Backups have blank credential fields — imported printers will need those re-entered
+    before they can connect; the report's `warnings` flags which ones. (A file from an
+    older Themis that still carries credentials imports them.)
 
     Returns a report with counts of imported and skipped printers plus any warnings
     about unrecognised OrcaSlicer profile names."""

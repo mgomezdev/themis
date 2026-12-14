@@ -258,7 +258,7 @@ job: the slots it prints from),
 One row per mark-done: printer, item, done_at, note, and the printer's print hours / job count then. `printer_maintenance_state.snoozed_until` (v092) lifts a maintenance hold until that time.
 
 ### backup_config  (v095 — BIZ-415)
-Singleton id=1: scheduled full backups on/off, interval, archives to keep, folder (NULL = `<data>/backups`), include library files, include credentials, last run time / error. Read by `services/backup_schedule.py`.
+Singleton id=1: scheduled full backups on/off, interval, archives to keep, folder (NULL = `<data>/backups`), include library files, last run time (v097 dropped `include_credentials`: backups never hold credentials) / error. Read by `services/backup_schedule.py`.
 
 ### sliced_versions  (v033 — slicing cache, BIZ-189)
 `nozzle_sizes_mm: JSON?` (v082) records the ordered per-tool sizes used to create the artifact. NULL means legacy/unknown, not a guessed model default. Explicit selection and claim reject unknown or mismatched vectors; source models must be resliced. Fleet backup/import preserves `printers.topology_config` while reacquiring current topology after restore.

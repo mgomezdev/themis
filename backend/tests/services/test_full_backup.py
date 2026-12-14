@@ -123,11 +123,9 @@ async def test_a_seeded_install_round_trips_without_credentials(tmp_path, sessio
         assert secret not in raw_db and secret not in raw              # nowhere in the archive
 
 
-async def test_credentials_go_in_when_asked(tmp_path, session_factory, install):
-    await _seed(session_factory)
-    *_, db = await _round_trip(tmp_path, session_factory, install, full_backup.BackupOptions(include_credentials=True))
-    assert json.loads(_rows(db, "SELECT connection_config FROM printers")[0][0])["access_code"] == "12345678"
-    assert _rows(db, "SELECT api_key FROM spoolman_config") == [("spool-key",)]
+def test_no_option_puts_credentials_in_a_backup():
+    """Credentials never go into a backup in plain text: there is no option to ask for them."""
+    assert set(full_backup.BackupOptions.__dataclass_fields__) == {"include_library", "max_file_mb"}
 
 
 async def test_library_files_can_be_left_out_whole_or_over_a_size(tmp_path, session_factory, install):

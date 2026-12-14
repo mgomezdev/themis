@@ -11,9 +11,10 @@ One zip archive:
 
 Library files (`library/`, and the data directory's `uploads` and `gcode`) can be left out, or only the large ones.
 
-Credentials follow the fleet backup's `include_credentials` choice: left out by default (printer password fields, plugin
-secrets, provider API keys, webhook secrets, the e-mail password) — the archive is then safe to store anywhere, and each
-secret is re-entered after a restore. Password and API-key hashes stay: they let nobody in, and sign-in keeps working.
+Credentials are always left out (printer password fields, plugin secrets, provider API keys, webhook secrets, the e-mail
+password): a backup never holds a credential in plain text, so the archive is safe to store anywhere, and each secret is
+re-entered after a restore. Password and API-key hashes stay: they let nobody in, and sign-in keeps working. A manifest's
+`include_credentials` is always false for an archive made now; it is kept so an older archive that held them says so.
 
 Restore is two-step, so a running Themis never has its database swapped under it:
 
@@ -62,7 +63,6 @@ class BackupError(ValueError):
 @dataclass(frozen=True)
 class BackupOptions:
     include_library: bool = True
-    include_credentials: bool = False
     max_file_mb: int = 0                     # library files larger than this are left out (0 = keep all)
 
 
@@ -129,15 +129,14 @@ def scrub_credentials(conn: sqlite3.Connection) -> None:
 # --- create -----------------------------------------------------------------------------------------------------------------
 
 
-def _copy_database(db_path: Path, dest: Path, include_credentials: bool) -> None:
+def _copy_database(db_path: Path, dest: Path) -> None:
     src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         dst = sqlite3.connect(dest)
         try:
             src.backup(dst)
             dst.execute("PRAGMA journal_mode=DELETE")       # a single self-contained file in the archive
-            if not include_credentials:
-                scrub_credentials(dst)
+            scrub_credentials(dst)                          # never a credential in plain text
             dst.execute("VACUUM")                           # scrubbed values leave no trace in free pages
         finally:
             dst.close()
@@ -163,13 +162,12 @@ def _walk(root: Path) -> Iterator[Path]:
 def create_archive(dest: Path, opts: BackupOptions, *, db_path: Path, data_dir: Path, library_dir: Path) -> Manifest:
     """Write a full backup to `dest` (written to a temp name, then renamed: a half-written archive is never left as `dest`)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    manifest = Manifest(FORMAT, schema_version(), _now().isoformat(), opts.include_library, opts.include_credentials,
-                        opts.max_file_mb)
+    manifest = Manifest(FORMAT, schema_version(), _now().isoformat(), opts.include_library, False, opts.max_file_mb)
     limit = opts.max_file_mb * 1024 * 1024
     library_inside = _inside(library_dir, data_dir)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".backup-") as tmp:
         db_copy = Path(tmp) / DB_NAME
-        _copy_database(db_path, db_copy, opts.include_credentials)
+        _copy_database(db_path, db_copy)
         partial = Path(tmp) / "archive.zip"
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             z.write(db_copy, f"db/{DB_NAME}")

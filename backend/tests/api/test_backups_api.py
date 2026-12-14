@@ -37,6 +37,9 @@ async def admin(client, session_factory):
 
 async def test_download_and_restore_refuse_a_plain_api_key(client, dirs):
     assert (await client.get("/api/v1/backups/archive")).status_code == 403
+    assert (await client.put("/api/v1/backups/config", json={"enabled": True})).status_code == 403
+    assert (await client.post("/api/v1/backups/run")).status_code == 403
+    assert (await client.get("/api/v1/backups")).json()["enabled"] is False      # the refused change wasn't made
     assert (await client.post("/api/v1/backups/restore", files={"file": ("b.zip", b"x", "application/zip")})).status_code == 403
 
 
@@ -63,16 +66,18 @@ async def test_a_bad_archive_is_refused(admin, dirs):
     assert r.status_code == 422 and "Not a Themis backup" in r.json()["detail"]
 
 
-async def test_schedule_settings_and_run_now(client, dirs):
+async def test_schedule_settings_and_run_now(admin, client, dirs):
     data, _ = dirs
     body = (await client.get("/api/v1/backups")).json()
     assert (body["enabled"], body["interval_hours"], body["keep"], body["folder"], body["backups"]) == (False, 24, 7, None, [])
     assert body["effective_folder"] == str(data / "backups")
-    r = await client.put("/api/v1/backups/config", json={"enabled": True, "keep": 3, "include_library": False})
+    r = await admin.put("/api/v1/backups/config", json={"enabled": True, "keep": 3, "include_library": False,
+                                                        "include_credentials": True})
     assert r.status_code == 200 and (r.json()["enabled"], r.json()["keep"], r.json()["include_library"]) == (True, 3, False)
-    assert (await client.put("/api/v1/backups/config", json={"folder": "relative/dir"})).status_code == 422
-    r = await client.post("/api/v1/backups/run")
+    assert "include_credentials" not in r.json()                        # no setting puts credentials in a backup
+    assert (await admin.put("/api/v1/backups/config", json={"folder": "relative/dir"})).status_code == 422
+    r = await admin.post("/api/v1/backups/run")
     assert r.status_code == 200, r.text
-    assert r.json()["include_library"] is False
+    assert r.json()["include_library"] is False and r.json()["include_credentials"] is False
     body = (await client.get("/api/v1/backups")).json()
     assert len(body["backups"]) == 1 and body["last_run_at"] and body["last_error"] is None

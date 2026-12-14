@@ -28,7 +28,6 @@ class BackupConfigOut(ApiModel):
     folder: str | None               # None = <data dir>/backups
     effective_folder: str
     include_library: bool
-    include_credentials: bool
     max_file_mb: int
     last_run_at: str | None
     last_error: str | None

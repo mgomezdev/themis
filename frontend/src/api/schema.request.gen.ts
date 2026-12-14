@@ -3585,12 +3585,10 @@ export interface paths {
          * Download fleet backup
          * @description Export all printer configs as a downloadable JSON file.
          *
-         *     By default, credential fields in each printer's `connection_config` (access codes,
-         *     API keys — whatever that printer's client marks as `field_type: "password"`) are
-         *     blanked out. The file is a plaintext download that ends up in ~/Downloads and
-         *     whatever syncs it; printer LAN credentials shouldn't ride along by default. Pass
-         *     `include_credentials=true` to export them anyway (e.g. for a personal encrypted
-         *     backup you control end to end).
+         *     Credential fields in each printer's `connection_config` (access codes, API keys —
+         *     whatever that printer's client marks as `field_type: "password"`) are always blanked
+         *     out: the file is a plaintext download that ends up in ~/Downloads and whatever syncs
+         *     it, and a backup never holds a credential in plain text.
          *
          *     The response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`
          *     so browsers will prompt to save it. Import with `POST /settings/fleet-import`.
@@ -3617,9 +3615,9 @@ export interface paths {
          * Import fleet backup
          * @description Import printer configs from a backup file. Profile resolution failures are non-fatal.
          *
-         *     Backups exported without `include_credentials=true` (the default) have blank
-         *     credential fields — imported printers will need those re-entered before they can
-         *     connect; the report's `warnings` flags which ones.
+         *     Backups have blank credential fields — imported printers will need those re-entered
+         *     before they can connect; the report's `warnings` flags which ones. (A file from an
+         *     older Themis that still carries credentials imports them.)
          *
          *     Returns a report with counts of imported and skipped printers plus any warnings
          *     about unrecognised OrcaSlicer profile names.
@@ -3659,6 +3657,7 @@ export interface paths {
         /**
          * Update scheduled backups
          * @description Omitted fields are left unchanged. A folder must be an absolute path; "" goes back to `<data dir>/backups`.
+         *     Signed-in admin only.
          */
         put: operations["update_backup_config_api_v1_backups_config_put"];
         post?: never;
@@ -3680,6 +3679,7 @@ export interface paths {
         /**
          * Run a scheduled-style backup now
          * @description A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.
+         *     Signed-in admin only.
          */
         post: operations["run_backup_now_api_v1_backups_run_post"];
         delete?: never;
@@ -3698,8 +3698,8 @@ export interface paths {
         /**
          * Download a full backup
          * @description The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library
-         *     files, leaving out any over `max_file_mb` (0 = none). Credentials are left out unless `include_credentials=true`, as with
-         *     the fleet backup. Signed-in admin only.
+         *     files, leaving out any over `max_file_mb` (0 = none). Credentials are always left out: a backup never holds one in plain
+         *     text. Signed-in admin only.
          */
         get: operations["download_backup_api_v1_backups_archive_get"];
         put?: never;
@@ -5174,8 +5174,6 @@ export interface components {
             folder?: string | null;
             /** Include Library */
             include_library?: boolean | null;
-            /** Include Credentials */
-            include_credentials?: boolean | null;
             /** Max File Mb */
             max_file_mb?: number | null;
         };
@@ -5193,8 +5191,6 @@ export interface components {
             effective_folder: string;
             /** Include Library */
             include_library: boolean;
-            /** Include Credentials */
-            include_credentials: boolean;
             /** Max File Mb */
             max_file_mb: number;
             /** Last Run At */
@@ -5244,8 +5240,6 @@ export interface components {
             effective_folder: string;
             /** Include Library */
             include_library: boolean;
-            /** Include Credentials */
-            include_credentials: boolean;
             /** Max File Mb */
             max_file_mb: number;
             /** Last Run At */
@@ -19888,9 +19882,7 @@ export interface operations {
     };
     fleet_backup_api_v1_settings_fleet_backup_get: {
         parameters: {
-            query?: {
-                include_credentials?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -19904,15 +19896,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -20034,7 +20017,6 @@ export interface operations {
         parameters: {
             query?: {
                 include_library?: boolean;
-                include_credentials?: boolean;
                 max_file_mb?: number;
             };
             header?: never;

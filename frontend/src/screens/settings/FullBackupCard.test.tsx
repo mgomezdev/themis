@@ -5,7 +5,7 @@ import { jsonBodyOf } from '../../test/requestBody';
 
 const BASE: Record<string, unknown> = {
   enabled: false, interval_hours: 24, keep: 7, folder: null, effective_folder: '/data/backups', include_library: true,
-  include_credentials: false, max_file_mb: 0, last_run_at: null, last_error: null, backups: [], pending_restore: null,
+  max_file_mb: 0, last_run_at: null, last_error: null, backups: [], pending_restore: null,
 };
 
 function stub(state: Record<string, unknown> = {}) {
@@ -57,13 +57,14 @@ describe('FullBackupCard (BIZ-415)', () => {
   });
 
   it('downloads with the chosen options', async () => {
-    const calls = stub({ include_library: false, include_credentials: true });
+    const calls = stub({ include_library: false });
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
     render(<FullBackupCard />);
     fireEvent.click(await screen.findByRole('button', { name: 'Download full backup' }));
     await waitFor(() => expect(calls.some(([u]) => u.startsWith('/api/v1/backups/archive?'))).toBe(true));
     const url = calls.find(([u]) => u.startsWith('/api/v1/backups/archive?'))![0];
     expect(url).toContain('include_library=false');
-    expect(url).toContain('include_credentials=true');
+    expect(url).not.toContain('include_credentials');
+    expect(screen.queryByLabelText('Include credentials')).toBeNull();
   });
 });

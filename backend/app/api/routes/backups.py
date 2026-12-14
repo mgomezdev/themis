@@ -42,7 +42,7 @@ async def _db_path(session: AsyncSession) -> Path:
 def _config_dict(cfg: BackupConfig) -> dict:
     return {"enabled": cfg.enabled, "interval_hours": cfg.interval_hours, "keep": cfg.keep, "folder": cfg.folder,
             "effective_folder": str(backup_schedule.folder_of(cfg, data_dir())), "include_library": cfg.include_library,
-            "include_credentials": cfg.include_credentials, "max_file_mb": cfg.max_file_mb, "last_run_at": cfg.last_run_at,
+            "max_file_mb": cfg.max_file_mb, "last_run_at": cfg.last_run_at,
             "last_error": cfg.last_error}
 
 
@@ -67,16 +67,16 @@ class BackupConfigIn(BaseModel):
     keep: int | None = Field(default=None, ge=1, le=1000)
     folder: str | None = Field(default=None, max_length=1024)       # "" = the default folder
     include_library: bool | None = None
-    include_credentials: bool | None = None
     max_file_mb: int | None = Field(default=None, ge=0, le=1_000_000)
 
 
-@router.put("/config", summary="Update scheduled backups", response_model=BackupConfigOut,
-            dependencies=[Depends(require_scope("settings:write"))])
-async def update_backup_config(body: BackupConfigIn, session: AsyncSession = Depends(get_session)) -> dict:
-    """Omitted fields are left unchanged. A folder must be an absolute path; "" goes back to `<data dir>/backups`."""
+@router.put("/config", summary="Update scheduled backups", response_model=BackupConfigOut)
+async def update_backup_config(body: BackupConfigIn, _key: ApiKey | None = _admin,
+                               session: AsyncSession = Depends(get_session)) -> dict:
+    """Omitted fields are left unchanged. A folder must be an absolute path; "" goes back to `<data dir>/backups`.
+    Signed-in admin only."""
     cfg = await backup_schedule.config(session)
-    for name in ("enabled", "interval_hours", "keep", "include_library", "include_credentials", "max_file_mb"):
+    for name in ("enabled", "interval_hours", "keep", "include_library", "max_file_mb"):
         value = getattr(body, name)
         if value is not None:
             setattr(cfg, name, value)
@@ -89,10 +89,10 @@ async def update_backup_config(body: BackupConfigIn, session: AsyncSession = Dep
     return _config_dict(cfg)
 
 
-@router.post("/run", summary="Run a scheduled-style backup now", response_model=BackupManifestOut,
-             dependencies=[Depends(require_scope("settings:write"))])
-async def run_backup_now(session: AsyncSession = Depends(get_session)) -> dict:
-    """A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted."""
+@router.post("/run", summary="Run a scheduled-style backup now", response_model=BackupManifestOut)
+async def run_backup_now(_key: ApiKey | None = _admin, session: AsyncSession = Depends(get_session)) -> dict:
+    """A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.
+    Signed-in admin only."""
     db_path = await _db_path(session)
     factory = async_sessionmaker(session.bind, class_=AsyncSession, expire_on_commit=False)
     try:
@@ -104,18 +104,18 @@ async def run_backup_now(session: AsyncSession = Depends(get_session)) -> dict:
 
 @router.get("/archive", summary="Download a full backup", response_class=FileResponse,
             responses={200: {"content": {"application/zip": {}}, "description": "The backup archive"}})
-async def download_backup(include_library: bool = True, include_credentials: bool = False,
+async def download_backup(include_library: bool = True,
                           max_file_mb: int = Query(0, ge=0, le=1_000_000), _key: ApiKey | None = _admin,
                           session: AsyncSession = Depends(get_session)) -> FileResponse:
     """The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library
-    files, leaving out any over `max_file_mb` (0 = none). Credentials are left out unless `include_credentials=true`, as with
-    the fleet backup. Signed-in admin only."""
+    files, leaving out any over `max_file_mb` (0 = none). Credentials are always left out: a backup never holds one in plain
+    text. Signed-in admin only."""
     db_path = await _db_path(session)
     tmp = Path(tempfile.mkdtemp(prefix="themis-backup-"))
     name = full_backup.archive_name()
     try:
         await asyncio.to_thread(full_backup.create_archive, tmp / name,
-                                full_backup.BackupOptions(include_library, include_credentials, max_file_mb),
+                                full_backup.BackupOptions(include_library, max_file_mb),
                                 db_path=db_path, data_dir=data_dir(), library_dir=library_dir())
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)

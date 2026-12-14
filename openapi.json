@@ -10470,36 +10470,14 @@
           "settings"
         ],
         "summary": "Download fleet backup",
-        "description": "Export all printer configs as a downloadable JSON file.\n\nBy default, credential fields in each printer's `connection_config` (access codes,\nAPI keys \u2014 whatever that printer's client marks as `field_type: \"password\"`) are\nblanked out. The file is a plaintext download that ends up in ~/Downloads and\nwhatever syncs it; printer LAN credentials shouldn't ride along by default. Pass\n`include_credentials=true` to export them anyway (e.g. for a personal encrypted\nbackup you control end to end).\n\nThe response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`\nso browsers will prompt to save it. Import with `POST /settings/fleet-import`.",
+        "description": "Export all printer configs as a downloadable JSON file.\n\nCredential fields in each printer's `connection_config` (access codes, API keys \u2014\nwhatever that printer's client marks as `field_type: \"password\"`) are always blanked\nout: the file is a plaintext download that ends up in ~/Downloads and whatever syncs\nit, and a backup never holds a credential in plain text.\n\nThe response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`\nso browsers will prompt to save it. Import with `POST /settings/fleet-import`.",
         "operationId": "fleet_backup_api_v1_settings_fleet_backup_get",
-        "parameters": [
-          {
-            "name": "include_credentials",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Include Credentials"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
               }
             }
           }
@@ -10512,7 +10490,7 @@
           "settings"
         ],
         "summary": "Import fleet backup",
-        "description": "Import printer configs from a backup file. Profile resolution failures are non-fatal.\n\nBackups exported without `include_credentials=true` (the default) have blank\ncredential fields \u2014 imported printers will need those re-entered before they can\nconnect; the report's `warnings` flags which ones.\n\nReturns a report with counts of imported and skipped printers plus any warnings\nabout unrecognised OrcaSlicer profile names.",
+        "description": "Import printer configs from a backup file. Profile resolution failures are non-fatal.\n\nBackups have blank credential fields \u2014 imported printers will need those re-entered\nbefore they can connect; the report's `warnings` flags which ones. (A file from an\nolder Themis that still carries credentials imports them.)\n\nReturns a report with counts of imported and skipped printers plus any warnings\nabout unrecognised OrcaSlicer profile names.",
         "operationId": "fleet_import_api_v1_settings_fleet_import_post",
         "requestBody": {
           "content": {
@@ -10578,7 +10556,7 @@
           "backups"
         ],
         "summary": "Update scheduled backups",
-        "description": "Omitted fields are left unchanged. A folder must be an absolute path; \"\" goes back to `<data dir>/backups`.",
+        "description": "Omitted fields are left unchanged. A folder must be an absolute path; \"\" goes back to `<data dir>/backups`.\nSigned-in admin only.",
         "operationId": "update_backup_config_api_v1_backups_config_put",
         "requestBody": {
           "content": {
@@ -10620,7 +10598,7 @@
           "backups"
         ],
         "summary": "Run a scheduled-style backup now",
-        "description": "A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.",
+        "description": "A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.\nSigned-in admin only.",
         "operationId": "run_backup_now_api_v1_backups_run_post",
         "responses": {
           "200": {
@@ -10642,7 +10620,7 @@
           "backups"
         ],
         "summary": "Download a full backup",
-        "description": "The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library\nfiles, leaving out any over `max_file_mb` (0 = none). Credentials are left out unless `include_credentials=true`, as with\nthe fleet backup. Signed-in admin only.",
+        "description": "The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library\nfiles, leaving out any over `max_file_mb` (0 = none). Credentials are always left out: a backup never holds one in plain\ntext. Signed-in admin only.",
         "operationId": "download_backup_api_v1_backups_archive_get",
         "parameters": [
           {
@@ -10653,16 +10631,6 @@
               "type": "boolean",
               "default": true,
               "title": "Include Library"
-            }
-          },
-          {
-            "name": "include_credentials",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Include Credentials"
             }
           },
           {
@@ -14902,17 +14870,6 @@
             ],
             "title": "Include Library"
           },
-          "include_credentials": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Include Credentials"
-          },
           "max_file_mb": {
             "anyOf": [
               {
@@ -14963,10 +14920,6 @@
             "type": "boolean",
             "title": "Include Library"
           },
-          "include_credentials": {
-            "type": "boolean",
-            "title": "Include Credentials"
-          },
           "max_file_mb": {
             "type": "integer",
             "title": "Max File Mb"
@@ -15002,7 +14955,6 @@
           "folder",
           "effective_folder",
           "include_library",
-          "include_credentials",
           "max_file_mb",
           "last_run_at",
           "last_error"
@@ -15116,10 +15068,6 @@
             "type": "boolean",
             "title": "Include Library"
           },
-          "include_credentials": {
-            "type": "boolean",
-            "title": "Include Credentials"
-          },
           "max_file_mb": {
             "type": "integer",
             "title": "Max File Mb"
@@ -15172,7 +15120,6 @@
           "folder",
           "effective_folder",
           "include_library",
-          "include_credentials",
           "max_file_mb",
           "last_run_at",
           "last_error",
