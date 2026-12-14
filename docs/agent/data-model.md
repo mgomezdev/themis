@@ -28,6 +28,7 @@ sliced_versions     (file_id CASCADE → uploaded_files, source_file_id SET NULL
 plugin_configs      (plugin_id PK; enabled, settings, secrets, state JSON; v034)   — no FKs
 printer_models      (id UUID PK; unique (plugin_id, manufacturer_id, model_id); v043 — see its own section)
 file_machine_eligibility (file_id CASCADE → uploaded_files, model_uuid → printer_models; unique pair; v044 — see its own section)
+file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; unique pair; v091 — BIZ-392: a person's link from a pre-sliced file to a model it prints, not a slice-cache row)
 capability_selections (capability PK → plugin_id NULL, explicit; v040, replaced extension_slots)
 plugin_schema_versions (plugin_id, version PK; plugin-owned migrations; v034)
 inventory_config    (id=1 singleton; deduct_on_complete, low_stock_default_g, low_stock_overrides, low_stock_alerted; v035)
@@ -38,11 +39,14 @@ webhook_config      (singleton id=1: url?, secret?, events: JSON[str])
 notification_config (singleton id=1: ntfy/discord/email — see its own section below)
 projects            ← project_items.project_id, project_links.project_id, project_parts.project_id,
                        jobs.project_id
-project_items       ← job_item_failures.project_item_id
+project_items       ← job_item_failures.project_item_id; group_id (plain int → project_groups.id, no FK; v059); v061 kind (stl | 3mf_object | 3mf_plate | gcode), source_ref (object id / plate), pack_rule (split | together | solo | locked), source_hash (BIZ-356)
+part_sizes          (part_key PK = content hash:kind:source_ref; size_x/y/z_mm; v064, BIZ-363 Review fit check) + printers.bed_z_mm (null = machine profile height)
+part_waivers        (printer_id CASCADE; unique (printer_id, part_key); part_key = file content hash:kind:source_ref — the part, across projects; v062, BIZ-365) + printers.waiver_flag_at / waiver_stop_at (0 = use the fleet's: queue_config.waiver_flag_at / waiver_stop_at, v073, 0 = off); queue_config.plate_clear_complete (`assume_good` | `ask`) / plate_clear_failed (`assume_failed` | `ask`) / pause_after_failed_prints (3; 0 = off) and printers.queue_paused_reason (v074); jobs.outcome = `reviewed` | `assumed_good` | `assumed_failed` | null (awaiting results); queue_config.default_group_strategy (v073, `pool` | `fixed`, default `pool`): the strategy a NEW print group gets (`project_groups.default_strategy`; a slicer-import group is always `fixed`) / test_print_job_id / test_print_waiver_id, queue_config.waive_after
+project_groups      (project_id CASCADE; one is_default per project; v059) ← project_group_targets (group_id CASCADE; unique (group_id, target_key)); v063 max_parts (pool plate cap), queue_position (pool place in the queue, set at generate) + jobs.pool_group_id (plain int, no FK: the pool a plate was packed from; BIZ-362 — pool remaining = qty − parts on its non-cancelled jobs + failures resolved requeued/reprinted)
 project_links       (junction-free child: project_id CASCADE, url, label?, sort_order, created_at)
 project_parts       (junction-free child: project_id CASCADE, name, quantity, allocated, sort_order,
                        created_at — non-3D-printed hardware for the assembly, e.g. magnets/screws)
-job_item_failures
+job_item_failures   (+ v060: printer_id plain int, created_at, resolution printed|requeued|held|reprinted|dropped|moved = the project failure log, BIZ-364; v087 moved_to_project_id plain int (BIZ-353); project_items.quantity_held; queue_config.part_retry_limit default 2; + v083 requeue_pending = failed qty committed with the results but not yet repacked — each pack decrements it in the transaction that queues its jobs; a retry of the report or the startup sweep `print_results.resume_pending` finishes it, GH #227)
 maintenance_items       ← maintenance_triggers.maintenance_item_id, printer_maintenance_state.maintenance_item_id
 maintenance_triggers    (child: maintenance_item_id CASCADE, trigger_type, amount, unit)
 printer_maintenance_state (child: printer_id CASCADE, maintenance_item_id CASCADE, UNIQUE(printer_id, maintenance_item_id))
@@ -67,25 +71,36 @@ carries), `is_default`. Unique `(model, provider, diameter, flow)`; a partial un
 moves the default atomically; the first mapping of a pair is the default; the default cannot be unset or deleted while other variants exist; a variant a printer
 uses cannot be deleted). Hardened nozzles do not change the machine preset (filament gating only) so they are not part of the variant.
 **Resolution** (`services/slicer_profiles.py`): `Printer.machine_profile_override` if set, else the model's row for the provider that will slice the printer
-(`preferred_slicer_plugin_id` or the capability default) and the printer's `nozzle_variant` (NULL = the default row). No row => no machine profile: the provider is
+(`preferred_slicer_plugin_id`, then the model's `default_slicer_plugin_id`, then the brand preference, the format-pair default, and the capability default) and the printer's
+`nozzle_variant` (NULL uses that slicer's default row). No row => no machine profile: the provider is
 **ineligible** for that printer (`preference_ineligible` / `default_ineligible`, block reason `no machine profile for <model> <variant>`), a hard block the user fixes
 under Settings → Printer models. The slice-cache key already hashes `machine_preset`, so a 0.4 and a 0.6 printer never share a slice. v052 backfills from the
 printers' distinct `(model, profile)` pairs (most common = default; a differing profile becomes a variant when its name says the nozzle, else stays the raw override;
 printers without a model keep the override; the provider is the printer's preferred slicer, else `laminus`) and re-keys `job_model_targets`; its `down()` restores the
 per-printer profiles. Written by `/printer-models/{uuid}/slicer-profiles` and fleet import.
 
+### Print conversion preferences
+
+`print_conversion_defaults` stores the chosen plugin for each model input and printable output pair.
+`brand_conversion_preferences` stores the preferred plugin by manufacturer ID. Configure both under Settings → Capabilities.
+
 ### printer_models (BIZ-262)
 Core-owned registry: `id` (UUID4 string, **never changes**), `plugin_id, manufacturer_id, model_id` (the supplying plugin's own key, unique
 together), `manufacturer_name, display_name, bed_x_mm, bed_y_mm, toolheads` (refreshed from the manifest on every sync), `enabled` (the
 user's subset for setup/eligibility pickers; default true, preserved across upgrades), `declared` (False once no registered plugin
 declares the key). Rows are never deleted or re-keyed; dormancy (`plugin_removed|plugin_disabled|model_removed`) is computed, not stored.
+`default_slicer_plugin_id` (v079) selects the model's slicing provider. Set it in Settings → Printer models after mapping at least one profile
+for that slicer. A null value follows the capability default. Fleet backups preserve the model's provider and each printer's preference.
 `printers.model_uuid` points at the row (v043 backfilled from the v042 triple; set on create/identity change). Synced by
 `services/printer_model_registry.sync_registry` at startup, on `GET /printer-models`, `GET /printers/types`, printer create and discover.
 
 ### printers
 `id, name, printer_type` (legacy key, kept: `bambu`|`elegoo_centauri`|`snapmaker_extended`|`mock` for old rows/backups; new identity-based rows store the plugin id), `plugin_id, manufacturer_id, model_id: str?` (v042 — which plugin serves the printer and which of its declared models it is; all three set on every row after v042; create/patch validate them against the plugin manifests; a disabled/removed plugin makes the printer *dormant*, never deletes it), `connection_config: JSON`,
-`preferred_slicer_plugin_id: str?` (v050, BIZ-291) — the `gcode.produce` plugin this printer slices with; null = the capability default. Not a FK: a plugin can go dormant and the printer keeps naming it, so its jobs block (`preference_dormant`) instead of using another slicer. Set via `PATCH /printers/{id}` (422 unless the id provides `gcode.produce`; null/`""` clears). Part of every slice-cache key via the provider id.
+`default_process_profile: str?`, `single_colour_only: bool` (v057, BIZ-358) — the process preset a "Printer default" config slices with (PATCH validates it against the machine profile's compatible presets; null clears), and a flag that keeps multicolour configs (filament_map of 2+) off the printer via `filament_matching.evaluate_for_printer` (skip, never block; the unmatched sweep blocks if no printer can take it).
+`slice_overrides: JSON?` (v072) — this printer's slicer setting overrides `{curated key: value}` (e.g. `{"brim_type": "outer_only"}`); lowest precedence: the 3MF's own preset changes and the job's overrides win (sent as `SliceRequest.printer_overrides`); API always returns `{}` for none; `PATCH` replaces the whole dict, non-curated/blank keys dropped.
+`preferred_slicer_plugin_id: str?` (v050, BIZ-291) — the `gcode.produce` plugin this printer slices with. Null inherits the model or capability default. A dormant selection stays stored and blocks its jobs (`preference_dormant`). Set via `PATCH /printers/{id}` (422 unless the id provides `gcode.produce`). The resolved provider ID is part of every slice-cache key.
 `awaiting_plate_clear: bool`, `orca_printer_profiles: JSON[str]`, `machine_profile_override: str?` (v052, BIZ-294 — the old `current_orca_printer_profile`, no longer the make/model key: an advanced raw slicer machine profile that **wins** over the model mapping, for custom presets and printers with no registered model; normally NULL), `nozzle_variant: JSON?` (v052 — `{diameter_mm, flow: standard|high_flow}`, NULL = the model's default variant; must be a variant the model has a mapping for, else 422),
+`configured: bool` + `config_error: str?` (v067, BIZ-369 — set only by a passed connection test or the first live connection; only configured printers claim; a real `connection_config` change via PATCH clears it and re-tests; rows existing at v067 back-filled 1; the ORM default is False and create / fleet import store False then `printer_setup.schedule` the test),
 `enabled: bool`, `queue_on: bool`, `loaded_filaments: JSON`, `build_plate_type: str?` (OrcaSlicer
 `curr_bed_type` override, merged into `SliceRequest.extra_config`), `no_snapshots_while_idle: bool`
 (Fleet camera-polling toggle), `bed_x_mm: float=256.0, bed_y_mm: float=256.0` (bed footprint, shown in
@@ -93,27 +108,34 @@ the printer editor and used wherever bed size matters for the UI), `lifetime_job
 `queue_engine.handle_print_complete`, +1 per successful completion), `lifetime_print_seconds: int`
 (accrued from `job.actual_seconds` in the same handler) — both feed `job_count`/`job_time` maintenance
 trigger math, never reset except by construction (per-item resets live on `printer_maintenance_state`).
+- `topology: JSON?`, `topology_config: JSON?`, `topology_error: str?`, `topology_revision: int=0` (v082):
+  validated live tools (`id`, `nozzle_mm`) and configured positions (`id`, nullable `filament`, `reported`), plus swapping capability.
+  Capacity includes empty positions and is at least the tool count. Snapshot/configuration are published atomically by
+  `services/printer_topology.refresh_device` without reconnecting. Failure retains the old snapshot, records an error and blocks starts.
+  `job_printer_configs.topology_revision` pins the claim's revision; dispatch checks it before upload and start.
 - `connection_config`: vendor creds **+ per-printer print options** (these are `connection_fields()`
-  keys passed to the client ctor). Elegoo: `ip_address,bed_type,bed_leveling,timelapse`. Bambu:
+  keys passed to the client ctor). Blank values are never stored (`printer_setup.strip_blank`); `ip_address` is required on create
+  when the plugin's form declares it (the mock declares none) and (IP, model) is unique (409, checked in the route since the IP lives in this JSON). Elegoo: `ip_address,bed_type,bed_leveling,timelapse`. Bambu:
   `ip_address,serial_number,access_code,use_ams,bed_leveling,flow_cali,timelapse`.
 - `loaded_filaments`: list of `{slot:int, filament_id:str|null, name, manufacturer:str|null, type, subtype, color:"#RRGGBB",
   filament_profile?:str|null, spoolman_spool_id?:str|null, inventory?, reported?:bool, ams_tray_id?, ams_unit?}`.
   - A slot **is a filament tuple** (`manufacturer` null = unknown, `type` = base type, `subtype` always set for a typed slot: `standard` =
     plain, `plus`, `silk`, `cf`…; empty-tool placeholders `{type:"", empty:true}` have none). Every writer (`refs.normalize_slot`) splits a
-    legacy combined type ("PLA+" → PLA/plus). **Hardware wins**: `on_ams_change` replaces the whole tuple from the report and sets
+    legacy combined type ("PLA+" → PLA/plus). **Hardware wins**: `on_filament_change` replaces the whole tuple from the report and sets
     `reported: true`; only `filament_profile` and the spool binding survive. A *reported* slot whose bound spool's material differs in
     any part known on both sides is in **conflict** (`filament_matching.conflicting_slots`, `GET /printers/{id}/slot-conflicts`): skipped for
     matching. A hand-entered slot (no `reported`) never conflicts. Matching reads only this tuple, never the bound spool's material.
   - `filament_id` = Bambu AMS material code (e.g. `"GFL99"`) or `null`; **not** a Spoolman id.
   - `filament_profile` = OrcaSlicer filament preset used when slicing with this slot.
   - `spoolman_spool_id` = optional mapped Spoolman spool id (written by EditForm/FilamentPicker).
-  For AMS printers the list is **auto-synced** from the live AMS via `printer_manager.on_ams_change`
+  For AMS printers the list is **auto-synced** from the live AMS via `printer_manager.on_filament_change`
   (merge: per-slot `filament_profile`+`spoolman_spool_id` preserved; orphaned slots dropped). The Snapmaker U1
   syncs the same way from Klipper `print_task_config`, **positionally** (list index == tool index; an empty tool is a
   `{"empty": true, "type": ""}` placeholder, which the queue engine treats as not loaded; the printer is the source of truth, so the
 
   first report after every (re)connect replaces the stored list, keeping only per-slot `filament_profile`/`spoolman_spool_id`); for others the user sets it via Fleet / EditForm. This is what the queue engine matches a job's ask against.
-`quiet_start` / `quiet_end: str?` (v028) — server-local `HH:MM` window (wraps midnight; both or neither, validated in `PrinterUpdate`) in which a *ready* printer starts no new jobs (neither claims nor resumes pre-sliced gcode); running prints are never interrupted and offline slice-ahead still happens. The end of a window is noticed at the next periodic queue check (no dedicated wake). The UI times are server-local (UTC in a default Docker container). Logic in `services/scheduling.py::in_quiet_hours`.
+`hold_kind: str?` (`external_use|alarm|halt|offline`), `hold_reason: str?`, `hold_at: str?` (v093, BIZ-414 — a Themis-placed hold: no queue claims until resumed; see `services/printer_holds.py`). `heat_watts: int?` (NULL = 350 W estimate), `power_circuit: str?` (NULL = the shared circuit) (v094, BIZ-412 power budget). `pinned_slicer_version: str?` (v096, BIZ-416 — every slice for this printer uses this engine release; NULL = the provider's default).
+`schedule_id: int?` (v089, plain integer, no FK — deleting a schedule detaches its printers in code), `schedule_paused: bool` (a person switched the queue off: events ignored until `POST /printers/{id}/schedule/resume`), `schedule_last_event_at: str?` (UTC ISO of the last schedule event applied; catch-up after downtime fires only the latest later event). Replaced v028/v029 `quiet_start`/`quiet_end` (BIZ-403): v089 turned each quiet window into a schedule with the inverted window, enforced once, and dropped the columns; v029 skips them once `availability_schedules` exists.
 
 ### uploaded_files
 `id, original_filename, stored_path, plates: JSON, uploaded_at`.
@@ -154,10 +176,13 @@ Library index fields (filesystem is source of truth; these cache it):
 ### jobs
 `id, uploaded_file_id FK, plate_number, order_id FK?, assigned_printer_id FK?, queue_position: float?`
 (float → reorder without renumber), `status, project_id FK?, block_reason: text?, overrides: JSON?,
-project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?`.
-- `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`).
+project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?, plate_objects: JSON?, skipped_objects: JSON?,
+plate_closeout: JSON?` (v085, BIZ-404: the printed plate's geometry copied from its `gcode_files` row at print start; labels
+skipped during the print (BIZ-396); the closeout record `{"objects": {label: {state: failed|not_printed, project_item_id,
+skipped}}, "whole_plate_failed", "snapshot", "at"}`).
+- `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.
-- `project_item_quantities`: JSON dict mapping `project_item_id → quantity_on_this_plate`.
+- `project_item_quantities`: JSON dict mapping `project_item_id → quantity_on_this_plate`. Written by project generation from the constructor's `PlateManifest` (BIZ-359: real per-plate counts; items sharing one STL are filled in item order); only a pack with no manifest, or one that disagrees with the request, falls back to the round-robin guess (logged).
 - status enum: `queued|slicing|uploading|printing|paused|complete|blocked|failed|cancelled`.
 - `POST /api/v1/jobs/{id}/complete-manually`: slices for a chosen printer (real slice, isolated
   directory, same pattern as `verify-slice`) then marks the job `complete` without ever printing it -
@@ -178,6 +203,8 @@ deduct consumed filament from Spoolman (e.g. no matched spool) — see `queue_en
 estimate_filament_grams: float?, estimate_filament_breakdown: JSON?, estimate_preset_label: JSON?`.
 
 `printed_on_printer_id: int?` (v025, plain integer — no FK; `delete_printer` nulls it) — the printer the job ran on, set when it enters `printing` (and by complete-manually), never cleared; unlike `assigned_printer_id` (nulled on fail/cancel) it lets fleet analytics attribute failures. Analytics falls back to `assigned_printer_id` for pre-v025 rows.
+`planned_printer_id: int?` (v090, no FK) — BIZ-397 fleet-timeline plan; see `services/planned_printer.py`. Cleared when that printer is deleted.
+
 `not_before: str?` (v028) — UTC ISO instant before which the queue engine won't start the job (null = ASAP). The claim and resume-sliced queries skip a not-yet-due job (it does **not** block the head of the line — jobs behind it run), offline printers don't pre-slice it, and the engine's idle wait is capped at the earliest future `not_before` (`_seconds_until_next_schedule`) so it starts on time. Set on `POST /jobs {not_before}` or `PATCH /jobs/{id}/schedule` (queued/blocked only, else 409; null clears + wakes the engine).
 
 `filament_cost: float?` — manually-entered cost of the filament used for this job (never computed from
@@ -200,9 +227,15 @@ After a print has started (`printing`) only a user action clears `assigned_print
 unique `(job_id, field, origin)`. Written by the job reporter in the same transaction as the state change and by plugins through the details writer; read
 with `services/job_details.get_details`. Names and values are not enforced. Standard printer fields: `print_start_time`, `print_end_time`, `result`,
 `print_seconds`, `filament_usage`, `blocked_reason`; core also writes `failure_reason` and `last_failure` (`{reason, printer_id, at}`, a dead printer).
+- `print_snapshot` (origin `core`): what the job printed with, written by `queue_engine.mark_printing` in the same commit as `status=printing`
+  (`services/print_snapshot.capture`; a failure to build it is logged and never blocks the start): `{printer_id, printer_name, model_uuid,
+  process_profile` (resolved: the printer's default when the config has none, "" for a pre-sliced file), `job_overrides, config_overrides,
+  filament_map, filament_profile, filaments:[{model_filament, slot, manufacturer, type, subtype, color}]` (the slot plan's slots),
+  `item_asks:{<project item id>: {manufacturer, type, subtype, color}}}` (each carried item's ask at print time, so a later edit cannot
+  move it to another printed colour). Read by `services/reprint.py`; a later print attempt overwrites it.
 
 ### job_printer_configs  (one row per (job, eligible printer))
-`id, job_id FK, printer_id FK, print_profile` (orca process preset), `filament_profile?` (legacy /
+`id, job_id FK, printer_id FK, print_profile` (orca process preset; `""` = "Printer default", resolved at slice time to `printers.default_process_profile` by `queue_engine.effective_process_profile`; a printer with neither is skipped at claim like a filament mismatch, and the unmatched sweep blocks the job when no printer can run it), `filament_profile?` (legacy /
 manual-type fallback; the *authoritative* orca filament preset for slicing now lives on the printer's
 loaded-filament slot), `ask_manufacturer?, ask_type?, ask_subtype?, ask_color?` (v053: the job's filament **ask** tuple →
 matched against `printer.loaded_filaments`; NULL = undefined; subtype is required whenever type is set), `tool_index?` (nullable int,
@@ -221,16 +254,25 @@ job: the slots it prints from),
   loaded slots ordered by tool as N `filament_presets` and forwards the map into `SliceRequest`;
   `_mapped_tools_loaded` gates eligibility on every mapped tool having a loaded filament.
 
+### maintenance_history  (v092 — BIZ-413)
+One row per mark-done: printer, item, done_at, note, and the printer's print hours / job count then. `printer_maintenance_state.snoozed_until` (v092) lifts a maintenance hold until that time.
+
+### backup_config  (v095 — BIZ-415)
+Singleton id=1: scheduled full backups on/off, interval, archives to keep, folder (NULL = `<data>/backups`), include library files, last run time / error. (v097 dropped `include_credentials`: backups never hold credentials.) Read by `services/backup_schedule.py`.
+
 ### sliced_versions  (v033 — slicing cache, BIZ-189)
+`nozzle_sizes_mm: JSON?` (v082) records the ordered per-tool sizes used to create the artifact. NULL means legacy/unknown, not a guessed model default. Explicit selection and claim reject unknown or mismatched vectors; source models must be resliced. Fleet backup/import preserves `printers.topology_config` while reacquiring current topology after restore.
 A cached slice: library file `file_id` (a `.gcode` / `.gcode.3mf`, UNIQUE, CASCADE) is what model `source_file_id`
 (SET NULL — the version then stands alone) sliced to. Key fields: `source_content_hash, plate_number, machine_preset,
 process_preset, filament_presets: JSON[str] (ordered), extra_config: JSON (bed type + job overrides, exactly the
 `SliceRequest.extra_config`), tool_index?, filament_map?, artifact_kind (gcode|gcode_3mf)` + the slicing provider's plugin id
-(always hashed since v051/BIZ-291, which rewrote every saved key; the row does not store it — every version came from `laminus` before)
+(always hashed since v051/BIZ-291, which rewrote every saved key). The producing plugin ID is stored in `provider_plugin_id`
+since v078. The migration attributes a legacy version to Laminus when its existing key confirms that identity and leaves other
+legacy producer IDs unknown.
 → `cache_key` = sha256 of their canonical JSON (`services/slice_cache.cache_key` over `CacheKeyInputs`; filament colour is deliberately **not** in it,
 nor is the engine version). Non-key:
 `preset_content_hash?` (sha256 of the sidecar's merged config for those presets) + `slicer_version?` (the producing provider's engine
-version, Laminus `/api/v1/health` `orca_version`) → **stale** when either differs now (`slice_cache.staleness`; unknown when the sidecar is
+version, Laminus `/api/v1/health` `orca_version`; for a printer pinned to a release (v096 `slicer_pinned: bool`, BIZ-416) the pin — such versions key apart via `CacheKeyInputs.slicer_version_pin`, hashed only when set, and a default upgrade never makes them stale) → **stale** when either differs now (`slice_cache.staleness`; unknown when the sidecar is
 unreachable); `filament_type/color` (display + default ask), `estimated_seconds, filament_grams, filament_breakdown?`,
 `created_from_job_id?` (plain int), `created_at`. The display name is the library file's name.
 The link lives only in the DB (the filesystem stays the source of truth for the files themselves): a cached file moved
@@ -259,7 +301,9 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
 `app.services.slice_cache` (`grep slice_cache` in `docker compose logs themis`).
 
 ### gcode_files
-`id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?`.
+`id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).
+- `plate_objects` (BIZ-404): the artifact's labelled objects + footprints + bed (`{"bed": {width, depth, origin{x,y}}|null,
+  "objects": [{label, footprint: {polygon}|null}]}`), from `FormatProvider.parse_plate_objects`; null when it has none.
 - `filament_grams` / `estimated_seconds`: parsed from the gcode header after slice completes (OrcaSlicer
   emits `; filament used [g] = X` and `; estimated printing time = Xh Xm Xs`).
   Exposed on `GET /api/v1/jobs/{id}/details` as `filament_grams` / `estimated_seconds`.
@@ -269,7 +313,7 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
   uncacheable sources), so a job flagged "save" after slicing can still be saved.
 
 ### job_model_targets  (v031 — "any printer of this model"; keyed by model since v052)
-`id, job_id FK (CASCADE), model_uuid FK printer_models` (BIZ-294; was `machine_profile`, the printers' machine preset — a printer's model is `printers.model_uuid`, so printers of one model with different nozzles share a target),
+`id, job_id FK (CASCADE), model_uuid? FK printer_models` (NULL = "Any printer", v058 / BIZ-357: covers every printer, including ones with no registry model and ones added later; `model_targets.targets_printer`) (BIZ-294; was `machine_profile`, the printers' machine preset — a printer's model is `printers.model_uuid`, so printers of one model with different nozzles share a target),
 `print_profile, filament_profile?, ask_manufacturer?, ask_type?, ask_subtype?, ask_color?` (the ask tuple, as on `job_printer_configs`),
 `filament_map?` (never slot-pinned: `tool_index` is rejected, slots differ per printer).
 Persistent intent; `services/model_targets.py` **materializes** it into per-printer `job_printer_configs`
@@ -280,7 +324,7 @@ only for `queued`/`blocked` jobs. An explicit per-printer config wins over a tar
 `slice_failed` stays per printer. Unique `(model_target_id, printer_id)` where not null, and unique `(job_id, printer_id)` on the configs table
 (v031 de-duplicates first). A target's `filament_profile` is a real preset or null (never the type/"any"). API: `model_targets`
 on `POST /jobs`, `PATCH /jobs/{id}/configs` (either list may be empty, not both), `GET /jobs[/{id}/details]`,
-`POST /projects/{id}/generate` (`eligible_model_uuids`). Job responses add `model_label` ("<manufacturer> <model>").
+`POST /projects/{id}/generate` (`eligible_model_uuids`; `eligible_any_printer` adds one Any-printer target per job). Job responses add `model_label` ("<manufacturer> <model>").
 
 ### printer_alarms (v030)
 `id, printer_id (FK → printers, ON DELETE CASCADE), code, severity ('info'|'warning'|'error'|'fatal'), message, source ('hms'|'klipper'|'sdcp'), help_url?, first_seen, last_seen, resolved_at?, acknowledged_at?`. A row is *active* while the printer keeps reporting `code` (`resolved_at` null); it resolves when the report stops and is kept as history (resolved > 90 d purged at startup). A code that returns is a new row. `acknowledged_at` only silences badges/the unacknowledged list. `queue_config.alarm_min_severity` (default `warning`) filters `printer.alarm` webhooks/notifications. Bambu `hms` severity = `code >> 16` (1 fatal, 2 error, 3 warning, 4 info).
@@ -309,7 +353,7 @@ is kept but no longer read or written** (dropped in a later cleanup release).
 `orders.parts[]` — **superseded by the filament tuple (v053): a job's ask no longer references a material; those columns are history and
 `refs.material()` is gone.** The slot binding below is unchanged. **Dual-write for one release:** the legacy `spoolman_spool_id` / `filament_id` are still written (mirrored while the provider
 is Spoolman; `filament_id` stays NULL for any other provider) because old frontends, API clients and AMS reports keep writing the old keys, so
-every writer goes through `services/inventory/refs.py` (`PATCH /printers`, printer create, fleet import, `printer_manager.on_ams_change` — which
+every writer goes through `services/inventory/refs.py` (`PATCH /printers`, printer create, fleet import, `printer_manager.on_filament_change` — which
 now preserves *all* Themis-owned slot keys —, job configs/targets, project items + generation grouping, order parts). Conflicts resolve by what
 changed vs the stored slot (an edited `inventory` wins; otherwise an edited legacy key wins). **A new client must send `inventory: null` to unbind** (omitting the key leaves the stored binding); the legacy key is kept an int when numeric. A ref whose provider is not active is *unresolved*
 (never applied to another provider). Backfill: `('spoolman', CAST(filament_id AS TEXT))`.
@@ -330,7 +374,7 @@ Plugin-owned (`local_inv_*`, tracked in `plugin_schema_versions`, created at sta
 
 ### queue_config / spoolman_config / webhook_config / notification_config
 `queue_config{check_interval_minutes:int=5, printer_dead_after_minutes:int=30 (v056; 0 = never), operator_name:str?, snapshot_interval_seconds:int=2,
-estimates_enabled:bool=False, slice_cache_use_latest_settings:bool=True}`. `estimates_enabled` gates the background test-slice estimate pipeline
+estimates_enabled:bool=False, slice_cache_use_latest_settings:bool=True, hold_alarm_severity:str? (v093; NULL = alarms never hold), hold_on_print_halt:bool=False, hold_offline_minutes:int=0, hold_on_external_use:bool=True, max_heating_printers:int=0, max_heating_watts:int=0 (v094; 0 = no limit), heating_timeout_minutes:int=15}`. `estimates_enabled` gates the background test-slice estimate pipeline
 (see `jobs` § Estimate values above); flipping it off does not clear already-computed estimates.
 Managed via `GET/PUT /api/v1/settings/queue`.
 
@@ -352,6 +396,12 @@ list — **empty list means all**). Signature header: `X-Webhook-Signature: sha2
 Managed via `GET/PUT /api/v1/settings/webhook`.
 
 `notification_config` (singleton id=1) — **legacy since v048 (BIZ-252), no longer read or written.** Migration v048 copied each configured channel into the `plugin_configs` row of its plugin (`notify_ntfy`, `notify_discord`, `notify_email`): enabled flag, settings (server/topic/priority, host/port/user/from/to, `events` allow-list) and secrets (the Discord webhook URL, the SMTP password) preserved; an untouched channel got no row (the plugins are default-enabled with an empty `events` list, which sends nothing). The table stays for downgrade safety.
+
+### availability_schedules  (v089 — BIZ-403)
+`name`, `start_time` / `end_time` (`HH:MM` in `queue_config.timezone`, never equal; end < start wraps midnight), `created_at`. A schedule is two daily events, not a held state: the start event turns each assigned, unpaused printer's queue on, the end event turns it off with reason `Off schedule: <name>`; neither touches a printer Themis paused for a safety reason (a `queue_paused_reason` not starting "Off schedule"). Failed prints still count toward `pause_after_failed_prints` while a printer is off-schedule (the safety reason replaces "Off schedule"); renaming a schedule rewrites its off-schedule printers' reason; fleet backup/import carries schedules by name. Fired by `QueueEngine._availability_pass` (start of each cycle; conditional UPDATE so a concurrent manual change wins); the loop's sleep is capped at the next event. Assigning, resuming or re-timing (re-timing skips paused schedules) stamps `schedule_last_event_at` = now (`apply_now` also enforces the current window). Schedules govern queue pulls only; direct prints are never blocked. An off-schedule printer (queue off with an "Off schedule" reason) still slices its next job ahead (status `sliced`) once its next start event is within `schedules.SLICE_AHEAD` (60 min) when online (any time when offline), and not while `awaiting_plate_clear`, which starts at the next start event; a queue switched off by hand does not. `queue_config.timezone` (v089, IANA, default the server's zone at migration time else UTC) is the clock for schedules and timeblocks; changing it re-stamps every scheduled printer to now.
+
+### timeblocks  (v088 — priority timeblocks, BIZ-402)
+Fleet-wide recurring windows: `name`, `days` (JSON list, 0 = Monday — the day the window *starts*), `start_time` / `end_time` (`HH:MM` in `queue_config.timezone`; end ≤ start wraps past midnight, end == start = 24 h), `long_job_minutes` (default 240), `enabled`. While one is active (`services/timeblocks.py::active_block`: the active one with the lowest threshold) the queue claims jobs estimated at ≥ `long_job_minutes` ahead of queue order (estimate: a `done` test-slice estimate, else the plate's parsed `estimated_time`; no estimate = never boosted; a plate parsed without one stores 0). Only a `queued` job whose config on that printer isn't `slice_failed` is boosted, so head-of-line blocking still applies at its real position. On DST change days a window inside the skipped hour doesn't happen and one in the repeated hour runs twice. Short jobs and pools keep queue order behind them and still run when no long job fits; a long job may run past the window's end.
 
 ### Job costing (v028): cost_config, project_labor, printers.machine_rate_per_hour, project_parts.unit_cost
 A project's real cost = **filament** (manually entered `jobs.filament_cost`) + **machine** (each *completed* job's
@@ -411,7 +461,7 @@ price: float? (v023), payment_status: str="unpaid"` (`unpaid|partial|paid`), `st
   `projects:write` — see `docs/agent/conventions.md` § Invariants). `PUT` always generates a fresh
   token (create and regenerate are the same operation); `DELETE` clears it (revoke). Read via the
   unauthenticated `GET /api/v1/public/projects/{token}` in `app/api/routes/public.py`, which returns
-  exactly: `name, customer, due_date, on_hold, items[{name, quantity, quantity_completed}],
+  exactly: `name, due_date, on_hold, items[{name, quantity, quantity_completed}],
   parts[{name, quantity}], links[{url, label}], jobs_total, jobs_complete,
   estimate_seconds_remaining, updated_at` — nothing else. If a review of `public.py` finds a field in
   its response not in this list, that's a leak, not a stale doc; update this list only when the route's
@@ -447,8 +497,10 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
   `PUT .../parts/{id}`).
 
 ### job_item_failures
-`id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate`.
+`id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate, quantity_not_printed` (v085).
 - Written when a job fails to record how many of each project item were on that plate.
+- `quantity_not_printed` (BIZ-404): parts marked "did not print" at closeout. Requeued like failures, never counted as one
+  (retry limit, waivers and the failure log filter on `quantity_failed`); succeeded = on plate − failed − not printed.
 
 ### maintenance_items
 `id, name, scope` (`"general"` | `"model"`), `machine_vendor: str?, machine_model: str?` (set only when
@@ -457,12 +509,16 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
 - Full CRUD at `/api/v1/maintenance/items`. A `"general"` item applies to every printer; a `"model"` item
   applies only to printers whose resolved `(vendor, printer_model)` matches exactly.
 
+Item `can_hold: bool` (v092, BIZ-413): when on, the item holds the printer's queue once overdue (else it only warns).
+
 ### maintenance_triggers
 `id, maintenance_item_id FK (CASCADE), trigger_type` (`"calendar"` | `"job_time"` | `"job_count"`),
 `amount: float, unit: str?` (`"hours"|"days"|"weeks"|"months"`, calendar-only — `null` otherwise).
 - One item has 0+ triggers; due-ness is `any()` across them (`maintenance_service._trigger_due`) — the
   item is due the moment the *first* trigger crosses its threshold, not all of them. Replaced wholesale
   (delete-all/recreate-all) via `PUT /api/v1/maintenance/items/{id}/triggers`, not diffed in place.
+
+Trigger `hold_after: float?` (v092): how far past due (trigger's own unit) before a `can_hold` item holds; NULL = as soon as due.
 
 ### printer_maintenance_state
 `id, printer_id FK (CASCADE), maintenance_item_id FK (CASCADE)` with `UNIQUE(printer_id,
@@ -571,6 +627,12 @@ already `complete` when v046 ran are backfilled to 1 (the old inline path counte
 ### projects.external_ref, idempotency_keys, webhook_destinations  (v047 — BIZ-172)
 
 `projects.external_ref VARCHAR(255)` + partial unique index `ux_projects_source_external_ref (source_app, external_ref) WHERE external_ref IS NOT NULL`.
-`idempotency_keys{id, scope, key, request_hash, state in_progress|done, status_code, response JSON, created_at}` unique `(scope, key)`.
+`idempotency_keys{id, scope, key, request_hash, state in_progress|done|partial, status_code, response JSON, created_at, claim_token (v084, GH #246)}` unique `(scope, key)`. `claim_token` names the request holding an in-progress claim (a stale takeover replaces it); `release` only frees the caller's own claim (`idempotency.new_owner()`); `complete` / `partial` apply while the key is in progress, whoever finishes first (committed work outranks a running claim).
+v086 normalize_open_strings (data only, Y6): out-of-set `printer_alarms.severity` -> `normalize_severity` (synonyms mapped, unknown -> `fatal`), `projects`/`orders.order_type` -> `internal`, `maintenance_triggers.unit` -> `days` (calendar) / NULL (other trigger types), so the matching response fields are closed `Literal`s.
 `webhook_destinations{id, name UNIQUE, url, secret, events JSON ([] = all), enabled, created_at, updated_at, last_attempt_at, last_success_at, last_status, last_error}`;
 v047 copies a configured legacy `webhook_config` row (id 1) into the destination named `default` (the old table stays, unused).
+
+
+Migration v066 (BIZ-366 v2) makes inventory per print attempt: `job_spool_snapshots.attempt_id` (NOT NULL, `''` for older rows; unique key (job_id, attempt_id, provider, spool_ref), table rebuilt) and nullable `inventory_pending_writes.attempt_id`. Job details: `filament_usage_context` (core, per attempt), `filament_usage_report` (the printer plugin's v2 report), `filament_accounting` (core: `{attempts: {attempt_id: {result, source, grams, slots, uses, notes, provider}}, total_grams}`).
+
+Migration v065 adds nullable JSON `jobs.unmatched_filaments`: a map from printer id to unmatched model filament numbers, captured with a fleet-wide filament block. `NULL` means no stored filament failure; the details API returns `{}`. Requeue, unblock and a successful claim clear this snapshot.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ...services.abstract_printer_client import Alarm
+from typing import Any
 
 # ── Elegoo SDCP ──────────────────────────────────────────────────────────────
 
@@ -14,7 +15,7 @@ SDCP_ERRORS = {
 }
 
 
-def sdcp_alarms(error_number) -> list[Alarm]:
+def sdcp_alarms(error_number: Any) -> list[Alarm]:
     try:
         n = int(error_number or 0)
     except (TypeError, ValueError):

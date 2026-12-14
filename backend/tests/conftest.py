@@ -1,5 +1,5 @@
+import asyncio
 import io
-import json
 import os
 import zipfile
 from collections.abc import AsyncGenerator
@@ -20,6 +20,7 @@ from app.auth import SCOPES
 from app.models import ApiKey
 from app.services.printer_manager import printer_manager
 from app.services.api_key_service import generate_key, hash_key
+from tests.response_recorder import recording_hooks
 
 @pytest.fixture(scope="session")
 def _schema_template(tmp_path_factory):
@@ -34,6 +35,8 @@ def _schema_template(tmp_path_factory):
         load_bundled()
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            from app.migrations.v081_printer_ownership import up
+            await up(conn)
             await run_plugin_migrations(conn)                  # bundled plugins' own tables (e.g. Local inventory's)
         await engine.dispose()
 
@@ -63,6 +66,7 @@ async def session_factory(tmp_path, _schema_template) -> AsyncGenerator[async_se
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     plugin_host._reset()
     plugin_host.configure(factory)
+    printer_manager.set_session_factory(factory)
     from app.eventing.hub import hub as event_hub
     event_hub.configure(factory)                            # core event handlers open sessions on THIS test's database
     from app.services import webhook_service as _wh
@@ -88,7 +92,7 @@ async def session_factory(tmp_path, _schema_template) -> AsyncGenerator[async_se
 
 
 @pytest_asyncio.fixture
-async def client(session_factory) -> AsyncGenerator[AsyncClient, None]:
+async def client(session_factory, request) -> AsyncGenerator[AsyncClient, None]:
     factory = session_factory
 
     async def override_get_session() -> AsyncGenerator[AsyncSession, None]:
@@ -106,12 +110,14 @@ async def client(session_factory) -> AsyncGenerator[AsyncClient, None]:
             _seed.add(ApiKey(
                 name="test-fixture", key_prefix=prefix, key_hash=hash_key(raw),
                 scopes=sorted(SCOPES), enabled=True, created_at="2026-01-01T00:00:00",
+                admin_session=request.node.get_closest_marker("admin_session") is not None,
             ))
             await _seed.commit()
 
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test",
             headers={"X-Api-Key": raw},
+            event_hooks=recording_hooks(app, request.node.nodeid),   # {} unless THEMIS_RECORD_RESPONSES is set
         ) as c:
             yield c
     finally:
@@ -139,6 +145,40 @@ def _laminus_unconfigured_by_default(request, monkeypatch):
 
 
 @pytest_asyncio.fixture(autouse=True)
+async def _settle_queue_engines(monkeypatch):
+    """A test that makes a QueueEngine claim work leaves slice / upload / notification tasks in flight. The engine keeps
+    them referenced (QueueEngine._spawn) and itself outlives the test (`completion_events.bind_engine`), so a task left
+    pending here would be torn down later, in the middle of some other test's database call. Cancel and await them
+    while this test's event loop is still running."""
+    from app.services.queue_engine import QueueEngine
+    built: list[QueueEngine] = []
+    real_init = QueueEngine.__init__
+
+    def recording_init(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        built.append(self)
+
+    monkeypatch.setattr(QueueEngine, "__init__", recording_init)
+    yield
+    for engine in built:
+        if "_job_tasks" in engine.__dict__:              # the lifespan tests reset the singleton to an empty shell
+            names = sorted(t.get_name() for t in engine._job_tasks if not t.done())
+            try:
+                await asyncio.wait_for(engine.cancel_job_tasks(), timeout=10)
+            except asyncio.TimeoutError:                 # a task that swallows cancellation would otherwise hang the run, unnamed
+                pytest.fail(f"queue engine tasks did not stop when cancelled: {names}")
+
+
+@pytest.fixture(autouse=True)
+def _reset_power_budget():
+    """BIZ-412: the heating slots are process-global; a slot one test took must not block another test's start."""
+    from app.services import power_budget
+    power_budget.reset()
+    yield
+    power_budget.reset()
+
+
+@pytest_asyncio.fixture(autouse=True)
 async def _reset_login_throttle():
     """Failed-login throttle is process-global; don't let one test's failures leak into another."""
     from app.services import login_throttle
@@ -154,8 +194,15 @@ async def _isolate_printer_manager():
     would start a REAL vendor client (threads + LAN connection attempts) and leak it into later tests.
     Register clients without connecting them, and reset the singleton around every test."""
     def _clear():
+        from app.services.printer_topology import _locks
+        _locks.clear()
+        printer_manager._on_state_broadcast = None
         printer_manager._clients.clear()
+        printer_manager._printer_plugin.clear()
         printer_manager._awaiting_plate_clear.clear()
+        printer_manager._unconfigured.clear()
+        printer_manager._topology_invalid.clear()
+        printer_manager._topology_validated.clear()
 
     _clear()
     printer_manager.connect_printer = lambda printer_id, client: printer_manager.register_client(printer_id, client)  # type: ignore[method-assign]
@@ -164,6 +211,25 @@ async def _isolate_printer_manager():
     finally:
         printer_manager.__dict__.pop("connect_printer", None)
         _clear()
+
+
+@pytest.fixture
+def scheduled_tests() -> list[int]:
+    """Printer ids whose background connection test (`printer_setup.schedule`) was requested during the test."""
+    return []
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _no_auto_test(request, monkeypatch, scheduled_tests):
+    """Creating or re-configuring a printer schedules a background connection test (BIZ-369). Record the request instead of
+    running it, unless the test opts in with `@pytest.mark.auto_test` (then await `printer_setup.drain()`)."""
+    from app.services import printer_setup
+    printer_setup._reset()
+    if not request.node.get_closest_marker("auto_test"):
+        monkeypatch.setattr(printer_setup, "schedule", lambda printer_id, session_factory: scheduled_tests.append(printer_id))
+    yield
+    await printer_setup.drain()
+    printer_setup._reset()
 
 
 # ---------------------------------------------------------------------------
@@ -250,19 +316,33 @@ async def model_uuid_of(client):
 
 
 @pytest_asyncio.fixture
-async def create_printer(client):
-    """`await create_printer(**overrides)` -> printer id (a Bambu with an active OrcaSlicer preset)."""
-    async def _create(**overrides) -> int:
+async def create_printer(client, session_factory):
+    """`await create_printer(**overrides)` -> printer id (a Bambu with an active OrcaSlicer preset, on its own IP). It is marked
+    configured as a passed connection test would (BIZ-369) unless `configured=False` is given."""
+    seq = iter(range(1, 10_000))
+
+    async def _create(configured: bool = True, **overrides) -> int:
+        from app.models import Printer
         body = {
             "name": "P1S", "printer_type": "bambu",
-            "connection_config": {},
+            "connection_config": {"ip_address": f"192.0.2.{next(seq)}"},
             "orca_printer_profiles": ["Bambu Lab P1S 0.4"],
             "machine_profile_override": "Bambu Lab P1S 0.4",
         }
         body.update(overrides)
         resp = await client.post("/api/v1/printers", json=body)
         assert resp.status_code == 201, resp.text
-        return resp.json()["id"]
+        printer_id = resp.json()["id"]
+        if configured:
+            async with session_factory() as s:
+                from tests.fake_topology import declared_topology
+                row = await s.get(Printer, printer_id)
+                row.configured = True
+                row.topology = declared_topology(row.loaded_filaments)
+                await s.commit()
+            printer_manager.set_configured(printer_id, True)
+            printer_manager._topology_validated.add(printer_id)
+        return printer_id
     return _create
 
 
@@ -359,3 +439,17 @@ def _fresh_camera_hub():
     from app.services import camera_hub
     camera_hub.hub = camera_hub.CameraHub()
     yield
+
+
+@pytest.fixture
+async def fixed_groups(session_factory):
+    """New print groups pack at generate ("fixed") for the tests of that path: the shipped default is "pool" (each printer packs its
+    own plate at claim time), under which generate queues no jobs. Use via `pytestmark = pytest.mark.usefixtures("fixed_groups")`."""
+    from app.models import QueueConfig
+    async with session_factory() as s:
+        cfg = await s.get(QueueConfig, 1)
+        if cfg is None:
+            cfg = QueueConfig(id=1, check_interval_minutes=5)
+            s.add(cfg)
+        cfg.default_group_strategy = "fixed"
+        await s.commit()

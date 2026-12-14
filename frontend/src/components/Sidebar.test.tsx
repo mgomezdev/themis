@@ -7,8 +7,8 @@ import { mkPlugin, mkStatus } from '../test/inventoryFixtures';
 
 beforeEach(() => {
   resetPluginStore();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-    new Response(JSON.stringify(url === '/api/v1/plugins' ? { plugins: [], selections: {} } : {}), { status: 200 })
+  vi.stubGlobal('fetch', vi.fn((url: string) =>
+    Promise.resolve(new Response(JSON.stringify(url === '/api/v1/plugins' ? { plugins: [], selections: {} } : {}), { status: 200 }))
   ));
 });
 
@@ -79,8 +79,7 @@ describe('Queue badges — individual types', () => {
     renderOnFleet(3, 0, 0);
     const badge = screen.getByTestId('badge-active');
     expect(badge.textContent).toBe('3');
-    expect(badge.style.color).toBe('var(--ok)');
-    expect(badge.style.background).toBe('var(--ok-bg)');
+    expect(badge.classList.contains('tone-ok')).toBe(true);                     // the tone's colours are .count.tone-ok in app.css
     expect(screen.queryByTestId('badge-pending')).toBeNull();
     expect(screen.queryByTestId('badge-blocked')).toBeNull();
   });
@@ -89,8 +88,8 @@ describe('Queue badges — individual types', () => {
     renderOnFleet(0, 5, 0);
     const badge = screen.getByTestId('badge-pending');
     expect(badge.textContent).toBe('5');
-    // Pending uses the default .count class styling (no inline color override)
-    expect(badge.style.color).toBe('');
+    // Pending uses the default .count styling: no tone class
+    expect([...badge.classList].filter(c => c.startsWith('tone-'))).toEqual([]);
     expect(screen.queryByTestId('badge-active')).toBeNull();
     expect(screen.queryByTestId('badge-blocked')).toBeNull();
   });
@@ -99,7 +98,7 @@ describe('Queue badges — individual types', () => {
     renderOnFleet(0, 0, 2);
     const badge = screen.getByTestId('badge-blocked');
     expect(badge.textContent).toBe('2');
-    expect(badge.style.color).toBe('var(--err)');
+    expect(badge.classList.contains('tone-err')).toBe(true);
     expect(screen.queryByTestId('badge-active')).toBeNull();
     expect(screen.queryByTestId('badge-pending')).toBeNull();
   });
@@ -253,9 +252,9 @@ describe('Sidebar build info', () => {
   const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 
   function stubHealth(body: unknown) {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      new Response(JSON.stringify(url === '/api/v1/health' ? body : { enabled: false, url: null, has_api_key: false }),
-        { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn((url: string) =>
+      Promise.resolve(new Response(JSON.stringify(url === '/api/v1/health' ? body : { enabled: false, url: null, has_api_key: false }),
+        { status: 200 }))));
   }
 
   it('shows the server version and short commit sha, full sha on hover', async () => {
@@ -278,9 +277,9 @@ describe('Sidebar build info', () => {
 // ─── Plugin navigation ────────────────────────────────────────────────────────
 
 function withPlugins(plugins: ReturnType<typeof mkPlugin>[], extra: Record<string, unknown> = {}) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/v1/plugins') return new Response(JSON.stringify({ plugins, selections: {} }), { status: 200 });
-    return new Response(JSON.stringify(extra[url] ?? {}), { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url === '/api/v1/plugins') return Promise.resolve(new Response(JSON.stringify({ plugins, selections: {} }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify(extra[url] ?? {}), { status: 200 }));
   }));
 }
 
@@ -335,7 +334,7 @@ describe('Inventory status chip in the sidebar', () => {
 
   it('shows the provider with its sync tone once one is active', async () => {
     const plugin = mkPlugin({ id: 'spoolman', name: 'Spoolman' });
-    withPlugins([plugin], { '/api/v1/inventory/sync-status': mkStatus({ provider: 'spoolman', capabilities: plugin.provides[0].features, pending_count: 2 }) });
+    withPlugins([plugin], { '/api/v1/inventory/sync-status': mkStatus({ provider: 'spoolman', capabilities: plugin.provides[0]!.features, pending_count: 2 }) });
     renderOnFleet(0, 0, 0);
 
     const chip = await screen.findByTestId('inventory-chip');

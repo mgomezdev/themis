@@ -1,12 +1,13 @@
 """Plugin installation (BIZ-223): `installed_plugins` (non-bundled packages) and the append-only `audit_log`."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 39
 name = "plugin_install"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS installed_plugins (
             plugin_id VARCHAR(64) PRIMARY KEY,
@@ -37,6 +38,6 @@ async def up(conn) -> None:
     """))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS audit_log"))
     await conn.execute(text("DROP TABLE IF EXISTS installed_plugins"))

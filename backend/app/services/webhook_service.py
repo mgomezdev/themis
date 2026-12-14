@@ -18,6 +18,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
+from typing import Any, Literal, overload
 from urllib.parse import urlsplit, urlunsplit
 from datetime import datetime, timezone
 
@@ -181,7 +182,7 @@ async def destinations_for(session: AsyncSession, event: str) -> list[WebhookDes
     return [d for d in rows if d.url and (not d.events or event in d.events)]
 
 
-async def dispatch(session: AsyncSession, event: str, job_id: int | None = None, extra: dict | None = None, *,
+async def dispatch(session: AsyncSession, event: str, job_id: int | None = None, extra: dict[str, Any] | None = None, *,
                    event_id: str | None = None) -> int:
     """Send `event` to every enabled destination subscribed to it (one shared `event_id`). Returns how many were scheduled."""
     destinations = await destinations_for(session, event)
@@ -190,10 +191,58 @@ async def dispatch(session: AsyncSession, event: str, job_id: int | None = None,
     event_id = event_id or uuid.uuid4().hex
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
     for d in destinations:
+        if d.url is None:                    # `destinations_for` already drops these
+            continue
         schedule(d.url, d.secret, event, job_id, extra, destination_id=d.id, event_id=event_id, factory=factory)
     return len(destinations)
 
 
+MASK = "***"
+_PATH_SECRET_LEN = 16
+
+
+class MaskedUrlError(ValueError):
+    """A write carried `***` that is not the unchanged masked read of the stored URL, so it would store a literal mask."""
+
+
+def _mask_segment(seg: str) -> str:
+    name, *params = seg.split(";")
+    if len(name) >= _PATH_SECRET_LEN or any(c.isdigit() for c in name):
+        name = MASK
+    return ";".join([name, *(f"{p.partition('=')[0]}={MASK}" if "=" in p else MASK for p in params)])
+
+
+def mask_url(url: str | None) -> str | None:
+    """Read-side view of a destination URL: scheme/host/port and the first path segment kept; later path segments (and `;params`) that are
+    16+ chars or hold a digit -> `***`; userinfo -> `***@`; each query value -> `***`; fragment dropped. The stored URL is never changed;
+    a client echoing this back unchanged keeps the stored one (`url_unchanged`), any other URL containing `***` is refused."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = f"{MASK}@{netloc.rpartition('@')[2]}"
+    segs = parts.path.split("/")                      # ['', 'first', 'second', ...] for an absolute path
+    path = "/".join(seg if i <= 1 else _mask_segment(seg) for i, seg in enumerate(segs))
+    query = "&".join((f"{seg.partition('=')[0]}={MASK}" if "=" in seg else MASK) for seg in parts.query.split("&")) if parts.query else ""
+    return urlunsplit((parts.scheme, netloc, path, query, ""))
+
+
+def url_unchanged(stored: str | None, sent: str | None) -> bool:
+    """True when a client's `url` is just the masked read of the stored one (so it must not overwrite the stored URL)."""
+    return sent == mask_url(stored)
+
+
+def check_url_write(stored: str | None, sent: str | None) -> None:
+    """Raise `MaskedUrlError` when `sent` contains `***` yet is not the unchanged masked read of `stored`."""
+    if sent and MASK in sent and not url_unchanged(stored, sent):
+        raise MaskedUrlError("url contains '***' (a masked placeholder): re-enter the full URL")
+
+
+@overload
+async def default_destination(session: AsyncSession, *, create: Literal[True]) -> WebhookDestination: ...
+@overload
+async def default_destination(session: AsyncSession, *, create: bool = False) -> WebhookDestination | None: ...
 async def default_destination(session: AsyncSession, *, create: bool = False) -> WebhookDestination | None:
     row = (await session.execute(select(WebhookDestination).where(WebhookDestination.name == DEFAULT_DESTINATION))).scalar_one_or_none()
     if row is None and create:

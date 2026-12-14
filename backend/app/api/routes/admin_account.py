@@ -10,11 +10,13 @@ from ...auth import get_admin_account, require_scope
 from ...database import get_session
 from ...models import AdminAccount, ApiKey
 from ...services import admin_account as admin_svc
+from ..schemas.admin_account import AdminAccountOut
+from collections.abc import Awaitable, Callable
 
 router = APIRouter(prefix="/api/v1/admin-account", tags=["admin-account"])
 
 
-def _admin_only(scope: str):
+def _admin_only(scope: str) -> Callable[..., Awaitable[ApiKey | None]]:
     """Only the admin — a local-network admin, THEMIS_BOOTSTRAP_KEY (both keyless, id None) or an
     admin login session — manages the admin account; a scoped staff/integration key can't."""
     async def _dep(key: ApiKey | None = Depends(require_scope(scope))) -> ApiKey | None:
@@ -41,7 +43,7 @@ async def _to_dict(a: AdminAccount, session: AsyncSession) -> dict:
             "full_access_keys": await _full_access_keys(session)}
 
 
-@router.get("", summary="Admin account settings")
+@router.get("", summary="Admin account settings", response_model=AdminAccountOut)
 async def get_account(session: AsyncSession = Depends(get_session),
                       _key: ApiKey | None = Depends(_admin_only("apikeys:read"))) -> dict:
     acct = await get_admin_account(session)
@@ -53,7 +55,7 @@ class PasswordBody(BaseModel):
     password: str
 
 
-@router.put("/password", summary="Set admin password")
+@router.put("/password", summary="Set admin password", response_model=AdminAccountOut)
 async def set_password(body: PasswordBody, session: AsyncSession = Depends(get_session),
                        key: ApiKey | None = Depends(_admin_only("apikeys:write"))) -> dict:
     """Signs out every other admin session (the caller's own session, if any, stays valid)."""
@@ -72,7 +74,7 @@ class AccountPatch(BaseModel):
     allow_local_login: bool | None = None
 
 
-@router.patch("", summary="Update admin account settings")
+@router.patch("", summary="Update admin account settings", response_model=AdminAccountOut)
 async def patch_account(body: AccountPatch, session: AsyncSession = Depends(get_session),
                         _key: ApiKey | None = Depends(_admin_only("apikeys:write"))) -> dict:
     acct = await get_admin_account(session)

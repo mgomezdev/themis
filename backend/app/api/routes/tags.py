@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Tag, FileTag
+from ..schemas.common import DeletedOut
+from ..schemas.files import TagWithUsageOut
+from ...ids import TagId
 
 router = APIRouter(prefix="/api/v1/tags", tags=["tags"])
 
@@ -37,7 +40,7 @@ def _to_dict(t: Tag, usage: int) -> dict:
             "category": t.category, "usage_count": usage}
 
 
-@router.get("", summary="List tags", dependencies=[Depends(require_scope("tags:read"))])
+@router.get("", summary="List tags", response_model=list[TagWithUsageOut], dependencies=[Depends(require_scope("tags:read"))])
 async def list_tags(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """All tags ordered by category then name, each with a usage_count of how many files carry it."""
     usage = await _usage_counts(session)
@@ -48,6 +51,7 @@ async def list_tags(session: AsyncSession = Depends(get_session)) -> list[dict]:
 @router.post(
     "",
     status_code=201,
+    response_model=TagWithUsageOut,
     summary="Create tag",
     responses={
         409: {"description": "A tag with this name already exists"},
@@ -68,6 +72,7 @@ async def create_tag(body: TagCreate, session: AsyncSession = Depends(get_sessio
 
 @router.patch(
     "/{tag_id}",
+    response_model=TagWithUsageOut,
     summary="Update tag",
     responses={
         404: {"description": "Tag not found"},
@@ -75,7 +80,7 @@ async def create_tag(body: TagCreate, session: AsyncSession = Depends(get_sessio
     },
     dependencies=[Depends(require_scope("tags:write"))],
 )
-async def update_tag(tag_id: int, body: TagPatch, session: AsyncSession = Depends(get_session)) -> dict:
+async def update_tag(tag_id: TagId, body: TagPatch, session: AsyncSession = Depends(get_session)) -> dict:
     tag = await session.get(Tag, tag_id)
     if tag is None:
         raise HTTPException(404, f"Tag {tag_id} not found")
@@ -95,13 +100,14 @@ async def update_tag(tag_id: int, body: TagPatch, session: AsyncSession = Depend
 
 @router.delete(
     "/{tag_id}",
+    response_model=DeletedOut,
     summary="Delete tag",
     responses={
         404: {"description": "Tag not found"},
     },
     dependencies=[Depends(require_scope("tags:write"))],
 )
-async def delete_tag(tag_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_tag(tag_id: TagId, session: AsyncSession = Depends(get_session)) -> dict:
     tag = await session.get(Tag, tag_id)
     if tag is None:
         raise HTTPException(404, f"Tag {tag_id} not found")

@@ -27,7 +27,7 @@ export const mkPlugin = (over: Partial<PluginSummary> & { id: string; capabiliti
   const { capabilities, ...rest } = over;
   const active = rest.active ?? true;
   return {
-    name: over.id, version: '1', description: '', docs_url: null, source: 'bundled',
+    name: over.id, version: '1', description: '', docs_url: null, source: 'bundled', can_test_connection: true, loaded: true, install: null, diagnostics: [],
     provides: [{ capability: 'inventory.filament', version: 1, features: capabilities ?? ALL_CAPS, selected: active, status: active ? 'serving' : 'not_selected', waiting_on: [] }],
     requires: [], optional: [], defines: [], enabled: true, active, error: null,
     ui: { mode: 'page', nav_label: over.name ?? over.id, nav_placement: 'settings', nav_icon: null, tabs: [{ id: 'connection', label: 'Connection', renderer: 'default' }] },

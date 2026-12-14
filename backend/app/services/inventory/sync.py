@@ -9,12 +9,11 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...plugins.host import plugin_host
 from ...plugins.capabilities.filament_inventory import CAPABILITY, REMOTE, TRACKS_WEIGHT, InventoryProviderError
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ...models import InventoryPendingWrite
 from . import alerts, cache, events, outbox, provider, read
@@ -109,18 +108,19 @@ async def record_sync(session: AsyncSession) -> dict:
         await _check_disconnect(session, pid, datetime.fromisoformat(now))
         raise InventoryProviderError(message, code=code, status=getattr(spools.exception, "status", None))
     await plugin_host.record_state(pid, last_attempt_at=now, last_sync_at=now, sync_error=None, sync_error_code=None)
-    await cache.store(pid, cache.MATERIALS, materials.value)
-    await cache.store(pid, cache.SPOOLS, spools.value)
+    material_list, spool_list = materials.value or [], spools.value or []
+    await cache.store(pid, cache.MATERIALS, material_list)
+    await cache.store(pid, cache.SPOOLS, spool_list)
     await _recovered(session, pid)
     if provider.has(TRACKS_WEIGHT):
         try:
             # A savepoint, so a problem while alerting (even a DB error) can't poison the sync's own commit.
             async with session.begin_nested():
-                await alerts.process(session, pid, read.effective(spools.value, await read.pending_targets(pid)))
+                await alerts.process(session, pid, read.effective(spool_list, await read.pending_targets(pid)))
         except Exception:
             logger.exception("Low-stock alerting failed; the sync itself succeeded")
     await session.commit()
-    return {"material_count": len(materials.value), "spool_count": len(spools.value)}
+    return {"material_count": len(material_list), "spool_count": len(spool_list)}
 
 
 class InventorySyncLoop:
@@ -131,7 +131,7 @@ class InventorySyncLoop:
         self._session_factory = None
         self._task: asyncio.Task | None = None
 
-    def configure(self, session_factory) -> None:
+    def configure(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
     async def start(self) -> None:

@@ -3,7 +3,7 @@ import { fieldVisible, settingsKind, validateTabSchema, visibleFields } from './
 import type { JsonSchema, JsonSchemaProperty, SchemaField } from './plugins';
 import corpusRaw from '../../../contracts/ui-schema-cases.json?raw';
 
-const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 type Case = { name: string; valid: boolean; doc: unknown; message?: string };
 type KindCase = { prop: JsonSchemaProperty; defs?: JsonSchema['$defs']; kind: string | null };
@@ -30,10 +30,10 @@ describe('conditional visibility', () => {
     { key: 'on', label: 'On', type: 'checkbox' },
   ] as SchemaField[];
   it('shows a field only while its sibling holds the value', () => {
-    expect(fieldVisible(fields[1], { mode: 'a' })).toBe(true);
-    expect(fieldVisible(fields[1], { mode: 'b' })).toBe(false);
-    expect(fieldVisible(fields[1], {})).toBe(false);
-    expect(fieldVisible(fields[0], {})).toBe(true);                       // no condition: always
+    expect(fieldVisible(fields[1]!, { mode: 'a' })).toBe(true);
+    expect(fieldVisible(fields[1]!, { mode: 'b' })).toBe(false);
+    expect(fieldVisible(fields[1]!, {})).toBe(false);
+    expect(fieldVisible(fields[0]!, {})).toBe(true);                       // no condition: always
     expect(visibleFields(fields, { mode: 'b' }).map(f => f.key)).toEqual(['mode', 'port', 'on']);
   });
 });

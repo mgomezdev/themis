@@ -24,8 +24,22 @@ def _no_env(monkeypatch):
 async def test_the_plugin_is_bundled_and_listed(client):
     (p,) = [p for p in (await client.get("/api/v1/plugins")).json()["plugins"] if p["id"] == "laminus"]
     assert (p["source"], p["enabled"]) == ("bundled", True)
-    assert [(c["capability"], c["mode"]) for c in p["provides"]] == [("gcode.produce", "choose_one")]
+    assert sorted((c["capability"], c["mode"]) for c in p["provides"]) == [("3mf.construct", "exclusive"), ("gcode.produce", "choose_one")]
     assert "url" in (await client.get("/api/v1/plugins/laminus")).json()["settings_schema"]["properties"]
+
+
+async def test_the_project_constructor_is_the_active_3mf_construct_provider(client):
+    """BIZ-296: core reaches the constructor only through the host's active `3mf.construct` provider."""
+    from app.services.providers.construction import get_project_constructor
+    from app.services.providers.laminus.constructor import LaminusProjectConstructor
+
+    assert get_project_constructor() is None                          # bundled and selected, but no URL yet
+    await client.put("/api/v1/plugins/laminus", json={"settings": {"url": SAVED_URL}})
+    assert plugin_host.selected("3mf.construct") == "laminus"
+    built = get_project_constructor()
+    assert isinstance(built, LaminusProjectConstructor) and built._url == SAVED_URL
+    await client.put("/api/v1/plugins/laminus", json={"enabled": False})
+    assert get_project_constructor() is None
 
 
 async def test_unconfigured_without_saved_url_or_env(client):
@@ -215,7 +229,7 @@ async def test_the_poll_ceiling_option_is_what_the_slice_waits_for(client, monke
     seen = {}
     monkeypatch.setattr(LaminusSidecarClient, "slice_start", lambda self, *a, **k: "j1")
     monkeypatch.setattr(LaminusSidecarClient, "poll_status",
-                        lambda self, job_id, poll_interval=2.0, timeout=None: seen.update(timeout=timeout) or {"artifact": {"name": "o.gcode"}})
+                        lambda self, job_id, poll_interval=2.0, timeout=None, should_stop=None: seen.update(timeout=timeout) or {"artifact": {"name": "o.gcode"}})
     monkeypatch.setattr(LaminusSidecarClient, "download", lambda self, job_id, dest: dest)
     await _configure(client, poll_timeout_s=123)
     src = tmp_path / "m.3mf"
@@ -275,3 +289,61 @@ async def test_invalid_saved_settings_make_slicing_unconfigured_not_a_crash(clie
     with caplog.at_level("WARNING"):
         assert get_slicing_provider() is None
     assert "Laminus settings are invalid" in caplog.text
+
+
+# ---- setting translations (BIZ-385) ----------------------------------------------------------------------------------------
+
+async def test_translation_rules_default_to_the_shipped_list_and_saved_rules_replace_it_until_reset(client):
+    from app.services.providers.slicing import get_format_provider
+    from app.services.providers.laminus import format as laminus_format
+
+    body = (await client.get("/api/v1/plugins/laminus/translation-rules")).json()
+    assert body["customized"] is False and body["rules"] == body["defaults"]
+    assert {r["key"] for r in body["defaults"]} >= {"raft_first_layer_expansion", "tree_support_wall_count"}
+    assert laminus_format._translation_rules()[0].key == body["defaults"][0]["key"]   # what slicing and the check use
+
+    saved = [{"key": "bambu_only", "action": "drop"}]
+    assert (await client.put("/api/v1/plugins/laminus", json={"settings": {"translation_rules": saved}})).status_code == 200
+    body = (await client.get("/api/v1/plugins/laminus/translation-rules")).json()
+    assert body["customized"] is True and [(r["key"], r["action"]) for r in body["rules"]] == [("bambu_only", "drop")]
+    assert [r.key for r in laminus_format._translation_rules()] == ["bambu_only"]
+    assert get_format_provider() is not None
+
+    assert (await client.put("/api/v1/plugins/laminus", json={"settings": {"translation_rules": None}})).status_code == 200
+    body = (await client.get("/api/v1/plugins/laminus/translation-rules")).json()
+    assert body["customized"] is False and body["rules"] == body["defaults"]
+
+
+async def test_an_incomplete_translation_rule_is_rejected_and_not_saved(client):
+    resp = await client.put("/api/v1/plugins/laminus", json={"settings": {"translation_rules": [{"key": "k", "action": "rename"}]}})
+    assert resp.status_code == 422
+    assert (await client.get("/api/v1/plugins/laminus/translation-rules")).json()["customized"] is False
+
+
+async def test_a_saved_rule_list_that_no_longer_parses_is_ignored_not_a_500(client, monkeypatch, caplog):
+    from app.plugins import laminus as laminus_plugin
+    real = laminus_plugin.plugin_host.settings
+    monkeypatch.setattr(laminus_plugin.plugin_host, "settings",
+                        lambda pid: {**real(pid), "translation_rules": [{"key": "k", "action": "rename"}]} if pid == "laminus" else real(pid))
+    resp = await client.get("/api/v1/plugins/laminus/translation-rules")
+    assert resp.status_code == 200 and resp.json()["rules"] == [] and resp.json()["customized"] is True
+    assert "no longer parse" in caplog.text
+
+
+async def test_a_shipped_rule_list_that_no_longer_parses_is_ignored_not_a_500(client, monkeypatch, caplog):
+    from app.plugins import laminus as laminus_plugin
+    from app.plugins.defaults import PluginDefaults
+    monkeypatch.setattr(laminus_plugin, "defaults_of",
+                        lambda pid: PluginDefaults(None, {"translation_rules": [{"key": "k", "action": "map"}]}, {}))
+    resp = await client.get("/api/v1/plugins/laminus/translation-rules")
+    assert resp.status_code == 200 and resp.json()["defaults"] == [] and resp.json()["rules"] == []
+    assert "shipped Laminus translation rules" in caplog.text
+
+
+async def test_customized_rules_salt_the_slice_cache_key_and_the_shipped_ones_do_not(client):
+    from app.services.providers.slicing import provider_cache_salt
+    await client.put("/api/v1/plugins/laminus", json={"settings": {"url": SAVED_URL}})
+    assert provider_cache_salt("laminus") == ""
+    await client.put("/api/v1/plugins/laminus", json={"settings": {"translation_rules": [{"key": "k", "action": "drop"}]}})
+    assert provider_cache_salt("laminus").startswith("rules:")
+    assert provider_cache_salt("not-a-plugin") == "" and provider_cache_salt(None) == ""

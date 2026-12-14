@@ -4,16 +4,17 @@ their Orca machine preset maps to exactly one registered printer model; every ot
 from __future__ import annotations
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 44
 name = "file_machine_eligibility"
 
 
-async def _columns(conn, table: str) -> set[str]:
+async def _columns(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS file_machine_eligibility (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,7 +50,7 @@ async def up(conn) -> None:
         await conn.execute(text("UPDATE uploaded_files SET eligibility_known = 1 WHERE id = :i"), {"i": file_id})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS file_machine_eligibility"))
     cols = await _columns(conn, "uploaded_files")
     if "eligibility_known" in cols:

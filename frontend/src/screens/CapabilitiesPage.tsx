@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useCapabilityList, type CapabilityInfo } from '../api/capabilities';
 import { setCapabilityProvider } from '../api/plugins';
 import { FieldRow, PageHeader } from '../components/settingsUi';
+import { PrintConversionSettings } from '../components/PrintConversionSettings';
 
 function chip(c: CapabilityInfo): { text: string; tone: string } {
   switch (c.status) {
@@ -66,7 +67,7 @@ export function CapabilitiesPage() {
                 </ul>
               ) : (
                 <select className="select" aria-label={`${c.label} ${c.mode === 'choose_one' ? 'default ' : ''}provider`} value={c.selected ?? ''}
-                        disabled={c.providers.length === 0} onChange={e => choose(c, e.target.value)}>
+                        disabled={c.providers.length === 0} onChange={e => void choose(c, e.target.value)}>
                   <option value="">None</option>
                   {offered.map(p => (
                     <option key={p.plugin_id} value={p.plugin_id}>
@@ -81,7 +82,7 @@ export function CapabilitiesPage() {
               )}
               {c.providers.length === 0 && c.status !== 'dormant' && <span className="small muted">No plugin provides this</span>}
               {c.dormant_default && (
-                <div role="alert" className="small" style={{ color: 'var(--warn)' }}>
+                <div role="alert" className="small text-warn">
                   The default provider “{c.dormant_default.plugin_id}” is unavailable: {REASON[c.dormant_default.reason]}. Work that needs it is
                   blocked until you choose another — Themis never picks one for you.
                 </div>
@@ -91,6 +92,7 @@ export function CapabilitiesPage() {
           </FieldRow>
         );
       })}
+      {items.some(c => c.id === 'gcode.produce') && <PrintConversionSettings />}
     </div>
   );
 }

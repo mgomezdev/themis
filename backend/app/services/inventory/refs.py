@@ -21,7 +21,7 @@ LEGACY_SLOT_KEY = "spoolman_spool_id"
 THEMIS_SLOT_KEYS = ("filament_profile", LEGACY_SLOT_KEY, "inventory")
 
 
-def _blank(v) -> bool:
+def _blank(v: object) -> bool:
     return v is None or (isinstance(v, str) and not v.strip())
 
 

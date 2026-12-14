@@ -15,12 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import get_session
 from ...models import Job, Project
+from ..schemas.public import PublicProjectOut
 from .projects import _load_items, _load_links, _load_parts, _project_progress
 
 router = APIRouter(prefix="/api/v1/public", tags=["public"])
 
 
-@router.get("/projects/{token}", summary="Get a project via its public share token")
+@router.get("/projects/{token}", summary="Get a project via its public share token", response_model=PublicProjectOut)
 async def get_public_project(token: str, session: AsyncSession = Depends(get_session)) -> dict:
     proj = (await session.execute(
         select(Project).where(Project.share_token == token)
@@ -38,7 +39,6 @@ async def get_public_project(token: str, session: AsyncSession = Depends(get_ses
 
     return {
         "name": proj.name,
-        "customer": proj.customer,
         "due_date": proj.due_date,
         "on_hold": proj.on_hold,
         "items": [

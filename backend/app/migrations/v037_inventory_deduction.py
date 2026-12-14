@@ -2,12 +2,13 @@
 `jobs.deduction_note`. Jobs already `printing` at upgrade time simply have no snapshot: their completion takes one then."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 37
 name = "inventory_deduction"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS job_spool_snapshots (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,7 +57,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE jobs ADD COLUMN deduction_note TEXT"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE jobs DROP COLUMN deduction_note"))
     await conn.execute(text("DROP TABLE IF EXISTS inventory_spool_status"))
     await conn.execute(text("DROP TABLE IF EXISTS inventory_pending_writes"))

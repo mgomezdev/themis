@@ -1,6 +1,6 @@
-import { apiFetch } from './client';
-
-const BASE = '/api/v1/printers';
+import { api, makeRequest } from './client';
+import type { Refine, Schemas } from './schemaTypes';
+import type { FileId, PrinterId } from './ids';
 
 export interface PrinterFileMeta {
   estimated_seconds?: number;
@@ -9,64 +9,35 @@ export interface PrinterFileMeta {
   slicer?: string;
 }
 
-export interface PrinterFileEntry {
-  id: string;                  // pass back to print / delete / to-library / as `directory`
-  name: string;
-  size: number;
-  modified_at: string | null;
-  is_dir: boolean;
-  metadata: PrinterFileMeta | null;
-  printable: boolean;
-}
+/** `id` is passed back to print / delete / to-library / as `directory`. `metadata` is free-form in the schema, so it is narrowed. */
+export type PrinterFileEntry = Refine<Schemas['PrinterFileOut'], { metadata: PrinterFileMeta | null }>;
 
-export interface PrinterFilesListing {
-  printer_id: number;
-  directory: string;
-  files: PrinterFileEntry[];
-  can_delete: boolean;
-  can_download: boolean;
-}
+export type PrinterFilesListing = Refine<Schemas['PrinterFileListOut'], { files: PrinterFileEntry[] }>;
 
-export interface MergedPrinterFiles {
-  printer_id: number;
-  printer_name: string;
-  files: PrinterFileEntry[];
-  error: string | null;
-  can_delete: boolean;
-  can_download: boolean;
-}
+export type MergedPrinterFiles = Refine<Schemas['PrinterFilesEntry'], { files: PrinterFileEntry[] }>;
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await apiFetch(url, init);
-  if (!resp.ok) {
-    let detail = '';
-    try { detail = (await resp.json())?.detail ?? ''; } catch { /* not JSON */ }
-    throw new Error(detail || `${resp.status} ${resp.statusText}`);
-  }
-  return resp.json();
-}
+const request = makeRequest(e => {
+  const detail = (e.json as { detail?: string } | null | undefined)?.detail ?? '';   // a body that isn't JSON has none
+  return new Error(detail || `${e.status} ${e.statusText}`);
+});
 
 export async function listAllPrinterFiles(): Promise<MergedPrinterFiles[]> {
-  const body = await request<{ printers: MergedPrinterFiles[] }>(`${BASE}/files/all`);
+  const body = await request<{ printers: MergedPrinterFiles[] }>(api.GET('/api/v1/printers/files/all'));
   return Array.isArray(body?.printers) ? body.printers : [];
 }
 
-export function listPrinterFiles(printerId: number, directory = '/'): Promise<PrinterFilesListing> {
-  return request(`${BASE}/${printerId}/files?directory=${encodeURIComponent(directory)}`);
+export function listPrinterFiles(printerId: PrinterId, directory = '/'): Promise<PrinterFilesListing> {
+  return request(api.GET('/api/v1/printers/{printer_id}/files', { params: { path: { printer_id: printerId }, query: { directory } } }));
 }
 
-export function printStoredFile(printerId: number, fileId: string): Promise<{ ok: boolean }> {
-  return request(`${BASE}/${printerId}/files/print`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: fileId }),
-  });
+export function printStoredFile(printerId: PrinterId, fileId: string): Promise<Schemas['StoredFilePrintOut']> {
+  return request(api.POST('/api/v1/printers/{printer_id}/files/print', { params: { path: { printer_id: printerId } }, body: { file_id: fileId } }));
 }
 
-export function deleteStoredFile(printerId: number, fileId: string): Promise<{ ok: boolean }> {
-  return request(`${BASE}/${printerId}/files?file_id=${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+export function deleteStoredFile(printerId: PrinterId, fileId: string): Promise<Schemas['OkOut']> {
+  return request(api.DELETE('/api/v1/printers/{printer_id}/files', { params: { path: { printer_id: printerId }, query: { file_id: fileId } } }));
 }
 
-export function copyStoredFileToLibrary(printerId: number, fileId: string): Promise<{ id: number; original_filename: string }> {
-  return request(`${BASE}/${printerId}/files/to-library`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: fileId }),
-  });
+export function copyStoredFileToLibrary(printerId: PrinterId, fileId: string): Promise<{ id: FileId; original_filename: string }> {
+  return request(api.POST('/api/v1/printers/{printer_id}/files/to-library', { params: { path: { printer_id: printerId } }, body: { file_id: fileId } }));
 }

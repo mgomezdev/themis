@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnalyticsScreen, fmtHours } from './AnalyticsScreen';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { FleetAnalytics } from '../api/analytics';
+import { asPrinterId } from '../api/ids';
 
 // Fixed "today" (UTC): presets are computed from it. Only Date is faked — never timers (Testing Library waitFor).
 const URL_30 = '/api/v1/fleet/analytics?start=2026-09-02&end=2026-10-01';
@@ -14,9 +15,9 @@ const DATA: FleetAnalytics = {
   range: { start: '2026-09-02', end: '2026-10-01', days: 30 },
   totals: { completed: 8, failed: 2, cancelled: 1, success_rate: 80, print_seconds: 36000, filament_grams: 1500, filament_cost: 42.5 },
   printers: [
-    { printer_id: 1, name: 'Alpha', completed: 6, failed: 0, cancelled: 0, success_rate: 100, print_seconds: 7200,
+    { printer_id: asPrinterId(1), name: 'Alpha', completed: 6, failed: 0, cancelled: 0, success_rate: 100, print_seconds: 7200,
       filament_grams: 900, filament_cost: 30, utilization_pct: 12.5 },
-    { printer_id: 2, name: 'Bravo', completed: 2, failed: 2, cancelled: 1, success_rate: 50, print_seconds: 1800,
+    { printer_id: asPrinterId(2), name: 'Bravo', completed: 2, failed: 2, cancelled: 1, success_rate: 50, print_seconds: 1800,
       filament_grams: 600, filament_cost: null, utilization_pct: 0.3 },
   ],
   materials: [{ material: 'PLA', grams: 1200, jobs: 6 }, { material: 'PETG', grams: 300, jobs: 1 }],

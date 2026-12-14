@@ -7,17 +7,22 @@ import urllib.parse
 
 import httpx
 
+from . import http_range
+
 
 class VirtualMoonraker:
     def __init__(self, files: dict[str, dict] | None = None, api_key: str | None = None) -> None:
         # path (relative to gcodes) -> {"data": bytes, "modified": float, "meta": {estimated_time, ...}}
         self.files = files or {}
+        self.objects: dict = {}
         self.api_key = api_key
         self.started: list[str] = []
         self.requests: list[tuple[str, str]] = []
         self.print_state = "standby"          # Klipper print_stats.state, driven by start/pause/resume/cancel
         self.gcode_scripts: list[str] = []
         self.fail_paths: dict[str, int] = {}  # path -> HTTP status to answer with (error injection)
+        # The `timelapse` root moonraker-timelapse registers: path -> {"data": bytes, "modified": float}. None = no such root.
+        self.timelapse: dict[str, dict] | None = None
 
     def _resp(self, req: httpx.Request, status: int, body) -> httpx.Response:
         return httpx.Response(status, json=body, request=req) if isinstance(body, (dict, list)) \
@@ -34,6 +39,9 @@ class VirtualMoonraker:
         if self.api_key and (headers or {}).get("X-Api-Key") != self.api_key:
             return self._resp(req, 401, {"error": {"code": 401, "message": "Unauthorized"}})
 
+        if method == "GET" and path == "/printer/objects/query" and self.objects:
+            keys = params or self.objects
+            return self._resp(req, 200, {'result': {'status': {key: self.objects[key] for key in keys if key in self.objects}, 'eventtime': 1.0}})
         if method == "GET" and path == "/server/files/directory":
             root = (params or {}).get("path", "gcodes")
             if root != "gcodes" and not root.startswith("gcodes/"):
@@ -58,6 +66,24 @@ class VirtualMoonraker:
             return self._resp(req, 200, {"result": {"dirs": list(dirs.values()), "files": files,
                                                     "disk_usage": {"total": 1, "used": 1, "free": 1},
                                                     "root_info": {"name": "gcodes", "permissions": "rw"}}})
+
+        if method == "GET" and path == "/server/files/list":
+            root = (params or {}).get("root", "gcodes")
+            store = self.files if root == "gcodes" else self.timelapse if root == "timelapse" else None
+            if store is None:                    # Moonraker: `Invalid root request: <root>`
+                return self._resp(req, 400, {"error": {"code": 400, "message": f"Invalid root request: {root}"}})
+            return self._resp(req, 200, {"result": [
+                {"path": p, "modified": f["modified"], "size": len(f["data"]), "permissions": "rw"} for p, f in sorted(store.items())]})
+        if path.startswith("/server/files/timelapse/"):
+            rel = path[len("/server/files/timelapse/"):]
+            if self.timelapse is None or rel not in self.timelapse:
+                return self._resp(req, 404, {"error": {"code": 404, "message": "File not found"}})
+            if method == "GET":
+                kind = "video/mp4" if rel.endswith(".mp4") else "image/jpeg" if rel.endswith(".jpg") else "application/octet-stream"
+                return http_range.serve(req, self.timelapse[rel]["data"], kind, headers)
+            if method == "DELETE":
+                del self.timelapse[rel]
+                return self._resp(req, 200, {"result": {"item": {"path": rel, "root": "timelapse"}, "action": "delete_file"}})
 
         if path.startswith("/server/files/gcodes/"):
             rel = path[len("/server/files/gcodes/"):]

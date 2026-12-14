@@ -20,6 +20,8 @@ vi.mock('../api/inventory', async importOriginal => ({
 
 import * as inventoryApi from '../api/inventory';
 import { activeInventory, mkMaterial, noInventory } from '../test/inventoryFixtures';
+import { pickPrinter } from '../test/pickPrinter';
+import { jsonResponse } from '../test/fetchStub';
 
 function mockSpoolmanConnected() {
   vi.mocked(inventoryApi.useInventory).mockReturnValue(activeInventory());
@@ -68,7 +70,7 @@ const MOCK_UPLOADED_FILE = {
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 class FakeWS { onmessage: ((e: MessageEvent) => void) | null = null; close() {} }
-vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+vi.stubGlobal('WebSocket', FakeWS);
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
@@ -95,7 +97,7 @@ beforeEach(() => {
     } else {
       data = [];
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
+    return Promise.resolve(jsonResponse(data));
   });
   vi.mocked(queueApi.uploadFile).mockResolvedValue(MOCK_UPLOADED_FILE as never);
   vi.mocked(queueApi.createJob).mockResolvedValue({ id: 1, status: 'queued' } as never);
@@ -107,12 +109,12 @@ async function uploadAndExpand(user: ReturnType<typeof userEvent.setup>) {
   const file = new File(['dummy'], 'model.3mf', { type: 'application/octet-stream' });
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
   await user.upload(input, file);
-  await waitFor(() => expect(screen.getByText('Barnabus')).toBeTruthy());
+  await screen.findByRole('button', { name: '+ Printer' });
 }
 
 /** Select Barnabus as an eligible printer and wait for its config row to appear. */
-async function selectPrinter(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByText('Barnabus'));
+async function selectPrinter(_user?: ReturnType<typeof userEvent.setup>) {   // the picker is driven through pickPrinter
+  await pickPrinter('Barnabus');
   await waitFor(() => expect(screen.getByText('Print profile')).toBeTruthy());
 }
 
@@ -156,7 +158,7 @@ describe('Filament ask — no inventory', () => {
     expect(screen.queryByTestId('filament-ask-pick')).toBeNull();
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
-    expect(vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0]).toMatchObject(ASK_NONE);
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject(ASK_NONE);
   });
 
   it('submits a hand-typed tuple: a type gets subtype "any" until changed, and no material reference is sent', async () => {
@@ -174,7 +176,7 @@ describe('Filament ask — no inventory', () => {
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
 
-    const cfg = vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0];
+    const cfg = vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]!;
     expect(cfg).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PETG', filament_subtype: 'silk', filament_color: '#1a73e8' });
     expect(Object.keys(cfg).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
@@ -204,13 +206,13 @@ describe('Filament ask — with an inventory', () => {
 
     await user.click(await screen.findByTestId('filament-ask-pick'));
     await user.selectOptions(screen.getByTestId('filament-ask-material'), '19');
-    expect((screen.getByTestId('filament-ask-type') as HTMLSelectElement).value).toBe('PLA');       // the fields show what was filled
-    expect((screen.getByTestId('filament-ask-subtype') as HTMLSelectElement).value).toBe('plus');
+    expect((screen.getByTestId<HTMLSelectElement>('filament-ask-type')).value).toBe('PLA');       // the fields show what was filled
+    expect((screen.getByTestId<HTMLSelectElement>('filament-ask-subtype')).value).toBe('plus');
 
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
 
-    const cfg = vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0];
+    const cfg = vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]!;
     expect(cfg).toMatchObject({ filament_manufacturer: 'Sunlu', filament_type: 'PLA', filament_subtype: 'plus', filament_color: '#FFFFFF' });
     expect(Object.keys(cfg).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
@@ -227,6 +229,33 @@ describe('Filament ask — with an inventory', () => {
     await user.selectOptions(screen.getByTestId('filament-ask-subtype'), 'any');
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
-    expect(vi.mocked(queueApi.createJob).mock.calls[0][0].printer_configs[0]).toMatchObject({ filament_type: 'PLA', filament_subtype: 'any' });
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject({ filament_type: 'PLA', filament_subtype: 'any' });
+  });
+});
+
+describe('NewJobScreen — setting translations (BIZ-385)', () => {
+  it("lists what the slicing provider rewrites among the file's own settings", async () => {
+    const base = mockFetch.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => (
+      url === `/api/v1/files/${MOCK_UPLOADED_FILE.id}/setting-translations`
+        ? Promise.resolve(jsonResponse([
+          { key: 'raft_first_layer_expansion', action: 'clamp', from: '-1', to_key: 'raft_first_layer_expansion', to: '0' },
+          { key: 'bambu_only', action: 'drop', from: 'x', to_key: null, to: null },
+        ]))
+        : base(url, init)));
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+
+    const note = await screen.findByRole('note', { name: 'Setting translations' });
+    expect(note.textContent).toContain('raft_first_layer_expansion clamped: “-1” → “0”');
+    expect(note.textContent).toContain('bambu_only dropped: “x” is not sent to the slicer');
+  });
+
+  it('shows no notice when nothing is rewritten', async () => {
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+    expect(screen.queryByRole('note', { name: 'Setting translations' })).toBeNull();
   });
 });

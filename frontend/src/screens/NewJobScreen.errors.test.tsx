@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewJobScreen } from './NewJobScreen';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { pickPrinter } from '../test/pickPrinter';
 
 const PRINTER = {
   id: 1, name: 'Barnabus', printer_type: 'elegoo_centauri', model_uuid: 'model-ecc', model_label: 'Elegoo Centauri Carbon', connection_config: {}, awaiting_plate_clear: false,
@@ -26,7 +27,7 @@ function open(plates = [plate(1)], over: Record<string, unknown> = {}, entry = '
     'GET /api/v1/files/42/plates': { filename: 'model.3mf', plates },
     'GET /api/v1/files/42/model-filaments': [],
     'GET /api/v1/files/42/embedded-settings': [],
-    'GET /api/v1/printers/1/profiles': { print_profiles: [PROFILE], filament_profiles: [] },
+    'GET /api/v1/printers/1/profiles?file_id=42': { print_profiles: [PROFILE], filament_profiles: [] },
     'POST /api/v1/jobs/check-overrides': { has_embedded_settings: false, has_findings: false, setting_changes: [], slot_warning: null },
     'POST /api/v1/jobs': { id: 1, status: 'queued' },
     'GET /api/v1/settings/queue': { slice_cache_use_latest_settings: true },
@@ -52,7 +53,7 @@ async function upload(name = 'model.3mf', user: Pick<ReturnType<typeof userEvent
 }
 /** Pick Barnabus and its print profile for whichever plate tab is showing. */
 async function configureActivePlate() {
-  await userEvent.click(await screen.findByText('Barnabus'));
+  await pickPrinter('Barnabus');
   await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
 }
 const jobPosts = (api: ReturnType<typeof stubFetch>) => api.to('POST', '/api/v1/jobs');
@@ -68,12 +69,12 @@ describe('NewJobScreen - upload failures', () => {
 
     await upload('big.3mf');
     expect(await screen.findByText('Upload failed: 413 file too large')).toBeTruthy();
-    expect(screen.queryByText('Barnabus')).toBeNull();
+    expect(screen.queryByRole('button', { name: '+ Printer' })).toBeNull();
     expect(screen.getAllByText(/Drop a \.3mf, \.stl, \.gcode or \.gcode\.3mf file/i).length).toBeGreaterThan(0);
 
     await upload('model.3mf');
 
-    expect(await screen.findByText('Barnabus')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '+ Printer' })).toBeTruthy();
     expect(screen.queryByText(/Upload failed/)).toBeNull();          // the error goes away with the next attempt
     expect(api.to('POST', '/api/v1/files/upload')).toHaveLength(2);
   });
@@ -114,7 +115,7 @@ describe('NewJobScreen - linking a project', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0].body).toMatchObject({ project_id: 1 });
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: 1 });
   });
 
   it('starts linked to the project in ?project=<id> (Add job from a project page)', async () => {
@@ -125,7 +126,7 @@ describe('NewJobScreen - linking a project', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0].body).toMatchObject({ project_id: 7 });
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: 7 });
   });
 
   it('can clear the link and create a standalone job', async () => {
@@ -137,7 +138,7 @@ describe('NewJobScreen - linking a project', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0].body).toMatchObject({ project_id: null });
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: null });
   });
 });
 
@@ -166,7 +167,7 @@ describe('NewJobScreen - creating the job', () => {
     const api = open();
     await upload();
 
-    await userEvent.click(await screen.findByTestId('model-target-model-ecc'));
+    await pickPrinter('Any Elegoo Centauri Carbon');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     await userEvent.click(addButton());
 
@@ -181,13 +182,32 @@ describe('NewJobScreen - creating the job', () => {
     }]);
   });
 
+  it('can target Any printer, sent as a model target with a null model (BIZ-357)', async () => {
+    const api = open();
+    await upload();
+
+    await pickPrinter('Any printer');
+    await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
+    await userEvent.click(addButton());
+
+    expect(await screen.findByText(/1 job added to queue/)).toBeTruthy();
+    expect(jobPosts(api).map(c => c.body)).toEqual([{
+      uploaded_file_id: 42, plate_number: 1, project_id: null, overrides: null,
+      printer_configs: [],
+      model_targets: [{
+        model_uuid: null, print_profile: PROFILE, filament_profile: null,
+        filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
+      }],
+    }]);
+  });
+
   it('queues a .gcode file without a print profile, warning about the printer match and skipping slicing reads', async () => {
     localStorage.clear();
     const api = open([plate(1)], { 'POST /api/v1/files/upload': { id: 42, original_filename: 'part.gcode' } });
     await upload('part.gcode');
 
     expect(await screen.findByTestId('gcode-warning')).toBeTruthy();
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     expect(screen.queryByTestId('print-profile-select')).toBeNull();   // nothing to slice
     await userEvent.click(addButton());
 
@@ -209,12 +229,12 @@ describe('NewJobScreen - creating the job', () => {
     await upload('part.gcode.3mf');
 
     expect(await screen.findByTestId('gcode-warning')).toBeTruthy();
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     expect(screen.queryByTestId('print-profile-select')).toBeNull();
     await userEvent.click(addButton());
 
     expect(await screen.findByText(/1 job added to queue/)).toBeTruthy();
-    expect(jobPosts(api).map(c => (c.body as { printer_configs: { print_profile: string }[] }).printer_configs[0].print_profile)).toEqual(['']);
+    expect(jobPosts(api).map(c => (c.body as { printer_configs: { print_profile: string }[] }).printer_configs[0]!.print_profile)).toEqual(['']);
     expect(api.to('GET', '/api/v1/files/42/embedded-settings')).toEqual([]);
     expect(api.to('GET', '/api/v1/files/42/model-filaments')).toEqual([]);
   });
@@ -231,7 +251,7 @@ describe('NewJobScreen - creating the job', () => {
 
     expect(await screen.findByText('Failed to create job: 422 {"detail":"Printer 1 has no such profile"}')).toBeTruthy();
     expect(screen.queryByText(/added to queue/)).toBeNull();
-    expect((screen.getByTestId('print-profile-select') as HTMLSelectElement).value).toBe(PROFILE);   // nothing was reset
+    expect((screen.getByTestId<HTMLSelectElement>('print-profile-select')).value).toBe(PROFILE);   // nothing was reset
     expect(addButton().hasAttribute('disabled')).toBe(false);
 
     await userEvent.click(addButton());
@@ -275,10 +295,10 @@ describe('NewJobScreen - creating the job', () => {
   it('cannot be submitted until a printer and profile are chosen', async () => {
     const api = open();
     await upload();
-    await screen.findByText('Barnabus');
+    await screen.findByRole('button', { name: '+ Printer' });
     expect(addButton().hasAttribute('disabled')).toBe(true);
 
-    await userEvent.click(screen.getByText('Barnabus'));
+    await pickPrinter('Barnabus');
     expect(addButton().hasAttribute('disabled')).toBe(true);          // printer but no profile yet
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
 
@@ -341,13 +361,13 @@ describe('NewJobScreen - unknown machine eligibility (BIZ-263)', () => {
     const prompt = await screen.findByTestId('eligibility-prompt');
     expect(prompt.textContent).toContain(DETAIL);
     expect(screen.queryByText(/Failed to create job/)).toBeNull();                      // not an error: a question
-    expect(jobPosts(api)[0].body).not.toHaveProperty('confirm_unknown_eligibility');
+    expect(jobPosts(api)[0]!.body).not.toHaveProperty('confirm_unknown_eligibility');
 
     await userEvent.click(screen.getByRole('button', { name: /Send anyway/ }));
 
     await screen.findByText(/1 job added to queue/);
     expect(jobPosts(api)).toHaveLength(2);
-    expect(jobPosts(api)[1].body).toMatchObject({ confirm_unknown_eligibility: true });
+    expect(jobPosts(api)[1]!.body).toMatchObject({ confirm_unknown_eligibility: true });
   });
 
   it('cancel keeps nothing queued and an incompatible-machine refusal (422) stays an ordinary error', async () => {

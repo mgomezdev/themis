@@ -1,16 +1,17 @@
 """True cost of a job: shop machine/labour rates, per-printer rate override, project labour log, part unit costs."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 28
 name = "job_costs"
 
 
-async def _cols(conn, table: str) -> set[str]:
+async def _cols(conn: AsyncConnection, table: str) -> set[str]:
     return {row[1] for row in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS cost_config (
             id INTEGER PRIMARY KEY,
@@ -35,7 +36,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE project_parts ADD COLUMN unit_cost REAL"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("ALTER TABLE project_parts DROP COLUMN unit_cost"))
     await conn.execute(text("ALTER TABLE printers DROP COLUMN machine_rate_per_hour"))
     await conn.execute(text("DROP TABLE IF EXISTS project_labor"))

@@ -4,7 +4,7 @@ import pytest
 
 from app.plugins.capabilities.filament_inventory import REMOTE, TRACKS_WEIGHT
 from tests.fake_providers import FakeInventoryProvider
-from tests.inventory_helpers import enable_spoolman, use_provider
+from tests.inventory_helpers import use_provider
 
 KEY = "hunter2-api-key"
 
@@ -88,6 +88,18 @@ async def test_test_connection_uses_unsaved_settings_and_saved_secrets_without_e
     assert failed.json()["ok"] is False and KEY not in failed.text
     nourl = await client.post("/api/v1/plugins/spoolman/test", json={})
     assert nourl.json() == {"ok": False, "message": "Spoolman URL is not set"}        # the provider refuses to build without one
+
+
+async def test_only_plugins_with_a_connection_of_their_own_offer_a_connection_test(client):
+    listed = {p["id"]: p for p in (await client.get("/api/v1/plugins")).json()["plugins"]}
+    printer_plugins = {"bambu", "snapmaker", "elegoo_centauri", "moonraker", "mock"}       # each printer has its own connection
+    for plugin_id, p in listed.items():
+        assert p["can_test_connection"] is (plugin_id not in printer_plugins), plugin_id
+    assert {"spoolman", "local_inventory", "laminus", "notify_ntfy", "notify_email", "notify_discord"} <= set(listed)
+    assert (await client.get("/api/v1/plugins/bambu")).json()["can_test_connection"] is False
+
+    refused = await client.post("/api/v1/plugins/bambu/test", json={})
+    assert refused.status_code == 422 and "no connection to test" in refused.json()["detail"]
 
 
 async def old_route_gone(c):
@@ -283,3 +295,12 @@ async def test_a_provider_rejected_by_contract_validation_is_reported_with_its_r
     assert "missing async method(s)" in inv["error"] and "list_materials" in inv["error"]
     assert notify["provides"][0]["status"] == "error" and not notify["active"]               # fan-out: was shown as plain "disabled"
     assert "NotificationChannel" in notify["error"]
+
+
+async def test_plugin_detail_shows_the_real_default_of_a_default_factory_setting(client):
+    """`events` is a `default_factory=list` field: `FieldInfo.default` is PydanticUndefined, which used to render as null."""
+    for plugin_id in ("notify_ntfy", "notify_email", "notify_discord"):
+        body = (await client.get(f"/api/v1/plugins/{plugin_id}")).json()
+        assert body["settings"]["events"] == [], plugin_id
+    await client.put("/api/v1/plugins/notify_ntfy", json={"settings": {"events": ["job.completed"]}})
+    assert (await client.get("/api/v1/plugins/notify_ntfy")).json()["settings"]["events"] == ["job.completed"]

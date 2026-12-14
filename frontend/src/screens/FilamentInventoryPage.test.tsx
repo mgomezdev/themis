@@ -25,7 +25,7 @@ describe('FilamentInventoryPage', () => {
     stubFetch(base([mkPlugin({ id: 'spoolman', active: false, enabled: false }), mkPlugin({ id: 'local_inv', active: false, enabled: false })], null));
     render_();
 
-    const picker = await screen.findByLabelText('Inventory provider') as HTMLSelectElement;
+    const picker = await screen.findByLabelText<HTMLSelectElement>('Inventory provider');
     expect(picker.value).toBe('');
     expect(Array.from(picker.options).map(o => o.textContent)).toEqual(['None', 'spoolman', 'local_inv']);
     expect(screen.getByText(/No provider is selected/)).toBeTruthy();
@@ -43,8 +43,8 @@ describe('FilamentInventoryPage', () => {
     await userEvent.selectOptions(await screen.findByLabelText('Inventory provider'), 'spoolman');
 
     await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')).toHaveLength(1));
-    expect(api.to('PUT', '/api/v1/plugins/spoolman')[0].body).toEqual({ enabled: true });
-    expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: 'spoolman' });
+    expect(api.to('PUT', '/api/v1/plugins/spoolman')[0]!.body).toEqual({ enabled: true });
+    expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: 'spoolman' });
     // order: enable, then select
     expect(api.calls.findIndex(c => c.method === 'PUT' && c.url === '/api/v1/plugins/spoolman'))
       .toBeLessThan(api.calls.findIndex(c => c.method === 'PUT' && c.url === '/api/v1/capabilities/inventory.filament/provider'));
@@ -54,7 +54,7 @@ describe('FilamentInventoryPage', () => {
     const api = stubFetch(base([mkPlugin({ id: 'spoolman' })], 'spoolman', { 'PUT /api/v1/capabilities/inventory.filament/provider': { capability: 'inventory.filament', plugin_id: null, explicit: true } }));
     render_();
     await userEvent.selectOptions(await screen.findByLabelText('Inventory provider'), '');
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: null }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: null }));
   });
 
   it('with a capable provider: link to its page, the deduct switch and the thresholds', async () => {
@@ -73,7 +73,7 @@ describe('FilamentInventoryPage', () => {
     render_();
     await userEvent.click(await screen.findByRole('switch', { checked: true }));
 
-    await waitFor(() => expect(api.to('PUT', '/api/v1/inventory/settings')[0].body).toEqual({ deduct_on_complete: false }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/inventory/settings')[0]!.body).toEqual({ deduct_on_complete: false }));
     expect(await screen.findByRole('switch', { checked: false })).toBeTruthy();
   });
 

@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PrinterModelsPanel } from './PrinterModelsPanel';
 import type { PrinterModelEntry } from '../api/printers';
+import { jsonResponse } from '../test/fetchStub';
 
 const entry = (over: Partial<PrinterModelEntry>): PrinterModelEntry => ({
   id: 'u1', plugin_id: 'acme', manufacturer_id: 'acme', manufacturer_name: 'Acme', model_id: 'x1', display_name: 'X1',
-  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, printer_count: 0, ...over,
+  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, default_slicer_plugin_id: null, printer_count: 0, ...over,
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -17,10 +19,10 @@ function stub(models: PrinterModelEntry[]) {
     calls.push({ url, init });
     if (init?.method === 'PATCH') {
       const id = url.split('/').pop()!;
-      const body = JSON.parse(String(init.body));
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...models.find(m => m.id === id)!, enabled: body.enabled }) });
+      const body = jsonBodyOf<{ enabled: boolean }>(init);
+      return Promise.resolve(jsonResponse({ ...models.find(m => m.id === id)!, enabled: body.enabled }));
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(models) });
+    return Promise.resolve(jsonResponse(models));
   }));
   return calls;
 }
@@ -45,13 +47,13 @@ describe('PrinterModelsPanel', () => {
     await waitFor(() => expect(screen.getByLabelText('Acme X1')).not.toBeChecked());
     const patch = calls.find(c => c.init?.method === 'PATCH')!;
     expect(patch.url).toBe('/api/v1/printer-models/u1');
-    expect(JSON.parse(String(patch.init!.body))).toEqual({ enabled: false });
+    expect(JSON.parse(patch.init!.body as string)).toEqual({ enabled: false });
   });
 
   it('shows the error and leaves the switch unchanged when the update fails', async () => {
     vi.stubGlobal('fetch', vi.fn((_u: string, init?: RequestInit) => init?.method === 'PATCH'
-      ? Promise.resolve({ ok: false, status: 500, statusText: 'boom', text: () => Promise.resolve('boom'), json: () => Promise.resolve({ detail: 'boom' }) })
-      : Promise.resolve({ ok: true, json: () => Promise.resolve([entry({})]) })));
+      ? Promise.resolve(new Response('boom', { status: 500, statusText: 'boom' }))
+      : Promise.resolve(jsonResponse([entry({})]))));
     render(<PrinterModelsPanel />);
 
     await userEvent.click(await screen.findByLabelText('Acme X1'));

@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
@@ -49,24 +50,24 @@ function renderScreen() {
   );
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 beforeEach(() => {
   vi.restoreAllMocks();
-  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'DELETE') return new Response('{"deleted":7,"projects_unlinked":2}', { status: 200 });
-    if (init?.method === 'PATCH') return new Response(JSON.stringify({ ...CUSTOMER, ...JSON.parse(init.body as string) }), { status: 200 });
-    if (url.endsWith('/api/v1/customers/7')) return new Response(JSON.stringify(CUSTOMER), { status: 200 });
-    if (url.endsWith('/api/v1/customers/7/payments')) return new Response(JSON.stringify(PAYMENTS), { status: 200 });
-    return new Response('{}', { status: 404 });
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') return Promise.resolve(new Response('{"deleted":7,"projects_unlinked":2}', { status: 200 }));
+    if (init?.method === 'PATCH') return Promise.resolve(new Response(JSON.stringify({ ...CUSTOMER, ...JSON.parse(init.body as string) }), { status: 200 }));
+    if (url.endsWith('/api/v1/customers/7')) return Promise.resolve(new Response(JSON.stringify(CUSTOMER), { status: 200 }));
+    if (url.endsWith('/api/v1/customers/7/payments')) return Promise.resolve(new Response(JSON.stringify(PAYMENTS), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 404 }));
   });
   vi.stubGlobal('fetch', fetchMock);
 });
 
 describe('CustomerDetailScreen', () => {
   it('treats a malformed payments response as no payments instead of crashing the page', async () => {
-    fetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(CUSTOMER), { status: 200 })
-        : new Response('{}', { status: 200 }));
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(CUSTOMER), { status: 200 })
+        : new Response('{}', { status: 200 })));
     renderScreen();
 
     expect(await within(await screen.findByTestId('payment-history')).findByText('No payments recorded yet.')).toBeTruthy();
@@ -80,9 +81,9 @@ describe('CustomerDetailScreen', () => {
         k, { ...w, expense_breakdown: k === 'all' ? { filament: 15.5, machine: 40, labour: 22.5, parts: 5 } : { filament: 3, machine: 0, labour: 0, parts: 0 } },
       ])) },
     };
-    fetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(withBreakdown), { status: 200 })
-        : new Response('[]', { status: 200 }));
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/api/v1/customers/7') ? new Response(JSON.stringify(withBreakdown), { status: 200 })
+        : new Response('[]', { status: 200 })));
     renderScreen();
 
     const table = within(await screen.findByTestId('financial-table'));
@@ -107,12 +108,12 @@ describe('CustomerDetailScreen', () => {
     await card.findByText('Brackets');
     const rows = card.getAllByRole('row').slice(1).map(r => within(r));
     expect(rows).toHaveLength(2);
-    expect(rows[0].getByText('Brackets')).toBeTruthy();       // the API order (newest first) is kept
-    expect(rows[0].getByText('Card')).toBeTruthy();
-    expect(rows[0].getByText('deposit')).toBeTruthy();
-    expect(rows[0].getByText('$20.00')).toBeTruthy();
-    expect(rows[1].getByText('Bank transfer')).toBeTruthy();
-    expect(rows[1].getByText('$100.00')).toBeTruthy();
+    expect(rows[0]!.getByText('Brackets')).toBeTruthy();       // the API order (newest first) is kept
+    expect(rows[0]!.getByText('Card')).toBeTruthy();
+    expect(rows[0]!.getByText('deposit')).toBeTruthy();
+    expect(rows[0]!.getByText('$20.00')).toBeTruthy();
+    expect(rows[1]!.getByText('Bank transfer')).toBeTruthy();
+    expect(rows[1]!.getByText('$100.00')).toBeTruthy();
     expect(card.getByRole('link', { name: 'Old Order' }).getAttribute('href')).toBe('/projects/2');
   });
 
@@ -147,7 +148,7 @@ describe('CustomerDetailScreen', () => {
   });
 
   it('deletes after confirmation and returns to the list', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(
       <MemoryRouter initialEntries={['/customers/7']}>
         <Routes>
@@ -157,7 +158,7 @@ describe('CustomerDetailScreen', () => {
       </MemoryRouter>,
     );
     await userEvent.click(await screen.findByRole('button', { name: /delete/i }));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('2 projects are kept but unlinked'));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('2 projects are kept but unlinked'));
     expect(await screen.findByText('customer list')).toBeTruthy();
     expect(fetchMock.mock.calls.some(([u, i]) => u === '/api/v1/customers/7' && i?.method === 'DELETE')).toBe(true);
   });
@@ -165,15 +166,21 @@ describe('CustomerDetailScreen', () => {
   it('saves edited details with PATCH', async () => {
     renderScreen();
     const phone = await screen.findByDisplayValue('555-1234');
-    const save = screen.getByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: /save changes/i });
     expect(save.disabled).toBe(true);
-    await userEvent.clear(phone);
-    await userEvent.type(phone, '555-9999');
+    // Focus the mounted field before editing, allowing its initial saved-details
+    // effect to settle just as it does before a real user types.
+    await userEvent.click(phone);
+    // This test holds the PATCH contract; browser specs cover keyboard editing.
+    // Set the final edit atomically so clear/type scheduling cannot concatenate
+    // the old phone value under a loaded CI worker.
+    fireEvent.change(phone, { target: { value: '555-9999' } });
+    expect(phone).toHaveValue('555-9999');
     await userEvent.click(save);
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
     const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
     expect(url).toBe('/api/v1/customers/7');
-    expect(JSON.parse(init.body)).toEqual({
+    expect(jsonBodyOf(init)).toEqual({
       name: 'Acme Corp', email: 'ops@acme.test', phone: '555-9999', company: 'Acme Inc', notes: '',
     });
   });

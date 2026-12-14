@@ -440,13 +440,19 @@ async def test_rollback_last_undoes_only_the_newest_migration(monkeypatch):
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await run_migrations(conn)
+        async def triggers():
+            return dict((await conn.execute(text("SELECT name, sql FROM sqlite_master WHERE type='trigger'"))).fetchall())
+
         before = await _schema(conn)
+        before_triggers = await triggers()
 
         await rollback_last(conn)
 
         after = await _schema(conn)
         removed = {(t, c) for t, cols in before.items() for c in cols if c not in after.get(t, {})}
-        assert removed, "rolling back did not remove any table or column"
+        after_triggers = await triggers()
+        assert removed or before_triggers.keys() - after_triggers.keys(), "rollback removed no schema object"
+        assert all(before_triggers[k] == v for k, v in after_triggers.items())
         for table, cols in after.items():
             assert table in before, f"rollback created table {table}"
             for col, definition in cols.items():
@@ -457,6 +463,7 @@ async def test_rollback_last_undoes_only_the_newest_migration(monkeypatch):
         # The rolled-back version re-applies cleanly (column sets; create_all and ALTER spell defaults differently).
         await run_migrations(conn)
         reapplied = await _schema(conn)
+        assert await triggers() == before_triggers
         assert {t: set(c) for t, c in reapplied.items()} == {t: set(c) for t, c in before.items()}
         assert (await conn.execute(text("SELECT COUNT(*) FROM schema_migrations"))).scalar() == len(chain)
     await engine.dispose()
@@ -678,4 +685,77 @@ async def test_v050_adds_preferred_slicer_column_idempotently_and_down_drops_it(
         await v50.down(conn)
         await v50.down(conn)
         assert "preferred_slicer_plugin_id" not in {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
+    await engine.dispose()
+
+
+async def test_v082_preserves_legacy_cache_rows_with_unknown_nozzle_sizes():
+    from app.migrations import v082_printer_topology
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        await conn.execute(text('CREATE TABLE printers (id INTEGER PRIMARY KEY)'))
+        await conn.execute(text('CREATE TABLE job_printer_configs (id INTEGER PRIMARY KEY)'))
+        await conn.execute(text('CREATE TABLE sliced_versions (id INTEGER PRIMARY KEY, cache_key TEXT)'))
+        await conn.execute(text("INSERT INTO sliced_versions VALUES (7, 'legacy-key')"))
+        await v082_printer_topology.up(conn)
+        await v082_printer_topology.up(conn)
+        assert (await conn.execute(text('SELECT id, cache_key, nozzle_sizes_mm FROM sliced_versions'))).one() == (7, 'legacy-key', None)
+        await v082_printer_topology.down(conn)
+        await v082_printer_topology.up(conn)
+        assert (await conn.execute(text('SELECT id, cache_key, nozzle_sizes_mm FROM sliced_versions'))).one() == (7, 'legacy-key', None)
+    await engine.dispose()
+
+
+async def test_v083_requeue_pending_defaults_existing_failure_rows_to_nothing_pending():
+    """Rows recorded before GH #227 were requeued at once: none of them may be repacked again by the startup sweep."""
+    from app.migrations import v083_requeue_pending
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE job_item_failures (id INTEGER PRIMARY KEY, resolution TEXT)"))
+        await conn.execute(text("INSERT INTO job_item_failures VALUES (1, 'requeued')"))
+        await v083_requeue_pending.up(conn)
+        await v083_requeue_pending.up(conn)
+        assert (await conn.execute(text("SELECT id, resolution, requeue_pending FROM job_item_failures"))).one() == (1, "requeued", 0)
+        await v083_requeue_pending.down(conn)
+        await v083_requeue_pending.down(conn)
+        assert "requeue_pending" not in {r[1] for r in (await conn.execute(text("PRAGMA table_info(job_item_failures)"))).fetchall()}
+    await engine.dispose()
+
+
+async def test_v084_adds_and_drops_the_idempotency_claim_token():
+    from app.migrations import v084_idempotency_claim_token as v84
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE idempotency_keys (id INTEGER PRIMARY KEY, state TEXT)"))
+        await conn.execute(text("INSERT INTO idempotency_keys VALUES (1, 'done')"))
+        await v84.up(conn)
+        await v84.up(conn)
+        assert (await conn.execute(text("SELECT id, state, claim_token FROM idempotency_keys"))).one() == (1, "done", None)
+        await v84.down(conn)
+        await v84.down(conn)
+        assert "claim_token" not in {r[1] for r in (await conn.execute(text("PRAGMA table_info(idempotency_keys)"))).fetchall()}
+    await engine.dispose()
+
+
+async def test_v085_adds_and_drops_the_plate_closeout_columns():
+    """BIZ-404: existing failure rows record nothing as "did not print"; down removes every added column."""
+    from app.migrations import v085_plate_closeout as v85
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE gcode_files (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("CREATE TABLE jobs (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("CREATE TABLE job_item_failures (id INTEGER PRIMARY KEY, quantity_failed INTEGER)"))
+        await conn.execute(text("INSERT INTO jobs VALUES (1)"))
+        await conn.execute(text("INSERT INTO job_item_failures VALUES (1, 2)"))
+        await v85.up(conn)
+        await v85.up(conn)
+        assert (await conn.execute(text(
+            "SELECT id, plate_objects, skipped_objects, plate_closeout FROM jobs"))).one() == (1, None, None, None)
+        assert (await conn.execute(text(
+            "SELECT id, quantity_failed, quantity_not_printed FROM job_item_failures"))).one() == (1, 2, 0)
+        assert "plate_objects" in {r[1] for r in (await conn.execute(text("PRAGMA table_info(gcode_files)"))).fetchall()}
+        await v85.down(conn)
+        await v85.down(conn)
+        for table, col in (("gcode_files", "plate_objects"), ("jobs", "plate_objects"), ("jobs", "skipped_objects"),
+                           ("jobs", "plate_closeout"), ("job_item_failures", "quantity_not_printed")):
+            assert col not in {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
     await engine.dispose()

@@ -1,6 +1,7 @@
 """Initial schema — wraps the existing Base.metadata.create_all + column alters."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 1
 name = "initial_schema"
@@ -52,7 +53,7 @@ _ALTERS: list[tuple[str, list[tuple[str, str]]]] = [
 ]
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     # Create all ORM-managed tables (idempotent via checkfirst=True default)
     from ..database import Base
     from .. import models  # noqa: F401 — registers every table on Base.metadata (the CLI never imports them)
@@ -122,7 +123,7 @@ async def up(conn) -> None:
         await conn.execute(text("ALTER TABLE projects_new RENAME TO projects"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # Dropping all tables is destructive — only use in dev/test
     from ..database import Base
     await conn.run_sync(Base.metadata.drop_all)

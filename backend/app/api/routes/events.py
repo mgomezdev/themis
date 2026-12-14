@@ -13,13 +13,14 @@ from ...eventing.hub import hub
 from ...eventing.redaction import redact_error
 from ...eventing.registry import CORE_EVENTS, definer_of_event, event_catalog
 from ...models import EventDelivery, EventOutbox
+from ..schemas.events import DeliveryRetryOut, EventClassOut, EventDeliveryOut, EventSubscriberOut
 
 router = APIRouter(prefix="/api/v1/events", tags=["events"])
 
 STATUSES = ("pending", "delivered", "dead")
 
 
-@router.get("/catalog", dependencies=[Depends(require_scope("settings:read"))])
+@router.get("/catalog", response_model=list[EventClassOut], dependencies=[Depends(require_scope("settings:read"))])
 async def catalog() -> list[dict]:
     """Every event class: name, schema version, durability, and who defines it ("core" or a plugin id)."""
     return [{"name": d.name, "version": d.version, "durability": d.durability, "description": d.description,
@@ -27,7 +28,7 @@ async def catalog() -> list[dict]:
             for name, d in sorted(event_catalog().items())]
 
 
-@router.get("/subscribers", dependencies=[Depends(require_scope("settings:read"))])
+@router.get("/subscribers", response_model=list[EventSubscriberOut], dependencies=[Depends(require_scope("settings:read"))])
 async def subscribers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Per-subscriber counters since startup (delivered/failed/timed out/dropped/skipped), lane depth and the last redacted error,
     plus the durable backlog (`pending`, `dead`) from the outbox."""
@@ -51,7 +52,7 @@ async def subscribers(session: AsyncSession = Depends(get_session)) -> list[dict
     return out
 
 
-@router.get("/deliveries", dependencies=[Depends(require_scope("settings:read"))])
+@router.get("/deliveries", response_model=list[EventDeliveryOut], dependencies=[Depends(require_scope("settings:read"))])
 async def deliveries(status: str = Query("dead"), subscriber: str | None = None, name: str | None = None,
                      event_id: str | None = None, dedup_key: str | None = None,
                      entity: str | None = Query(None, description="`<key>:<id>`, e.g. `job_id:42`"),
@@ -84,7 +85,7 @@ async def deliveries(status: str = Query("dead"), subscriber: str | None = None,
             for d, o in (await session.execute(q)).all()]
 
 
-@router.post("/deliveries/{delivery_id}/retry", dependencies=[Depends(require_scope("settings:write"))])
+@router.post("/deliveries/{delivery_id}/retry", response_model=DeliveryRetryOut, dependencies=[Depends(require_scope("settings:write"))])
 async def retry_delivery(delivery_id: int, session: AsyncSession = Depends(get_session)) -> dict:
     if not await hub.retry(session, delivery_id):
         raise HTTPException(404, "No such undelivered delivery")

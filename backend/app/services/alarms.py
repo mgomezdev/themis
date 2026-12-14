@@ -13,12 +13,14 @@ import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import Printer, PrinterAlarm, QueueConfig
 from . import webhook_service
 from .notify import notify
 from .abstract_printer_client import SEVERITIES, Alarm
+from collections.abc import Awaitable, Callable, Iterable
+from typing import Any
 
 logger = logging.getLogger("app")
 
@@ -109,6 +111,29 @@ async def deliver(session: AsyncSession, printer: Printer | None, row: PrinterAl
         return False
 
 
+async def hold_for_alarms(session: AsyncSession, printer: Printer, announced: list[PrinterAlarm]) -> bool:
+    """BIZ-414: a newly raised (or escalated) alarm at or above `queue_config.hold_alarm_severity` puts the printer on hold
+    (NULL setting = alarms never hold). True = newly held. Never raises."""
+    try:
+        cfg = await session.get(QueueConfig, 1)
+        floor = getattr(cfg, "hold_alarm_severity", None) if cfg else None
+        if floor not in SEVERITIES:
+            return False
+        worst = max((r for r in announced if rank(r.severity) >= rank(floor)), key=lambda r: rank(r.severity), default=None)
+        if worst is None:
+            return False
+        from . import printer_holds
+        reason = f"{worst.severity.capitalize()}: {worst.message or worst.code}"
+        if not await printer_holds.place(session, printer.id, "alarm", reason):
+            return False
+        await session.commit()
+        await printer_holds.announce(printer.name, printer.id, reason)
+        return True
+    except Exception:
+        logger.exception("Could not hold printer %s for an alarm", printer.id)
+        return False
+
+
 async def purge_old(session: AsyncSession, days: int = KEEP_RESOLVED_DAYS) -> int:
     """Delete resolved alarms older than `days` (history is bounded)."""
     from datetime import timedelta
@@ -145,7 +170,7 @@ class AlarmTracker:
         if timer:
             timer.cancel()
 
-    async def observe(self, session_factory, printer_id: int, alarms: list[Alarm], broadcast=None, refresh=None) -> None:
+    async def observe(self, session_factory: async_sessionmaker[AsyncSession], printer_id: int, alarms: list[Alarm], broadcast: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None, refresh: Callable[[], Iterable[Alarm]] | None = None) -> None:
         """`refresh` re-reads the printer's current alarms for the grace re-check (defaults to repeating `alarms`)."""
         loop = asyncio.get_running_loop()
         async with self._locks.setdefault((id(loop), printer_id), asyncio.Lock()):
@@ -161,6 +186,7 @@ class AlarmTracker:
                 pending = reconcile.last_pending                      # type: ignore[attr-defined]
                 for row in announce:
                     await deliver(session, printer, row)
+                await hold_for_alarms(session, printer, announce)
                 await self._maybe_purge(session)
             if pending:
                 self._last.pop(printer_id, None)                      # not settled: the next frame must look again
@@ -170,7 +196,7 @@ class AlarmTracker:
         if broadcast is not None:
             await broadcast("alarms_changed", {"printer_id": printer_id})
 
-    def _schedule_recheck(self, loop, session_factory, printer_id, broadcast, refresh) -> None:
+    def _schedule_recheck(self, loop: asyncio.AbstractEventLoop, session_factory: async_sessionmaker[AsyncSession], printer_id: int, broadcast: Callable[[str, dict[str, Any]], Awaitable[None]] | None, refresh: Callable[[], Iterable[Alarm]]) -> None:
         old = self._timers.pop(printer_id, None)
         if old:
             old.cancel()
@@ -182,7 +208,7 @@ class AlarmTracker:
             task.add_done_callback(self._tasks.discard)
         self._timers[printer_id] = loop.call_later(RESOLVE_GRACE_S + 1, fire)
 
-    async def _recheck(self, session_factory, printer_id, broadcast, refresh) -> None:
+    async def _recheck(self, session_factory: async_sessionmaker[AsyncSession], printer_id: int, broadcast: Callable[[str, dict[str, Any]], Awaitable[None]] | None, refresh: Callable[[], Iterable[Alarm]]) -> None:
         try:
             await self.observe(session_factory, printer_id, list(refresh()), broadcast, refresh)
         except Exception:

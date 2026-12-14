@@ -18,6 +18,7 @@ import re
 from collections import Counter
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 52
 name = "model_slicer_profiles"
@@ -45,7 +46,7 @@ _TARGET_COLS = ("job_id, print_profile, filament_profile, filament_id, material_
                 "filament_color, filament_map")
 
 
-async def _columns(conn, table: str) -> set[str]:
+async def _columns(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
@@ -57,7 +58,7 @@ def parse_variant(profile: str) -> tuple[float, str] | None:
     return float(m.group(1)), ("high_flow" if _HIGH_FLOW.search(profile) else "standard")
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS printer_model_slicer_profiles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -142,7 +143,7 @@ async def up(conn) -> None:
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_job_model_targets_model_uuid ON job_model_targets (model_uuid)"))
 
 
-async def _profile_for(conn, model_uuid: str, provider: str, variant: dict | None) -> str | None:
+async def _profile_for(conn: AsyncConnection, model_uuid: str, provider: str, variant: dict | None) -> str | None:
     rows = (await conn.execute(text(
         "SELECT nozzle_diameter_mm, flow, machine_profile, is_default FROM printer_model_slicer_profiles"
         " WHERE model_uuid = :m AND provider_plugin_id = :p"), {"m": model_uuid, "p": provider})).fetchall()
@@ -153,7 +154,7 @@ async def _profile_for(conn, model_uuid: str, provider: str, variant: dict | Non
     return next((mp for _, _, mp, is_def in rows if is_def), None)
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     """Best effort back to the make/model-profile world: each printer without an override gets the profile its mapping resolves to,
     and a target gets its model's default profile (dropped when the model has none)."""
     printers = (await conn.execute(text(

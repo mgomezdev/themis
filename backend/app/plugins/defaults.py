@@ -20,6 +20,7 @@ No plugin module reads the process environment: this file is parsed here (host s
 """
 from __future__ import annotations
 
+import copy
 import functools
 import logging
 import tomllib
@@ -32,6 +33,7 @@ from .. import config
 logger = logging.getLogger("app")
 
 DEFAULTS_NAME = "defaults.toml"
+MAX_DEFAULTS_BYTES = 256 * 1024     # a plugin's shipped rule tables (e.g. Laminus translations) live here too
 _TRUE = {"1", "true", "yes", "on"}
 _warned: set[tuple[str, str]] = set()
 
@@ -58,18 +60,27 @@ def load_defaults(root: Path | None) -> PluginDefaults:
     if not path.is_file():
         return PluginDefaults()
     try:
-        if path.stat().st_size > 16_384:
-            raise ValueError("file too large")
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-        enabled = data.get("enabled")
-        settings, legacy = data.get("settings", {}), data.get("legacy_env", {})
-        if (enabled is not None and not isinstance(enabled, bool)) or not isinstance(settings, dict) \
-                or not isinstance(legacy, dict) or not all(isinstance(v, str) for v in legacy.values()):
-            raise ValueError("expected `enabled` (bool), [settings] and [legacy_env] (name -> env var) tables")
-        return PluginDefaults(enabled, dict(settings), dict(legacy))
+        st = path.stat()
+        return copy.deepcopy(_parse_defaults(str(path), st.st_mtime_ns, st.st_size))   # callers may mutate their copy
     except Exception as e:
         logger.warning("Ignoring unreadable %s for plugin at %s: %s", DEFAULTS_NAME, root, e)
         return PluginDefaults()
+
+
+@functools.lru_cache(maxsize=64)
+def _parse_defaults(path: str, mtime_ns: int, size: int) -> PluginDefaults:
+    """Parsed once per file version (keyed by mtime and size): `defaults_of` is read on every settings lookup. A same-size edit
+    within the filesystem's mtime granularity is missed until restart; acceptable for a shipped file."""
+    del mtime_ns                                    # part of the cache key only
+    if size > MAX_DEFAULTS_BYTES:
+        raise ValueError(f"file too large ({size} bytes, limit {MAX_DEFAULTS_BYTES})")
+    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    enabled = data.get("enabled")
+    settings, legacy = data.get("settings", {}), data.get("legacy_env", {})
+    if (enabled is not None and not isinstance(enabled, bool)) or not isinstance(settings, dict) \
+            or not isinstance(legacy, dict) or not all(isinstance(v, str) for v in legacy.values()):
+        raise ValueError("expected `enabled` (bool), [settings] and [legacy_env] (name -> env var) tables")
+    return PluginDefaults(enabled, dict(settings), dict(legacy))
 
 
 def defaults_of(plugin_id: str) -> PluginDefaults:

@@ -99,15 +99,15 @@ describe('CameraWallScreen', () => {
     const { unmount } = show();
     await screen.findAllByTestId('wall-tile');
     await user.selectOptions(screen.getByLabelText('Columns'), '8');
-    expect((screen.getByTestId('wall-grid') as HTMLElement).style.gridTemplateColumns).toBe('repeat(8, minmax(0, 1fr))');
+    expect(screen.getByTestId('wall-grid').style.gridTemplateColumns).toBe('repeat(8, minmax(0, 1fr))');
     await user.selectOptions(screen.getByLabelText('Live streams'), '0');
     expect(screen.queryAllByTestId('wall-live')).toHaveLength(0);
     unmount();
 
     show();
     await screen.findAllByTestId('wall-tile');
-    expect((screen.getByLabelText('Columns') as HTMLSelectElement).value).toBe('8');
-    expect((screen.getByLabelText('Live streams') as HTMLSelectElement).value).toBe('0');
+    expect((screen.getByLabelText<HTMLSelectElement>('Columns')).value).toBe('8');
+    expect((screen.getByLabelText<HTMLSelectElement>('Live streams')).value).toBe('0');
   });
 
   it('falls back to snapshots for a tile whose live stream fails', async () => {
@@ -132,7 +132,7 @@ describe('CameraWallScreen', () => {
     show();
     await screen.findAllByTestId('wall-tile');
     expect(opts(screen.getByLabelText('Live streams'))).toEqual([0, 4, 8, 16, 32]);
-    expect((screen.getByLabelText('Live streams') as HTMLSelectElement).value).toBe('8');
+    expect((screen.getByLabelText<HTMLSelectElement>('Live streams')).value).toBe('8');
   });
 
   it('does not fetch snapshots for an idle printer set to be left alone, but does once it prints', async () => {
@@ -147,6 +147,6 @@ describe('CameraWallScreen', () => {
     localStorage.setItem('themis.cameraWall', '{nope');
     show();
     await screen.findAllByTestId('wall-tile');
-    expect((screen.getByLabelText('Columns') as HTMLSelectElement).value).toBe('4');
+    expect((screen.getByLabelText<HTMLSelectElement>('Columns')).value).toBe('4');
   });
 });

@@ -20,7 +20,7 @@ def test_construct_resolves_to_the_single_active_provider_and_produces_a_project
     p = FakeProjectConstructor()
     out = c.resolve_construct(p, p.status())
     assert (out.action, out.provider_id) == (c.Action.PROCEED, "fake-constructor")
-    art = p.construct(c.ConstructRequest((tmp_path / "a.stl",), c.TargetPrinter(BED)), tmp_path)
+    art = p.construct(c.ConstructRequest((c.ConstructInput(tmp_path / "a.stl", 1, "1"),), c.TargetPrinter(BED)), tmp_path)
     assert art.kind is c.ArtifactKind.PROJECT_3MF and art.path.read_bytes() == b"3mf"
     assert p.calls[0].target.model_uuid is None and p.calls[0].target.bed_mm == BED   # bed-only target is valid
 
@@ -45,6 +45,18 @@ def test_preferred_provider_beats_default():
     a, b = FakeGcodeProducer("a"), FakeGcodeProducer("b")
     out = c.resolve_work(MODEL, T_X1C, {"a": a, "b": b}, ready(a, b), preferred="b", default="a")
     assert out.provider_id == "b"
+
+
+def test_output_kind_is_part_of_converter_eligibility():
+    raw, archive = FakeGcodeProducer("raw"), FakeGcodeProducer("archive")
+    archive.output_kinds = frozenset({c.ArtifactKind.GCODE_3MF})
+    providers = {"raw": raw, "archive": archive}
+    statuses = ready(raw, archive)
+    item = c.WorkItem(c.InputKind.MODEL_3MF, output_kind=c.ArtifactKind.GCODE_3MF)
+    assert c.resolve_work(item, T_X1C, providers, statuses, default="archive") == c.WorkOutcome(c.Action.PRODUCE, "archive")
+    assert c.resolve_work(item, T_X1C, providers, statuses, default="archive", preferred="raw") == c.WorkOutcome(
+        c.Action.BLOCKED, "raw", c.Reason.PREFERENCE_INELIGIBLE)
+    assert c.resolve_work(MODEL, T_X1C, providers, statuses, default="archive").reason is c.Reason.DEFAULT_INELIGIBLE
 
 
 def test_gcode_is_pass_through_with_no_provider_even_when_providers_are_down():

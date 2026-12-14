@@ -1,12 +1,13 @@
 """Add filament_grams and estimated_seconds to gcode_files."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 4
 name = "gcode_estimates"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     try:
         await conn.execute(text("ALTER TABLE gcode_files ADD COLUMN filament_grams REAL"))
     except Exception:
@@ -17,7 +18,7 @@ async def up(conn) -> None:
         pass
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # SQLite: recreate table without the columns
     await conn.execute(text("""
         CREATE TABLE gcode_files_tmp (

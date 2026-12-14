@@ -76,15 +76,12 @@ export function SharedProjectScreen() {
         <h1 style={{ margin: '0 0 4px', fontSize: 20, fontWeight: 700, color: 'var(--text-1)' }}>
           {project.name}
         </h1>
-        {project.customer && (
-          <div style={{ fontSize: 14, color: 'var(--text-3)', marginBottom: 4 }}>{project.customer}</div>
-        )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-4)', marginBottom: 16 }}>
           {dueStr && <span>Due {dueStr}</span>}
-          {project.on_hold && <span style={{ color: 'var(--warn)' }}>On hold</span>}
+          {project.on_hold && <span className="text-warn">On hold</span>}
         </div>
 
-        <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>
+        <div style={{ fontSize: 14, color: 'var(--text-1)', marginBottom: 16 }}>
           {project.jobs_complete} of {project.jobs_total} printed
           {project.estimate_seconds_remaining != null && (
             <span style={{ color: 'var(--text-4)' }}> · ~{fmtDuration(project.estimate_seconds_remaining)} remaining</span>

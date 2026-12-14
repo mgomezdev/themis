@@ -28,7 +28,7 @@ describe('AlarmsScreen', () => {
     expect(within(row).getByTestId('severity-error')).toBeTruthy();
     expect(within(row).getByText('Atlas')).toBeTruthy();
     expect(within(row).getByText('AMS reported HMS 0700_0100_0002_0001')).toBeTruthy();
-    expect(within(row).getByRole('link', { name: 'Bambu wiki' }).getAttribute('href')).toBe('https://wiki.example/hms/0700');
+    expect(within(row).getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('https://wiki.example/hms/0700');
     const second = screen.getByTestId('alarm-2');
     expect(within(second).getByTestId('severity-fatal')).toBeTruthy();
     expect(within(second).queryByRole('link')).toBeNull();
@@ -90,7 +90,7 @@ describe('AlarmsScreen', () => {
     stubFetch({ ...SETTINGS, 'GET /api/v1/alarms?status=unacknowledged': [] });
     show();
     await screen.findByTestId('alarms-empty');
-    expect((screen.getByRole('button', { name: 'Acknowledge all' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole<HTMLButtonElement>('button', { name: 'Acknowledge all' })).disabled).toBe(true);
   });
 
   it('loads and saves the notification severity threshold', async () => {
@@ -101,7 +101,7 @@ describe('AlarmsScreen', () => {
       'PUT /api/v1/alarms/settings': { min_severity: 'fatal' },
     });
     show();
-    const select = await screen.findByLabelText(/send webhook/i) as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>(/send webhook/i);
     await waitFor(() => expect(select.value).toBe('error'));
 
     await user.selectOptions(select, 'fatal');
@@ -117,7 +117,7 @@ describe('AlarmsScreen', () => {
       'PUT /api/v1/alarms/settings': new Reply(500, 'nope'),
     });
     show();
-    const select = await screen.findByLabelText(/send webhook/i) as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>(/send webhook/i);
     await waitFor(() => expect(select.value).toBe('error'));
 
     await user.selectOptions(select, 'fatal');

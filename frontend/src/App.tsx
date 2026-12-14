@@ -27,6 +27,7 @@ import { JobDetailScreen } from './screens/JobDetailScreen';
 import { EditJobScreen }    from './screens/EditJobScreen';
 import { FilesScreen }          from './screens/FilesScreen';
 import { PrinterFilesScreen }   from './screens/PrinterFilesScreen';
+import { RecordingsScreen }     from './screens/RecordingsScreen';
 import { AlarmsScreen }         from './screens/AlarmsScreen';
 import { CameraWallScreen }    from './screens/CameraWallScreen';
 import { useAlarmSummary }      from './api/alarms';
@@ -59,7 +60,7 @@ function useServicesHealth() {
     let alive = true;
     function poll() {
       apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
         .then((d: { laminus_configured: boolean; laminus: unknown }) => {
           if (!alive) return;
           if (!d.laminus_configured) setLaminusStatus('unconfigured');
@@ -87,6 +88,7 @@ const MORE_NAV_ITEMS = [
   { to: '/customers', label: 'Customers', icon: 'user'  },
   { to: '/files',     label: 'Files',     icon: 'files' },
   { to: '/printer-files', label: 'Printer files', icon: 'printer' },
+  { to: '/recordings', label: 'Recordings', icon: 'film' },
   { to: '/wall',      label: 'Camera wall', icon: 'camera' },
   { to: '/alarms',    label: 'Alarms',    icon: 'alert' },
   { to: '/history',   label: 'History',   icon: 'clock' },
@@ -190,6 +192,7 @@ function AppShell() {
     '/files':      { title: 'Model library',     crumbs: ['Workshop'],
                      actions: <button className="btn primary sm">{Icons.upload} Upload</button> },
     '/printer-files': { title: 'Printer files',    crumbs: ['Workshop'] },
+    '/recordings':    { title: 'Recordings',       crumbs: ['Workshop'] },
     '/alarms':       { title: 'Alarms',           crumbs: ['Workshop'] },
     '/wall':         { title: 'Camera wall',      crumbs: ['Workshop'] },
     '/projects':        { title: 'Projects',      crumbs: ['Workshop'],
@@ -224,7 +227,7 @@ function AppShell() {
     : segments[0] === 'customers' && segments.length >= 2
     ? '/customers/detail'
     : '/' + segments.slice(0, 2).join('/');
-  const baseCfg = screenConfig[path] ?? screenConfig['/queue'];
+  const baseCfg = screenConfig[path] ?? screenConfig['/queue']!;
   const override = topbarOverride?.path === location.pathname ? topbarOverride : null;
   const cfg = {
     ...baseCfg,
@@ -257,6 +260,7 @@ function AppShell() {
             <Route path="/jobs/:id/edit"   element={<EditJobScreen />} />
             <Route path="/files"           element={<FilesScreen />} />
             <Route path="/printer-files"   element={<PrinterFilesScreen />} />
+            <Route path="/recordings"      element={<RecordingsScreen />} />
             <Route path="/alarms"          element={<AlarmsScreen />} />
             <Route path="/wall"            element={<CameraWallScreen />} />
             <Route path="/projects"            element={<ProjectsScreen />} />
@@ -297,7 +301,7 @@ function RoleSwitch() {
   const [role, setRole] = useState<Role | undefined>(undefined);
   useEffect(() => {
     let alive = true;
-    getSession().then(s => { if (alive) setRole(s?.role ?? null); });
+    void getSession().then(s => { if (alive) setRole(s?.role ?? null); });
     return () => { alive = false; };
   }, []);
   if (role === undefined) return null;

@@ -80,27 +80,28 @@ function WallTile({ printer: p, live }: { printer: Printer; live: boolean }) {
                        intervalMs={SNAPSHOT_MS + (Number(p.id) % 10) * 130} />}   /* staggered so 40 tiles don't all tick at once */
         <div style={{ position: 'absolute', top: 6, left: 6, right: 6, display: 'flex', justifyContent: 'space-between',
                       gap: 6, zIndex: 4, pointerEvents: 'none' }}>
-          <span className="tiny" style={{ background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 4, padding: '1px 6px',
+          <span className="tiny wall-tile-name-overlay" style={{ background: 'var(--scrim)', color: 'var(--text-1)', borderRadius: 4, padding: '1px 6px',
                                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
           <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             {!!p.alarmCount && p.alarmSeverity && (
               <span data-testid="wall-alarm" title={`${p.alarmCount} unacknowledged alarm${p.alarmCount === 1 ? '' : 's'} (worst: ${p.alarmSeverity})`}
-                    style={{ background: 'rgba(0,0,0,0.6)', color: SEVERITY_COLOR[p.alarmSeverity], border: `1px solid ${SEVERITY_COLOR[p.alarmSeverity]}`,
+                    style={{ background: 'var(--scrim)', color: SEVERITY_COLOR[p.alarmSeverity], border: `1px solid ${SEVERITY_COLOR[p.alarmSeverity]}`,
                              borderRadius: 999, padding: '0 6px', fontSize: 11, fontWeight: 600 }}>{label}</span>
             )}
             {asLive && <StatusPill status={p.status} />}      {/* snapshot tiles get theirs from VideoTile */}
           </span>
         </div>
         <span className="tiny" data-testid={asLive ? 'wall-live' : 'wall-snapshot'}
-              style={{ position: 'absolute', bottom: 6, left: 6, zIndex: 4, background: 'rgba(0,0,0,0.6)', color: asLive ? '#f87171' : '#cbd5e1',
+              style={{ position: 'absolute', bottom: 6, left: 6, zIndex: 4, background: 'rgba(0,0,0,0.6)', color: asLive ? 'var(--err)' : 'var(--text-1)',
                        borderRadius: 4, padding: '0 5px' }}>{asLive ? '● LIVE' : 'snapshot'}</span>
       </div>
+      <span className="wall-tile-name-mobile">{p.name}</span>
     </>
   );
-  const style = { display: 'block', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', textDecoration: 'none', color: 'inherit' };
+  const style = { display: 'block', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-1)', textDecoration: 'none', color: 'inherit' };
   return inRouter
-    ? <Link to={to} aria-label={`Open ${p.name} console`} style={style} data-testid="wall-tile">{body}</Link>
-    : <a href={to} aria-label={`Open ${p.name} console`} style={style} data-testid="wall-tile">{body}</a>;
+    ? <Link to={to} aria-label={`Open ${p.name} console`} className="wall-tile" style={style} data-testid="wall-tile">{body}</Link>
+    : <a href={to} aria-label={`Open ${p.name} console`} className="wall-tile" style={style} data-testid="wall-tile">{body}</a>;
 }
 
 export function CameraWallScreen() {
@@ -117,18 +118,20 @@ export function CameraWallScreen() {
   const count = (f: Filter) => f === 'all' ? withCamera.length : withCamera.filter(p => p.status === f).length;
 
   return (
-    <div className="page" data-testid="camera-wall">
+    <div data-testid="camera-wall">
       <div className="row gap-3" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
         {FILTERS.map(f => (
           <button key={f} className={`btn sm${prefs.filter === f ? ' primary' : ''}`} aria-pressed={prefs.filter === f}
-                  onClick={() => set({ filter: f })}>{f[0].toUpperCase() + f.slice(1)} · {count(f)}</button>
+                  onClick={() => set({ filter: f })}>{f.charAt(0).toUpperCase() + f.slice(1)} · {count(f)}</button>
         ))}
-        <span style={{ flex: 1 }} />
-        <label className="small muted" htmlFor="wall-cols">Columns</label>
-        <select id="wall-cols" className="input" style={{ width: 'auto' }} value={prefs.columns}
-                onChange={e => set({ columns: Number(e.target.value) })}>
-          {COLUMNS.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <span className="grow" />
+        <span className="wall-columns-control">
+          <label className="small muted" htmlFor="wall-cols">Columns</label>
+          <select id="wall-cols" className="input" style={{ width: 'auto' }} value={prefs.columns}
+                  onChange={e => set({ columns: Number(e.target.value) })}>
+            {COLUMNS.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </span>
         <label className="small muted" htmlFor="wall-live">Live streams</label>
         <select id="wall-live" className="input" style={{ width: 'auto' }} value={prefs.live}
                 onChange={e => set({ live: Number(e.target.value) })}>
@@ -138,7 +141,7 @@ export function CameraWallScreen() {
       {shown.length === 0 ? (
         <div className="muted" role="status">{withCamera.length === 0 ? 'No printers with a camera.' : 'No printers match this filter.'}</div>
       ) : (
-        <div data-testid="wall-grid" style={{ display: 'grid', gap: 8, gridTemplateColumns: `repeat(${prefs.columns}, minmax(0, 1fr))` }}>
+        <div className="wall-grid" data-testid="wall-grid" style={{ display: 'grid', gap: 8, gridTemplateColumns: `repeat(${prefs.columns}, minmax(0, 1fr))` }}>
           {shown.map(p => <WallTile key={p.id} printer={p} live={liveIds.has(p.id)} />)}
         </div>
       )}

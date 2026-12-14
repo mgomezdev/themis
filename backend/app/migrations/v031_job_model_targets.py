@@ -1,12 +1,13 @@
 """job_model_targets (jobs eligible on any printer of a make/model) + job_printer_configs.model_target_id."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 31
 name = "job_model_targets"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS job_model_targets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,7 +41,7 @@ async def up(conn) -> None:
         "ON job_printer_configs (model_target_id, printer_id) WHERE model_target_id IS NOT NULL"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP INDEX IF EXISTS ux_job_printer_configs_target_printer"))
     await conn.execute(text("DROP INDEX IF EXISTS ux_job_printer_configs_job_printer"))
     await conn.execute(text("DELETE FROM job_printer_configs WHERE model_target_id IS NOT NULL"))

@@ -28,6 +28,27 @@ def test_a_broken_defaults_file_is_ignored_not_fatal(tmp_path, body, caplog):
     assert "Ignoring unreadable" in caplog.text
 
 
+def test_defaults_are_re_read_when_the_file_changes_and_a_caller_cannot_mutate_the_cache(tmp_path):
+    import os
+    f = tmp_path / DEFAULTS_NAME
+    f.write_text('[settings]\ncolor = "red"\n')
+    first = load_defaults(tmp_path)
+    first.settings["color"] = "mutated"
+    assert load_defaults(tmp_path).settings == {"color": "red"}
+    f.write_text('[settings]\ncolor = "blue"\n')
+    os.utime(f, ns=(f.stat().st_mtime_ns + 10**9,) * 2)
+    assert load_defaults(tmp_path).settings == {"color": "blue"}
+
+
+def test_a_large_defaults_file_loads_up_to_the_cap(tmp_path, caplog):
+    from app.plugins.defaults import MAX_DEFAULTS_BYTES
+    f = tmp_path / DEFAULTS_NAME
+    f.write_text('[settings]\ncolor = "' + "x" * 64_000 + '"\n')                   # past the old 16 KiB cap
+    assert len(load_defaults(tmp_path).settings["color"]) == 64_000
+    f.write_text('[settings]\ncolor = "' + "x" * MAX_DEFAULTS_BYTES + '"\n')
+    assert load_defaults(tmp_path) == load_defaults(None) and "Ignoring unreadable" in caplog.text
+
+
 def test_no_file_means_no_defaults(tmp_path):
     assert load_defaults(tmp_path).settings == {} and load_defaults(None).enabled is None
 

@@ -2,12 +2,13 @@
 the job reporter in the same transaction as the state change, and by other plugins through the details writer. Cascades with the job."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 55
 name = "job_details"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS job_details (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -23,5 +24,5 @@ async def up(conn) -> None:
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_job_details_job_id ON job_details (job_id)"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS job_details"))

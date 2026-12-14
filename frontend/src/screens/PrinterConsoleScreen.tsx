@@ -23,7 +23,7 @@ function SetpointRow({ label, current, target, onSet, disabled }: {
   const [busy, setBusy] = useState(false);
   const run = async (c: number) => { setBusy(true); try { await onSet(c); } finally { setBusy(false); } };
   return (
-    <div className="row gap-3" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <div className="row gap-3 wrap">
       <div style={{ width: 90 }} className="small">{label}</div>
       <div className="num small" style={{ width: 120 }}>
         {current != null ? `${current.toFixed(0)}°C` : '—'}
@@ -32,8 +32,8 @@ function SetpointRow({ label, current, target, onSet, disabled }: {
       <input type="number" min="0" className="input" aria-label={`${label} setpoint`} placeholder="°C"
              style={{ maxWidth: 90 }} value={value} onChange={e => setValue(e.target.value)} />
       <button className="btn sm" disabled={disabled || busy || value.trim() === '' || Number.isNaN(Number(value))}
-              onClick={() => run(Number(value))}>Set</button>
-      <button className="btn ghost sm" disabled={disabled || busy} onClick={() => run(0)}>Off</button>
+              onClick={() => void run(Number(value))}>Set</button>
+      <button className="btn ghost sm" disabled={disabled || busy} onClick={() => void run(0)}>Off</button>
     </div>
   );
 }
@@ -70,7 +70,7 @@ export function PrinterConsoleScreen() {
 
   if (!printer) {
     return (
-      <div className="page">
+      <div>
         <div className="muted" style={{ padding: 24 }}>
           {fleet.length === 0 ? 'Loading printer…' : 'Printer not found.'}{' '}
           <button className="btn ghost sm" onClick={() => navigate('/fleet')}>Back to Fleet</button>
@@ -96,7 +96,7 @@ export function PrinterConsoleScreen() {
   }
 
   const go = (delta: number) => {
-    const next = printers[(idx + delta + printers.length) % printers.length];
+    const next = printers[(idx + delta + printers.length) % printers.length]!;
     navigate(`/fleet/${next.id}/console`);
   };
 
@@ -120,7 +120,7 @@ export function PrinterConsoleScreen() {
     act(`Jog ${axis}${sign > 0 ? '+' : '−'}${step}`, () => jogAxis(printer.id, axis, sign * step));
 
   return (
-    <div className="page" data-testid="printer-console">
+    <div data-testid="printer-console">
       <div className="row gap-3" style={{ alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
         <button className="btn ghost sm" onClick={() => navigate('/fleet')}>{Icons.chevL} Fleet</button>
         <button className="btn icon sm" aria-label="Previous printer" disabled={printers.length < 2} onClick={() => go(-1)}>{Icons.chevL}</button>
@@ -149,23 +149,23 @@ export function PrinterConsoleScreen() {
                       onClick={() => setStep(s)}>{s} mm</button>
             ))}
           </div>
-          <div className="row gap-2" style={{ flexWrap: 'wrap' }}>
+          <div className="row gap-2 wrap">
             {caps.axis_jog && (['X', 'Y'] as Axis[]).map(a => (
               <span key={a} className="row gap-1">
-                <button className="btn sm" disabled={motionDisabled} onClick={() => jog(a, -1)}>{a}−</button>
-                <button className="btn sm" disabled={motionDisabled} onClick={() => jog(a, 1)}>{a}+</button>
+                <button className="btn sm" disabled={motionDisabled} onClick={() => void jog(a, -1)}>{a}−</button>
+                <button className="btn sm" disabled={motionDisabled} onClick={() => void jog(a, 1)}>{a}+</button>
               </span>
             ))}
             <span className="row gap-1">
-              <button className="btn sm" disabled={motionDisabled} onClick={() => jog('Z', -1)}>Z−</button>
-              <button className="btn sm" disabled={motionDisabled} onClick={() => jog('Z', 1)}>Z+</button>
+              <button className="btn sm" disabled={motionDisabled} onClick={() => void jog('Z', -1)}>Z−</button>
+              <button className="btn sm" disabled={motionDisabled} onClick={() => void jog('Z', 1)}>Z+</button>
             </span>
           </div>
           <div className="row gap-2" style={{ marginTop: 12, flexWrap: 'wrap' }}>
-            <button className="btn sm" disabled={motionDisabled} onClick={() => act('Home all', () => homePrinter(printer.id, 'all'))}>Home all</button>
+            <button className="btn sm" disabled={motionDisabled} onClick={() => void act('Home all', () => homePrinter(printer.id, 'all'))}>Home all</button>
             {caps.home_axes && (['X', 'Y', 'Z'] as Axis[]).map(a => (
               <button key={a} className="btn ghost sm" disabled={motionDisabled}
-                      onClick={() => act(`Home ${a}`, () => homePrinter(printer.id, a))}>Home {a}</button>
+                      onClick={() => void act(`Home ${a}`, () => homePrinter(printer.id, a))}>Home {a}</button>
             ))}
           </div>
           {!caps.axis_jog && (
@@ -200,13 +200,13 @@ export function PrinterConsoleScreen() {
         {caps.direct_upload && (
           <div className="card" style={{ padding: 20 }}>
             <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Send a file</div>
-            <div className="row gap-2" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="row gap-2 wrap">
               <input type="file" aria-label="File to send" accept=".gcode,.3mf,.bgcode"
                      onChange={e => setFile(e.target.files?.[0] ?? null)} />
-              <button className="btn sm" disabled={!file || uploading || offline} onClick={() => upload(false)}>
+              <button className="btn sm" disabled={!file || uploading || offline} onClick={() => void upload(false)}>
                 {Icons.upload} Upload only
               </button>
-              <button className="btn primary sm" disabled={!file || uploading || offline || printing} onClick={() => upload(true)}>
+              <button className="btn primary sm" disabled={!file || uploading || offline || printing} onClick={() => void upload(true)}>
                 {Icons.play} Upload &amp; print
               </button>
             </div>

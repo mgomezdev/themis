@@ -13,8 +13,8 @@ describe('CostSettings', () => {
     stubFetch({ [`GET ${URL}`]: { machine_rate_per_hour: 1.5, labour_rate_per_hour: 25 } });
     render(<CostSettings />);
 
-    expect(((await screen.findByLabelText('Machine rate per hour')) as HTMLInputElement).value).toBe('1.5');
-    expect((screen.getByLabelText('Labour rate per hour') as HTMLInputElement).value).toBe('25');
+    expect((await screen.findByLabelText<HTMLInputElement>('Machine rate per hour')).value).toBe('1.5');
+    expect((screen.getByLabelText<HTMLInputElement>('Labour rate per hour')).value).toBe('25');
     expect(screen.getByText(/re-prices past jobs/)).toBeTruthy();
   });
 
@@ -31,14 +31,14 @@ describe('CostSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save rates' }));
 
     expect((await screen.findByRole('status')).textContent).toBe('Saved');
-    expect(api.to('PUT', URL)[0].body).toEqual({ machine_rate_per_hour: 2.5, labour_rate_per_hour: 30 });
+    expect(api.to('PUT', URL)[0]!.body).toEqual({ machine_rate_per_hour: 2.5, labour_rate_per_hour: 30 });
   });
 
   it('will not save a blank or negative rate', async () => {
     stubFetch({ [`GET ${URL}`]: { machine_rate_per_hour: 1, labour_rate_per_hour: 1 } });
     render(<CostSettings />);
     const machine = await screen.findByLabelText('Machine rate per hour');
-    const save = screen.getByRole('button', { name: 'Save rates' }) as HTMLButtonElement;
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save rates' });
 
     await userEvent.clear(machine);
     expect(save.disabled).toBe(true);

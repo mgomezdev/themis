@@ -11,29 +11,30 @@ The vendor-abstraction is the most-extended part of the codebase. Adding a print
 `resume_print()`, `send_gcode(gcode)`, `request_status_update()`.
 
 **Override as needed (have defaults):** `connection_fields()` (classmethod → add-printer form fields
-+ ctor kwargs the factory passes), `get_capabilities()` (`PrinterCapabilities` flags drive UI controls),
++ ctor kwargs the factory passes; `ConnectionField.quick_add=True` puts a field on the scan's quick-add row — Bambu:
+`serial_number`, `access_code`; `connects=False` marks a per-print option (Bambu `use_ams/bed_leveling/flow_cali/timelapse`,
+Elegoo `bed_type/bed_leveling/timelapse`, Moonraker `toolheads`) whose edit never voids setup; `required` fields missing from a saved config keep the printer unconfigured, no client built — BIZ-369), `get_capabilities()` (`PrinterCapabilities` flags drive UI controls),
 `is_idle`/`is_printing` (props), `file_upload_supported`, `upload_file(data, filename)`,
-`orca_export_args(file_base)` (slicing artifact — `[]` = raw `.gcode`; Bambu = `["--export-3mf", f"{base}.gcode.3mf"]`),
+`print_artifact_kind` (`gcode` or `gcode_3mf`, the driver’s required print file),
 `raw_gcode_supported` / `sliced_archive_supported` (which pre-sliced library files the vendor prints as-is — `.gcode` /
 `.gcode.3mf`; Bambu = False / True, others True / False),
-`get_loaded_filaments()` (AMS), `camera_rtsp_url`/`camera_mjpeg_url`, `home`/`jog_z`/`set_bed_temp`/`list_files`/`delete_file`/`download_file` (capabilities `file_browser`/`file_delete`/`file_download`; Bambu = FTPS `LIST`/`DELE`/`RETR` over root + `/cache`, Snapmaker = Moonraker `/server/files/directory?extended=true` + `/server/files/gcodes/<path>` with inline metadata, Elegoo = SDCP list + delete only; ids are vendor paths — `PrinterFile.id` — handed back verbatim; verified against virtual printers in CI and real ones via `backend/protocol_verification`)/`jog`/`home_axes`/`set_nozzle_temp`/`set_chamber_temp` (console capabilities `axis_jog`/`home_axes`/`nozzle_temp`/`chamber_temp`/`direct_upload`; Bambu + Snapmaker via G-code, Elegoo only `direct_upload` until its SDCP axis/setpoint commands are verified on hardware)/
+`get_loaded_filaments()` (legacy material reports), `camera_rtsp_url`/`camera_mjpeg_url`, `home`/`jog_z`/`set_bed_temp`/`list_files`/`delete_file`/`download_file` (capabilities `file_browser`/`file_delete`/`file_download`; Bambu = FTPS `LIST`/`DELE`/`RETR` over root + `/cache`, Snapmaker = Moonraker `/server/files/directory?extended=true` + `/server/files/gcodes/<path>` with inline metadata, Elegoo = SDCP list + delete only; ids are vendor paths — `PrinterFile.id` — handed back verbatim; verified against virtual printers in CI and real ones via `backend/protocol_verification`)/`jog`/`home_axes`/`set_nozzle_temp`/`set_chamber_temp` (console capabilities `axis_jog`/`home_axes`/`nozzle_temp`/`chamber_temp`/`direct_upload`; Bambu + Snapmaker via G-code, Elegoo only `direct_upload` until its SDCP axis/setpoint commands are verified on hardware)/
 `set_fan_speeds`/`set_chamber_light`, `printer_type` (ClassVar, the legacy key rows/backups/discovery still carry),
 `serialize_state(printer_id)` (the vendor's normalized status dict — see below; base default = identity only),
 `camera_configured` (default: a camera URL is stored; override when the feed isn't URL-based) / `camera_stream()` / `camera_snapshot()` / `camera_unavailable_reason()` (the client produces its own camera feed for the core camera hub; defaults proxy `camera_mjpeg_url`; Bambu transcodes RTSP in `plugins/bambu/camera.py`),
-`slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
+`list_recordings`/`open_recording(id, byte_range)`/`open_recording_thumbnail(id)`/`delete_recording(id)` (capabilities `recordings`/`recording_delete`; see **Recordings** below), `dispatch_exclusion()` (BIZ-411; default None — a plugin may return a reason its printer takes no queue work, shown by the dispatch explainer and honoured by the claim loop), `slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
 `SSDP_PORTS` (optional ClassVar tuple; discovery listens for announcements on these — Bambu). The camera routes only serve a client whose `camera_configured` is true (404 otherwise; default = a camera URL is stored); the feed itself comes from the client.
 
 **Callbacks** (set by `printer_manager.connect_printer`, fired from the client's bg thread via
 `run_coroutine_threadsafe(self._loop)`): `_on_state_change(state)`, `_on_print_complete(state)`,
-`_on_ams_change(trays)` (only wired if the client has the attr). They no longer call the manager directly: each publishes a typed
-event on the process bus (`services/events.event_bus` → `PrinterStateChanged` / `PrintCompleted` / `AmsChanged` / `AlarmsReported` (the manager publishes the client's `get_alarms()` on each state change; its handler `on_alarms` feeds the alarm tracker) in
+`_on_filament_change(trays)` (only wired if the client has the attr). They no longer call the manager directly: each publishes a typed
+event on the process bus (`services/events.event_bus` → `PrinterStateChanged` / `PrintCompleted` / `FilamentsChanged` / `AlarmsReported` (the manager publishes the client's `get_alarms()` on each state change; its handler `on_alarms` feeds the alarm tracker) in
 `services/printer_events.py`), and `PrinterManager.subscribe_events()` (called once in the `main.py` lifespan, idempotent) routes them
-to `on_state_change` / `on_print_complete` / `on_ams_change`. Handlers are isolated tasks; publishers never wait. Each is bounded by the bus's `handler_timeout` (10 s) except the print-completion handler, subscribed with `timeout=None` because completing a job (commit, inventory deduction, webhooks) must never be cut short.
+to `on_state_change` / `on_print_complete` / `on_filament_change`. Handlers are isolated tasks; publishers never wait. Each is bounded by the bus's `handler_timeout` (10 s) except the print-completion handler, subscribed with `timeout=None` because completing a job (commit, inventory deduction, webhooks) must never be cut short.
 
-**`StartPrintOptions`**: `plate_id, gcode_path, ams_mapping?, bed_levelling, flow_cali, vibration_cali,
-layer_inspect, timelapse, use_ams`. The queue engine fills `plate_id`/`gcode_path`/`ams_mapping`;
-**per-printer flags (leveling/timelapse/etc.) are taken from the client's own config, not from options**
-(options always present, so vendor `start_print` reads `self._*`).
+**`StartPrintOptions`**: `plate_id`, `gcode_path`, neutral `slot_plan` and position-aligned `loaded_filaments`.
+The queue forwards the selected positions; only the printer plugin translates them into wire routing.
+Per-printer options (leveling/timelapse/etc.) are read from the client's own plugin configuration.
 
 ## Plugins & resolution (`services/printer_client_factory.py`, `services/printer_identity.py`)
 
@@ -57,16 +58,14 @@ existing printers are not dormant after upgrade; `moonraker` too); `mock` is ena
 
 ## Moonraker protocol family (BIZ-148)
 
-`app/services/moonraker/` is the shared transport: `client.MoonrakerClientBase` (WebSocket JSON-RPC subscribe + reconnect, HTTP control via
+`app/plugins/_protocols/moonraker/` is the shared transport: `client.MoonrakerClientBase` (WebSocket JSON-RPC subscribe + reconnect, HTTP control via
 `httpx`, file browser/upload/download/delete, completion + klippy-state reconciliation, camera discovery via `server.webcams.list`,
 normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A plugin subclasses it for what is its own:
 `app/plugins/snapmaker/client.py` (four tools, `print_task_config` trays, fixed camera URL, tool-mapping — behaviour unchanged) and
-`app/plugins/moonraker/` — the **generic provider**: the plugin boundary is the protocol, not a maker. `printer_type` key `moonraker`.
+`app/plugins/moonraker/` — the **generic Klipper provider**: it is manufacturer-neutral; branded integrations each own a separate plugin. `printer_type` key `moonraker`.
 
-* **Models** (registry identities `moonraker/<mfr>/<model>`): Voron 2.4 (300 mm) and Trident (300 mm), Sovol SV08, and the explicit
-  generic path `generic/custom_klipper` (`PrinterModel(custom=True)`). Declared models are exercised against the *virtual* Moonraker
-  (`tests/virtual_printers/fake_moonraker.py`); **no hardware verification is claimed** — add a protocol-verification check under
-  `backend/protocol_verification/` when a device is available. Support is never inferred from "it runs Klipper".
+* **Models:** only `moonraker/generic/custom_klipper` (`PrinterModel(custom=True)`). Bambu, Elegoo Centauri Carbon and Snapmaker U1 use their own plugins. Voron/Sovol are no longer advertised by this plugin; historical registry records and bindings are retained without rebinding.
+* **Ownership (BIZ-391):** one immutable plugin binding per physical printer. Create/edit return 409 for a host or serial already owned by another row, even if disabled/dormant or using another port/model/plugin. Import skips conflicts with warnings. Host comparisons ignore case, surrounding spaces and a trailing DNS dot; serial comparisons ignore case/spaces. Different DNS aliases or IPs require a shared serial to detect the same device. Multiple printers behind one hostname are outside this initial fleet. Delete a binding before assigning the device to another plugin. v081 database triggers guard concurrent writes; old duplicates remain stored, but startup/manual connection testing blocks them until reconciled.
 * **Multi-toolhead limits:** `toolheads` lives in `connection_config` only (the registry's per-model `toolheads` column is the *declared* value and
   stays 1 for `custom_klipper`); it sets how many `extruderN` objects are subscribed and reported (clamped to 8). Telemetry and `multi_nozzle`
   follow it, but **loaded-filament tracking and slice-time tool mapping are not supported** for generic Klipper printers (those are the
@@ -74,22 +73,41 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
 * **Backups:** a printer exports/imports with its identity triple, so a Moonraker printer re-imports bound to `moonraker`. An old backup entry
   with only a legacy `printer_type` is mapped through `LEGACY_IDENTITY`; one with **no mapping is skipped, never adopted** by a plugin that
   happens to share the key (`printer_type: moonraker` in a pre-plugin backup is not a Moonraker-plugin printer).
-* **Verification status:** Voron / Sovol / custom are validated against the virtual Moonraker only — no real-hardware protocol check exists
+* **Verification status:** generic Klipper is validated against the virtual Moonraker only — no real-hardware protocol check exists
   yet (`backend/protocol_verification/` has none for the generic plugin); do not read "declared" as "hardware verified".
 * **Custom model:** the add flow asks for bed X/Y (stored on the printer row, `PrinterCreate.bed_x_mm/bed_y_mm`) and the form has a
   `toolheads` field (stored in `connection_config`, default = the declared model's count via `connection_fields_for(model)`). Both are
   user-owned and survive edits/upgrades.
 * **Optional hardware** (fan, extra extruders, chamber, webcam, filament sensors) is tolerated when absent: Moonraker omits unknown objects,
   telemetry reads only what is present, and `get_capabilities()` reports `fan_control`/`camera`/`multi_nozzle` from what was actually seen
-  (`set_fan_speeds` refuses when there is no `fan` object). An update for an extruder the printer wasn't declared with is ignored.
+  (`set_fan_speeds` refuses when there is no `fan` object). A topology refresh discovers configured extruders/nozzle sizes and updates subscriptions on the existing WebSocket.
 * **Discovery:** a Moonraker host answers every Moonraker-protocol plugin's probe, so `/printers/discover` lists it once **per plugin**
-  (`snapmaker_extended` and `moonraker`); the user picks the connection path. A printer is never rebound to another provider: `plugin_id`
+  (`snapmaker_extended` and `moonraker`); the user selects one plugin binding for the physical printer. A printer is never rebound to another provider: `plugin_id`
   is immutable, `PATCH` can only move to another model the *same* plugin declares, and the same hardware offered by two plugins is two
   registry identities (`tests/api/test_moonraker_plugin_api.py`).
 * **Jobs:** raw `.gcode` only (`raw_gcode_supported`, no sliced archive); G-code machine eligibility (BIZ-263) and the normal queue/slicing
   resolution apply before dispatch. Completion = `print_stats.state` → `complete` (fires once); `cancelled`/`error` → FAILED.
 * **Setup:** Moonraker listens on 7125; if `[authorization]` requires an API key, paste it in the form (stored as the password field
   `api_key`, never returned by the API). Printers on a different VLAN need the range passed to discovery.
+
+## Status payload decode (E2)
+
+Every vendor plugin parses its MQTT/WebSocket status payload into pydantic models (`plugins/<vendor>/status.py`; Moonraker family in
+`plugins/_protocols/moonraker/status.py`) **before** anything reaches the client's state or `AbstractPrinterClient` consumers. The
+shared, vendor-neutral helper is `plugins/_protocols/payload.py` (`PayloadModel`, `decode_payload`, `PayloadWarnings`).
+- **Keep the good fields.** A field that fails validation is dropped, so the model and the cleaned dict (`state.raw` / `raw_data` hold
+  the cleaned payload) read exactly as if the printer had not sent it, and whatever the client does for an absent field happens.
+  Siblings still apply; one bad field never drops the message or blanks the state. A payload that is not a JSON object is dropped whole.
+- **Warn, throttled.** Each drop logs a warning naming the printer, the dotted field path and a short repr of the value. Per
+  `(printer, field)` the first occurrence logs, later ones inside `WARN_INTERVAL_S` (600 s, a constant in `payload.py`; no env var) are only
+  counted, and the next one after the interval logs with "N similar suppressed". One `PayloadWarnings` per client; tests inject
+  `clock` (no sleeps).
+- **Identifiers are not defaulted.** A Bambu AMS tray whose `id` is malformed is dropped whole (a *missing* id still reads as 0; a malformed unit `id` still reads as 0), so it can never be filed under another slot.
+- **Same coercions as before.** `PyFloat` / `PyInt` call `float()` / `int()` (so numeric strings still work and give the same value);
+  `Number` keeps an int an int; `Scalar` keeps any JSON scalar as sent. Use `present(model, name)` for "sent" vs "absent".
+- **Scope.** Status/attribute streams only. Command-ack/response parsing (Elegoo `sdcp/response`) and HTTP bodies (Moonraker
+  `printer/objects/query` used for topology, file listings) are not decoded this way.
+- **Adding a vendor:** model the fields the client reads, decode at the top of the message handler, read from the model.
 
 ## Status serialization (`AbstractPrinterClient.serialize_state`)
 
@@ -115,20 +133,22 @@ listing just the variants the model maps.
 
 ## Slicing pipeline (`SlicerService` → Laminus sidecar)
 
+**Engine version pin (BIZ-416):** a printer's `pinned_slicer_version` rides `SliceRequest.slicer_version` → `ProduceRequest.pin_engine_version` → `SliceSpec.engine_version`; Laminus gets it as the `slicer_version` form field of `/api/v1/jobs` and `/slice/prepared` (422 if that release isn't installed under its `ORCA_VERSIONS_DIR`). `SlicingProvider.ENGINE_VERSIONS` / `engine_versions()` lists releases (Laminus `GET /api/v1/slicer/versions`; an older sidecar's 404 falls back to its one health version).
+
 **As of the 2026-06-23 Orca-sidecar migration, Themis does not invoke OrcaSlicer locally for
-production slicing.** `SlicerService.slice(SliceRequest)` resolves `machine_preset`/`process_preset`/
-`filament_presets` names to UUIDs against the sidecar's cached profile catalog, then delegates the
-whole slice — 3MF assembly, profile resolution, gcode generation — to a separate Laminus process over
-HTTP (`SlicingProvider.slice` → Laminus adapter: `slice_start` → `poll_status` → `download`). The
+production slicing.** `SlicerService.slice(SliceRequest)` hands the slice to the resolved `gcode.produce` plugin's
+neutral `produce()` (BIZ-295); `LaminusGcodeProducer` resolves `machine_preset`/`process_preset`/`filament_presets` names to
+UUIDs against the cached profile catalog and delegates the whole slice — 3MF assembly, profile resolution, gcode
+generation — to a separate Laminus process over HTTP (`SlicingProvider.slice` → Laminus adapter: `slice_start` →
+`poll_status` (checks the cancel token between polls) → `download`). The
 pre-sidecar local pipeline (preset resolver, profile index, config/3MF builders) was deleted in BIZ-261.
 
-**`SliceRequest.prepare_hook`** (opaque `Callable[[Path], None]`, built by `slicer_service.tool_mapping_hook(client, tool_index,
-filament_map, provider)` in `queue_engine._run_slice_and_print` and the jobs route) still runs — but now against a
-**job-scoped copy** of the source 3MF that `SlicerService` makes in the job's output directory, not the
-original. `source_3mf` is the shared library file every job/printer referencing that upload resolves
+**Slice-side tool mapping** (`SliceRequest.tool_index` / `filament_map`, set by `slicer_service.slice_side_mapping(client,
+tool_index, filament_map)` in `queue_engine._slice_request` and the jobs route; BIZ-295 replaced the old `prepare_hook`) is
+applied by the producer to a **job-scoped copy** of the source 3MF in the job's output directory, not the original. `source_3mf` is the shared library file every job/printer referencing that upload resolves
 to; running the hook on it directly would mutate it for every other consumer (this was a real
 regression, fixed — see the git log around `slicer_service.py`). Recovery tier: on `SliceError`, the
-sidecar itself retries geometry-only; `prepare_hook` isn't Themis's to re-invoke on that retry.
+sidecar itself retries geometry-only; the remap isn't Themis's to re-run on that retry.
 `filament_profile` (from the matched loaded slot) is passed as the filament preset; `filament_colours`
 from the job ask.
 
@@ -139,16 +159,16 @@ before).
 
 **Filament→tool routing is a slicing-provider operation** (`SlicingProvider.apply_tool_mapping(source_3mf, *, tool_index, filament_map)`,
 flag `TOOL_MAPPING`; base default raises `SlicingProviderError`; both args empty = no-op; both set = error):
-- **Which printers:** only a client with `slice_tool_mapping = True` (Snapmaker) gets a hook — `tool_mapping_hook` returns None otherwise
+- **Which printers:** only a client with `slice_tool_mapping = True` (Snapmaker) gets a slice-side mapping — `slice_side_mapping` returns (None, None) otherwise
   (Bambu realizes the mapping at print time via `ams_mapping`; Elegoo has none), so their 3MFs are never rewritten.
-- **Laminus adapter** (`providers/laminus/adapter.py`): `TOOL_MAPPING = True`; delegates to `services/snapmaker/remap.remap_3mf(prepared,
+- **Laminus adapter** (`providers/laminus/adapter.py`): `TOOL_MAPPING = True`; delegates to `plugins/_protocols/three_mf/remap.remap_3mf(prepared,
   *, tool_index, filament_map)` (the code stays in Themis for now; it moves to Laminus's multi-material capability, BIZ-248). It rewrites the prepared 3MF in-place:
   - *Single-extruder* (`tool_index` set): per-object `extruder` metadata in
     `Metadata/model_settings.config` (`<metadata key="extruder" value="{tool_index+1}"/>`,
     1-based), all objects assigned to that tool.
   - *Multi-material* (`filament_map` non-empty list of `{model_filament(1-based), tool_index(0-based)}`):
     1. **`paint_color` rewrite** (nibble-packed TriangleSelector codec in
-       `services/snapmaker/paint_remap.remap_paint_color(hex, mapping)`) — swaps every filament
+       `plugins/_protocols/three_mf/paint_remap.remap_paint_color(hex, mapping)`) — swaps every filament
        leaf state (`state=filament+2` → `state=tool_index+3`); byte-exact round-trip.
        Codec: nibbles right-to-left; bits LSB-first per nibble; 2-bit `split_sides`; leaf
        `code==3` → 4-bit nibble for states ≥ 3. *AGPL-sensitive — isolated here to avoid
@@ -157,7 +177,7 @@ flag `TOOL_MAPPING`; base default raises `SlicingProviderError`; both args empty
     - Plate `filament_maps` in `project_settings.config` is **left untouched** — OrcaSlicer
       ignores it for CLI slicing (spike-proven); `paint_color` + `extruder` metadata is authoritative.
   - `tool_index` and `filament_map` are mutually exclusive.
-- The Snapmaker plugin must not import `services/snapmaker/` (`tests/test_tool_mapping_boundary.py`).
+- The Snapmaker plugin must not import `plugins/_protocols/three_mf/` (`tests/test_tool_mapping_boundary.py`).
 
 **Filament slot resolution** (unchanged): `_slot_for_config(config, loaded)` uses
 `loaded[tool_index]` when `tool_index` is set; else `_matching_loaded_filament` (type+color ask).
@@ -171,19 +191,40 @@ Queue claim matches the job's **ask** tuple (`config.ask_*`: manufacturer, type,
 the printer's `loaded_filaments`: every defined part must be satisfied by the slot's own tuple (names case-insensitive, color `#`/case
 ignored, subtype `any` = wildcard, an unknown slot manufacturer fails a manufacturer ask); lowest matching slot wins; conflicting slots
 and empty-tool placeholders never match; several model colours may share a slot. The matched slot supplies `filament_profile` (the
-operator's per-slot orca preset) and, for AMS, `ams_tray_id` → `StartPrintOptions.ams_mapping=[id]`. A mismatch leaves the job
+operator's per-slot slicer preset). The slot plan and loaded positions reach the plugin without a hardware mapping. A mismatch leaves the job
 **queued** (the engine skips it for that printer); the job detail's `filament_match.reasons` list what each slot lacks.
 
-**AMS auto-sync merge** (`printer_manager.on_ams_change`): when the Bambu client fires `_on_ams_change`
-with fresh tray dicts, `on_ams_change` merges rather than overwrites — the incoming trays are joined to
+**Legacy filament-report merge** (`printer_manager.on_filament_change`): when the Bambu client fires `_on_filament_change`
+with fresh tray dicts, `on_filament_change` merges rather than overwrites — the incoming trays are joined to
 the existing `loaded_filaments` by `slot`; each matched slot's `filament_profile` and `spoolman_spool_id`
 are preserved from the previous DB value; the slot's tuple (manufacturer/type/subtype/color) is **replaced** from the report and flagged
-`reported`. Slots no longer reported in the AMS payload are dropped along with their mappings. Tuple per vendor: Bambu = `tray_type` +
+`reported`. This legacy merge applies only before a topology snapshot exists. Live topology refresh preserves configured empty positions and merges user metadata by stable position identity. Tuple per vendor: Bambu = `tray_type` +
 `tray_sub_brands` (variant), manufacturer decoded by the plugin's own `rfid.py` (a non-zero `tray_uuid`/`tag_uid` tag + the material code `tray_info_idx`
 looked up in its `TAG_VENDORS` table — one row per RFID spool maker; no tag or an unknown maker = unknown manufacturer; **table
 contents are an assumption to confirm against hardware** with `protocol_verification/test_bambu_ams.py`); Snapmaker U1 = `print_task_config` `filament_vendor` ("Generic"/"NONE" = unknown) + `filament_sub_type`
 (blank = standard); Elegoo reports none (hand-entered). `filament_id` in a tray dict carries the Bambu AMS material code (e.g. `"GFL99"`)
 and is never repurposed for Spoolman.
+
+## Recordings (timelapses)
+
+Printer-held timelapse videos, browsed and streamed through core without core knowing where they live.
+Contract (`services/abstract_printer_client.py`): `list_recordings() -> list[PrinterRecording]` (`id` opaque, handed back verbatim;
+`name`, `size`, `created_at`, `status` ready|processing|failed, `has_thumbnail`, `print_name`, `print_seconds`), `open_recording(id, byte_range)`
+and `open_recording_thumbnail(id)` -> `RecordingStream | None` (sync chunk iterator + `close()`, `status` 200/206, `content_range`,
+`accept_ranges`; None = not found; `close()` may be called twice and must be idempotent), `delete_recording(id)`. Raise `RecordingUnavailable` (feature off on the printer -> 409 / a note in the
+merged view) or `RangeNotSatisfiable(size)` (-> 416). Core (`api/routes/printer_recordings.py`) passes the single `Range` header through,
+streams via `iterate_in_threadpool` and always closes upstream (a stream that opens after the 30 s timeout is closed too). Printer bytes are served from Themis's origin, so only `video/*` plays inline (anything else is an `application/octet-stream` attachment), thumbnails must be raster (jpeg/png/webp/gif, never SVG), and both carry a sandboxing CSP. Shared HTTP plumbing: `plugins/_protocols/http_media.py`
+(`pin_to_host` rebuilds any printer-reported URL onto the printer's own host so a reply can't point Themis elsewhere; `open_http_media`, no redirects).
+
+| Vendor | Source | Delete |
+|---|---|---|
+| Moonraker / Snapmaker | moonraker-timelapse `timelapse` root: `/server/files/list?root=timelapse` (400/404 -> unavailable), `/server/files/timelapse/<path>`; same-stem `.jpg` = thumbnail; `moonraker/recordings.py` rejects traversal | yes (+ preview) |
+| Elegoo Centauri | SDCP V3 Cmd 320 (history ids) + 321 (`HistoryDetailList`, batches of 20): `TimeLapseVideoStatus` 1 ready / 3 generating / 4 failed (0, 2 hidden), `TimeLapseVideoUrl`, `Thumbnail`; id = `TaskId`; open re-queries 321 | no (Cmd 322 wipes the whole history) |
+| Bambu | TODO: FTPS `/timelapse/*.mp4` + `/timelapse/thumbnail/`; flag off until verified on hardware | — |
+| Mock | bundled demo clips in `plugins/mock/recordings/` | yes (in memory) |
+
+Virtual printers: `tests/virtual_printers/fake_moonraker.py` (timelapse root), `fake_sdcp.py` (history + HTTP files, `http_range.py` semantics); hardware checks
+`protocol_verification/test_{moonraker,elegoo}_recordings.py`.
 
 ## Vendor specifics
 
@@ -202,7 +243,7 @@ Upload = **implicit FTPS** `:990` (`_ImplicitFTP_TLS`, `prot_p()`, self-signed) 
 `start_print` = `project_file` command referencing the uploaded `.gcode.3mf` (param
 `Metadata/plate_N.gcode`). **AMS**: `_parse_ams` flattens `print.ams.ams[].tray[]` + external `vt_tray`
 into loaded-filament dicts (global tray id = unit*4+tray, external=254; color = 8-hex RGBA→`#RRGGBB`;
-skip empty). `on_ams_change` auto-syncs trays → DB `loaded_filaments`. `start_print` sends `ams_mapping`
+skip empty). `on_filament_change` auto-syncs trays → DB `loaded_filaments`. `start_print` sends `ams_mapping`
 (from the matched tray) + per-printer flags `use_ams/bed_leveling/flow_cali/timelapse`. Per-printer
 config = those flags. Status: `gcode_state` (IDLE/RUNNING/PAUSE/FINISH/FAILED), `stg_cur`, fans (0–15
 gears → %). Camera: X1 = RTSP `:322`; **P1/A1 differ** (chamber image `:6000`, not yet handled).
@@ -223,17 +264,38 @@ Optional `api_key` → `X-Api-Key` header on the WS handshake + every httpx call
 printer). `connection_fields` = `ip_address, port (7125), api_key`. Reconnect: bg-thread `run_forever`
 loop + `check_staleness` closes the WS to force reconnect on silence. RPC ids via `itertools.count`
 (atomic — `request_status_update` is called from the asyncio thread). **Slicing**: default
-`orca_export_args` (`[]` = raw `.gcode`; Klipper ingests plain gcode). **State** map (`_NORM_STATE`):
+`print_artifact_kind = "gcode"`. **State** map (`_NORM_STATE`):
 `standby→IDLE, printing→RUNNING, paused→PAUSE, complete→FINISH, cancelled→FAILED, error→FAILED` (app
 vocab is IDLE/RUNNING/PAUSE/FINISH/FAILED only). **Filaments**: 4 **manual** slots (slot 0-3 ↔
 extruder0-3); `get_loaded_filaments` is unused — slots are user-set in the DB `loaded_filaments`, no
-`_on_ams_change` auto-sync. **Camera**: snapshot `http://<ip>/webcam/snapshot.jpg`; `camera_mjpeg_url` =
+`_on_filament_change` auto-sync. **Camera**: snapshot `http://<ip>/webcam/snapshot.jpg`; `camera_mjpeg_url` =
 `/webcam/stream` (best-effort). Per-tool temps in `state.temperatures["extruders"]`.
 **Single-filament tool pick** (Project 2 — delivered): user selects a tool (T0–T3) per printer in
 `NewJobScreen`; persisted as `job_printer_configs.tool_index`; queue routes via `_slot_for_config` and
-applies the routing via the slicing provider's `apply_tool_mapping` → `snapmaker/remap.remap_3mf` (see Slicing pipeline above).
+applies the routing via the slicing provider's `apply_tool_mapping` → `plugins/_protocols/three_mf/remap.remap_3mf` (see Slicing pipeline above).
 **Multi-material model→tool mapping** (Project 2b — delivered): `job_printer_configs.filament_map`
 maps each declared model filament to a physical tool; routing applied via `apply_tool_mapping` →
-`snapmaker/remap.remap_3mf` (rewrites `paint_color` bitstreams + object `extruder` metadata; see Slicing pipeline above).
+`plugins/_protocols/three_mf/remap.remap_3mf` (rewrites `paint_color` bitstreams + object `extruder` metadata; see Slicing pipeline above).
 **Validation status**: built + unit-tested; live Moonraker connectivity confirmed
 (`scripts/snapmaker_smoke_test.py`, reads `SNAPMAKER_IP`); test print pending.
+
+## Live topology and neutral dispatch
+
+See [required printer contract](../printer-interface.md#required-neutral-printer-contract-architecture-decision-2026-11-21).
+`plugins/printer_topology.py` validates per-tool sizes, stable position IDs,
+`m >= n`, and swapping capability. `services/printer_topology.py` publishes live
+snapshots and checks dispatch assignments. v082 persists topology/configuration,
+errors/revisions and the revision claimed by each job-printer config. Missing or
+stale topology blocks new work without disconnecting the existing client.
+
+Use `POST /printers/{id}/topology/refresh` (API prefix `/api/v1`) or Refresh topology
+in the printer editor. Empty configured positions remain present. Sizes not
+reported by firmware require explicit user configuration. The existing
+`single_colour_only` setting is the printer-level single-filament policy.
+Vendor file/print commands and G-code controls live in plugins; core passes
+neutral selections and per-tool sizes. A refresh changes neither plugin binding
+nor connection. Hardware protocol checks remain opt-in and read-only by default.
+
+## Printer pictures (BIZ-406)
+
+`PrinterModel.image` (plugin-relative `.png`) is the model's picture; `GET /api/v1/printers/{id}/image` serves it (`services/printer_images.py`, route in `api/routes/printer_image.py`). Fleet's Camera/Image toggle (`themis.fleet.media` in localStorage) picks `VideoTile` vs `PrinterImage` on cards. Bundled PNGs are OrcaSlicer's printer cover images (`resources/profiles/<vendor>/<model>_cover.png`, 240x240; U1 Extended reuses the U1 cover); replace by overwriting `plugins/<vendor>/images/<model_id>.png`.

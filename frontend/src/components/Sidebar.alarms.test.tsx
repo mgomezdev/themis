@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ enabled: false, url: null, has_api_key: false }), { status: 200 })));
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ enabled: false, url: null, has_api_key: false }), { status: 200 }))));
 });
 
 const renderBar = (alarmCount?: number, alarmWorst?: 'info' | 'warning' | 'error' | 'fatal' | null) => render(
@@ -30,9 +30,10 @@ describe('Sidebar alarms', () => {
 
   it('colours the badge by the worst severity', () => {
     const { unmount } = renderBar(1, 'warning');
-    expect(screen.getByTestId('badge-alarms').style.color).toBe('var(--warn)');
+    expect(screen.getByTestId('badge-alarms').className).toContain('tone-warn');
     unmount();
     renderBar(1, 'fatal');
-    expect(screen.getByTestId('badge-alarms').style.color).toBe('var(--err)');
+    expect(screen.getByTestId('badge-alarms').className).toContain('tone-err');
+    expect(screen.getByTestId('badge-alarms').className).not.toContain('tone-warn');
   });
 });

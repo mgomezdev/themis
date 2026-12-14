@@ -1,14 +1,21 @@
 from __future__ import annotations
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable, Awaitable, Iterator
 from dataclasses import dataclass, field
-from typing import ClassVar, Optional
+from typing import TYPE_CHECKING, Any, ClassVar, get_args, Literal
+
+from ..closed_values import coerce_closed
+import asyncio
+
+if TYPE_CHECKING:
+    from .filament_matching import SlotUse
+    from ..plugins.printer_topology import PrinterTopology
+    from .discovery_net import Network
 
 
 @dataclass
 class PrinterCapabilities:
-    ams: bool = False
     file_upload: bool = False
     bed_levelling: bool = False
     flow_calibration: bool = False
@@ -37,18 +44,17 @@ class PrinterCapabilities:
     file_browser: bool = False
     file_delete: bool = False
     file_download: bool = False
+    # Recordings: timelapses (or other videos) the printer stored itself. How they are listed and fetched is the plugin's
+    # own business (list_recordings / open_recording); core only proxies the stream.
+    recordings: bool = False
+    recording_delete: bool = False
 
 
 @dataclass
 class StartPrintOptions:
     plate_id: int = 1
-    ams_mapping: list[int] | None = None
-    bed_levelling: bool = True
-    flow_cali: bool = False
-    vibration_cali: bool = True
-    layer_inspect: bool = False
-    timelapse: bool = False
-    use_ams: bool = True
+    slot_plan: list[dict] | None = None
+    loaded_filaments: list[dict] | None = None
     gcode_path: str | None = None
 
 
@@ -60,7 +66,42 @@ class FileTooLargeError(Exception):
     """A download was aborted because it would exceed the caller's size cap."""
 
 
-SEVERITIES = ("info", "warning", "error", "fatal")           # ascending
+class RecordingUnavailable(Exception):
+    """A printer's recordings (or one recording) can't be served right now; the message is user-facing (e.g. "still being
+    generated", "no timelapse storage on this printer"). Not an error in the plugin: a state the user can act on."""
+
+
+class RangeNotSatisfiable(Exception):
+    """The requested byte range lies outside the recording. `size` is its full length when the printer said so."""
+
+    def __init__(self, size: int | None = None) -> None:
+        super().__init__("Requested range not satisfiable")
+        self.size = size
+
+
+Severity = Literal["info", "warning", "error", "fatal"]
+SEVERITIES: tuple[Severity, ...] = get_args(Severity)           # ascending
+
+
+_SEVERITY_SYNONYMS: dict[str, Severity] = {
+    "critical": "fatal", "err": "error", "failure": "fatal", "emergency": "fatal", "alert": "fatal",
+    "warn": "warning", "caution": "warning",
+    "notice": "info", "debug": "info", "informational": "info", "ok": "info",
+}
+
+
+def normalize_severity(value: object) -> Severity:
+    """A plugin-reported severity as a member of SEVERITIES. Case-insensitive; common synonyms map explicitly (`critical` -> `fatal`,
+    `warn` -> `warning`, `notice` -> `info`). Anything else FAILS SAFE to the highest severity, never `info`: a serious alarm in an
+    unknown vocabulary must not be demoted. The unknown case logs a one-time warning."""
+    key = value.strip().lower() if isinstance(value, str) else None
+    for known in SEVERITIES:
+        if key == known:
+            return known
+    if key is not None and key in _SEVERITY_SYNONYMS:
+        return _SEVERITY_SYNONYMS[key]
+    coerce_closed(value, (), SEVERITIES[-1], what="alarm severity")        # the one-time warning
+    return SEVERITIES[-1]
 
 
 @dataclass(frozen=True)
@@ -72,6 +113,12 @@ class Alarm:
     message: str
     source: str | None = None           # "hms" | "klipper" | "sdcp" …
     help_url: str | None = None
+
+    def __post_init__(self) -> None:
+        # A plugin reports its own severity and nothing downstream validates it: normalise it (synonyms mapped, an unknown one fails
+        # safe to the highest) here, at the single place every vendor's alarm is built, so the stored row and every response carry a
+        # member of SEVERITIES.
+        object.__setattr__(self, "severity", normalize_severity(self.severity))
 
 
 @dataclass
@@ -98,6 +145,40 @@ class PrinterFile:
     metadata: dict | None = None            # {"estimated_seconds", "filament_grams", "filament_mm", "slicer"} when known
 
 
+RECORDING_STATUSES: tuple[str, ...] = ("ready", "processing", "failed")
+
+
+@dataclass
+class PrinterRecording:
+    """One recording stored on a printer. `id` is the plugin's own opaque handle (a path, a task id…), handed back to
+    open/delete verbatim; core never parses it. `status` is "ready" (openable), "processing" (still being generated) or
+    "failed" — the last two are listed so the user knows they exist, but not opened."""
+    id: str
+    name: str                                 # display / download file name
+    size: int | None = None                   # bytes, when the protocol says
+    created_at: str | None = None             # UTC ISO-8601
+    status: str = "ready"
+    has_thumbnail: bool = False
+    print_name: str | None = None             # the print it recorded, when known
+    print_seconds: int | None = None          # how long that print ran, when known
+
+
+@dataclass
+class RecordingStream:
+    """An open recording (or its thumbnail): what core proxies to the browser chunk by chunk. `chunks` is a blocking
+    iterator (core iterates it off the event loop) and `close` releases the upstream connection — always called, also when
+    the browser goes away mid-stream, and possibly more than once, so it must be idempotent. With a byte range honoured, `status_code` is 206 and `content_range` is set; a printer
+    that ignores ranges answers 200 with the whole file, which is still correct HTTP."""
+    chunks: Iterator[bytes]
+    close: Callable[[], None]
+    content_type: str = "application/octet-stream"
+    content_length: int | None = None
+    status_code: int = 200
+    content_range: str | None = None
+    accept_ranges: bool = False
+    filename: str | None = None
+
+
 @dataclass
 class ConnectionField:
     name: str
@@ -107,6 +188,8 @@ class ConnectionField:
     default: str | int | None = None
     placeholder: str = ""
     help_text: str = ""
+    quick_add: bool = False  # shown as an input on the scan's quick-add row (BIZ-369); the IP always comes from the scan
+    connects: bool = True    # used to connect; False = a per-print option (editing it never voids a confirmed setup)
 
 
 class AbstractPrinterClient(ABC):
@@ -114,6 +197,30 @@ class AbstractPrinterClient(ABC):
     # True for tool-changer printers whose filament->tool routing is baked into the 3MF at slice time (Snapmaker U1).
     # The rewrite itself is the slicing provider's job (SlicingProvider.apply_tool_mapping); the vendor only declares the need.
     slice_tool_mapping: ClassVar[bool] = False
+    # Event callbacks the printer manager wires after construction (clients call them via run_coroutine_threadsafe). Annotations
+    # only: a client that never sets one simply lacks the attribute, as before.
+    _on_state_change: Callable[..., Any] | None
+    _on_print_complete: Callable[..., Any] | None
+    _on_filament_change: Callable[..., Any] | None
+
+    @classmethod
+    def slice_tool_for_position(cls, pinned_position: int | None, plan: list[SlotUse], loaded: list[dict[str, Any]], multicolor: bool = False) -> int | None:
+        """Optional plugin translation from neutral selected positions to a slicer tool."""
+        return None
+
+    def subscribe_topology(self, callback: Callable[[], Awaitable[None]]) -> None:
+        self._topology_callback = callback
+
+    def notify_topology_changed(self) -> None:
+        callback = getattr(self, '_topology_callback', None)
+        loop = getattr(self, '_loop', None)
+        if callback is not None and loop is not None:
+            import asyncio
+            asyncio.run_coroutine_threadsafe(callback(), loop)
+
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
+        """Return the plugin's complete current topology without reconnecting. No core defaults."""
+        raise NotImplementedError("This printer plugin does not implement topology refresh")
 
     # --- Connection lifecycle (must implement) ---
 
@@ -122,7 +229,7 @@ class AbstractPrinterClient(ABC):
     def connected(self) -> bool: ...
 
     @abstractmethod
-    def connect(self, loop=None) -> None: ...
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None: ...
 
     @abstractmethod
     def disconnect(self, timeout: int = 0) -> None: ...
@@ -150,31 +257,16 @@ class AbstractPrinterClient(ABC):
     def request_status_update(self) -> None: ...
 
     def home(self) -> bool:
-        return self.send_gcode("G28")
+        return False
 
     def jog(self, axis: str, distance_mm: float) -> bool:
-        """Relative move of one axis (X/Y/Z). Default: G-code; vendors with a native command override."""
-        axis = axis.upper()
-        if not self.send_gcode("G91"):
-            return False
-        try:
-            return bool(self.send_gcode(f"G1 {axis}{distance_mm}"))
-        finally:
-            self.send_gcode("G90")      # never leave the printer in relative mode
+        return False
 
     def home_axes(self, axes: str) -> bool:
-        """Home specific axes (e.g. 'X', 'XY'). Default: G28 with the listed axes."""
-        return self.send_gcode("G28 " + " ".join(axes.upper()))
+        return False
 
     def jog_z(self, distance_mm: float, force: bool = False) -> bool:
-        if force:
-            self.send_gcode("M211 S0")
-        self.send_gcode("G91")
-        self.send_gcode(f"G1 Z{distance_mm}")
-        self.send_gcode("G90")
-        if force:
-            self.send_gcode("M211 S1")
-        return True
+        return False
 
     def set_chamber_light(self, on: bool) -> bool:
         return False
@@ -186,44 +278,40 @@ class AbstractPrinterClient(ABC):
         return False
 
     def set_nozzle_temp(self, celsius: int) -> bool:
-        return self.send_gcode(f"M104 S{int(celsius)}") if self.gcode_supported else False
+        return False
 
     def set_chamber_temp(self, celsius: int) -> bool:
         return False
 
     @property
     def gcode_supported(self) -> bool:
-        return True
+        return False
 
-    # --- Slicing output contract (overridable per vendor) ---
+    # --- Print artifact requirements (overridable per printer plugin) ---
+
+    print_artifact_kind = None    # preferred output when a model needs conversion
 
     # Whether the printer can be handed a plain .gcode file (pre-sliced job, BIZ-188). Vendors that only ingest a
     # sliced archive (Bambu: .gcode.3mf) set this False until a raw-gcode start has been verified on hardware.
-    raw_gcode_supported: bool = True
-    # Whether the printer can be handed a pre-sliced archive (.gcode.3mf, BIZ-190). Only vendors whose own slicer
-    # output is that archive (see orca_export_args) set this True.
+    raw_gcode_supported: bool = False
+    # Whether the printer also accepts pre-generated .gcode.3mf files.
     sliced_archive_supported: bool = False
-
-    def orca_export_args(self, file_base: str) -> list[str]:
-        """Extra OrcaSlicer CLI args declaring this printer's print artifact.
-
-        OrcaSlicer always writes raw gcode to ``--outputdir``; ``--export-3mf``
-        additionally emits the archive. Default ([]) → the printer prints raw
-        ``.gcode`` (Klipper/Centauri). Vendors whose printers ingest the sliced
-        3MF (e.g. Bambu) override to return ``["--export-3mf", f"{file_base}.gcode.3mf"]``.
-        ``file_base`` is a meaningful, job-derived name (no extension).
-        """
-        return []
 
     # --- Capabilities and lifecycle hooks ---
 
-    def serialize_state(self, printer_id: int) -> dict:
+    def serialize_state(self, printer_id: int) -> dict[str, Any]:
         """The vendor's normalized status dict (see printers.md for the keys). The manager overlays `connected`,
         `capabilities` and `awaiting_plate_clear`. Default: identity only; vendors with telemetry override."""
         return {"id": printer_id, "printer_type": self.printer_type, "connected": self.connected}
 
     def get_capabilities(self) -> PrinterCapabilities:
         return PrinterCapabilities()
+
+    def dispatch_exclusion(self) -> str | None:
+        """A vendor's own reason this printer must take no queue work right now (a door open, a firmware update running,
+        a vendor-side lock ...), as a short sentence for a person; None = no objection. The queue skips the printer while
+        it returns one, and the dispatch explainer shows it (BIZ-411). Must be cheap and non-blocking: read cached state."""
+        return None
 
     @property
     def is_idle(self) -> bool:
@@ -243,7 +331,7 @@ class AbstractPrinterClient(ABC):
     # --- Network discovery (classmethods; BIZ-153) ---
 
     @classmethod
-    async def discover_host(cls, net, ip: str) -> DiscoveredPrinter | None:
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """Probe ONE address for this vendor's printer using its documented discovery signature. `net` is a
         `discovery_net.Network`. Default: this vendor can't be discovered."""
         return None
@@ -323,6 +411,27 @@ class AbstractPrinterClient(ABC):
 
     def storage_info(self) -> dict | None:
         return None
+
+    # --- Recordings (capability `recordings`; delete: `recording_delete`) ---
+    # Blocking calls: core runs them off the event loop. Ids come from list_recordings and are handed back verbatim; a plugin
+    # validates them itself and never turns one into a fetch of anything but its own printer.
+
+    def list_recordings(self) -> list[PrinterRecording]:
+        """Every recording the printer holds, newest first where the protocol orders them. Raises RecordingUnavailable for a
+        state the user can act on; any other exception means "couldn't look" (never return [] for that)."""
+        return []
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        """Open a recording's video for streaming. `byte_range` is a single validated `bytes=start-end` HTTP range or None.
+        None = no such recording; RecordingUnavailable = it exists but isn't ready; RangeNotSatisfiable = range outside it."""
+        return None
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        """A still image for the recording, or None when there is none."""
+        return None
+
+    def delete_recording(self, recording_id: str) -> bool:
+        return False
 
     def get_loaded_filaments(self) -> list:
         return []

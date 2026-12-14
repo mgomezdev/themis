@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 
 from ...auth import require_scope
 from ...services import camera_hub
+from ..schemas.printer_controls import CameraStatsOut
 
 router = APIRouter(prefix="/api/v1/cameras", tags=["cameras"])
 
@@ -9,6 +10,7 @@ router = APIRouter(prefix="/api/v1/cameras", tags=["cameras"])
 @router.get(
     "/stats",
     summary="Camera proxy load",
+    response_model=CameraStatsOut,
     dependencies=[Depends(require_scope("printers:read"))],
 )
 async def camera_stats() -> dict:

@@ -1,28 +1,37 @@
+import { WaivedPartsCard } from '../components/WaivedPartsCard';
 import { useState, useEffect, Fragment } from 'react';
 import { Icons } from '../components/icons';
 import { StatusPill, SectionHeader } from '../components/ui';
 import {
   fetchPrinters,
+  fetchPrinter,
   fetchPrinterTypes,
   createPrinter,
   updatePrinter,
   deletePrinter,
   testConnection,
+  printerSlicerPatch,
   type ApiPrinter,
-  type NozzleVariant,
+  type PrinterSlicerDraft,
   type PrinterType,
   type ConnectionField,
   type LoadedFilament,
   type DiscoveredPrinter,
 } from '../api/printers';
-import { NozzleVariantPicker } from '../components/NozzleVariantPicker';
+import { PrinterTopologyPanel } from '../components/PrinterTopologyPanel';
+import { PrinterSlicerSettings } from '../components/PrinterSlicerSettings';
 import { ModelSlicerProfiles } from '../components/ModelSlicerProfiles';
 import type { ModelSlicerProfile } from '../api/slicerProfiles';
 import { getPrinterProfiles } from '../api/queue';
 import { useInventory, useSpools } from '../api/inventory';
 import { SlotSpoolPicker } from '../components/SlotSpoolPicker';
+import { SliceOverridesEditor } from '../components/SliceOverridesEditor';
 import { useSlotConflicts } from '../components/useSlotConflicts';
 import { DiscoverPrinters } from '../components/DiscoverPrinters';
+import { stripBlank } from '../components/quickAdd';
+import { NEW_SLOT_COLOR } from '../data/helpers';
+import { scalarText } from '../lib/scalarText';
+import type { PrinterId } from '../api/ids';
 
 // ---------------------------------------------------------------------------
 // Constants + small components
@@ -133,9 +142,19 @@ export function EditForm({
     )
   );
   const [slots, setSlots] = useState<LoadedFilament[]>(printer.loaded_filaments ?? []);
-  const [nozzle, setNozzle] = useState<NozzleVariant | null>(printer.nozzle_variant ?? null);   // null = the model's default nozzle
+  const [slicing, setSlicing] = useState<PrinterSlicerDraft>({
+    nozzle_variant: printer.nozzle_variant ?? null,
+    preferred_slicer_plugin_id: printer.preferred_slicer_plugin_id ?? null,
+    machine_profile_override: printer.machine_profile_override ?? null,
+  });
   const [buildPlate, setBuildPlate] = useState<string>(printer.build_plate_type ?? '');
+  const [sliceOverrides, setSliceOverrides] = useState<Record<string, string>>(printer.slice_overrides ?? {});
   const [filamentProfiles, setFilamentProfiles] = useState<string[]>([]);
+  const [processProfiles, setProcessProfiles] = useState<string[]>([]);
+  const [defaultProcess, setDefaultProcess] = useState<string>(printer.default_process_profile ?? '');
+  const [singleColourOnly, setSingleColourOnly] = useState<boolean>(printer.single_colour_only);
+  const [bedZ, setBedZ] = useState<string>(printer.bed_z_mm != null ? String(printer.bed_z_mm) : '');
+  const [thresholds, setThresholds] = useState({ waiver_flag_at: printer.waiver_flag_at ?? 0, waiver_stop_at: printer.waiver_stop_at ?? 0 });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -145,15 +164,16 @@ export function EditForm({
 
   useEffect(() => {
     setFilamentProfiles([]);
+    setProcessProfiles([]);
     let alive = true;
     getPrinterProfiles(printer.id)
-      .then(p => { if (alive) setFilamentProfiles(p.filament_profiles); })
-      .catch(() => { if (alive) setFilamentProfiles([]); });
+      .then(p => { if (alive) { setFilamentProfiles(p.filament_profiles); setProcessProfiles(p.print_profiles ?? []); } })
+      .catch(() => { if (alive) { setFilamentProfiles([]); setProcessProfiles([]); } });
     return () => { alive = false; };
   }, [printer.id, printer.machine_profile]);
 
   function addSlot() {
-    setSlots(s => [...s, { slot: s.length, filament_id: null, name: '', manufacturer: null, type: 'PLA', subtype: 'standard', color: '#888888' }]);
+    setSlots(s => [...s, { slot: s.length, filament_id: null, name: '', manufacturer: null, type: 'PLA', subtype: 'standard', color: NEW_SLOT_COLOR }]);
   }
   function removeSlot(i: number) {
     setSlots(s => s.filter((_, idx) => idx !== i).map((x, idx) => ({ ...x, slot: idx })));
@@ -168,9 +188,14 @@ export function EditForm({
       await updatePrinter(printer.id, {
         name,
         connection_config: config,
-        nozzle_variant: nozzle,
+        ...printerSlicerPatch(slicing, printer),
         loaded_filaments: slots,
         build_plate_type: buildPlate || null,
+        slice_overrides: sliceOverrides,
+        default_process_profile: defaultProcess || null,
+        single_colour_only: singleColourOnly,
+        bed_z_mm: Number(bedZ) > 0 ? Number(bedZ) : null,     // blank (or not a positive number) = the machine profile's height
+        ...thresholds,
       });
       onSave();
     } catch (e) {
@@ -201,8 +226,41 @@ export function EditForm({
           </div>
         ))}
 
-        <NozzleVariantPicker modelUuid={printer.model_uuid} value={nozzle} onChange={setNozzle}
-                             resolvedProfile={printer.machine_profile} reason={printer.machine_profile_reason} />
+        <PrinterTopologyPanel printerId={printer.id} initial={printer.topology} onRefreshed={() => { void fetchPrinter(printer.id).then(p => setSlots(p.loaded_filaments)); }} />
+        <PrinterSlicerSettings printer={printer} value={slicing} onChange={setSlicing} />
+
+        <div>
+          <label className="label" htmlFor={`default-process-${printer.id}`}>Default process profile</label>
+          <select
+            id={`default-process-${printer.id}`}
+            className="input"
+            value={defaultProcess}
+            onChange={e => setDefaultProcess(e.target.value)}
+          >
+            <option value="">— none —</option>
+            {/* a stored default the catalog no longer lists stays visible rather than silently dropping */}
+            {defaultProcess && !processProfiles.includes(defaultProcess) && <option value={defaultProcess}>{defaultProcess}</option>}
+            {processProfiles.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <div className="tiny muted" style={{ marginTop: 4 }}>Used by any job set to “Printer default”.</div>
+        </div>
+
+        <div>
+          <label className="label" htmlFor={`bed-z-${printer.id}`}>Build height (mm)</label>
+          <input id={`bed-z-${printer.id}`} className="input" type="number" min={1} style={{ maxWidth: 140 }}
+                 placeholder="from profile" value={bedZ} onChange={e => setBedZ(e.target.value)} />
+          <div className="tiny muted" style={{ marginTop: 4 }}>
+            Bed {printer.bed_x_mm} × {printer.bed_y_mm} mm. Blank = the machine profile's height; the project Review checks parts against it.
+          </div>
+        </div>
+
+        <label className="row gap-2">
+          <input type="checkbox" checked={singleColourOnly} onChange={e => setSingleColourOnly(e.target.checked)} />
+          <span>Single colour only <span className="tiny muted">— disables filament swapping; each print uses one loaded filament</span></span>
+        </label>
+
+        <WaivedPartsCard printerId={printer.id} flagAt={thresholds.waiver_flag_at} stopAt={thresholds.waiver_stop_at}
+                         onThresholds={setThresholds} />
 
         <div>
           <label className="label">Build plate</label>
@@ -221,11 +279,19 @@ export function EditForm({
           </select>
         </div>
 
+        <SliceOverridesEditor
+          title="Printer setting overrides"
+          hint="Applied to every job this printer slices (e.g. always add a brim). A job's own overrides and the 3MF's own settings win over these."
+          value={sliceOverrides}
+          onChange={setSliceOverrides}
+          testId="printer-overrides"
+        />
+
         <div>
           <div className="label" style={{ marginBottom: 8 }}>Loaded filaments</div>
           <div className="col gap-3">
             {slots.map((s, i) => (
-              <div key={i} className="card" style={{ padding: 10, background: 'var(--bg-1)' }}>
+              <div key={i} className="card" style={{ padding: 10, background: 'var(--bg-0)' }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
                   <span className="tiny muted" style={{ width: 44, flexShrink: 0 }}>Slot {i + 1}</span>
                   <input
@@ -259,7 +325,7 @@ export function EditForm({
         {error && <div style={{ color: 'var(--err)', fontSize: 13 }}>{error}</div>}
         <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
           <button className="btn ghost sm" onClick={onCancel}>Cancel</button>
-          <button className="btn primary sm" onClick={handleSave} disabled={saving}>
+          <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -277,11 +343,15 @@ export function PrinterAddForm({
   onCancel,
   onCreated,
   backLabel = 'Printers',
+  discovered,
+  onPrinterAdded,
 }: {
   types: PrinterType[];
   onCancel: () => void;
   onCreated: () => void;
   backLabel?: string;
+  discovered?: DiscoveredPrinter;
+  onPrinterAdded?: () => void;      // a printer was added straight from the scan's quick-add rows
 }) {
   const [step, setStep] = useState(1);
   const [modelUnconfirmed, setModelUnconfirmed] = useState(false);   // a discovered printer whose model we could not tell
@@ -326,7 +396,7 @@ export function PrinterAddForm({
     // the server's registry match wins (stable UUID); the name match covers an older server / a model it could not place
     const matched = ofPlugin.find(t => p.model_uuid && t.model_uuid === p.model_uuid) ?? matchModel(ofPlugin, p.model);
     setData({
-      printerType: matched ?? ofPlugin[0],
+      printerType: matched ?? ofPlugin[0]!,
       nickname: data.nickname || p.name || p.model || '',
       connectionConfig: Object.fromEntries(Object.entries(p.connection_config).map(([k, v]) => [k, String(v)])),
     });
@@ -335,6 +405,12 @@ export function PrinterAddForm({
     setModelUnconfirmed(!matched);
     setStep(matched ? 2 : 1);
   }
+
+  useEffect(() => {
+    if (discovered) applyDiscovered(discovered);
+    // Apply once when the settings panel opens the wizard. Model edits remain local after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discovered]);
 
   async function handleFinish() {
     if (!data.printerType) return;
@@ -346,7 +422,7 @@ export function PrinterAddForm({
         plugin_id: data.printerType.plugin_id,
         manufacturer_id: data.printerType.manufacturer_id,
         model_id: data.printerType.model_id,
-        connection_config: withDefaults(data.printerType, data.connectionConfig),
+        connection_config: stripBlank(withDefaults(data.printerType, data.connectionConfig)),
         ...(data.printerType.custom ? {
           bed_x_mm: positive(data.bedX, data.printerType.bed_mm[0]),
           bed_y_mm: positive(data.bedY, data.printerType.bed_mm[1]),
@@ -380,13 +456,13 @@ export function PrinterAddForm({
         {/* Step indicators */}
         <div className="row gap-3" style={{ marginBottom: 24 }}>
           {steps.map(s => (
-            <div key={s.n} className="row gap-2" style={{ alignItems: 'center' }}>
+            <div key={s.n} className="row gap-2">
               <div style={{
                 width: 24, height: 24, borderRadius: 12,
                 display: 'grid', placeItems: 'center',
                 fontSize: 11, fontWeight: 600,
-                background: step >= s.n ? 'var(--accent)' : 'var(--bg-3)',
-                color: step >= s.n ? '#04101f' : 'var(--text-3)',
+                background: step >= s.n ? 'var(--accent)' : 'var(--bg-2)',
+                color: step >= s.n ? 'var(--bg-0)' : 'var(--text-3)',
                 border: step === s.n ? '2px solid var(--accent-hi)' : '1px solid var(--border-1)',
               }}>
                 {step > s.n ? '✓' : s.n}
@@ -404,7 +480,7 @@ export function PrinterAddForm({
         {/* Step 1: Printer type */}
         {step === 1 && (
           <div className="card" style={{ padding: 24 }}>
-            <DiscoverPrinters onPick={applyDiscovered} />
+            {!discovered && <DiscoverPrinters types={types} onMoreSettings={applyDiscovered} onAdded={onPrinterAdded} />}
             <SectionHeader title="Select printer" sub="Choose the manufacturer and model of this printer." />
             {modelUnconfirmed && (
               <div className="small" role="status" style={{ marginBottom: 12, color: 'var(--warn)' }}>
@@ -524,7 +600,7 @@ export function PrinterAddForm({
             <div className="row gap-2" style={{ marginTop: 24, justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => setStep(1)}>{Icons.chevL} Back</button>
               <button className="btn"
-                onClick={handleTestConnection}
+                onClick={() => void handleTestConnection()}
                 disabled={connStatus === 'testing'}>
                 {connStatus === 'testing' ? 'Testing…' : 'Test connection'}
               </button>
@@ -587,7 +663,7 @@ export function PrinterAddForm({
 
             <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
               <button className="btn" onClick={() => setStep(3)}>{Icons.chevL} Back</button>
-              <button className="btn primary" onClick={handleFinish} disabled={finishing}>
+              <button className="btn primary" onClick={() => void handleFinish()} disabled={finishing}>
                 {finishing ? 'Adding…' : <>{Icons.check} Finish</>}
               </button>
             </div>
@@ -624,9 +700,9 @@ export function PrintersScreen() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []);
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: PrinterId) {
     if (!confirm('Delete this printer?')) return;
     try {
       await deletePrinter(id);
@@ -641,7 +717,8 @@ export function PrintersScreen() {
       <PrinterAddForm
         types={types}
         onCancel={() => setAdding(false)}
-        onCreated={() => { setAdding(false); load(); }}
+        onCreated={() => { setAdding(false); void load(); }}
+        onPrinterAdded={() => void load()}
       />
     );
   }
@@ -660,7 +737,7 @@ export function PrintersScreen() {
     if ('ip_address' in cfg) return String(cfg.ip_address);
     if ('host' in cfg) return String(cfg.host);
     const first = Object.values(cfg)[0];
-    return first != null ? String(first) : '—';
+    return scalarText(first) ?? '—';
   };
 
   return (
@@ -684,7 +761,7 @@ export function PrintersScreen() {
       {error && (
         <div className="card" style={{ padding: 16, color: 'var(--err)' }}>
           {error}
-          <button className="btn ghost sm" style={{ marginLeft: 12 }} onClick={load}>Retry</button>
+          <button className="btn ghost sm" style={{ marginLeft: 12 }} onClick={() => void load()}>Retry</button>
         </div>
       )}
 
@@ -704,7 +781,7 @@ export function PrintersScreen() {
                 <th>Connection</th>
                 <th>Filament</th>
                 <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -713,7 +790,7 @@ export function PrintersScreen() {
                   <tr style={{ opacity: p.enabled ? 1 : 0.5 }}>
                     <td>
                       <div className="col">
-                        <div style={{ fontWeight: 500 }}>{p.name}</div>
+                        <div className="fw-500">{p.name}</div>
                         <div className="mono tiny muted">#{p.id}</div>
                       </div>
                     </td>
@@ -723,7 +800,7 @@ export function PrintersScreen() {
                       {p.loaded_filaments.length === 0 ? (
                         <span className="tiny muted">— no filament</span>
                       ) : (
-                        <div className="row gap-1" style={{ alignItems: 'center' }}>
+                        <div className="row gap-1">
                           {p.loaded_filaments.map(s => (
                             <SlotSwatch key={s.slot} color={s.color} name={s.name} type={s.type} />
                           ))}
@@ -733,7 +810,7 @@ export function PrintersScreen() {
                     <td>
                       <StatusPill status={p.connected ? 'idle' : 'offline'} />
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="text-right">
                       <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
                         <button
                           className="btn ghost sm"
@@ -742,7 +819,7 @@ export function PrintersScreen() {
                         </button>
                         <button
                           className="btn icon ghost sm"
-                          onClick={() => handleDelete(p.id)}>
+                          onClick={() => void handleDelete(p.id)}>
                           {Icons.trash}
                         </button>
                       </div>
@@ -754,7 +831,7 @@ export function PrintersScreen() {
                         <EditForm
                           printer={p}
                           types={types}
-                          onSave={() => { setEditingId(null); load(); }}
+                          onSave={() => { setEditingId(null); void load(); }}
                           onCancel={() => setEditingId(null)}
                         />
                       </td>

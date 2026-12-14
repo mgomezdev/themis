@@ -1,12 +1,13 @@
 """Plugin host core tables (BIZ-205): plugin_configs, extension_slots, plugin_schema_versions."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 34
 name = "plugin_host"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS plugin_configs (
             plugin_id VARCHAR(64) PRIMARY KEY,
@@ -36,7 +37,7 @@ async def up(conn) -> None:
     """))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS plugin_schema_versions"))
     await conn.execute(text("DROP TABLE IF EXISTS extension_slots"))
     await conn.execute(text("DROP TABLE IF EXISTS plugin_configs"))

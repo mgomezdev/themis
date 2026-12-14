@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from ...plugins.host import CallResult, plugin_host
 from ...plugins.capabilities.filament_inventory import CAPABILITY, FilamentInventoryProvider
@@ -38,7 +39,7 @@ def require(feature: str | None = None) -> str:
     return pid
 
 
-async def call(method: str, *args, timeout: float | None = None, **kwargs) -> CallResult:
+async def call(method: str, *args: Any, timeout: float | None = None, **kwargs: Any) -> CallResult:
     """A contained call to the active provider (never raises; see `PluginHost.call`)."""
     if timeout is None:
         return await plugin_host.call(CAPABILITY, method, *args, **kwargs)

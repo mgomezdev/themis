@@ -10,6 +10,7 @@ import logging
 from pathlib import Path
 
 from ...services.abstract_printer_client import Alarm
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ def decode_hms(attr: int, code: int, messages: dict[str, str] | None = None) -> 
     return Alarm(code=f"HMS_{key}", severity=severity, message=message, source="hms", help_url=HMS_WIKI.format(key=key))
 
 
-def hms_alarms(entries) -> list[Alarm]:
+def hms_alarms(entries: list[dict[str, Any]] | None) -> list[Alarm]:
     """`print.hms` → alarms. Entries that aren't `{attr, code}` ints are skipped (never raise on firmware oddities)."""
     out: dict[str, Alarm] = {}
     for e in entries or []:

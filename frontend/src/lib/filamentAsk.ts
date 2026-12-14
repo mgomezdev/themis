@@ -4,17 +4,18 @@
 import type { InvMaterial } from '../api/inventory';
 import type { LoadedFilament } from '../api/printers';
 
-export interface FilamentAsk {
+// A `type`, not an `interface`: an interface has no implicit index signature, so it can't be sent as a generated `{ [key: string]: unknown }` body field.
+export type FilamentAsk = {
   filament_manufacturer: string | null;
   filament_type: string | null;
   filament_subtype: string | null;   // "any" is the wildcard (a real value, never "undefined"); plain filament is "standard"
   filament_color: string | null;
-}
+};
 
 export const NO_ASK: FilamentAsk = { filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null };
 export const ANY = 'any';
 export const STANDARD = 'standard';
-export const SUBTYPES = [ANY, STANDARD, 'plus', 'silk', 'cf', 'gf', 'hf'];
+export const SUBTYPES = [ANY, STANDARD, 'plus', 'silk', 'matte', 'metal', 'cf', 'gf', 'hf'];
 export const FILAMENT_TYPES = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA', 'PC', 'HIPS'];
 
 const clean = (v: string | null | undefined): string | null => {
@@ -26,10 +27,14 @@ export const normColor = (v: string | null | undefined): string | null => clean(
 
 const SUFFIX: Record<string, string> = {
   '+': 'plus', plus: 'plus', silk: 'silk', cf: 'cf', gf: 'gf', hf: 'hf', basic: STANDARD, standard: STANDARD,
-  'carbon fiber': 'cf', carbon: 'cf', 'glass fiber': 'gf', glass: 'gf', 'high flow': 'hf',    // same aliases as the server's split_type
+  'carbon fiber': 'cf', carbon: 'cf', 'glass fiber': 'gf', glass: 'gf', 'high flow': 'hf',
+  matte: 'matte', matt: 'matte', metal: 'metal', metallic: 'metal',    // same aliases as the server's split_type
 };
 
 const BASE_TYPES = new Set(['pla', 'petg', 'pet', 'abs', 'asa', 'pc', 'pa', 'tpu', 'hips', 'pp', 'pva', 'pps', 'pei', 'pctg']);   // as the server's
+
+/** Subtype comparison key: aliases folded ("metallic" == "metal"), else case-insensitive (the server's `subtype_key`). */
+export const subKey = (v: string | null | undefined): string | null => { const n = name(v); return n ? (SUFFIX[n] ?? n) : null; };
 
 /** "PLA+" -> PLA/plus, "PLA-CF" -> PLA/cf, "PLA Silk" -> PLA/silk, plain -> standard (same suffix rules as the server). */
 export function splitType(raw: string | null | undefined): { type: string | null; subtype: string | null } {
@@ -37,7 +42,7 @@ export function splitType(raw: string | null | undefined): { type: string | null
   if (!text) return { type: null, subtype: null };
   let base: string, suffix: string;
   if (text.endsWith('+')) { base = text.slice(0, -1).trim(); suffix = '+'; }
-  else { const m = text.split(/[\s_/-]+/); base = m[0]; suffix = m.slice(1).join(' ').trim(); }
+  else { const m = text.split(/[\s_/-]+/); base = m[0]!; suffix = m.slice(1).join(' ').trim(); }
   if (!base) return { type: text, subtype: STANDARD };
   if (!suffix) return { type: base, subtype: STANDARD };
   if (BASE_TYPES.has(base.toLowerCase()) && BASE_TYPES.has(suffix.toLowerCase())) return { type: text, subtype: STANDARD };   // a blend (PC-ABS) is one type
@@ -76,7 +81,7 @@ export function describeAsk(a: FilamentAsk): string {
 type SlotLike = Pick<LoadedFilament, 'type' | 'color'> & { subtype?: string | null; manufacturer?: string | null; empty?: boolean };
 
 /** A tool-changer placeholder for an empty tool is not loaded; a hand-entered slot without a type still is. */
-export const slotIsLoaded = (s: SlotLike): boolean => !!clean(s.type) || !s.empty;
+export const slotIsLoaded = (s: SlotLike): boolean => !s.empty;
 
 function slotTuple(s: SlotLike): { manufacturer: string | null; type: string | null; subtype: string | null; color: string | null } {
   let type = clean(s.type);
@@ -90,7 +95,7 @@ export function slotSatisfies(ask: FilamentAsk, slot: SlotLike): boolean {
   const t = slotTuple(slot);
   if (ask.filament_manufacturer && name(ask.filament_manufacturer) !== name(t.manufacturer)) return false;
   if (ask.filament_type && name(ask.filament_type) !== name(t.type)) return false;
-  if (ask.filament_subtype && name(ask.filament_subtype) !== ANY && name(ask.filament_subtype) !== name(t.subtype)) return false;
+  if (ask.filament_subtype && name(ask.filament_subtype) !== ANY && subKey(ask.filament_subtype) !== subKey(t.subtype)) return false;
   if (ask.filament_color && normColor(ask.filament_color) !== normColor(t.color)) return false;
   return true;
 }

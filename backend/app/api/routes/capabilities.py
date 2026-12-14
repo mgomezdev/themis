@@ -8,13 +8,16 @@ import re
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
-from starlette.routing import compile_path
+from starlette.routing import Route, compile_path
 
 from ...auth import require_any_key, require_scope
 from ...plugins import PluginError, capability_catalog, definer_of, get_plugin, providers_of, registered_plugins
 from ...plugins.capabilities.definition import CapabilityDef
 from ...plugins.host import plugin_host
 from ...plugins.manifest import PluginManifest
+from ..schemas.plugins import CapabilitiesOut, ProviderChoiceOut
+from typing import Any
+from collections.abc import AsyncIterator, MutableMapping
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +59,9 @@ def _view(cap: CapabilityDef) -> dict:
 
 
 @router.get("/capabilities", summary="Every known capability, its providers and the selected one",
+            response_model=CapabilitiesOut,
             dependencies=[Depends(require_scope("settings:read"))])
-async def list_capabilities():
+async def list_capabilities() -> dict[str, list[dict[str, Any]]]:
     catalog = capability_catalog()
     # a routed/fan-out capability nobody provides (printer.client today) has no selection to make, so it is not listed
     listed = [d for d in catalog.values() if d.mode not in ("routed", "fan_out") or providers_of(d.id)]
@@ -72,8 +76,9 @@ async def list_capabilities():
 
 
 @router.put("/capabilities/{cap}/provider", summary="Choose the provider of a capability (null = none)",
+            response_model=ProviderChoiceOut,
             dependencies=[Depends(require_scope("settings:write"))])
-async def set_provider(cap: str, body: ProviderBody):
+async def set_provider(cap: str, body: ProviderBody) -> dict[str, Any]:
     try:
         await plugin_host.set_provider(cap, body.plugin_id)
     except PluginError as e:
@@ -94,7 +99,7 @@ def mount_plugin(app: FastAPI, manifest: PluginManifest) -> None:
     capabilities exposes through /api/v1/capabilities/{cap}/..."""
     prefix, seen = f"/api/v1/plugins/{manifest.id}", set()
 
-    def mount(r) -> None:
+    def mount(r: APIRouter) -> None:
         if id(r) not in seen:
             seen.add(id(r))
             app.include_router(r, prefix=prefix)
@@ -107,6 +112,8 @@ def mount_plugin(app: FastAPI, manifest: PluginManifest) -> None:
         exposed = []
         for r in provide.routers:
             for route in r.routes:
+                if not isinstance(route, Route):         # websocket / mount routes have no HTTP methods to expose
+                    continue
                 methods = frozenset(route.methods or ())
                 if route.path == "/provider" and "PUT" in methods:   # PUT /capabilities/{cap}/provider is the selection route
                     logger.warning("Plugin %s route PUT /provider is not exposed through /capabilities/%s (reserved)", manifest.id, cap)
@@ -126,7 +133,7 @@ async def _forward(scope: dict, request: Request) -> Response:
     chunks: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=16)      # bounded: a slow client slows the route down
     start: dict = {}
 
-    async def send(message) -> None:
+    async def send(message: MutableMapping[str, Any]) -> None:
         if message["type"] == "http.response.start":
             start.update(message)
             started.set()
@@ -149,7 +156,7 @@ async def _forward(scope: dict, request: Request) -> Response:
         await task                                         # re-raises what the route raised
         return Response(status_code=500)
 
-    async def body():
+    async def body() -> AsyncIterator[bytes]:
         try:
             while (chunk := await chunks.get()) is not None:
                 yield chunk
@@ -167,7 +174,7 @@ async def _forward(scope: dict, request: Request) -> Response:
 # capabilities are active (the route is hidden from OpenAPI, so tests/test_route_auth.py cannot catch the gap).
 @router.api_route("/capabilities/{cap}/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False,
                   dependencies=[Depends(require_any_key)])
-async def dispatch(cap: str, rest: str, request: Request):
+async def dispatch(cap: str, rest: str, request: Request) -> Response:
     active = plugin_host.active(cap)
     if active is None:
         return JSONResponse(status_code=409, content={"error": "capability_unavailable", "capability": cap, "feature": None})

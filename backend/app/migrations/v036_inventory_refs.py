@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+from typing import Any
 
 version = 36
 name = "inventory_refs"
@@ -20,7 +22,7 @@ _TABLES = ("job_printer_configs", "job_model_targets", "project_items")
 _PROVIDER = "spoolman"
 
 
-def _loads(raw, default):
+def _loads(raw: object, default: Any) -> Any:
     try:
         value = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
     except Exception:
@@ -28,11 +30,11 @@ def _loads(raw, default):
     return value if isinstance(value, type(default)) else default
 
 
-async def _columns(conn, table: str) -> set[str]:
+async def _columns(conn: AsyncConnection, table: str) -> set[str]:
     return {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     for table in _TABLES:
         have = await _columns(conn, table)
         if not have:
@@ -69,7 +71,7 @@ async def up(conn) -> None:
             await conn.execute(text("UPDATE orders SET parts = :p WHERE id = :i"), {"p": json.dumps(parts), "i": oid})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     for oid, parts_raw in (await conn.execute(text("SELECT id, parts FROM orders"))).fetchall():
         parts = _loads(parts_raw, [])
         if any(isinstance(p, dict) and ("material_ref" in p or "material_provider" in p) for p in parts):

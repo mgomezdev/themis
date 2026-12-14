@@ -13,7 +13,7 @@ import asyncio
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -97,7 +97,7 @@ class CameraHub:
 
     # ---- streaming ----
     async def subscribe(self, key: int, source: Source, on_keepalive: Callable[[], None] | None = None
-                        ) -> AsyncIterator[bytes]:
+                        ) -> AsyncGenerator[bytes, None]:
         """Yield multipart parts for printer `key`, starting (or joining) its single shared upstream."""
         stream = self._streams.get(key)
         if stream is None:
@@ -123,7 +123,7 @@ class CameraHub:
                 self._close(stream)
 
     @staticmethod
-    def _offer(q: asyncio.Queue, item) -> None:
+    def _offer(q: asyncio.Queue[bytes | None], item: bytes | None) -> None:
         while True:
             try:
                 q.put_nowait(item)
@@ -140,7 +140,7 @@ class CameraHub:
         if stream.task and not stream.task.done():
             stream.task.cancel()
 
-    async def _pump(self, stream: _Stream, source: Source, on_keepalive) -> None:
+    async def _pump(self, stream: _Stream, source: Source, on_keepalive: Callable[[], None] | None) -> None:
         splitter = FrameSplitter()
         ka = asyncio.create_task(self._keepalive(on_keepalive)) if on_keepalive else None
         try:

@@ -1,9 +1,10 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewJobScreen } from './NewJobScreen';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { pickPrinter } from '../test/pickPrinter';
 
 // New Job and the slicing cache (BIZ-194): the "save sliced gcode" option and the "use a cached version or reslice"
 // prompt.
@@ -21,7 +22,7 @@ const version = (over: Record<string, unknown> = {}) => ({
   id: 5, file_id: 77, name: 'model - PETG - 0.20mm - ECC.gcode', kind: 'gcode', plate_number: 1,
   machine_preset: MACHINE, process_preset: PROFILE, filament_presets: ['Generic PETG'], filament_type: 'PETG',
   filament_color: '#112233', bed_type: null, overrides: {}, estimated_seconds: 3600, filament_grams: 12.5,
-  created_at: '2026-10-01T00:00:00Z', source_changed: false, stale: false, stale_reasons: [], printable_now: true, model_uuids: [MODEL],
+  created_at: '2026-10-01T00:00:00Z', source_changed: false, stale: false, stale_reasons: [], provider_plugin_id: 'laminus', printable_now: true, model_uuids: [MODEL],
   ...over,
 });
 
@@ -38,7 +39,7 @@ function open(versions: unknown[] = [], over: Record<string, unknown> = {}) {
     'GET /api/v1/files/42/embedded-settings': [],
     'GET /api/v1/files/42/sliced-versions?plate=1': versions,
     'GET /api/v1/files/77/plates': { filename: 'cached.gcode', plates: [plate(1)] },
-    'GET /api/v1/printers/1/profiles': { print_profiles: [PROFILE], filament_profiles: [] },
+    'GET /api/v1/printers/1/profiles?file_id=42': { print_profiles: [PROFILE], filament_profiles: [] },
     'POST /api/v1/jobs/check-overrides': { has_embedded_settings: false, has_findings: false, setting_changes: [], slot_warning: null },
     'POST /api/v1/jobs': { id: 1, status: 'queued' },
     ...over,
@@ -60,10 +61,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('NewJobScreen — cached sliced versions', () => {
   it('asks nothing when the model has no cached versions', async () => {
-    const api = open([]);
+    let finishLookup!: (versions: unknown[]) => void;
+    const lookup = new Promise<unknown[]>(resolve => { finishLookup = resolve; });
+    const api = open([], { 'GET /api/v1/files/42/sliced-versions?plate=1': lookup });
     await upload();
-    await screen.findByText('Barnabus');
-    expect(api.to('GET', '/api/v1/files/42/sliced-versions?plate=1')).toHaveLength(1);
+    await waitFor(() => expect(api.to('GET', '/api/v1/files/42/sliced-versions?plate=1')).toHaveLength(1));
+    await act(() => { finishLookup([]);  return Promise.resolve(); });
     expect(screen.queryByRole('region', { name: 'Cached sliced versions' })).toBeNull();
   });
 
@@ -78,12 +81,12 @@ describe('NewJobScreen — cached sliced versions', () => {
     const prompt = await screen.findByRole('region', { name: 'Cached sliced versions' });
     const rows = within(prompt).getAllByTestId('cached-version');
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).queryByText(/Stale/)).toBeNull();
-    expect(within(rows[0]).getByText(`${MACHINE} · ${PROFILE} · PETG`, { exact: false })).toBeTruthy();
+    expect(within(rows[0]!).queryByText(/Stale/)).toBeNull();
+    expect(within(rows[0]!).getByText(`${MACHINE} · ${PROFILE} · PETG`, { exact: false })).toBeTruthy();
     for (const chip of ['Model changed since slicing', 'Stale: presets edited', 'Stale: OrcaSlicer updated', 'No matching printer']) {
-      expect(within(rows[1]).getByText(chip)).toBeTruthy();
+      expect(within(rows[1]!).getByText(chip)).toBeTruthy();
     }
-    expect(within(rows[1]).getByText('Automatic reuse would reslice this.')).toBeTruthy();
+    expect(within(rows[1]!).getByText('Automatic reuse would reslice this.')).toBeTruthy();
   });
 
   it('drops the "would reslice" note when stale gcode is pinned', async () => {
@@ -137,7 +140,7 @@ describe('NewJobScreen — cached sliced versions', () => {
     await userEvent.click(within(await screen.findByRole('region', { name: 'Cached sliced versions' })).getByRole('button', { name: 'Use this version' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Reslice instead' }));
 
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     expect(screen.queryByRole('region', { name: 'Cached sliced versions' })).toBeNull();
     await userEvent.click(addButton());
@@ -152,14 +155,14 @@ describe('NewJobScreen — cached sliced versions', () => {
     await userEvent.click(within(await screen.findByRole('region', { name: 'Cached sliced versions' })).getByRole('button', { name: 'Reslice' }));
 
     expect(screen.queryByRole('region', { name: 'Cached sliced versions' })).toBeNull();
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
     const body = jobPosts(api)[0] as { uploaded_file_id: number; printer_configs: { print_profile: string }[] };
     expect(body.uploaded_file_id).toBe(42);
-    expect(body.printer_configs[0].print_profile).toBe(PROFILE);
+    expect(body.printer_configs[0]!.print_profile).toBe(PROFILE);
   });
 });
 
@@ -183,7 +186,7 @@ describe('NewJobScreen — cached versions, edge cases', () => {
 
     expect(await screen.findByText(/Failed to load the cached version/)).toBeTruthy();
     expect(screen.queryByTestId('using-cached')).toBeNull();
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     await userEvent.click(addButton());
     await screen.findByText(/1 job added to queue/);
@@ -206,7 +209,7 @@ describe('NewJobScreen — save sliced gcode', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' }));
     expect(screen.getByText('Saved next to model.3mf in /Prints — reuse it next time instead of slicing again.')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Saved gcode name'), '  Benchy PETG  ');
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     await userEvent.click(addButton());
 
@@ -217,7 +220,7 @@ describe('NewJobScreen — save sliced gcode', () => {
   it('sends nothing about saving when left off', async () => {
     const api = open();
     await upload();
-    await userEvent.click(await screen.findByText('Barnabus'));
+    await pickPrinter('Barnabus');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     await userEvent.click(addButton());
 
@@ -231,7 +234,7 @@ describe('NewJobScreen — save sliced gcode', () => {
       'GET /api/v1/files/42/plates': { filename: 'part.gcode', plates: [plate(1)] },
     });
     await upload('part.gcode');
-    await screen.findByText('Barnabus');
+    await screen.findByRole('button', { name: '+ Printer' });
     expect(screen.queryByText('Save sliced gcode to library')).toBeNull();
   });
 });

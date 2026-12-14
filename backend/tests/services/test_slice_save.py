@@ -1,4 +1,5 @@
 """Saving a production slice to the library as a cached version (BIZ-192)."""
+from tests.fake_topology import declared_topology
 import logging
 import os
 from datetime import datetime, timezone
@@ -13,6 +14,7 @@ from sqlalchemy import select
 from app.models import GcodeFile, Job, JobPrinterConfig, Printer, SlicedVersion, UploadedFile
 from app.services import slice_cache
 from app.services.queue_engine import QueueEngine
+from app.services.slice_saver import inputs_from_dict
 from app.services.slicer_service import SliceRequest
 from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import settle_background_tasks, wait_until
@@ -41,7 +43,8 @@ async def _seed(factory, *, save=True, name=None, content_hash="srchash", printe
                 filament_type="PETG") -> int:    # the ask's base type (subtype any)
     async with factory() as s:
         if await s.get(Printer, 1) is None:
-            s.add(Printer(id=1, name="P1", printer_type=printer_type, connection_config={},
+            s.add(Printer(topology=declared_topology([{"slot": 0, "type": "PETG", "color": "#000000",
+                                             "filament_profile": "Generic PETG"}]), configured=True, id=1, name="P1", printer_type=printer_type, connection_config={},
                           machine_profile_override=MACHINE,
                           loaded_filaments=[{"slot": 0, "type": "PETG", "color": "#000000",
                                              "filament_profile": "Generic PETG"}]))
@@ -66,15 +69,13 @@ async def _seed(factory, *, save=True, name=None, content_hash="srchash", printe
 
 def _engine(factory, tmp_path, *, archive=False):
     mgr = _make_mock_printer_manager([1])
-    client = mgr.get_client.return_value
-    client.orca_export_args.side_effect = (lambda base: ["--export-3mf", f"{base}.gcode.3mf"]) if archive else (lambda base: [])
     slicer = MagicMock()
     slicer._data_dir = tmp_path / "data"
 
-    def fake_slice(req: SliceRequest):
+    def fake_slice(req: SliceRequest, *_):
         out = tmp_path / "data" / "gcode" / str(req.job_id)
         out.mkdir(parents=True, exist_ok=True)
-        path = out / (req.export_args[1] if req.export_args else f"out_j{req.job_id}.gcode")
+        path = out / (f"{req.artifact_basename}.gcode.3mf" if req.output_kind.value == "gcode_3mf" else f"out_j{req.job_id}.gcode")
         if archive:
             import zipfile
             with zipfile.ZipFile(path, "w") as z:
@@ -121,9 +122,10 @@ async def test_a_flagged_job_saves_its_slice_next_to_the_model(session_factory, 
         gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
     assert (f.relative_path, f.folder, f.missing) == ("Prints/" + saved.name, "/Prints", False)
     assert f.content_hash and f.plates and f.plates[0]["estimated_time"] == 3723
-    expected_inputs = slice_cache.CacheKeyInputs(
+    expected_inputs = slice_cache.CacheKeyInputs(nozzle_sizes_mm=(.4,),
         source_content_hash="srchash", plate_number=1, machine_preset=MACHINE, process_preset="0.20mm Standard",
-        filament_presets=("Generic PETG",), extra_config={}, tool_index=None, filament_map=None, artifact_kind="gcode")
+        filament_presets=("Generic PETG",), extra_config={}, tool_index=None, filament_map=None, artifact_kind="gcode", provider="laminus")
+    assert version.nozzle_sizes_mm == [.4]
     assert gcode.slice_inputs == expected_inputs.as_dict()
     assert version.cache_key == slice_cache.cache_key(expected_inputs)
     assert (version.source_content_hash, version.machine_preset, version.process_preset, version.filament_presets,
@@ -133,6 +135,7 @@ async def test_a_flagged_job_saves_its_slice_next_to_the_model(session_factory, 
         3723, 12.5, job_id)
     assert job.slice_cache_info["save"]["outcome"] == "saved"
     assert job.slice_cache_info["save"]["sliced_version_id"] == version.id
+    assert version.slicer_pinned is False
     lines = [r.getMessage() for r in caplog.records if "event=saved" in r.getMessage()]
     assert len(lines) == 1 and f"cache_key={version.cache_key}" in lines[0] and f"cached_file_hash={f.content_hash}" in lines[0]
 
@@ -169,6 +172,7 @@ async def test_a_second_identical_slice_is_not_saved_twice(session_factory, tmp_
     await _run_to_printing(qe, session_factory, first)
     async with session_factory() as s:   # the printer finishes and is cleared for the next job
         (await s.get(Job, first)).status = "complete"
+        (await s.get(Printer, 1)).awaiting_plate_clear = False
         await s.commit()
     second = await _seed(session_factory)
 
@@ -331,6 +335,7 @@ async def test_a_version_whose_file_went_missing_is_not_a_duplicate(session_fact
         (old,) = (await s.execute(select(SlicedVersion))).scalars().all()
         (await s.get(UploadedFile, old.file_id)).missing = True
         (await s.get(Job, first)).status = "complete"
+        (await s.get(Printer, 1)).awaiting_plate_clear = False
         await s.commit()
     second = await _seed(session_factory)
 
@@ -350,9 +355,9 @@ async def test_turning_the_flag_off_after_slicing_cancels_the_background_save(se
         await s.commit()
         result = await slice_saver.save_slice_version(
             s, job_id=job_id, printer_id=1, artifact_path=str(artifact), require_flag=True,
-            inputs=slice_cache.CacheKeyInputs(source_content_hash="srchash", plate_number=1, machine_preset=MACHINE,
+            inputs=slice_cache.CacheKeyInputs(nozzle_sizes_mm=(.4,), source_content_hash="srchash", plate_number=1, machine_preset=MACHINE,
                                               process_preset="p", filament_presets=("f",), extra_config={},
-                                              tool_index=None, filament_map=None, artifact_kind="gcode"))
+                                              tool_index=None, filament_map=None, artifact_kind="gcode", provider="laminus"))
     assert result is None and await _versions(session_factory) == []
     async with session_factory() as s:
         assert (await s.get(Job, job_id)).slice_cache_info is None
@@ -375,10 +380,10 @@ async def test_the_copy_is_taken_before_the_slow_steps(session_factory, tmp_path
         async with session_factory() as s:
             version = await slice_saver.save_slice_version(
                 s, job_id=job_id, printer_id=1, artifact_path=str(artifact),
-                inputs=slice_cache.CacheKeyInputs(source_content_hash="srchash", plate_number=1,
+                inputs=slice_cache.CacheKeyInputs(nozzle_sizes_mm=(.4,), source_content_hash="srchash", plate_number=1,
                                                   machine_preset=MACHINE, process_preset="p", filament_presets=("f",),
                                                   extra_config={}, tool_index=None, filament_map=None,
-                                                  artifact_kind="gcode"))
+                                                  artifact_kind="gcode", provider="laminus"))
     assert version is not None
 
 
@@ -429,7 +434,7 @@ async def test_a_saved_slice_is_eligible_for_its_target_model_and_only_its_decla
         async with session_factory() as s:
             await registry.sync_registry(s)
             models = {m["model_id"]: m["id"] for m in await registry.list_models(s, plugin_id="fake_printers")}
-            s.add(Printer(id=1, name="P1", printer_type="elegoo_centauri", connection_config={}, model_uuid=models["x1"],
+            s.add(Printer(topology=declared_topology([{"slot": 0, "type": "PETG", "color": "#000000", "filament_profile": "Generic PETG"}]), configured=True, id=1, name="P1", printer_type="elegoo_centauri", connection_config={}, model_uuid=models["x1"],
                           machine_profile_override=MACHINE,
                           loaded_filaments=[{"slot": 0, "type": "PETG", "color": "#000000", "filament_profile": "Generic PETG"}]))
             await s.commit()
@@ -459,3 +464,25 @@ async def test_a_saved_slice_from_a_printer_with_no_registered_model_stays_unkno
     (version,) = await _versions(session_factory)
     async with session_factory() as s:
         assert (await s.get(UploadedFile, version.file_id)).eligibility_known is False
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_printers_slice_is_saved_as_pinned_with_its_release(session_factory, tmp_path, env):
+    """BIZ-416: the version records the pinned release, not the provider's default, and is flagged pinned so a later
+    default upgrade never makes it stale; its cache key is the pinned one."""
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory)
+    async with session_factory() as s:
+        (await s.get(Printer, 1)).pinned_slicer_version = "2.2.0"
+        await s.commit()
+
+    with patch("app.services.slice_cache.current_fingerprint",
+               side_effect=lambda *a: slice_cache.SlicerFingerprint("presethash", a[4] or "2.3.1")):
+        await _run_to_printing(qe, session_factory, job_id)
+
+    (version,) = await _versions(session_factory)
+    assert (version.slicer_version, version.slicer_pinned) == ("2.2.0", True)
+    async with session_factory() as s:
+        gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
+    assert gcode.slice_inputs["slicer_version_pin"] == "2.2.0"
+    assert version.cache_key == slice_cache.cache_key(inputs_from_dict(gcode.slice_inputs))

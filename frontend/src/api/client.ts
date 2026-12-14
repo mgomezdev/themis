@@ -1,4 +1,7 @@
+import createClient from 'openapi-fetch';
 import { getApiKey } from '../auth/apiKeyStore';
+import type { paths } from './schema.request.gen';
+import { detailOfBody, parseJson } from '../lib/jsonBody';
 
 let unauthorizedHandler: (() => void) | null = null;
 let forbiddenHandler: ((message: string) => void) | null = null;
@@ -25,8 +28,8 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   if (resp.status === 403) {
     const cloned = resp.clone();
     try {
-      const data = await cloned.json();
-      const message = typeof data?.detail === 'string' ? data.detail : "This API key doesn't have permission to do that.";
+      const data: unknown = await cloned.json();
+      const message = detailOfBody(data) ?? "This API key doesn't have permission to do that.";
       forbiddenHandler?.(message);
     } catch {
       forbiddenHandler?.("This API key doesn't have permission to do that.");
@@ -35,11 +38,124 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   return resp;
 }
 
+/** Same-origin base for the typed client: `new Request()` needs an absolute URL, `typedFetch` strips it back off. */
+const ORIGIN = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+
+/** A `Request` that keeps the JSON text it was built with, so the transport can replay it without awaiting the body
+ *  (which would let a later call overtake it: requests must reach `fetch` in the order callers made them). */
+class SentRequest extends Request {
+  readonly bodyText: string | undefined;
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, init);
+    this.bodyText = typeof init?.body === 'string' ? init.body : undefined;
+  }
+}
+
+/** The typed client's transport. openapi-fetch hands over a `Request`; this replays it through `apiFetch` as the
+ *  `(url, init)` pair every call site used before, so the API key, the 401/403 hooks and the relative URL are unchanged. */
+async function typedFetch(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const body = (request as SentRequest).bodyText || undefined;
+  // A GET carries no `method`, as before: callers (and test doubles) tell GET from a write by its absence.
+  const init: RequestInit = { headers: request.headers, ...(request.method === 'GET' ? {} : { method: request.method }), ...(body === undefined ? {} : { body }) };
+  return apiFetch(url.pathname + url.search, init);
+}
+
+/** Typed REST client: paths, path/query params and JSON bodies are checked against `schema.request.gen.ts` (the generated
+ *  request view of openapi.json: a field with a server default is optional). Response bodies are typed by each module. */
+export const api = createClient<paths>({ baseUrl: ORIGIN, fetch: typedFetch, Request: SentRequest });
+
+const errorTexts = new WeakMap<Response, string>();
+api.use({
+  // openapi-fetch consumes an error body itself, so keep the raw text for the per-module error messages.
+  async onResponse({ response }) {
+    if (!response.ok) errorTexts.set(response, await response.clone().text().catch(() => ''));
+    return undefined;
+  },
+});
+
+/** What a non-2xx response carried, as the hand-written `request()` helpers used to read it off the `Response`. */
+export interface ErrorInfo {
+  status: number;
+  statusText: string;
+  /** The raw body text ('' when unreadable). */
+  text: string;
+  /** The body parsed as JSON, or undefined when it isn't JSON. */
+  json: unknown;
+}
+
+export function errorInfo(response: Response): ErrorInfo {
+  const text = errorTexts.get(response) ?? '';
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { json = undefined; }
+  return { status: response.status, statusText: response.statusText, text, json };
+}
+
+/** The settled result of a typed-client call. */
+export interface Settled { data?: unknown; error?: unknown; response: Response }
+
+/** Builds a module's `request<T>(call)`: awaits a typed-client call, returns its body, or throws what `toError` makes of a non-2xx. */
+export function makeRequest(toError: (e: ErrorInfo) => Error) {
+  return async function request<T>(call: Promise<Settled>): Promise<T> {
+    const { data, response } = await call;
+    if (!response.ok) throw toError(errorInfo(response));
+    return data as T;
+  };
+}
+
+/** `"<status> <body text>"`, the message most modules throw. */
+export const statusAndText = (e: ErrorInfo): Error => new Error(`${e.status} ${e.text}`);
+
+/** `URLSearchParams` query encoding (a space is `+`, an array repeats the key), for the calls that always built theirs that way. */
+type QueryScalar = string | number | boolean;
+export function urlSearchQuery(query: Record<string, QueryScalar | QueryScalar[] | null | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (Array.isArray(value)) for (const v of value) params.append(key, String(v));
+    else if (value !== undefined && value !== null) params.set(key, String(value));
+  }
+  return params.toString();
+}
+
+/** Multipart uploads stay on `apiFetch`: the typed client can't carry a `FormData` body. Same contract as `makeRequest`. */
+export async function uploadForm<T>(url: string, form: FormData, toError: (e: ErrorInfo) => Error, method = 'POST'): Promise<T> {
+  const resp = await apiFetch(url, { method, body: form });
+  if (!resp.ok) {
+    const text = await resp.clone().text().catch(() => '');
+    const json: unknown = await resp.clone().json().catch(() => undefined);
+    throw toError({ status: resp.status, statusText: resp.statusText, text, json });
+  }
+  if (resp.status === 204) return undefined as T;
+  return resp.json() as Promise<T>;
+}
+
+/** A string `detail` from a JSON error body, if there is one. */
+export const detailOf = (e: ErrorInfo): string | undefined => {
+  const d = (e.json as { detail?: unknown } | null | undefined)?.detail;
+  return typeof d === 'string' ? d : undefined;
+};
+
+/** A string `detail` if the body has one, else the bare status. */
+export const detailOrStatus = (e: ErrorInfo): Error => new Error(detailOf(e) ?? `${e.status}`);
+
+/** Like `detailOrStatus`, but a FastAPI validation error (`detail: [{ msg }]`) reads as its first message. */
+export const validationDetailOrStatus = (e: ErrorInfo): Error => {
+  const detail = (e.json as { detail?: unknown } | null | undefined)?.detail;
+  const first = Array.isArray(detail) ? (detail[0] as { msg?: unknown } | undefined)?.msg : undefined;
+  return new Error(typeof detail === 'string' ? detail : typeof first === 'string' && first ? first : `${e.status}`);
+};
+
 export function withKeyParam(url: string): string {
   const key = getApiKey();
   if (!key) return url;
   const sep = url.includes('?') ? '&' : '?';
   return `${url}${sep}key=${encodeURIComponent(key)}`;
+}
+
+/** The JSON payload of a /ws text frame, as `unknown`; throws on anything that isn't JSON (callers ignore malformed frames). */
+export function parseFrame(e: MessageEvent): unknown {
+  const raw: unknown = e.data;
+  return parseJson(typeof raw === 'string' ? raw : '');
 }
 
 /** Opens an authenticated /ws connection (key carried as ?key=, the one endpoint that can't take

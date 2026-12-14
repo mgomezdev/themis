@@ -6,18 +6,22 @@
 // No exceptions today. If one is ever needed it goes in ALLOWLIST with the reason, and a stale entry fails the test.
 import { describe, expect, it } from 'vitest';
 
-const sources = import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./api/schema.gen.ts', '!./api/schema.request.gen.ts'], { query: '?raw', import: 'default', eager: true });
 
 // The bundled plugins' ids (backend/app/plugins/*/themis-plugin.toml). Kept in step by `test_the_frontend_guard_lists_every_bundled_plugin`.
 const BUNDLED_PLUGIN_IDS = ['bambu', 'elegoo_centauri', 'snapmaker', 'moonraker', 'mock', 'laminus', 'spoolman',
-  'local_inventory', 'notify_ntfy', 'notify_discord', 'notify_email'];
+  'local_inventory', 'notify_ntfy', 'notify_discord', 'notify_email', 'manyfold'];
 const ID = BUNDLED_PLUGIN_IDS.join('|');
 // `x.plugin_id === 'bambu'`, `'bambu' !== id`, and a comparison of anything called plugin id / provider id with any literal.
 const PATTERNS = [
   new RegExp(String.raw`(===|!==|==|!=)\s*['"\x60](${ID})['"\x60]`),
   new RegExp(String.raw`['"\x60](${ID})['"\x60]\s*(===|!==|==|!=)`),
   /(plugin_?[iI]d|provider_?[iI]d)\s*(===|!==|==|!=)\s*['"`]/,
-  /\[['"`](bambu|elegoo_centauri|snapmaker|moonraker|laminus|spoolman|local_inventory|notify_ntfy|notify_discord|notify_email)['"`]\]/,
+  /\[['"`](bambu|elegoo_centauri|snapmaker|moonraker|laminus|spoolman|local_inventory|notify_ntfy|notify_discord|notify_email|manyfold)['"`]\]/,
+  // A lookup table keyed by plugin id (`const ACCENT = { bambu: '#3b82f6' }`) is the same branch written as data.
+  // Only a literal value counts (`bambu: '#3b82f6'`, `spoolman: 3`): a response field that happens to be called `laminus`
+  // (`{ laminus: {...} }`, `d: { laminus: unknown }`) is a payload shape, not a per-plugin table.
+  new RegExp(String.raw`(^|[{,])\s*['"]?(${ID})['"]?\s*:\s*(['"\x60]|-?\d)`, 'm'),
 ];
 
 const ALLOWLIST: Record<string, string> = {};
@@ -49,5 +53,11 @@ describe('UI code does not branch on a plugin id', () => {
     expect(bad("if (p.plugin_id == 'whatever') {}")).toEqual(['screens/New.tsx']);
     expect(bad("const f = FLAGS['spoolman'];")).toEqual(['screens/New.tsx']);
     expect(bad("const label = 'Bambu Lab'; if (a.id === 'row-1') {}")).toEqual([]);
+    // a lookup table keyed by plugin id is the same branch written as data
+    expect(bad("const ACCENT = { bambu: '#3b82f6' };")).toEqual(['screens/New.tsx']);
+    expect(bad("const BADGE = {\n  generic: 'GEN', elegoo_centauri: 'ECC',\n};")).toEqual(['screens/New.tsx']);
+    expect(bad("const LIMIT = {\n  'spoolman': 3,\n};")).toEqual(['screens/New.tsx']);
+    expect(bad("const o = { name: 'bambu', kind: plugin.name };")).toEqual([]);          // a value, not a key
+    expect(bad("type Status = { laminus: { ok: boolean } | null };")).toEqual([]);       // a payload field, not a table
   });
 });

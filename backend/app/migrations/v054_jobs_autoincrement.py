@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 54
 name = "jobs_autoincrement"
@@ -35,7 +36,7 @@ def _rewrite(ddl: str) -> str:
     return out
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     row = (await conn.execute(text("SELECT sql FROM sqlite_master WHERE type='table' AND name='jobs'"))).first()
     if row is None or "AUTOINCREMENT" in (row[0] or "").upper():
         return
@@ -60,5 +61,5 @@ async def up(conn) -> None:
         raise RuntimeError("this SQLite refuses to rewrite its schema (writable_schema is disabled); jobs.id was left as it was")
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     return None

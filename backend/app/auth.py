@@ -7,9 +7,11 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .ids import CustomerId
 from .database import get_session
 from .models import AdminAccount, ApiKey
 from .services.api_key_service import hash_key
+from collections.abc import Awaitable, Callable
 
 SCOPES: set[str] = {
     "files:read", "files:write",
@@ -116,7 +118,7 @@ async def _resolve_raw_key(raw: str | None, session: AsyncSession) -> ApiKey | N
 
 def _path_allows_query_param(path: str) -> bool:
     """Check if a path is allowed to use ?key= query param for auth."""
-    return "/thumbnails/" in path or path.endswith(("/snapshot", "/camera"))   # <img src> can't send headers
+    return "/thumbnails/" in path or path.endswith(("/snapshot", "/camera", "/image"))   # <img src> can't send headers
 
 
 async def _resolve_key(request: Request, session: AsyncSession) -> ApiKey | None:
@@ -126,7 +128,7 @@ async def _resolve_key(request: Request, session: AsyncSession) -> ApiKey | None
     return await _resolve_raw_key(raw, session)
 
 
-def require_scope(scope: str):
+def require_scope(scope: str) -> Callable[..., Awaitable[ApiKey | None]]:
     if scope not in SCOPES:
         raise ValueError(f"unknown scope {scope!r}")
 
@@ -154,7 +156,7 @@ async def require_any_key(request: Request, session: AsyncSession = Depends(get_
     raise HTTPException(401, "Missing or invalid API key")
 
 
-async def require_customer(key: ApiKey | None = Depends(require_scope("customer"))) -> int:
+async def require_customer(key: ApiKey | None = Depends(require_scope("customer"))) -> CustomerId:
     """Customer portal routes: returns the logged-in customer's id. Staff/local/integration
     keys carry no customer_id and are refused — the portal is always scoped to one customer."""
     if key is None or key.customer_id is None:
@@ -162,7 +164,7 @@ async def require_customer(key: ApiKey | None = Depends(require_scope("customer"
     return key.customer_id
 
 
-def require_admin_session(scope: str):
+def require_admin_session(scope: str) -> Callable[..., Awaitable[ApiKey | None]]:
     """Instance-level actions (installing code, restarting): the scope AND an interactive admin — the keyless local admin,
     the bootstrap key, or an admin login session. A scoped API key is refused even with the scope, so a leaked
     automation key cannot install code (plugin spec D17)."""

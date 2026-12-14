@@ -142,3 +142,14 @@ def test_the_example_in_the_plugin_docs_is_a_valid_document():
     blocks = re.findall(r"```json\n(.*?)\n```", section, re.S)
     assert len(blocks) == 1
     validate_tab_schema(json.loads(blocks[0]))
+
+
+def test_a_setting_marked_for_a_tab_that_is_not_a_component_tab_is_reported():
+    from app.plugins.ui_schema import EDITED_ON_TAB, settings_diagnostics
+
+    class S(BaseModel):
+        rules: list[dict] = Field(default=[], json_schema_extra={EDITED_ON_TAB: "rules"})
+
+    assert settings_diagnostics(S, frozenset(), frozenset({"rules"})) == []
+    [d] = settings_diagnostics(S, frozenset(), frozenset({"other"}))
+    assert d.scope == "settings.rules" and "tab 'rules'" in d.message

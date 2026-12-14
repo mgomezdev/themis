@@ -16,6 +16,12 @@ from ...models import ApiKey, Customer, Job, Project, ProjectPayment
 from ...services import job_costs
 from ...services.payments import outstanding, paid_amount, payment_dict
 from ...services.password import hash_password
+from ...enums import JobStatus
+from ..schemas.customers import (
+    CustomerDeletedOut, CustomerDetailOut, CustomerListItemOut, CustomerOut, LinkedOut, UnlinkedProjectOut,
+)
+from ..schemas.payments import PaymentOut
+from ...ids import CustomerId, ProjectId
 
 router = APIRouter(prefix="/api/v1/customers", tags=["customers"])
 
@@ -63,7 +69,7 @@ async def _email_taken(session: AsyncSession, email: str, exclude_id: int | None
     return (await session.execute(stmt)).first() is not None
 
 
-async def _revoke_sessions(session: AsyncSession, customer_id: int) -> None:
+async def _revoke_sessions(session: AsyncSession, customer_id: CustomerId) -> None:
     await session.execute(
         update(ApiKey)
         .where(ApiKey.customer_id == customer_id, ApiKey.revoked_at.is_(None))
@@ -92,25 +98,26 @@ _paid = paid_amount          # shared with the customer portal (services/payment
 _outstanding = outstanding
 
 
-async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> tuple[list[Project], dict[int, list[Job]]]:
+async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> tuple[list[Project], dict[ProjectId, list[Job]]]:
     if not customer_ids:
         return [], {}
     projects = (await session.execute(
         select(Project).where(Project.customer_id.in_(customer_ids)).order_by(Project.created_at.desc())
     )).scalars().all()
-    jobs_by_project: dict[int, list[Job]] = defaultdict(list)
+    jobs_by_project: dict[ProjectId, list[Job]] = defaultdict(list)
     if projects:
         jobs = (await session.execute(
             select(Job).where(Job.project_id.in_([p.id for p in projects]))
         )).scalars().all()
         for j in jobs:
-            jobs_by_project[j.project_id].append(j)
+            if j.project_id is not None:
+                jobs_by_project[j.project_id].append(j)
     return list(projects), jobs_by_project
 
 
 def _project_summary(p: Project, jobs: list[Job], costs: dict | None = None) -> dict:
     jobs_total = len(jobs)
-    jobs_complete = sum(1 for j in jobs if j.status == "complete")
+    jobs_complete = sum(1 for j in jobs if j.status == JobStatus.COMPLETE)
     filament = [j.filament_cost for j in jobs if j.filament_cost is not None]
     return {
         "id": p.id,
@@ -145,7 +152,7 @@ async def _customer_payments(session: AsyncSession, projects: list[Project]) -> 
     )).scalars().all())
 
 
-def _financials(projects: list[Project], jobs_by_project: dict[int, list[Job]], now: datetime,
+def _financials(projects: list[Project], jobs_by_project: dict[ProjectId, list[Job]], now: datetime,
                 payments: Sequence[ProjectPayment] = (), costs: dict[int, dict] | None = None) -> dict:
     """Revenue, expenses (see below), billed (quoted price) and outstanding balance.
 
@@ -188,13 +195,16 @@ def _financials(projects: list[Project], jobs_by_project: dict[int, list[Job]], 
     }
 
 
-@router.get("", summary="List customers", dependencies=[Depends(require_scope("customers:read"))])
+@router.get("", summary="List customers", response_model=list[CustomerListItemOut],
+            dependencies=[Depends(require_scope("customers:read"))])
 async def list_customers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Customers with per-customer project counts and outstanding balance."""
     rows = (await session.execute(select(Customer).order_by(Customer.name))).scalars().all()
     projects, jobs_by_project = await _customer_projects(session, [c.id for c in rows])
     by_customer: dict[int, list[dict]] = defaultdict(list)
     for p in projects:
+        if p.customer_id is None:
+            continue
         by_customer[p.customer_id].append(_project_summary(p, jobs_by_project.get(p.id, [])))
     out = []
     for c in rows:
@@ -214,6 +224,7 @@ def _norm(s: str | None) -> str:
 
 
 @router.get("/unlinked-projects", summary="Projects with a typed customer name but no customer account",
+            response_model=list[UnlinkedProjectOut],
             dependencies=[Depends(require_scope("customers:read")), Depends(require_scope("projects:read"))])
 async def unlinked_projects(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Projects whose free-text ``customer`` is set but ``customer_id`` isn't, each with a
@@ -243,15 +254,15 @@ async def unlinked_projects(session: AsyncSession = Depends(get_session)) -> lis
 
 
 class ProjectLink(BaseModel):
-    project_id: int
-    customer_id: int
+    project_id: ProjectId
+    customer_id: CustomerId
 
 
 class LinkProjectsBody(BaseModel):
     links: list[ProjectLink]
 
 
-@router.post("/link-projects", summary="Link projects to customer accounts",
+@router.post("/link-projects", summary="Link projects to customer accounts", response_model=LinkedOut,
              dependencies=[Depends(require_scope("customers:write")), Depends(require_scope("projects:write"))])
 async def link_projects(body: LinkProjectsBody, session: AsyncSession = Depends(get_session)) -> dict:
     customer_ids = {c for (c,) in (await session.execute(
@@ -275,8 +286,9 @@ async def link_projects(body: LinkProjectsBody, session: AsyncSession = Depends(
 
 
 @router.get("/{customer_id}", summary="Get customer with projects and financial summary",
+            response_model=CustomerDetailOut,
             dependencies=[Depends(require_scope("customers:read"))])
-async def get_customer(customer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_customer(customer_id: CustomerId, session: AsyncSession = Depends(get_session)) -> dict:
     c = await session.get(Customer, customer_id)
     if c is None:
         raise HTTPException(404, "Customer not found")
@@ -291,9 +303,10 @@ async def get_customer(customer_id: int, session: AsyncSession = Depends(get_ses
 
 
 @router.get("/{customer_id}/payments", summary="Payment history across a customer's projects (newest first)",
+            response_model=list[PaymentOut], response_model_exclude_unset=True,
             responses={404: {"description": "Customer not found"}},
             dependencies=[Depends(require_scope("customers:read")), Depends(require_scope("projects:read"))])
-async def customer_payments(customer_id: int, session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def customer_payments(customer_id: CustomerId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     if await session.get(Customer, customer_id) is None:
         raise HTTPException(404, "Customer not found")
     projects, _ = await _customer_projects(session, [customer_id])
@@ -301,7 +314,7 @@ async def customer_payments(customer_id: int, session: AsyncSession = Depends(ge
     return [payment_dict(pay, names[pay.project_id]) for pay in await _customer_payments(session, projects)]
 
 
-@router.post("", status_code=201, summary="Create customer",
+@router.post("", status_code=201, summary="Create customer", response_model=CustomerOut,
              dependencies=[Depends(require_scope("customers:write"))])
 async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(get_session)) -> dict:
     email = body.email.strip().lower()
@@ -322,9 +335,9 @@ async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(
     return _to_dict(c)
 
 
-@router.patch("/{customer_id}", summary="Update customer",
+@router.patch("/{customer_id}", summary="Update customer", response_model=CustomerOut,
               dependencies=[Depends(require_scope("customers:write"))])
-async def update_customer(customer_id: int, body: CustomerPatch,
+async def update_customer(customer_id: CustomerId, body: CustomerPatch,
                           session: AsyncSession = Depends(get_session)) -> dict:
     """Disabling a customer or changing their password signs them out everywhere."""
     c = await session.get(Customer, customer_id)
@@ -356,9 +369,9 @@ async def update_customer(customer_id: int, body: CustomerPatch,
     return _to_dict(c)
 
 
-@router.delete("/{customer_id}", summary="Delete customer",
+@router.delete("/{customer_id}", summary="Delete customer", response_model=CustomerDeletedOut,
                dependencies=[Depends(require_scope("customers:write"))])
-async def delete_customer(customer_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_customer(customer_id: CustomerId, session: AsyncSession = Depends(get_session)) -> dict:
     """Removes the account and signs it out. Its projects are kept, unlinked, with the
     customer's name left as their typed customer label so history still reads correctly."""
     c = await session.get(Customer, customer_id)

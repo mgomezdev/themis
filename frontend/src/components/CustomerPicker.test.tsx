@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -16,14 +17,14 @@ function Harness({ initial }: { initial: CustomerChoice }) {
   return <CustomerPicker value={v} onChange={nv => { changes.push(nv); setV(nv); }} />;
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 beforeEach(() => {
   changes = [];
-  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/v1/customers' && init?.method === 'POST')
-      return new Response(JSON.stringify({ ...cust(9, 'Zed'), ...JSON.parse(init.body as string) }), { status: 201 });
-    if (url === '/api/v1/customers') return new Response(JSON.stringify([cust(1, 'Acme', 'Acme Inc'), cust(2, 'Bob')]), { status: 200 });
-    return new Response('{}', { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({ ...cust(9, 'Zed'), ...JSON.parse(init.body as string) }), { status: 201 }));
+    if (url === '/api/v1/customers') return Promise.resolve(new Response(JSON.stringify([cust(1, 'Acme', 'Acme Inc'), cust(2, 'Bob')]), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 404 }));
   });
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -40,7 +41,7 @@ describe('CustomerPicker', () => {
   it('shows a typed name without an account as "Other"', async () => {
     render(<Harness initial={{ customerId: null, customerText: 'Walk-in' }} />);
     await screen.findByRole('option', { name: 'Bob' });
-    expect((screen.getByRole('combobox', { name: 'Customer' }) as HTMLSelectElement).value).toBe('__other');
+    expect((screen.getByRole<HTMLSelectElement>('combobox', { name: 'Customer' })).value).toBe('__other');
     expect(screen.getByRole('textbox', { name: 'Customer name' })).toHaveProperty('value', 'Walk-in');
   });
 
@@ -53,11 +54,11 @@ describe('CustomerPicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(changes[changes.length - 1]).toEqual({ customerId: 9, customerText: 'Zed' }));
     const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
-    expect(JSON.parse(post[1].body)).toEqual({ name: 'Zed', email: 'zed@x.test' });
+    expect(jsonBodyOf(post[1])).toEqual({ name: 'Zed', email: 'zed@x.test' });
   });
 
   it('falls back to a plain name box when customers can’t be listed', async () => {
-    fetchMock.mockImplementation(async () => new Response('{"detail":"forbidden"}', { status: 403 }));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{"detail":"forbidden"}', { status: 403 })));
     render(<Harness initial={{ customerId: null, customerText: 'Someone' }} />);
     expect(await screen.findByRole('textbox', { name: 'Customer name' })).toHaveProperty('value', 'Someone');
     expect(screen.queryByRole('combobox', { name: 'Customer' })).toBeNull();

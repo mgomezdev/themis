@@ -47,7 +47,7 @@ describe('FilamentLibraryScreen', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Materials' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add material' }));
     const form = within(screen.getByTestId('material-form'));
-    const save = form.getByRole('button', { name: 'Add material' }) as HTMLButtonElement;
+    const save = form.getByRole<HTMLButtonElement>('button', { name: 'Add material' });
     expect(save.disabled).toBe(true);                                                  // a name is required
 
     await userEvent.type(form.getByLabelText('Material name'), 'PETG Blue');
@@ -56,7 +56,7 @@ describe('FilamentLibraryScreen', () => {
     await userEvent.click(save);
 
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/materials')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/materials')[0].body).toEqual({ name: 'PETG Blue', material: 'PETG', subtype: null, vendor: null, color_hex: null, density: null, diameter: 1.75 });   // no subtype typed: plain, the provider fills `standard`
+    expect(api.to('POST', '/api/v1/inventory/materials')[0]!.body).toEqual({ name: 'PETG Blue', material: 'PETG', subtype: null, vendor: null, color_hex: null, density: null, diameter: 1.75 });   // no subtype typed: plain, the provider fills `standard`
     await waitFor(() => expect(api.to('GET', '/api/v1/inventory/materials?include_archived=true')).toHaveLength(2));   // reloaded
   });
 
@@ -73,13 +73,13 @@ describe('FilamentLibraryScreen', () => {
     await userEvent.clear(name);
     await userEvent.type(name, 'PLA Crimson');
     await userEvent.click(screen.getByRole('button', { name: 'Save material' }));
-    await waitFor(() => expect((api.to('PATCH', '/api/v1/inventory/materials/1')[0].body as { name: string }).name).toBe('PLA Crimson'));
+    await waitFor(() => expect((api.to('PATCH', '/api/v1/inventory/materials/1')[0]!.body as { name: string }).name).toBe('PLA Crimson'));
 
     await userEvent.click(within(await screen.findByTestId('material-1')).getByRole('button', { name: 'Archive' }));
-    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/materials/1/archive')[0].body).toEqual({ archived: true }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/materials/1/archive')[0]!.body).toEqual({ archived: true }));
     await userEvent.click(screen.getByLabelText('Show archived'));
     await userEvent.click(within(screen.getByTestId('material-2')).getByRole('button', { name: 'Restore' }));
-    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/materials/2/archive')[0].body).toEqual({ archived: false }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/materials/2/archive')[0]!.body).toEqual({ archived: false }));
   });
 
   it('adds a spool for a non-archived material; the weight fields only exist with WRITE_WEIGHT', async () => {
@@ -87,9 +87,9 @@ describe('FilamentLibraryScreen', () => {
     render(<FilamentLibraryScreen />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add spool' }));
     const form = within(screen.getByTestId('spool-form'));
-    const options = Array.from((form.getByLabelText('Spool material') as HTMLSelectElement).options).map(o => o.textContent);
+    const options = Array.from((form.getByLabelText<HTMLSelectElement>('Spool material')).options).map(o => o.textContent);
     expect(options).toEqual(['Material *', 'Acme PLA Red']);                            // the archived material is not offered
-    const save = form.getByRole('button', { name: 'Add spool' }) as HTMLButtonElement;
+    const save = form.getByRole<HTMLButtonElement>('button', { name: 'Add spool' });
     expect(save.disabled).toBe(true);
 
     await userEvent.selectOptions(form.getByLabelText('Spool material'), '1');
@@ -99,7 +99,7 @@ describe('FilamentLibraryScreen', () => {
     await userEvent.click(save);
 
     await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools')).toHaveLength(1));
-    expect(api.to('POST', '/api/v1/inventory/spools')[0].body).toEqual({ material_ref: '1', label: null, location: 'Drawer 2', initial_g: 1000, remaining_g: 750 });
+    expect(api.to('POST', '/api/v1/inventory/spools')[0]!.body).toEqual({ material_ref: '1', label: null, location: 'Drawer 2', initial_g: 1000, remaining_g: 750 });
   });
 
   it('sets a spool weight, edits its location, and archives it', async () => {
@@ -111,22 +111,22 @@ describe('FilamentLibraryScreen', () => {
     const row = within(await screen.findByTestId('spool-1'));
 
     await userEvent.click(row.getByRole('button', { name: 'Set weight' }));
-    const w = screen.getByLabelText('New weight for spool 1') as HTMLInputElement;
+    const w = screen.getByLabelText<HTMLInputElement>('New weight for spool 1');
     expect(w.value).toBe('412');
     await userEvent.clear(w);
     await userEvent.type(w, '380');
     await userEvent.click(screen.getByRole('button', { name: 'Set' }));
-    await waitFor(() => expect(api.to('PUT', '/api/v1/inventory/spools/1/remaining')[0].body).toEqual({ remaining_g: 380 }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/inventory/spools/1/remaining')[0]!.body).toEqual({ remaining_g: 380 }));
 
     await userEvent.click(within(await screen.findByTestId('spool-1')).getByRole('button', { name: 'Edit' }));
     const loc = within(screen.getByTestId('spool-form')).getByLabelText('Storage location');
     await userEvent.clear(loc);
     await userEvent.type(loc, 'Box 5');
     await userEvent.click(screen.getByRole('button', { name: 'Save spool' }));
-    await waitFor(() => expect(api.to('PATCH', '/api/v1/inventory/spools/1')[0].body).toEqual({ label: 'Acme PLA Red', location: 'Box 5' }));
+    await waitFor(() => expect(api.to('PATCH', '/api/v1/inventory/spools/1')[0]!.body).toEqual({ label: 'Acme PLA Red', location: 'Box 5' }));
 
     await userEvent.click(within(await screen.findByTestId('spool-1')).getByRole('button', { name: 'Archive' }));
-    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools/1/archive')[0].body).toEqual({ archived: true }));
+    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/spools/1/archive')[0]!.body).toEqual({ archived: true }));
   });
 
   it('shows the provider\'s error and keeps the form open', async () => {

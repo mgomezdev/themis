@@ -1,12 +1,13 @@
 """Add estimate/actual columns to jobs and estimates_enabled to queue_config."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 8
 name = "job_estimates_and_queue_config"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     job_cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(jobs)"))).fetchall()}
     qc_cols  = {r[1] for r in (await conn.execute(text("PRAGMA table_info(queue_config)"))).fetchall()}
 
@@ -41,7 +42,7 @@ async def up(conn) -> None:
         ))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # SQLite <3.35 cannot DROP COLUMN; recreate jobs without new columns.
     # Not intended for production rollback — only satisfies rollback_last().
     await conn.execute(text("""

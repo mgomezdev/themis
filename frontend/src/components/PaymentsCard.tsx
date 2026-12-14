@@ -4,6 +4,7 @@ import {
   PAYMENT_METHODS, addPayment, deletePayment, listPayments, methodLabel,
   type PaymentMethod, type ProjectPayment,
 } from '../api/payments';
+import type { ProjectId } from '../api/ids';
 
 const todayLocal = () => {
   const d = new Date();
@@ -12,7 +13,7 @@ const todayLocal = () => {
 
 /** A project's payments: what came in, when and how. Amount paid and payment status are derived from these. */
 export function PaymentsCard({ projectId, price, onChanged }: {
-  projectId: number; price: number | null; onChanged: () => void;
+  projectId: ProjectId; price: number | null; onChanged: () => void;
 }) {
   const [payments, setPayments] = useState<ProjectPayment[] | null>(null);
   const [amount, setAmount] = useState('');
@@ -55,7 +56,7 @@ export function PaymentsCard({ projectId, price, onChanged }: {
   return (
     <div className="card" style={{ padding: 20 }} data-testid="payments-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)' }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>
           Payments ({payments?.length ?? 0})
         </div>
         <div className="small muted" data-testid="payments-total">
@@ -68,17 +69,17 @@ export function PaymentsCard({ projectId, price, onChanged }: {
       ) : (
         <div style={{ overflowX: 'auto', marginBottom: 12 }}>
           <table className="tbl">
-            <thead><tr><th>Date</th><th>Method</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th><th /></tr></thead>
+            <thead><tr><th>Date</th><th>Method</th><th>Note</th><th className="text-right">Amount</th><th /></tr></thead>
             <tbody>
               {(payments ?? []).map(p => (
                 <tr key={p.id} data-testid={`payment-${p.id}`}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(p.received_on)}</td>
+                  <td className="nowrap">{fmtDate(p.received_on)}</td>
                   <td>{methodLabel(p.method)}</td>
                   <td className="muted">{p.note ?? ''}</td>
-                  <td style={{ textAlign: 'right' }}>{fmtMoney(p.amount)}</td>
-                  <td style={{ textAlign: 'right' }}>
+                  <td className="text-right">{fmtMoney(p.amount)}</td>
+                  <td className="text-right">
                     <button className="btn ghost sm" aria-label={`Delete payment of ${fmtMoney(p.amount)}`}
-                            onClick={() => remove(p)}>Delete</button>
+                            onClick={() => void remove(p)}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -87,18 +88,18 @@ export function PaymentsCard({ projectId, price, onChanged }: {
         </div>
       )}
 
-      <form onSubmit={add} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
-        <label className="col" style={{ gap: 4 }}>
+      <form onSubmit={e => void add(e)} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+        <label className="col gap-1">
           <span className="label">Amount</span>
           <input className="input" type="number" min="0" step="0.01" placeholder="0.00" style={{ width: 110 }}
                  value={amount} onChange={e => setAmount(e.target.value)} aria-label="Payment amount" />
         </label>
-        <label className="col" style={{ gap: 4 }}>
+        <label className="col gap-1">
           <span className="label">Received</span>
           <input className="input" type="date" value={receivedOn} max={todayLocal()}
                  onChange={e => setReceivedOn(e.target.value)} aria-label="Date received" />
         </label>
-        <label className="col" style={{ gap: 4 }}>
+        <label className="col gap-1">
           <span className="label">Method</span>
           <select className="select" value={method} onChange={e => setMethod(e.target.value as PaymentMethod)} aria-label="Payment method">
             {PAYMENT_METHODS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}

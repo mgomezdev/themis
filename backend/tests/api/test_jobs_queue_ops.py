@@ -1,5 +1,4 @@
 """POST /jobs/{id}/reorder and /cancel — every action/edge and the per-status cancel cleanup."""
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -67,6 +66,16 @@ async def test_reorder_moves_the_job_to_the_exact_slot_and_leaves_the_others_whe
         i: float(k + 1) for k, i in enumerate(ids) if k != target}  # nobody else was renumbered
     assert await _order(client) == [ids[i] for i in expected]  # and no ties: the order is what was asked for
     engine.wake.assert_called_once_with()
+
+
+async def test_reorder_treats_a_job_with_no_position_as_position_zero(client, seed):
+    """A queued job can have a NULL position; promoting past it must compute a slot, not 500 on `None + float`."""
+    ids = await seed([("queued", None), ("queued", 1.0), ("queued", 2.0)])
+
+    resp, _ = await _reorder(client, ids[2], "promote")
+
+    assert resp.status_code == 200
+    assert resp.json()["queue_position"] == 0.5               # between the unpositioned job (0.0) and the one at 1.0
 
 
 async def test_reorder_treats_blocked_jobs_like_queued_ones_and_ignores_the_rest(client, seed):

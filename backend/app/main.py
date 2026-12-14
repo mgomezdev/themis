@@ -3,6 +3,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from collections.abc import AsyncIterator, Awaitable, Callable
+from starlette.responses import Response
 
 # The app had no logging configuration, so service-level logger.info/warning
 # calls (printer connect attempts, MQTT errors) went nowhere. Configure a root
@@ -22,12 +24,15 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 
+from .api.schemas.health import HealthOut
 from .api.routes.admin_account import router as admin_account_router
 from .api.routes.api_keys import router as api_keys_router
 from .api.routes.customer_portal import router as customer_portal_router
 from .api.routes.cameras import router as cameras_router
 from .api.routes.customers import router as customers_router
+from .api.routes.project_groups import router as project_groups_router
 from .api.routes.files import router as files_router
+from .api.routes.library_catalog import router as library_catalog_router
 from .api.routes.orders import router as orders_router
 from .api.routes.payments import router as payments_router
 from .api.routes.fleet import router as fleet_router
@@ -44,6 +49,7 @@ from .api.routes.projects import router as projects_router
 from .api.routes.public import router as public_router
 from .api.routes.queue import router as queue_router
 from .api.routes.session import router as session_router
+from .api.routes.slicer_sends import router as slicer_sends_router
 from .api.routes.settings import router as settings_router
 from .api.routes.inventory import router as inventory_router
 from .api.routes.plugins import router as plugins_router
@@ -53,7 +59,12 @@ from .api.routes.events import router as events_router
 from .api.routes.webhooks import router as webhooks_router
 from .api.routes.plugin_install import router as plugin_install_router
 from .api.routes.tags import router as tags_router
+from .api.routes.timeblocks import router as timeblocks_router
+from .api.routes.schedules import router as schedules_router
+from .api.routes.backups import router as backups_router
+from .api.routes.slicer_versions import router as slicer_versions_router
 from .api.websocket import connection_manager, websocket_endpoint
+from .api.ws_openapi import install_ws_schemas
 from .database import SessionLocal, init_db
 from .services.printer_manager import printer_manager
 from .services.queue_engine import QueueEngine, queue_engine
@@ -65,28 +76,16 @@ _default_static = Path(__file__).parent.parent.parent / "frontend" / "dist"
 STATIC_DIR = Path(os.environ.get("THEMIS_STATIC_DIR", str(_default_static)))
 
 
-async def _remove_placeholder_printer_from_db() -> None:
-    """Remove legacy placeholder printer if present from old installations."""
-    from sqlalchemy import select as _select, delete as _delete
-    from .models import Printer as _Printer
-    _NAME = "Elegoo Centauri Carbon (placeholder)"
-    async with SessionLocal() as _sess:
-        existing = (await _sess.execute(
-            _select(_Printer).where(_Printer.name == _NAME)
-        )).scalar_one_or_none()
-        if existing is not None:
-            try:
-                await _sess.execute(_delete(_Printer).where(_Printer.name == _NAME))
-                await _sess.commit()
-                logging.getLogger("app").info("Removed legacy placeholder printer")
-            except Exception:
-                logging.getLogger("app").warning(
-                    "Could not remove placeholder printer (jobs may reference it) — remove manually"
-                )
-
-
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    from . import config as _cfg
+    from .database import DB_PATH
+    from .services import backup_schedule, full_backup
+    try:                                   # BIZ-415: a staged restore goes in before the database is opened (then migrated)
+        full_backup.apply_pending_restore(db_path=DB_PATH, data_dir=_cfg._resolve_data_dir(),
+                                          library_dir=_cfg.get_library_dir())
+    except Exception:
+        logging.getLogger("app").exception("Applying the staged backup failed; starting with the current database")
     await init_db()
     try:
         from .plugins import loader as _loader, migrations as _plugin_migrations
@@ -94,7 +93,6 @@ async def lifespan(app: FastAPI):
     except Exception:
         logging.getLogger("app").exception("Could not record installed-plugin status; continuing")
 
-    await _remove_placeholder_printer_from_db()
 
     # File library: migrate legacy uploads, then index the library dir.
     from . import config as _config
@@ -123,6 +121,7 @@ async def lifespan(app: FastAPI):
     printer_manager.set_session_factory(SessionLocal)
     printer_manager.subscribe_events()
     await printer_manager.load_awaiting_plate_clear_from_db()
+    await printer_manager.load_configured_from_db()
     await printer_manager.connect_all_enabled_printers(SessionLocal)
 
     # Plugins first: the Laminus URL lives in plugin settings, so the queue must not run (and try to slice) before the host loads them.
@@ -143,7 +142,16 @@ async def lifespan(app: FastAPI):
     )
     printer_manager.set_job_complete_callback(queue_engine.handle_print_complete)
     printer_manager.set_connectivity_callback(queue_engine.on_connectivity)
+    try:     # GH #269: before the queue (and any generation) starts, so nothing is mid-staging
+        from .services import library_store, pack_staging
+        await pack_staging.sweep(SessionLocal, library_store.get_library_store(prune_empty=True))
+    except Exception:
+        logging.getLogger("app").exception("Sweeping stray staged pack files failed; continuing")
     await queue_engine.start()
+
+    from .services import print_results as _print_results
+    resume_requeues_task = asyncio.create_task(
+        _print_results.resume_pending_with_retries(SessionLocal, on_resumed=queue_engine.wake), name="resume-requeues")
 
     try:
         from .services.printer_model_registry import sync_registry
@@ -157,11 +165,16 @@ async def lifespan(app: FastAPI):
     await event_hub.start(SessionLocal)
     inventory_sync_loop.configure(SessionLocal)
     await inventory_sync_loop.start()
+    from .services.library_sync import library_sync_loop
+    await library_sync_loop.start(SessionLocal, plugin_host)
 
     # Warn early if the sidecar is configured but unreachable; then warm the
     # catalog cache in the background so the first user request is fast.
     from .services.providers.slicing import get_slicing_provider
     _slicing = get_slicing_provider()
+    # Held here for the life of the app: the event loop keeps only a weak reference to a task, so an unreferenced
+    # warm-up (it can poll for five minutes) may be garbage-collected mid-run. Cancelled on shutdown below.
+    warm_task: asyncio.Task | None = None
     if _slicing is not None:
         try:
             await asyncio.to_thread(_slicing.health)
@@ -172,10 +185,35 @@ async def lifespan(app: FastAPI):
             )
         # Kick off catalog warm-up in the background — don't block startup.
         from .services import catalog_service
-        asyncio.create_task(catalog_service.warm())
+        warm_task = asyncio.create_task(catalog_service.warm(), name="catalog-warm")
+
+    backup_task = asyncio.create_task(backup_schedule.loop(
+        SessionLocal, db_path=DB_PATH, data_dir=_cfg._resolve_data_dir(), library_dir=_cfg.get_library_dir()),
+        name="backup-schedule")
 
     yield
 
+    backup_task.cancel()
+    try:
+        await backup_task
+    except (asyncio.CancelledError, Exception):
+        pass
+    if not resume_requeues_task.done():
+        resume_requeues_task.cancel()
+        try:
+            await resume_requeues_task
+        except (asyncio.CancelledError, Exception):  # cancelled or failed: either way the stops below must still run
+            pass
+    if warm_task is not None and not warm_task.done():
+        warm_task.cancel()
+        try:
+            await warm_task
+        except asyncio.CancelledError:
+            pass
+        except Exception:                       # a warm-up that dies while being cancelled must not skip the stops below
+            logging.getLogger("app").exception("Catalog warm-up failed during shutdown")
+
+    await library_sync_loop.stop()
     await inventory_sync_loop.stop()
     await event_hub.stop()
     from .services import webhook_service as _webhooks
@@ -210,29 +248,35 @@ app = FastAPI(
 )
 
 app.add_api_websocket_route("/ws", websocket_endpoint)
+install_ws_schemas(app)
 app.include_router(admin_account_router)
 app.include_router(api_keys_router)
 app.include_router(cameras_router)
 app.include_router(customers_router)
 app.include_router(customer_portal_router)
 app.include_router(session_router)
+app.include_router(slicer_sends_router)
 app.include_router(orders_router)
 app.include_router(printers_router)
 app.include_router(printer_models_router)
 app.include_router(printer_model_slicer_profiles_router)
 app.include_router(fleet_router)
 app.include_router(files_router)
+app.include_router(library_catalog_router)
 app.include_router(jobs_router)
 app.include_router(job_fields_router)
 app.include_router(alarms_router)
 app.include_router(labor_router)
 app.include_router(laminus_router)
 app.include_router(maintenance_router)
+app.include_router(project_groups_router)        # before projects_router: its literal /groups/order path must win
 app.include_router(projects_router)
 app.include_router(payments_router)
 app.include_router(public_router)
 app.include_router(queue_router)
 app.include_router(settings_router)
+app.include_router(backups_router)
+app.include_router(slicer_versions_router)
 app.include_router(inventory_router)
 app.include_router(plugin_install_router)
 app.include_router(plugins_router)
@@ -255,7 +299,7 @@ for _manifest in registered_plugins():
 
 
 @app.middleware("http")
-async def _cap_plugin_upload(request: Request, call_next):
+async def _cap_plugin_upload(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     """The multipart body of a plugin upload is parsed before authentication runs, so refuse an oversized or length-less one
     up front (the installer enforces the exact cap again while streaming)."""
     if request.method == "POST" and request.url.path == "/api/v1/plugins/install":
@@ -271,9 +315,11 @@ async def _capability_unavailable(_: Request, exc: CapabilityUnavailable) -> JSO
     """A feature needs a plugin kind/capability that is not available: 409 with a machine-readable body."""
     return JSONResponse(status_code=409, content={"error": "capability_unavailable", "capability": exc.capability_id, "feature": exc.feature})
 app.include_router(tags_router)
+app.include_router(timeblocks_router)
+app.include_router(schedules_router)
 
 
-@app.get("/api/v1/health", dependencies=[Depends(_api_key_header)])
+@app.get("/api/v1/health", response_model=HealthOut, dependencies=[Depends(_api_key_header)])
 async def health() -> dict:
     return {"status": "ok", "version": get_version(), "git_sha": get_git_sha()}
 
@@ -305,7 +351,7 @@ def register_spa(target: FastAPI, static_dir: Path) -> None:
     target.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
 
     @target.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(_: Request, full_path: str):
+    async def serve_spa(_: Request, full_path: str) -> FileResponse:
         if full_path:
             file = _resolve_within(static_dir, full_path)
             if file is not None and file.is_file():

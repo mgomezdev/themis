@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { jsonResponse } from '../test/fetchStub';
 import {
   pausePrinter,
   resumePrinter,
@@ -16,7 +17,7 @@ import {
 
 function mockOkFetch() {
   vi.stubGlobal('fetch', vi.fn(() =>
-    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) }),
+    Promise.resolve(jsonResponse({ ok: true })),
   ));
 }
 
@@ -36,7 +37,7 @@ describe('pausePrinter', () => {
 
   it('throws on non-OK response', async () => {
     vi.stubGlobal('fetch', vi.fn(() =>
-      Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('Not connected') }),
+      Promise.resolve(new Response('Not connected', { status: 503 })),
     ));
     await expect(pausePrinter('5')).rejects.toThrow('503');
   });
@@ -76,7 +77,7 @@ describe('setLight', () => {
 
   it('POSTs with on:false', async () => {
     await setLight('1', false);
-    const [, init] = stubFetch().mock.calls[0];
+    const [, init] = stubFetch().mock.calls[0]!;
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ on: false });
   });
 });
@@ -95,7 +96,7 @@ describe('jogZ', () => {
 
   it('sends negative distance for downward jog', async () => {
     await jogZ('2', -10);
-    const [, init] = stubFetch().mock.calls[0];
+    const [, init] = stubFetch().mock.calls[0]!;
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ distance_mm: -10 });
   });
 });
@@ -114,13 +115,13 @@ describe('setFanSpeed', () => {
 
   it('sends auxiliary fan', async () => {
     await setFanSpeed('4', 'auxiliary', 60);
-    const [, init] = stubFetch().mock.calls[0];
+    const [, init] = stubFetch().mock.calls[0]!;
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ fan: 'auxiliary', speed_pct: 60 });
   });
 
   it('sends box fan', async () => {
     await setFanSpeed('4', 'box', 40);
-    const [, init] = stubFetch().mock.calls[0];
+    const [, init] = stubFetch().mock.calls[0]!;
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ fan: 'box', speed_pct: 40 });
   });
 });
@@ -139,7 +140,7 @@ describe('setBedTemp', () => {
 
   it('sends 0 for off', async () => {
     await setBedTemp('6', 0);
-    const [, init] = stubFetch().mock.calls[0];
+    const [, init] = stubFetch().mock.calls[0]!;
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ celsius: 0 });
   });
 });

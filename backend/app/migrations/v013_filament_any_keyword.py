@@ -4,6 +4,7 @@ tightens both columns to NOT NULL DEFAULT 'any'. Scoped to JobPrinterConfig only
 filament_map entries keep their own NULL semantics untouched."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 13
 name = "filament_any_keyword"
@@ -16,7 +17,7 @@ _COLUMNS = (
 )
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     info = (await conn.execute(text("PRAGMA table_info(job_printer_configs)"))).fetchall()
     notnull = {row[1]: row[3] for row in info}
     if notnull.get("filament_type") == 1 and notnull.get("filament_color") == 1:
@@ -61,7 +62,7 @@ async def up(conn) -> None:
     await conn.execute(text("ALTER TABLE job_printer_configs_new RENAME TO job_printer_configs"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE job_printer_configs_new (
             id INTEGER NOT NULL,

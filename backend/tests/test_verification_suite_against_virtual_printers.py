@@ -1,11 +1,11 @@
 """The manual real-protocol checks (backend/protocol_verification) must themselves be correct, and our virtual
 printers must agree with them. So run those very checks against the virtual printers: if a virtual printer drifts
 from what the verification asserts about real hardware, this fails in CI long before anyone plugs in a printer.
-(Elegoo's SDCP websocket has no virtual device yet, so its checks only run against real hardware.)"""
+(Elegoo's SDCP websocket has a virtual device only for print history / timelapses, so its file checks still only run against real
+hardware.)"""
 import importlib
 import inspect
 
-import pytest
 
 from tests.virtual_printers import fake_bambu_ftps as bambu_fake
 from tests.virtual_printers import fake_moonraker as moon_fake
@@ -55,6 +55,31 @@ def test_moonraker_verification_checks_pass_against_the_virtual_printer(monkeypa
                    client=moon_fake.make_client(), require_write=None, sacrificial_name=SACRIFICIAL)
 
     assert len(ran) == 6 and SACRIFICIAL not in server.files
+
+
+def test_moonraker_recording_checks_pass_against_the_virtual_printer(monkeypatch):
+    server = moon_fake.VirtualMoonraker()
+    server.timelapse = {
+        "timelapse_part_20261201_0930.mp4": {"data": b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64, "modified": 1_764_581_400.0},
+        "timelapse_part_20261201_0930.jpg": {"data": b"\xff\xd8", "modified": 1_764_581_400.0},
+    }
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_recordings", client=moon_fake.make_client())
+
+    assert len(ran) == 3
+
+
+def test_elegoo_recording_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.history = [fake_sdcp.task("a1b2c3", "Cube.gcode", video="/local/aic_tlp/Cube.mp4", thumb="/local/aic_tlp/Cube.png")]
+    printer.http_files = {"/local/aic_tlp/Cube.mp4": b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64,
+                          "/local/aic_tlp/Cube.png": b"\x89PNG\r\n"}
+
+    ran = _run_all("protocol_verification.test_elegoo_recordings", client=fake_sdcp.install(monkeypatch, printer))
+
+    assert len(ran) == 4
 
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):
@@ -139,3 +164,21 @@ def test_the_normal_gates_never_collect_the_real_protocol_suite():
     from pathlib import Path
     cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
     assert cfg["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
+
+
+def test_topology_verification_against_virtual_moonraker(monkeypatch):
+    from app.plugins.snapmaker.client import SnapmakerExtendedClient
+    from tests.virtual_printers import fake_moonraker as fm
+    from protocol_verification.test_moonraker_status import test_live_topology_reports_configured_tools_and_positions
+    server = fm.VirtualMoonraker(api_key='topology-key')
+    server.objects = {'configfile': {'settings': {'extruder': {'nozzle_diameter': .4},
+        'extruder1': {'nozzle_diameter': .6}, 'extruder2': {'nozzle_diameter': .4}, 'extruder3': {'nozzle_diameter': .4}}},
+        'print_task_config': {'filament_exist': [True, False, True, False], 'filament_type': ['PLA', '', 'PLA', ''],
+        'filament_vendor': ['Generic'] * 4, 'filament_sub_type': ['Silk'] * 4, 'filament_color_rgba': ['FF0000FF'] * 4}}
+    fm.install(monkeypatch, server)
+    c = SnapmakerExtendedClient('192.0.2.20', api_key='topology-key')
+    test_live_topology_reports_configured_tools_and_positions(c)
+    topology = c.refresh_topology({})
+    assert [t.nozzle_mm for t in topology.tools] == [.4, .6, .4, .4]
+    assert [p.filament is None for p in topology.positions] == [False, True, False, True]
+    assert all(method == 'GET' for method, _ in server.requests)

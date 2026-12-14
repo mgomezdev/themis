@@ -1,12 +1,13 @@
 """Add maintenance tracking: items/triggers/per-printer state, plus lifetime counters on printers."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 11
 name = "maintenance_tracking"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
     if "lifetime_job_count" not in cols:
         await conn.execute(text("ALTER TABLE printers ADD COLUMN lifetime_job_count INTEGER NOT NULL DEFAULT 0"))
@@ -53,7 +54,7 @@ async def up(conn) -> None:
     """))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS printer_maintenance_state"))
     await conn.execute(text("DROP TABLE IF EXISTS maintenance_triggers"))
     await conn.execute(text("DROP TABLE IF EXISTS maintenance_items"))

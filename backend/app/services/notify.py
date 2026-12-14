@@ -45,8 +45,8 @@ async def notify(event: str, job_id: int | None, title: str, message: str, *, me
         for plugin_id, res in results.items():
             if not res.ok:
                 outcome[plugin_id] = redact_error(res.error or "failed")
-            elif res.value is not None and not res.value.ok:
-                outcome[plugin_id] = res.value.error or "failed"
+            elif (delivered := res.value) is not None and not delivered.ok:
+                outcome[plugin_id] = delivered.error or "failed"
             else:
                 outcome[plugin_id] = "skipped" if getattr(res.value, "skipped", False) else "ok"
             if outcome[plugin_id] not in ("ok", "skipped"):

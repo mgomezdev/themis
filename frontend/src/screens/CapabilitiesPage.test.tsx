@@ -45,7 +45,7 @@ describe('CapabilitiesPage', () => {
       [PUT]: { capability: 'inventory.filament', plugin_id: 'local_inventory', explicit: true } });
     render(<CapabilitiesPage />);
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Filament inventory provider' }), 'local_inventory');
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: 'local_inventory' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: 'local_inventory' }));
     await waitFor(() => expect(api.to('GET', '/api/v1/capabilities').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -54,7 +54,7 @@ describe('CapabilitiesPage', () => {
       [PUT]: { capability: 'inventory.filament', plugin_id: null, explicit: true } });
     render(<CapabilitiesPage />);
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Filament inventory provider' }), '');
-    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0].body).toEqual({ plugin_id: null }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/capabilities/inventory.filament/provider')[0]!.body).toEqual({ plugin_id: null }));
   });
 
   it('shows the server error text when the change is rejected', async () => {
@@ -76,6 +76,39 @@ describe('CapabilitiesPage', () => {
     stubFetch({ 'GET /api/v1/plugins': PLUGINS, 'GET /api/v1/capabilities': new Reply(403, { detail: 'missing scope' }) });
     render(<CapabilitiesPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('missing scope');
+  });
+
+  it('filters converters by the printer artifact and saves a separate brand preference', async () => {
+    const path = '/api/v1/settings/print-conversion';
+    const api = stubFetch({
+      'GET /api/v1/plugins': PLUGINS,
+      'GET /api/v1/capabilities': { capabilities: [cap({ id: 'gcode.produce', mode: 'choose_one' })] },
+      [`GET ${path}`]: {
+        providers: [
+          { id: 'raw', name: 'Raw converter', inputs: ['stl'], outputs: ['gcode'] },
+          { id: 'archive', name: 'Archive converter', inputs: ['stl'], outputs: ['gcode_3mf'] },
+        ],
+        routes: [
+          { input_kind: 'stl', output_kind: 'gcode', provider_plugin_id: null },
+          { input_kind: 'stl', output_kind: 'gcode_3mf', provider_plugin_id: null },
+        ],
+        brands: [{ id: 'bambu', name: 'Bambu Lab', provider_plugin_id: null }],
+      },
+      [`PUT ${path}/routes/stl/gcode_3mf`]: { provider_plugin_id: 'archive' },
+      [`PUT ${path}/brands/bambu`]: { provider_plugin_id: 'archive' },
+    });
+    render(<CapabilitiesPage />);
+
+    const archive = await screen.findByRole('combobox', { name: '.stl → .gcode.3mf' });
+    expect([...archive.querySelectorAll('option')].map(o => o.textContent)).toEqual(['Capability default', 'Archive converter']);
+    await userEvent.selectOptions(archive, 'archive');
+    await waitFor(() => expect(archive).toHaveValue('archive'));
+    expect(api.to('PUT', `${path}/routes/stl/gcode_3mf`)[0]!.body).toEqual({ provider_plugin_id: 'archive' });
+    expect(screen.getByRole('combobox', { name: '.stl → .gcode' })).toHaveValue('');
+
+    await userEvent.click(screen.getByText('Brand preferences'));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Preferred converter for Bambu Lab' }), 'archive');
+    await waitFor(() => expect(api.to('PUT', `${path}/brands/bambu`)[0]!.body).toEqual({ provider_plugin_id: 'archive' }));
   });
 
   describe('resolution modes (BIZ-250)', () => {

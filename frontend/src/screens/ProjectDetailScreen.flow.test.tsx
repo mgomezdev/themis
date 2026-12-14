@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectDetailScreen } from './ProjectDetailScreen';
 import { Reply, stubFetch } from '../test/fetchStub';
+import { pickPrinter } from '../test/pickPrinter';
 
 const PRINTERS = [
   { id: 1, name: 'Printer A', enabled: true, bed_x_mm: 256, bed_y_mm: 256 },
@@ -126,7 +127,29 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await ready();
 
     expect(button('Generate…').hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('No parts — edit the project to add parts.')).toBeTruthy();
+    expect(screen.getByText('No parts — edit the project, or drop a .3mf / .stl file on this page, to add parts.')).toBeTruthy();
+  });
+
+  it('sends Any printer and model groups as their own generate fields (BIZ-357)', async () => {
+    const withModels = [{ ...PRINTERS[0], model_uuid: 'm-p1s', model_label: 'Bambu Lab P1S' }, PRINTERS[1]];
+    const { api } = open({ 'GET /api/v1/printers': withModels, 'POST /api/v1/projects/42/generate': () => generated(1) });
+    await ready();
+
+    await userEvent.click(button('Generate…'));
+    await pickPrinter('Any Bambu Lab P1S');
+    await pickPrinter('Printer B');
+    await userEvent.click(button('Generate'));
+    await screen.findByText(/1 job queued/);
+
+    await userEvent.click(button('Generate…'));
+    await pickPrinter('Any printer');
+    await userEvent.click(button('Generate'));
+    await waitFor(() => expect(api.to('POST', '/api/v1/projects/42/generate')).toHaveLength(2));
+
+    expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
+      { eligible_printer_ids: [2], eligible_model_uuids: ['m-p1s'], eligible_any_printer: false, process_preset: null, allow_cached: true, save_slice: false },
+      { eligible_printer_ids: [2], eligible_model_uuids: ['m-p1s'], eligible_any_printer: true, process_preset: null, allow_cached: true, save_slice: false },
+    ]);
   });
 
   it('generates for the chosen printers, reports the job count and reloads the job list', async () => {
@@ -139,14 +162,14 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await ready();
 
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Printer B/ }));
+    await pickPrinter(/Printer B/);
     await waitFor(() => expect(screen.getByTestId('process-preset-select').textContent).toContain('0.20mm Standard'));
     await userEvent.selectOptions(screen.getByTestId('process-preset-select'), '0.20mm Standard');
     await userEvent.click(button('Generate'));
 
     expect(await screen.findByText('2 jobs queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
-      { eligible_printer_ids: [2], process_preset: '0.20mm Standard', allow_cached: true, save_slice: false },
+      { eligible_printer_ids: [2], eligible_model_uuids: [], eligible_any_printer: false, process_preset: '0.20mm Standard', allow_cached: true, save_slice: false },
     ]);
     expect(screen.queryByText('Eligible printers')).toBeNull();          // picker closed
     await waitFor(() => expect(api.to('GET', '/api/v1/projects/42/jobs')).toHaveLength(2));   // refreshed after generating
@@ -161,7 +184,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
 
     expect(await screen.findByText('1 job queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
-      { eligible_printer_ids: [], process_preset: null, allow_cached: true, save_slice: false },
+      { eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true, save_slice: false },
     ]);
   });
 
@@ -179,7 +202,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
 
     expect(await screen.findByText('2 jobs queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
-      { eligible_printer_ids: [], process_preset: null, allow_cached: false, save_slice: true },
+      { eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: false, save_slice: true },
     ]);
     expect(screen.getByTestId('generate-cache-info').textContent).toBe(
       'project-x-PLA.3mf: reused previous pack, 2 plates have cached versions');
@@ -276,7 +299,7 @@ describe('ProjectDetailScreen - adding jobs by hand', () => {
     const before = api.to('GET', '/api/v1/projects/42/jobs').length;
     // newest first: [#13, #11], so [1] links #11
 
-    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Link' })[1]);
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Link' })[1]!);
 
     await waitFor(() => expect(api.to('PATCH', '/api/v1/jobs/11/project').map(c => c.body)).toEqual([{ project_id: 42 }]));
     await waitFor(() => expect(api.to('GET', '/api/v1/projects/42/jobs').length).toBeGreaterThan(before));
@@ -330,7 +353,7 @@ describe('ProjectDetailScreen - adding jobs by hand', () => {
 });
 
 describe('ProjectDetailScreen - quote visibility', () => {
-  const toggle = () => screen.getByRole('checkbox', { name: 'Show price to customer' }) as HTMLInputElement;
+  const toggle = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Show price to customer' });
 
   it('lets staff show the price to the customer and hide it again', async () => {
     const { api } = open({
@@ -372,7 +395,7 @@ describe('ProjectDetailScreen - customer account', () => {
     { id: 3, name: 'Vela Robotics', email: 'ops@vela.test', enabled: true, created_at: '' },
     { id: 4, name: 'Ada', email: 'ada@x.test', enabled: true, created_at: '' },
   ];
-  const account = () => screen.getByLabelText('Account') as HTMLSelectElement;
+  const account = () => screen.getByLabelText<HTMLSelectElement>('Account');
 
   it('does not load customers until the account picker is focused, and only once', async () => {
     const { api } = open({ 'GET /api/v1/customers': CUSTOMERS });
@@ -444,7 +467,7 @@ describe('ProjectDetailScreen - non-printed parts', () => {
     { id: 60, project_id: 42, name: '3mm magnet', quantity: 8, allocated: false, sort_order: 0, created_at: '' },
     { id: 61, project_id: 42, name: 'M3 screw', quantity: 4, allocated: true, sort_order: 1, created_at: '' },
   ];
-  const tick = (name: string) => within(screen.getByText(name).closest('div[style*="grid"]') as HTMLElement).getByRole('checkbox') as HTMLInputElement;
+  const tick = (name: string) => within(screen.getByText(name).closest('div[style*="grid"]') as HTMLElement).getByRole<HTMLInputElement>('checkbox');
 
   it('ticks a part as allocated straight away and saves it', async () => {
     const { api } = open({ 'PUT /api/v1/projects/42/parts/60': {} }, project({ parts: HARDWARE }));
@@ -518,7 +541,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
     expect(screen.getByText('p2')).toBeTruthy();
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]!);
     expect(where()).toBe('/jobs/12');
   });
 

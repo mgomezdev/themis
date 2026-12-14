@@ -55,7 +55,7 @@ describe('PluginPage', () => {
 
   it('a component tab renders the registered component, and says so when the build has none', async () => {
     const ui = tabs(['x', 'X', 'component']);
-    ui.tabs[0] = { ...ui.tabs[0], component: 'not-in-this-build', requires: undefined };
+    ui.tabs[0] = { ...ui.tabs[0]!, component: 'not-in-this-build', requires: undefined };
     withPlugin(mkPlugin({ id: 'nocomp', ui }));
     show('/plugins/nocomp/x');
     expect((await screen.findByRole('alert')).textContent).toMatch(/needs a component that is not part of this build/);
@@ -105,7 +105,7 @@ describe('PluginPage', () => {
     expect(await screen.findByTestId('plugin-disabled')).toBeTruthy();
     expect(screen.queryByTestId('plugin-page')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Enable demo' }));            // not a dead end: it can be switched back on
-    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo')[0].body).toEqual({ enabled: true }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/demo')[0]!.body).toEqual({ enabled: true }));
 
     resetPluginStore();
     show('/plugins/ghost');
@@ -163,7 +163,7 @@ describe('PluginsPage (Settings → Plugins)', () => {
     expect((await screen.findByTestId('plugin-off_one')).textContent).toContain('Disabled');
     expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Enable' }));
-    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/off_one')[0].body).toEqual({ enabled: true }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/plugins/off_one')[0]!.body).toEqual({ enabled: true }));
   });
 
   it('shows a badge per capability a plugin provides, marking the ones it serves', async () => {

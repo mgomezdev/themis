@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 42
 name = "printer_model_identity"
@@ -18,11 +19,11 @@ LEGACY_IDENTITY = {
 _COLUMNS = ("plugin_id", "manufacturer_id", "model_id")
 
 
-async def _columns(conn) -> set[str]:
+async def _columns(conn: AsyncConnection) -> set[str]:
     return {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     have = await _columns(conn)
     for col in _COLUMNS:
         if col not in have:
@@ -34,7 +35,7 @@ async def up(conn) -> None:
             {"p": plugin_id, "m": manufacturer_id, "d": model_id, "t": legacy})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     have = await _columns(conn)
     for col in _COLUMNS:
         if col in have:

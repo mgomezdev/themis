@@ -1,18 +1,19 @@
 """Add order_id FK to projects table."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 2
 name = "project_order_link"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(projects)"))).fetchall()}
     if "order_id" not in cols:
         await conn.execute(text("ALTER TABLE projects ADD COLUMN order_id INTEGER REFERENCES orders(id)"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     # SQLite: recreate projects table without order_id
     await conn.execute(text("""
         CREATE TABLE projects_tmp (

@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+from typing import Any
 
 version = 35
 name = "inventory_core"
@@ -22,7 +24,7 @@ _READ_FROM = {"spoolman:read", "settings:read", "spoolman:write", "settings:writ
 _WRITE_FROM = {"spoolman:write", "settings:write"}
 
 
-def _loads(raw, default):
+def _loads(raw: object, default: Any) -> Any:
     """Parse a JSON column; anything unusable (NULL, the text 'null', malformed, or the wrong type) is `default`."""
     try:
         value = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
@@ -31,15 +33,15 @@ def _loads(raw, default):
     return value if isinstance(value, type(default)) else default
 
 
-async def _has_table(conn, table: str) -> bool:
+async def _has_table(conn: AsyncConnection, table: str) -> bool:
     return bool((await conn.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name=:t"), {"t": table})).first())
 
 
-async def _table_exists(conn, name: str) -> bool:
+async def _table_exists(conn: AsyncConnection, name: str) -> bool:
     return (await conn.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name=:n"), {"n": name})).first() is not None
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS inventory_config (
             id INTEGER PRIMARY KEY,
@@ -91,7 +93,7 @@ async def up(conn) -> None:
                                {"s": json.dumps(sorted(want)), "i": key_id})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     """Remove what `up` created, first writing the (possibly edited) Spoolman config + thresholds back into
     `spoolman_config` so the old integration works again with the user's current settings."""
     if await _has_table(conn, "spoolman_config"):

@@ -6,6 +6,7 @@ import {
 } from '../api/alarms';
 import { Icons } from '../components/icons';
 import { SEVERITY_COLOR } from '../lib/severity';
+import { asPrinterId } from '../api/ids';
 
 export function SeverityPill({ severity }: { severity: Severity }) {
   return (
@@ -22,7 +23,7 @@ const STATUS_LABEL: Record<AlarmStatus, string> = { unacknowledged: 'Needs atten
 export function AlarmsScreen() {
   const [params, setParams] = useSearchParams();
   const printerParam = params.get('printer');
-  const printerId = printerParam ? Number(printerParam) : undefined;
+  const printerId = printerParam ? asPrinterId(Number(printerParam)) : undefined;
   const [status, setStatus] = useState<AlarmStatus>('unacknowledged');
   const [alarms, refetch] = useAlarmFeed<PrinterAlarm[]>(() => listAlarms(status, printerId), []);
   const [minSeverity, setMinSeverity] = useState<Severity>('warning');
@@ -37,7 +38,7 @@ export function AlarmsScreen() {
   }
 
   return (
-    <div className="page" data-testid="alarms-screen">
+    <div data-testid="alarms-screen">
       <div className="row gap-3" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
         {(Object.keys(STATUS_LABEL) as AlarmStatus[]).map(s => (
           <button key={s} className={`btn sm${status === s ? ' primary' : ''}`} aria-pressed={status === s}
@@ -46,7 +47,7 @@ export function AlarmsScreen() {
         {printerId != null && (
           <button className="btn ghost sm" onClick={() => setParams({})}>Showing one printer · show all {Icons.x}</button>
         )}
-        <span style={{ flex: 1 }} />
+        <span className="grow" />
         <label className="small muted" htmlFor="alarm-min-severity">Send webhook / notifications for</label>
         <select id="alarm-min-severity" className="input" style={{ width: 'auto' }} value={minSeverity}
                 onChange={e => {
@@ -71,7 +72,7 @@ export function AlarmsScreen() {
         </div>
       ) : (
         <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
-          <table className="tbl" style={{ width: '100%' }}>
+          <table className="tbl w-full">
             <thead><tr><th>Severity</th><th>Printer</th><th>Problem</th><th>First seen</th><th>State</th><th /></tr></thead>
             <tbody>
               {alarms.map(a => (
@@ -81,7 +82,7 @@ export function AlarmsScreen() {
                   <td>
                     <div>{a.message}</div>
                     <div className="tiny muted num">
-                      {a.code}{a.help_url && <> · <a href={a.help_url} target="_blank" rel="noreferrer">Bambu wiki</a></>}
+                      {a.code}{a.help_url && <> · <a href={a.help_url} target="_blank" rel="noreferrer">Help</a></>}
                     </div>
                   </td>
                   <td className="small num">{a.first_seen.slice(0, 16).replace('T', ' ')}</td>

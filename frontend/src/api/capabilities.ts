@@ -1,32 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { pluginRequest, usePlugins, type CapabilityRef } from './plugins';
+import type { Schemas } from './schemaTypes';
+import { api } from './client';
+import { typedPluginRequest, usePlugins, type CapabilityRef } from './plugins';
 
-export type CapabilityMode = 'exclusive' | 'routed' | 'choose_one' | 'fan_out';
-export type CapabilityStatus = 'serving' | 'waiting' | 'error' | 'disabled' | 'none_selected' | 'no_provider' | 'dormant';
+export type CapabilityMode = Schemas['CapabilityOut']['mode'];
+export type CapabilityStatus = Schemas['CapabilityOut']['status'];
+export type CapabilityProvider = Schemas['CapabilityProviderOut'];
 
-export interface CapabilityProvider {
-  plugin_id: string; name: string; version: number; enabled: boolean;
-  status: CapabilityStatus | 'not_selected'; waiting_on: string[];
-}
-
-export interface CapabilityInfo {
-  id: string; version: number; label: string; description: string;
-  /** The plugin that defines it; null for a core capability. */
-  definer: string | null;
-  features: string[]; required_methods: string[];
-  selected: string | null; explicit: boolean;
-  status: CapabilityStatus; waiting_on: string[]; error: string | null;
-  providers: CapabilityProvider[];
-  requires_by: { plugin_id: string; min_version: number }[];
-  /** exclusive: one provider; routed / fan_out: every enabled provider serves it; choose_one: `selected` is the DEFAULT (BIZ-250). */
-  mode: CapabilityMode;
-  /** A choose-one default that cannot serve right now. Never replaced silently: operations that would use it are blocked. */
-  dormant_default: { plugin_id: string; reason: 'plugin_removed' | 'plugin_disabled' | 'provider_unavailable' } | null;
-}
+/** `mode`: exclusive: one provider; routed / fan_out: every enabled provider serves it; choose_one: `selected` is the DEFAULT (BIZ-250).
+ *  `dormant_default`: a choose-one default that cannot serve right now. Never replaced silently: operations that would use it are blocked. */
+export type CapabilityInfo = Schemas['CapabilityOut'];
 export type { CapabilityRef };
 
 export const fetchCapabilities = async (): Promise<CapabilityInfo[]> =>
-  (await pluginRequest<{ capabilities: CapabilityInfo[] }>('/api/v1/capabilities')).capabilities;
+  (await typedPluginRequest<{ capabilities: CapabilityInfo[] }>(api.GET('/api/v1/capabilities'))).capabilities;
 
 /** Every known capability. Refetches when the plugin list changes (a provider switch, enable toggle, install). */
 export function useCapabilityList(): { items: CapabilityInfo[]; loaded: boolean; error: string | null; reload: () => void } {

@@ -1,12 +1,13 @@
 """Add notification_config table."""
 from __future__ import annotations
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 17
 name = "notification_config"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS notification_config (
             id INTEGER PRIMARY KEY,
@@ -36,5 +37,5 @@ async def up(conn) -> None:
     """))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS notification_config"))

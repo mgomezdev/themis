@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fmtDate, fmtMoney } from '../data/helpers';
 import { addLabor, deleteLabor, fmtMinutes, listLabor, type ProjectLabor } from '../api/costs';
 import type { ProjectCosts } from '../api/projects';
+import type { ProjectId } from '../api/ids';
 
 const todayLocal = () => {
   const d = new Date();
@@ -16,7 +17,7 @@ const ROWS: { key: 'filament' | 'machine' | 'labour' | 'parts'; label: string; h
 ];
 
 /** What a project cost to make: filament + machine + labour + parts, plus the labour log. */
-export function CostsCard({ projectId, costs, onChanged }: { projectId: number; costs: ProjectCosts; onChanged: () => void }) {
+export function CostsCard({ projectId, costs, onChanged }: { projectId: ProjectId; costs: ProjectCosts; onChanged: () => void }) {
   const [labor, setLabor] = useState<ProjectLabor[] | null>(null);
   const [minutes, setMinutes] = useState('');
   const [loggedOn, setLoggedOn] = useState(todayLocal);
@@ -53,7 +54,7 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
   return (
     <div className="card" style={{ padding: 20 }} data-testid="costs-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)' }}>Expenses</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Expenses</div>
         <div className="small muted">At current rates (Settings → Costs) — changing a rate re-prices past jobs.</div>
       </div>
 
@@ -63,11 +64,11 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
             <tr key={r.key} data-testid={`cost-${r.key}`}>
               <td>{r.label}</td>
               <td className="muted small">{r.hint(costs)}</td>
-              <td style={{ textAlign: 'right' }}>{fmtMoney(costs[r.key])}</td>
+              <td className="text-right">{fmtMoney(costs[r.key])}</td>
             </tr>
           ))}
           <tr data-testid="cost-total" style={{ fontWeight: 600 }}>
-            <td>Total</td><td /><td style={{ textAlign: 'right' }}>{fmtMoney(costs.total)}</td>
+            <td>Total</td><td /><td className="text-right">{fmtMoney(costs.total)}</td>
           </tr>
         </tbody>
       </table>
@@ -81,11 +82,11 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
             <tbody>
               {(labor ?? []).map(l => (
                 <tr key={l.id} data-testid={`labor-${l.id}`}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(l.logged_on)}</td>
+                  <td className="nowrap">{fmtDate(l.logged_on)}</td>
                   <td>{fmtMinutes(l.minutes)}</td>
                   <td className="muted">{l.note ?? ''}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button className="btn ghost sm" aria-label={`Delete ${fmtMinutes(l.minutes)} labour entry`} onClick={() => remove(l)}>Delete</button>
+                  <td className="text-right">
+                    <button className="btn ghost sm" aria-label={`Delete ${fmtMinutes(l.minutes)} labour entry`} onClick={() => void remove(l)}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -94,13 +95,13 @@ export function CostsCard({ projectId, costs, onChanged }: { projectId: number; 
         </div>
       )}
 
-      <form onSubmit={add} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
-        <label className="col" style={{ gap: 4 }}>
+      <form onSubmit={e => void add(e)} className="row gap-2" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+        <label className="col gap-1">
           <span className="label">Minutes</span>
           <input className="input" type="number" min="1" step="1" placeholder="45" style={{ width: 90 }}
                  value={minutes} onChange={e => setMinutes(e.target.value)} aria-label="Labour minutes" />
         </label>
-        <label className="col" style={{ gap: 4 }}>
+        <label className="col gap-1">
           <span className="label">Date</span>
           <input className="input" type="date" value={loggedOn} max={todayLocal()}
                  onChange={e => setLoggedOn(e.target.value)} aria-label="Labour date" />

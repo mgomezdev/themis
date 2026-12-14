@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 import { mockApi } from './mock-api';
 
 /**
@@ -98,12 +98,33 @@ function fakeBackend() {
 
 const nav = (page: Page, name: string | RegExp) => page.getByRole('link', { name, exact: typeof name === 'string' });
 
-test.describe('Local inventory as the active provider (architectural acceptance)', () => {
-  test('disable Spoolman, enable Local, run the whole library lifecycle, then remove each plugin\'s UI by disabling it', async ({ page }) => {
+type Backend = ReturnType<typeof fakeBackend>;
+
+const redMaterial = (): Mat => ({ ref: '1', name: 'PLA Red', material: 'PLA', subtype: 'silk', vendor: 'Acme', color_hex: '#FF0000', density: null, diameter: null, profile_links: null, archived: false });
+const redSpool = (over: Partial<Spool> = {}): Spool => ({ ref: '2', material_ref: '1', remaining_g: 750, initial_g: 750, location: 'Shelf A', label: 'Acme PLA Red', archived: false, ...over });
+
+/** Local inventory enabled and selected, Spoolman disabled: where the switch-provider and disable steps leave the backend. */
+function localActive(be: Backend, over: { materials?: Mat[]; spools?: Spool[]; defaultG?: number } = {}) {
+  be.plugins.spoolman.enabled = false;
+  be.plugins.local_inventory.enabled = true;
+  be.state.slot = 'local_inventory';
+  be.state.materials = over.materials ?? [];
+  be.state.spools = over.spools ?? [];
+  be.state.defaultG = over.defaultG ?? 1000;
+  be.state.next = 1 + be.state.materials.length + be.state.spools.length;
+}
+
+const test = base.extend<{ be: Backend }>({
+  be: [async ({ page }, use) => {
     const be = fakeBackend();
     await mockApi(page);
     await be.install(page);
+    await use(be);
+  }, { auto: true }],
+});
 
+test.describe('Local inventory as the active provider (architectural acceptance)', () => {
+  test('switching the provider to Local shows its contributed pages', async ({ page }) => {
     // --- Spoolman is the provider; its settings entry exists
     await page.goto('/settings/inventory');
     await expect(page.getByLabel('Inventory provider')).toHaveValue('spoolman');
@@ -115,23 +136,33 @@ test.describe('Local inventory as the active provider (architectural acceptance)
     await expect(page.getByLabel('Inventory provider')).toHaveValue('local_inventory');
     await expect(nav(page, 'Local inventory')).toBeVisible();                       // contributed by the plugin, not hard-coded
     await expect(nav(page, 'Filament library')).toBeVisible();
+  });
 
-    // --- disable Spoolman: its page contribution disappears
+  test('disabling Spoolman removes its page and navigation entry', async ({ page, be }) => {
+    localActive(be);
+    be.plugins.spoolman.enabled = true;
+    await page.goto('/settings/inventory');
     await nav(page, 'Spoolman').click();
     await expect(page.getByLabel('Url')).toHaveValue('http://spoolman.test');
     await page.getByRole('switch').first().click();
     await expect(page.getByTestId('plugin-disabled')).toBeVisible();                // a disabled plugin has no pages...
     await expect(nav(page, 'Spoolman')).toHaveCount(0);                              // ...and no navigation entry
+  });
 
-    // --- Local inventory's own settings page (generated from its settings model)
+  test('Local inventory settings page is generated from its settings model and saves', async ({ page, be }) => {
+    localActive(be);
+    await page.goto('/settings/inventory');
     await nav(page, 'Local inventory').click();
     await expect(page.getByRole('heading', { name: 'Local inventory' })).toBeVisible();
     await expect(page.getByLabel('Default spool weight (g)')).toHaveValue('1000');
     await page.getByLabel('Default spool weight (g)').fill('750');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toHaveText('Saved');
+  });
 
-    // --- open the library; create a material and a spool
+  test('creating a material stores type and subtype as two fields', async ({ page, be }) => {
+    localActive(be, { defaultG: 750 });
+    await page.goto('/settings/inventory');
     await nav(page, 'Filament library').click();
     await page.getByRole('button', { name: 'Materials' }).click();
     await page.getByRole('button', { name: 'Add material' }).first().click();
@@ -143,7 +174,11 @@ test.describe('Local inventory as the active provider (architectural acceptance)
     await page.getByTestId('material-form').getByRole('button', { name: 'Add material' }).click();
     await expect(page.getByTestId('material-1')).toContainText('Acme PLA Red');
     expect(be.state.materials[0]).toMatchObject({ material: 'PLA', subtype: 'silk' });          // type and subtype are two fields
+  });
 
+  test('creating a spool uses the configured default weight', async ({ page, be }) => {
+    localActive(be, { materials: [redMaterial()], defaultG: 750 });
+    await page.goto('/library');
     await page.getByRole('button', { name: 'Spools' }).click();
     await page.getByRole('button', { name: 'Add spool' }).first().click();
     await page.getByLabel('Spool material').selectOption('1');
@@ -152,8 +187,13 @@ test.describe('Local inventory as the active provider (architectural acceptance)
     const row = page.getByTestId('spool-2');
     await expect(row).toContainText('Acme PLA Red');
     await expect(row).toContainText('750 g / 750 g');                               // the configured default weight
+  });
 
-    // --- edit, change weight and location
+  test('editing a spool changes its weight and location', async ({ page, be }) => {
+    localActive(be, { materials: [redMaterial()], spools: [redSpool()], defaultG: 750 });
+    await page.goto('/library');
+    await page.getByRole('button', { name: 'Spools' }).click();
+    const row = page.getByTestId('spool-2');
     await row.getByRole('button', { name: 'Set weight' }).click();
     await page.getByLabel('New weight for spool 2').fill('412');
     await page.getByRole('button', { name: 'Set', exact: true }).click();
@@ -162,23 +202,30 @@ test.describe('Local inventory as the active provider (architectural acceptance)
     await page.getByLabel('Storage location').fill('Drawer 3');
     await page.getByRole('button', { name: 'Save spool' }).click();
     await expect(row).toContainText('Drawer 3');
+  });
 
-    // --- the data shows up in the normal inventory UI: the Fleet slot picker offers the spool
+  test('the Fleet slot picker offers the library spool', async ({ page, be }) => {
+    localActive(be, { materials: [redMaterial()], spools: [redSpool({ remaining_g: 412, location: 'Drawer 3' })], defaultG: 750 });
     await page.goto('/fleet');
     await page.locator('.card').filter({ hasText: 'U1' }).first().click({ position: { x: 100, y: 20 } });
     await page.getByRole('button', { name: 'Change' }).click();
     await page.getByPlaceholder('Search spools…').first().focus();
     await expect(page.getByText(/#2 Acme PLA Red PLA/)).toBeVisible();
     await expect(page.getByText('Drawer 3 · 412g left')).toBeVisible();
+  });
 
-    // --- archive it: gone from the default view, kept behind "Show archived"
+  test('archiving a spool hides it until "Show archived"', async ({ page, be }) => {
+    localActive(be, { materials: [redMaterial()], spools: [redSpool({ remaining_g: 412, location: 'Drawer 3' })], defaultG: 750 });
+    await page.goto('/fleet');
     await nav(page, 'Filament library').click();
     await page.getByTestId('spool-2').getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByTestId('spool-2')).toHaveCount(0);
     await page.getByLabel('Show archived').check();
     await expect(page.getByTestId('spool-2')).toContainText('archived');
+  });
 
-    // --- disable Local: its settings page and the library entry are gone, with no stale route content
+  test('disabling Local removes its pages and leaves no stale route content', async ({ page, be }) => {
+    localActive(be, { defaultG: 750 });
     await page.goto('/plugins/local_inventory');
     await page.getByRole('switch').first().click();
     await expect(page.getByTestId('plugin-disabled')).toBeVisible();

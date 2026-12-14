@@ -81,7 +81,7 @@ def check_recovery_code(acct: AdminAccount, code: str) -> bool:
     """True if `code` matches the live code. Wrong guesses count; the 5th burns the code."""
     if not _code_live(acct):
         return False
-    if secrets.compare_digest(acct.recovery_code_hash, _code_hash(code)):
+    if acct.recovery_code_hash is not None and secrets.compare_digest(acct.recovery_code_hash, _code_hash(code)):
         return True
     acct.recovery_attempts = (acct.recovery_attempts or 0) + 1
     if acct.recovery_attempts >= RECOVERY_MAX_ATTEMPTS:

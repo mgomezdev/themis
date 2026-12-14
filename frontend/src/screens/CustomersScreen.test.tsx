@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { jsonBodyOf } from '../test/requestBody';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -15,14 +16,14 @@ const UNLINKED = [
   { project_id: 6, project_name: 'Mystery', customer_text: 'Stranger', created_at: '', suggested_customer_id: null },
 ];
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 beforeEach(() => {
-  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === '/api/v1/customers/link-projects') return new Response('{"linked":1}', { status: 200 });
-    if (url === '/api/v1/customers/unlinked-projects') return new Response(JSON.stringify(UNLINKED), { status: 200 });
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/v1/customers/link-projects') return Promise.resolve(new Response('{"linked":1}', { status: 200 }));
+    if (url === '/api/v1/customers/unlinked-projects') return Promise.resolve(new Response(JSON.stringify(UNLINKED), { status: 200 }));
     if (url === '/api/v1/customers' && !init?.method)
-      return new Response(JSON.stringify([cust(1, 'Acme'), cust(2, 'Bob', { has_password: false })]), { status: 200 });
-    return new Response('{}', { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify([cust(1, 'Acme'), cust(2, 'Bob', { has_password: false })]), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 404 }));
   });
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -41,11 +42,11 @@ describe('CustomersScreen', () => {
     renderScreen();
     expect(await screen.findByText(/2 projects name a customer/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
-    expect((screen.getByRole('combobox', { name: 'Customer for Brackets' }) as HTMLSelectElement).value).toBe('1');
-    expect((screen.getByRole('combobox', { name: 'Customer for Mystery' }) as HTMLSelectElement).value).toBe('');
+    expect((screen.getByRole<HTMLSelectElement>('combobox', { name: 'Customer for Brackets' })).value).toBe('1');
+    expect((screen.getByRole<HTMLSelectElement>('combobox', { name: 'Customer for Mystery' })).value).toBe('');
     await userEvent.click(screen.getByRole('button', { name: 'Link 1 project' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === '/api/v1/customers/link-projects')).toBe(true));
     const [, init] = fetchMock.mock.calls.find(([u]) => u === '/api/v1/customers/link-projects')!;
-    expect(JSON.parse(init.body)).toEqual({ links: [{ project_id: 5, customer_id: 1 }] });
+    expect(jsonBodyOf(init)).toEqual({ links: [{ project_id: 5, customer_id: 1 }] });
   });
 });

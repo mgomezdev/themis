@@ -14,6 +14,8 @@ from sqlalchemy import text
 
 from . import registered_plugins
 from .manifest import PluginError, PluginManifest
+from sqlalchemy.ext.asyncio import AsyncConnection
+from types import ModuleType
 
 logger = logging.getLogger("app")
 
@@ -32,16 +34,16 @@ _CREATE = """
 """
 
 
-async def _tables(conn) -> set[str]:
+async def _tables(conn: AsyncConnection) -> set[str]:
     return {r[0] for r in (await conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))).fetchall()}
 
 
-async def _applied(conn, plugin_id: str) -> set[int]:
+async def _applied(conn: AsyncConnection, plugin_id: str) -> set[int]:
     rows = await conn.execute(text("SELECT version FROM plugin_schema_versions WHERE plugin_id = :p"), {"p": plugin_id})
     return {r[0] for r in rows.fetchall()}
 
 
-async def _apply(conn, m: PluginManifest, mod) -> None:
+async def _apply(conn: AsyncConnection, m: PluginManifest, mod: ModuleType) -> None:
     before = await _tables(conn)
     await mod.up(conn)
     # SQLite's own bookkeeping tables (`sqlite_sequence` appears with the first AUTOINCREMENT table) are not the plugin's
@@ -53,7 +55,7 @@ async def _apply(conn, m: PluginManifest, mod) -> None:
                        {"p": m.id, "v": mod.version, "n": mod.name})
 
 
-async def run_plugin_migrations(conn, manifests: list[PluginManifest] | None = None) -> dict[str, str]:
+async def run_plugin_migrations(conn: AsyncConnection, manifests: list[PluginManifest] | None = None) -> dict[str, str]:
     """Apply pending migrations for each plugin in version order. Returns `{plugin_id: error}` for plugins whose
     migration failed (that migration is rolled back; later versions of the same plugin are not attempted). Also
     publishes the result as `migrations.failed`. Never raises: a plugin problem must not stop Themis."""
@@ -85,7 +87,7 @@ async def run_plugin_migrations(conn, manifests: list[PluginManifest] | None = N
     return errors
 
 
-async def rollback_plugin_migration(conn, manifest: PluginManifest) -> int | None:
+async def rollback_plugin_migration(conn: AsyncConnection, manifest: PluginManifest) -> int | None:
     """Undo the plugin's newest applied migration; returns its version, or None when nothing was applied."""
     await conn.execute(text(_CREATE))
     done = await _applied(conn, manifest.id)

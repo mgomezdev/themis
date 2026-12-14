@@ -22,7 +22,9 @@ const MONO = {
   progress: 0, remaining_time: 0, temperatures: { nozzle: 25, bed: 25 }, loaded_filaments: [],
 };
 const PROFILES = { print_profiles: ['0.20mm Standard', '0.08 Extra Fine'], filament_profiles: ['Generic PLA @System', 'Generic PETG @System', 'Generic TPU @System'] };
-const FILE = { id: 1, original_filename: 'multi.3mf', folder: '/', plate_count: 2, kind: '3mf', sliced_version_count: 0, sliced_version: null };
+const FILE = { id: 1, original_filename: 'multi.3mf', relative_path: 'multi.3mf', folder: '/', plate_count: 2, kind: '3mf',
+  size_bytes: 0, uploaded_at: '2026-01-01T00:00:00Z', missing: false, tags: [], thumbnail_url: null,
+  plate_thumbnails: [], sliced_version_count: 0, sliced_version: null };
 const PLATES = [
   { plate_number: 1, estimated_time: 3600, filament_g: 12, thumbnail_path: null },
   { plate_number: 2, estimated_time: 1800, filament_g: 6, thumbnail_path: null },
@@ -96,12 +98,16 @@ export async function mockApi(page: Page, over: Partial<{
     if ((m = path.match(/^\/printers\/(\d+)\/profiles$/))) return ok(route, profiles);
     if ((m = path.match(/^\/printers\/(\d+)$/))) return ok(route, printers.find(p => p.id === +m[1]) ?? {});
     if (path === '/files') return ok(route, files);
+    if (path === '/files/dirs') return ok(route, { name: 'All files', path: '', count: files.length, children: {} });
+    if (path === '/tags') return ok(route, []);
     if ((m = path.match(/^\/files\/(\d+)\/plates$/))) {
       const file = files.find(f => f.id === +m[1]) ?? files[0];
       return ok(route, { filename: file?.original_filename ?? '', plates: over.platesByFile?.[+m[1]] ?? plates });
     }
     if ((m = path.match(/^\/files\/(\d+)\/model-filaments$/))) return ok(route, modelFilaments);
     if ((m = path.match(/^\/files\/(\d+)\/sliced-versions$/))) return ok(route, over.slicedVersions?.[+m[1]] ?? []);
+    if (/^\/files\/\d+\/links$/.test(path)) return ok(route, { prints: [], printed_by: [], completed_jobs: 0 });   // BIZ-392
+    if (/^\/files\/\d+\/link-suggestions$/.test(path)) return ok(route, []);
     // Inventory: no provider is active by default (so no spool pickers, scan button or status chip)
     if (path === '/plugins') return ok(route, over.plugins ?? { plugins: [], selections: {} });
     if (path === '/capabilities') return ok(route, { capabilities: [] });
@@ -114,7 +120,7 @@ export async function mockApi(page: Page, over: Partial<{
     if (path === '/queue/config' || path === '/settings/queue') return ok(route, { check_interval_minutes: 5, slice_cache_use_latest_settings: true });
     if (path === '/queue') return ok(route, over.queue ? over.queue() : []);
     if (path === '/jobs') return ok(route, []);
-    if (path === '/orders' || path === '/projects') return ok(route, []);
+    if (path === '/orders' || path === '/projects' || path === '/projects/held-parts') return ok(route, []);
     if (path === '/machine-catalog') return ok(route, []);
     // A model's slicer profiles (BIZ-294): none mapped, and the provider offers no suggestions
     if (/^\/printer-models\/[^/]+\/slicer-profiles$/.test(path)) return ok(route, []);

@@ -144,19 +144,21 @@ These are core routes, not routes a provider implements. The active `inventory.f
 | `merged_config(machine_ref, process_ref, filament_refs, timeout=None)` | Slice-cache fingerprint uses `timeout=10`. |
 | `slice(SliceSpec, output_dir) -> artifact path` | Start → poll (≤ ~620 s) → download. `SliceSpec.prepared` = a ready-to-slice project (`PREPARED_PROJECT`). |
 | `catalog_health(timeout)` / `request_catalog_rebuild(timeout)` | Catalog readiness (200 → body, 503 → "building" marker) and "rebuild now"; used by `catalog_service` status/rescan. |
-| `arrange(path, …)` / `pack_models(paths, machine_ref=…, process_ref=…, filament_refs=…, bed=…)` | `ARRANGE` / `PACK_MODELS`; project generation checks the flag. |
-| `compatible_presets(catalog, machine_preset, kind)` | Default: presets naming the machine in `compatible_printers` (needs a catalog, so it stays here; `default_compatible_presets` is the pure rule). |
+| `compatible_presets(catalog, machine_preset, kind)` | Default: presets naming the machine in `compatible_printers` (needs a catalog, so it stays here; `default_compatible_presets` is the pure rule). Laminus overrides it with OrcaSlicer's rule (`laminus_compatible_presets`): an empty `compatible_printers` is universal — shared `OrcaFilamentLibrary`, user presets and the machine's own vendor bundle — and abstract bases (`instantiation: "false"`) are skipped, mirroring the sidecar's `machine_presets`; a user machine also matches presets naming its direct parent (`inherits`, Orca's parent-printer rule, one level). |
+| `resolved_compatible_presets(catalog, machine_preset, kind)` | The provider's own answer when it can give one (may do network I/O: call off the event loop). Default: `compatible_presets`. Laminus asks the sidecar's `machine_presets` and falls back to its local rule. The printer profile lists (`GET /printers/{id}/profiles`) use it. |
 
 Offline **`FormatProvider`** (`providers/format_provider.py`; Laminus: `providers/laminus/format.py`) — local file work, no network, no URL:
 
 | Method | Notes |
 |---|---|
-| `curated_settings() -> tuple[CuratedSetting(key, label), ...]` | Keys job overrides / embedded-settings view may touch, with display labels (replaces `curated_override_keys` + core `_SETTING_LABELS`). `curated_keys()` is the key tuple. |
+| `curated_settings() -> tuple[CuratedSetting(key, label, kind, options), ...]` | Keys job/printer overrides / embedded-settings view may touch, with display labels and a UI hint (`kind` bool/enum/text, accepted `options`) (replaces `curated_override_keys` + core `_SETTING_LABELS`). `curated_keys()` is the key tuple. |
 | `parse_estimates(artifact, plate) -> PlateEstimate(grams, seconds, per_extruder_grams)` | Each field `None` independently when unreadable. |
+| `parse_plate_objects(artifact, plate) -> PlateObjects \| None` | BIZ-404: the sliced plate's labelled objects (`label`, footprint `polygon` in slicer bed mm or None) and `bed` (`PlateBed` width/depth/origin) for the closeout plate map; geometry only, no object → part link. None when the artifact carries no labels or they repeat. Default None. Laminus: `EXCLUDE_OBJECT_DEFINE … POLYGON=` / `M486` extrusion extents / `.gcode.3mf` `plate_N.json` `bbox_objects`, bed from `printable_area` (labels forced on by Laminus, BIZ-407). |
+| `embedded_overrides(project) -> dict` | The settings the project file's author changed from its own preset, with the file's values; re-applied onto the routed printer's preset (job > these > printer). Default `{}`. Laminus: process entry of `different_settings_to_system`. |
 | `inspect_overrides(project, merged_config, slots) -> OverrideInspection` | `has_embedded_settings`, `setting_changes: (SettingChange(key, from_value, to_value),)`, `slot_warning: SlotWarning|None`, `has_findings`. |
 
 DTOs live in `providers/contract.py`; routes serialize them to the unchanged JSON (`from`/`to`, `slot_warning`).
-Capability flags: `ARRANGE`, `PACK_MODELS`, `PREPARED_PROJECT`.
+Capability flags: `PREPARED_PROJECT`, `TOOL_MAPPING`, `SUGGEST_PROFILES`. Packing loose models is not here: it is the `3mf.construct` capability (`ProjectConstructor`, BIZ-296).
 
 DTOs: `Catalog(machines, processes, filaments, raw)` of `Preset(ref, name, compatible_printers, raw)`;
 `catalog.ref_for(kind, name)` / `names(kind)` / `refs(kind)` replace the ad-hoc `{m["name"]: m["uuid"]}`
@@ -198,7 +200,9 @@ map to `HTTPException`.
 
 The `3mf.construct` / `gcode.produce` contract (neutral DTOs, queue-pull resolution, settings ownership decision) is specified in
 [architecture/laminus-contract.md](architecture/laminus-contract.md); code in `providers/contract.py`. `gcode.produce` is wired into the queue claim path
-(`resolve_work` via `slice_resolution`, BIZ-291); `3mf.construct` and `GcodeProducer.produce()` are not wired yet (see §8 there).
+(`resolve_work` via `slice_resolution`, BIZ-291); `3mf.construct` backs project generation (`get_project_constructor()` + `resolve_construct`, BIZ-296);
+every slice runs through `GcodeProducer.produce()` via `SlicerService.slice` (BIZ-295, see §8 there). `SlicingProvider.slice(spec, out, *, should_stop=None)`
+polls `should_stop` while it waits (the producer's cancel).
 
 ## Adding a provider
 
@@ -207,6 +211,9 @@ The `3mf.construct` / `gcode.produce` contract (neutral DTOs, queue-pull resolut
 (a `GcodeProducer`: identity, `status`, `supports_target`, `profiles`, `curated_settings`), and the adapter package in `ADAPTER_PACKAGES` of
 `test_provider_boundary.py`. Core code does not change: the plugin shows up in the capability's providers, in each printer's slicer choice and in the
 queue's resolution. (The offline `FormatProvider` is still registered by name with `register_format_provider`.)
+
+**Project construction:** a plugin that provides `3mf.construct` (exclusive) whose instance exposes `project_constructor(url)` returning a
+`ProjectConstructor` (`identity`, `status`, `construct`, and optionally `list_objects(path) -> [ModelObject]` (BIZ-356) and `plate_manifest(path) -> PlateManifest | None`; `ConstructInput` carries `object_id` / `plate` / `rule` (split | together | solo) for 3MF objects and plate bundles — Laminus sends those to `/pack/mixed`, plain split STLs to `/pack`; per plate, instance counts by `ConstructRequest.inputs` index; the default reports none, BIZ-359); project generation then uses the selected one.
 
 **Filament inventory:** a plugin — `app/plugins/<id>/` exporting `MANIFEST` (`PluginManifest`: id, `provides={"inventory.filament": Provide(...)}`, `settings_model`,
 `secret_fields`, `factory`, `capabilities`, `ui`), a provider class implementing the ABC, nothing else (bundled plugins are discovered: any sub-package of `app/plugins/` that exports `MANIFEST`), the
@@ -240,9 +247,11 @@ suites. Those remain the owners of behaviour; the shared suite only checks what 
 | Capability | Mode | Required operations (a provider without one is rejected) | Optional: feature flags (each gates specific operations; claim only what works) |
 |---|---|---|---|
 | `inventory.filament` | exclusive | `get_spool`, `list_materials`, `list_spools`, `test_connection` | `LABEL_SCAN`, `MANAGE_MATERIALS`, `MANAGE_SPOOLS`, `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `REMOTE`, `TRACKS_WEIGHT`, `WRITE_WEIGHT` |
-| `printer.client` | routed | `connect`, `connected`, `delete_file`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `orca_export_args`, `pause_print`, `request_status_update`, `resume_print`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
+| `printer.client` | routed | `connect`, `connected`, `delete_file`, `delete_recording`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `list_recordings`, `open_recording`, `open_recording_thumbnail`, `pause_print`, `refresh_topology`, `request_status_update`, `resume_print`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
 | `notify.channel` | fan_out | `deliver`, `test_connection` | none defined |
-| `gcode.produce` | choose_one | `gcode_producer`, `slicing_provider` | none defined |
+| `gcode.produce` | choose_one | `gcode_producer` | none defined |
+| `3mf.construct` | exclusive | `project_constructor` | none defined |
+| `library.source` | routed | `describe`, `download`, `list_catalog`, `test_connection` | `BACKLINK`, `BROWSE` |
 
 *Normative* (a provider that breaks any of these fails validation or the suite): the capability **id and contract version** it
 declares (`Provide.version` must equal the catalog's); the **required operations** above (the Protocol's members, or the
@@ -254,6 +263,9 @@ capability does not define is rejected; a plugin-defined capability that lists n
 `UiContribution`; events (`subscribes`/`defines_events`); `optional` capabilities. Printer vendor plugins serve `printer.client`
 through their client class (the plugin's `factory`) instead of a `provides` entry; `test_every_bundled_printer_plugin_satisfies_the_printer_client_contract`
 holds that class to the same operation list.
+
+Printer clients declare their required print file with `print_artifact_kind`. The default is `gcode`, and archive-based printers can
+declare `gcode_3mf`. The job handler uses this format to choose a compatible `gcode.produce` provider for a model file.
 
 ### What the shared suite asserts, per capability
 

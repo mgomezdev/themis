@@ -1,6 +1,5 @@
-import asyncio
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 from app.services.printer_manager import PrinterManager
 from app.plugins.bambu.client import serialize_bambu
 from app.services.abstract_printer_client import PrinterCapabilities
@@ -61,6 +60,7 @@ def test_printer_ready_requires_idle_and_no_plate():
     mgr = PrinterManager()
     client = _make_mock_client(is_idle=True)
     mgr._clients[1] = client
+    mgr._topology_validated.add(1)
     assert mgr.is_printer_ready(1) is True
     mgr._awaiting_plate_clear.add(1)
     assert mgr.is_printer_ready(1) is False

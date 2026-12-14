@@ -4,22 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomerPortal } from './CustomerPortal';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { PortalProject } from '../api/customers';
+import { asJobId, asProjectId } from '../api/ids';
 
 const project = (over: Partial<PortalProject> & { id: number; name: string }): PortalProject => ({
   notes: null, stage: 'draft', due_date: null, created_at: '2026-09-01T00:00:00', updated_at: '2026-09-01T00:00:00',
   items: [], jobs: [], jobs_total: 0, jobs_complete: 0, quote: null, ...over,
 });
 
-const DRAFT = project({ id: 1, name: 'Robot arm', notes: 'need 4 of them', items: [{ id: 5, filename: 'arm.stl', quantity: 4 }] });
+const DRAFT = project({ id: asProjectId(1), name: 'Robot arm', notes: 'need 4 of them', items: [{ id: 5, filename: 'arm.stl', quantity: 4 }] });
 const IN_PRODUCTION = project({
-  id: 2, name: 'Gearbox', stage: 'queued', notes: 'rush\norder',
+  id: asProjectId(2), name: 'Gearbox', stage: 'queued', notes: 'rush\norder',
   jobs_total: 2, jobs_complete: 1,
   jobs: [
-    { id: 30, status: 'complete', plate_number: 1, created_at: '2026-09-02T00:00:00', completed_at: '2026-09-03T12:00:00', estimate_seconds: 60 },
-    { id: 31, status: 'printing', plate_number: 2, created_at: '2026-09-02T00:00:00', completed_at: null, estimate_seconds: null },
+    { id: asJobId(30), status: 'complete', plate_number: 1, created_at: '2026-09-02T00:00:00', completed_at: '2026-09-03T12:00:00', estimate_seconds: 60 },
+    { id: asJobId(31), status: 'printing', plate_number: 2, created_at: '2026-09-02T00:00:00', completed_at: null, estimate_seconds: null },
   ],
 });
-const PLANNING = project({ id: 3, name: 'Enclosure', stage: 'planning' });
+const PLANNING = project({ id: asProjectId(3), name: 'Enclosure', stage: 'planning' });
 
 const LIST = '/api/v1/customer/projects';
 const NAME = 'Project name';
@@ -49,7 +50,7 @@ describe('CustomerPortal - project list', () => {
   });
 
   it('shows a stage it has no label for as-is rather than blank', async () => {
-    open([project({ id: 8, name: 'Old job', stage: 'archived' as PortalProject['stage'] })]);
+    open([project({ id: asProjectId(8), name: 'Old job', stage: 'archived' as PortalProject['stage'] })]);
 
     expect((await screen.findByRole('button', { name: /^Old job/ })).textContent).toContain('archived · 0/0 jobs');
     await userEvent.click(listed('Old job'));
@@ -81,7 +82,7 @@ describe('CustomerPortal - project list', () => {
 
     const [call] = api.to('GET', LIST);
     expect(call).toBeTruthy();
-    const init = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0][1];
+    const init = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]![1];
     expect(new Headers(init.headers).get('X-Api-Key')).toBe('sk-portal');
   });
 });
@@ -96,8 +97,8 @@ describe('CustomerPortal - project detail', () => {
     expect(listed('Robot arm').style.borderColor).toBe('var(--accent)');   // the open one is highlighted
     expect(listed('Gearbox').style.borderColor).toBe('');
 
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Robot arm');
-    expect((screen.getByPlaceholderText('Describe what you need') as HTMLTextAreaElement).value).toBe('need 4 of them');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Robot arm');
+    expect((screen.getByPlaceholderText<HTMLTextAreaElement>('Describe what you need')).value).toBe('need 4 of them');
     expect(screen.getByText('arm.stl × 4')).toBeTruthy();
     expect(screen.getByText('No jobs yet')).toBeTruthy();
     expect(screen.getByText('Jobs (0/0 complete)')).toBeTruthy();
@@ -117,12 +118,12 @@ describe('CustomerPortal - project detail', () => {
     expect(screen.getByText('Jobs (1/2 complete)')).toBeTruthy();
     const rows = screen.getAllByRole('row').slice(1);                     // skip the header row
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('#30 (plate 1)')).toBeTruthy();
-    expect(within(rows[0]).getByText('complete')).toBeTruthy();
-    expect(within(rows[0]).getByText(new Date('2026-09-03T12:00:00').toLocaleString())).toBeTruthy();
-    expect(within(rows[1]).getByText('#31 (plate 2)')).toBeTruthy();
-    expect(within(rows[1]).getByText('printing')).toBeTruthy();
-    expect(within(rows[1]).getByText('—')).toBeTruthy();                  // not completed yet
+    expect(within(rows[0]!).getByText('#30 (plate 1)')).toBeTruthy();
+    expect(within(rows[0]!).getByText('complete')).toBeTruthy();
+    expect(within(rows[0]!).getByText(new Date('2026-09-03T12:00:00').toLocaleString())).toBeTruthy();
+    expect(within(rows[1]!).getByText('#31 (plate 2)')).toBeTruthy();
+    expect(within(rows[1]!).getByText('printing')).toBeTruthy();
+    expect(within(rows[1]!).getByText('—')).toBeTruthy();                  // not completed yet
   });
 
   it('shows a planning project with no notes as just its stage', async () => {
@@ -137,15 +138,15 @@ describe('CustomerPortal - project detail', () => {
   });
 
   it('re-seeds the editor when the customer switches to another draft', async () => {
-    const other = project({ id: 4, name: 'Bracket', notes: 'M3 holes' });
+    const other = project({ id: asProjectId(4), name: 'Bracket', notes: 'M3 holes' });
     open([DRAFT, other]);
     await screen.findByText('Robot arm');
 
     await userEvent.click(listed('Robot arm'));
     await userEvent.click(listed('Bracket'));
 
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Bracket');
-    expect((screen.getByPlaceholderText('Describe what you need') as HTMLTextAreaElement).value).toBe('M3 holes');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Bracket');
+    expect((screen.getByPlaceholderText<HTMLTextAreaElement>('Describe what you need')).value).toBe('M3 holes');
   });
 });
 
@@ -164,7 +165,7 @@ describe('CustomerPortal - new request', () => {
   });
 
   it('creates a draft with the trimmed name, lists it first, selects it and clears the box', async () => {
-    const created = project({ id: 9, name: 'Cable clip' });
+    const created = project({ id: asProjectId(9), name: 'Cable clip' });
     const api = open([DRAFT], { [`POST ${LIST}`]: created });
     await screen.findByText('Robot arm');
 
@@ -172,10 +173,10 @@ describe('CustomerPortal - new request', () => {
 
     await screen.findByRole('heading', { name: 'Cable clip' });
     expect(api.to('POST', LIST).map(c => c.body)).toEqual([{ name: 'Cable clip' }]);
-    expect((screen.getByPlaceholderText(NEW_NAME) as HTMLInputElement).value).toBe('');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NEW_NAME)).value).toBe('');
     const names = screen.getAllByRole('button').filter(b => b.className.includes('card')).map(b => b.firstElementChild?.textContent);
     expect(names).toEqual(['Cable clip', 'Robot arm']);                  // newest first
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Cable clip');   // ready to edit
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Cable clip');   // ready to edit
   });
 
   it('does not submit a blank name', async () => {
@@ -197,7 +198,7 @@ describe('CustomerPortal - new request', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New request' }));
 
     expect(await screen.findByText('Customer accounts are disabled')).toBeTruthy();
-    expect((screen.getByPlaceholderText(NEW_NAME) as HTMLInputElement).value).toBe('Retry me');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NEW_NAME)).value).toBe('Retry me');
     expect(screen.getByText('No projects yet')).toBeTruthy();
   });
 });
@@ -217,7 +218,7 @@ describe('CustomerPortal - editing a draft', () => {
     await waitFor(() => expect(listed('Robot arm v2')).toBeTruthy());
     expect(api.to('PATCH', `${LIST}/1`).map(c => c.body)).toEqual([{ name: 'Robot arm v2', notes: 'need 6' }]);
     expect(screen.queryByRole('button', { name: /^Robot arm Draft/ })).toBeNull();   // replaced, not duplicated
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Robot arm v2');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Robot arm v2');
   });
 
   it('will not save a blank name', async () => {
@@ -240,7 +241,7 @@ describe('CustomerPortal - editing a draft', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Project is no longer a draft')).toBeTruthy();
-    expect((screen.getByPlaceholderText(NAME) as HTMLInputElement).value).toBe('Robot arm!');
+    expect((screen.getByPlaceholderText<HTMLInputElement>(NAME)).value).toBe('Robot arm!');
     expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);   // free to retry
   });
 
@@ -272,8 +273,8 @@ describe('CustomerPortal - editing a draft', () => {
     expect(await screen.findByText('hinge.3mf × 1')).toBeTruthy();
     expect(screen.getByText('arm.stl × 4')).toBeTruthy();
     const [upload] = api.to('POST', `${LIST}/1/files`);
-    expect(upload.body).toBeInstanceOf(FormData);
-    expect((upload.body as FormData).get('file')).toBe(file);
+    expect(upload!.body).toBeInstanceOf(FormData);
+    expect((upload!.body as FormData).get('file')).toBe(file);
     expect(picker.value).toBe('');          // the same file can be picked again
   });
 
@@ -332,9 +333,9 @@ describe('CustomerPortal - quote and balance', () => {
     payments: [{ id: 2, received_on: '2026-09-15', amount: 20, method: 'cash' }, { id: 1, received_on: '2026-09-01', amount: 30, method: 'bank_transfer' }],
     ...over,
   });
-  const QUOTED = project({ id: 4, name: 'Bench', stage: 'planning', quote: quote() });
-  const OTHER = project({ id: 5, name: 'Shelf', stage: 'queued', quote: quote({ price: 40, paid: 0, balance: 40, payments: [] }) });
-  const PAID = project({ id: 6, name: 'Hooks', stage: 'queued', quote: quote({ price: 10, paid: 10, balance: 0 }) });
+  const QUOTED = project({ id: asProjectId(4), name: 'Bench', stage: 'planning', quote: quote() });
+  const OTHER = project({ id: asProjectId(5), name: 'Shelf', stage: 'queued', quote: quote({ price: 40, paid: 0, balance: 40, payments: [] }) });
+  const PAID = project({ id: asProjectId(6), name: 'Hooks', stage: 'queued', quote: quote({ price: 10, paid: 10, balance: 0 }) });
 
   it('shows no money at all for projects without a visible quote, and no overview', async () => {
     open([DRAFT, IN_PRODUCTION]);

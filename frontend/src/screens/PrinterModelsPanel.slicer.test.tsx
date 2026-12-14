@@ -12,7 +12,7 @@ const MAPPINGS = `/api/v1/printer-models/${MODEL}/slicer-profiles`;
 const SUGGEST = `${MAPPINGS}/suggestions?provider_plugin_id=laminus`;
 const entry = (over: Partial<PrinterModelEntry> = {}): PrinterModelEntry => ({
   id: MODEL, plugin_id: 'bambu', manufacturer_id: 'bambu', manufacturer_name: 'Bambu Lab', model_id: 'p1s', display_name: 'P1S',
-  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, printer_count: 3, slicer_profile_count: 0, ...over,
+  bed_mm: [256, 256], toolheads: 1, enabled: true, dormant: false, dormant_reason: null, default_slicer_plugin_id: null, printer_count: 3, slicer_profile_count: 0, ...over,
 });
 const row = (id: number, d: number, name: string, is_default = false, flow: 'standard' | 'high_flow' = 'standard'): ModelSlicerProfile =>
   ({ id, model_uuid: MODEL, provider_plugin_id: 'laminus', nozzle_diameter_mm: d, flow, machine_profile: name, is_default });
@@ -29,7 +29,7 @@ function open(rows: ModelSlicerProfile[], sugg: ProfileSuggestions, extra: Recor
   return stubFetch({
     'GET /api/v1/printer-models': [entry({ slicer_profile_count: rows.length })],
     'GET /api/v1/plugins': PLUGINS,
-    'GET /api/v1/printers/orca-machine-catalog': catalog,
+    'GET /api/v1/printers/orca-machine-catalog?provider_plugin_id=laminus': catalog,
     [`GET ${MAPPINGS}`]: () => current,
     [`GET ${SUGGEST}`]: sugg,
     [`POST ${MAPPINGS}`]: () => { if (created) current = [...current, created]; return created; },
@@ -62,7 +62,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirm profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.4, flow: 'standard', machine_profile: 'Bambu Lab P1S 0.4 nozzle', is_default: true });
     expect(await screen.findByTestId('msp-row-1')).toBeTruthy();
     expect(await screen.findByText('1 slicer profile')).toBeTruthy();            // the page's count follows
@@ -84,7 +84,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     await userEvent.click(within(sixRow).getByRole('button', { name: 'Add' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.6, flow: 'standard', machine_profile: 'Bambu Lab P1S 0.6 nozzle', is_default: false });
   });
 
@@ -98,7 +98,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
 
     await userEvent.click(within(await screen.findByTestId('msp-row-2')).getByRole('button', { name: 'Make default' }));
     await waitFor(() => expect(api.to('PATCH', `${MAPPINGS}/2`)).toHaveLength(1));
-    expect(api.to('PATCH', `${MAPPINGS}/2`)[0].body).toEqual({ is_default: true });
+    expect(api.to('PATCH', `${MAPPINGS}/2`)[0]!.body).toEqual({ is_default: true });
 
     await userEvent.click(within(screen.getByTestId('msp-row-2')).getByRole('button', { name: 'Remove 0.6mm' }));
     await waitFor(() => expect(api.to('DELETE', `${MAPPINGS}/2`)).toHaveLength(1));
@@ -134,7 +134,7 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set profile' }));
 
     await waitFor(() => expect(api.to('POST', MAPPINGS)).toHaveLength(1));
-    expect(api.to('POST', MAPPINGS)[0].body).toEqual({
+    expect(api.to('POST', MAPPINGS)[0]!.body).toEqual({
       provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.4, flow: 'high_flow', machine_profile: 'Bambu Lab P1S 0.4 high flow nozzle', is_default: false });
   });
 
@@ -143,5 +143,24 @@ describe('PrinterModelsPanel — slicer profile per model', () => {
     render(<PrinterModelsPanel />);
     await expand();
     expect(await screen.findByText(/No slicing provider is enabled/)).toBeTruthy();
+  });
+
+  it('lets a brand and model choose a default from its mapped slicers', async () => {
+    const modelUrl = `/api/v1/printer-models/${MODEL}`;
+    const others = ['alternate', 'unmapped'].map(id => ({
+      id, name: id, enabled: true, provides: [{ capability: 'gcode.produce' }],
+    }));
+    const api = open([row(1, 0.4, 'P1S 0.4', true),
+                      { ...row(2, 0.4, 'Other P1S', true), provider_plugin_id: 'alternate' }], suggestions(), {
+      'GET /api/v1/plugins': { ...PLUGINS, plugins: [...PLUGINS.plugins, ...others] },
+      [`PATCH ${modelUrl}`]: entry({ default_slicer_plugin_id: 'alternate' }),
+    });
+    render(<PrinterModelsPanel />);
+    await expand();
+    const select = await screen.findByLabelText('Default slicer for this model');
+    expect(within(select).queryByRole('option', { name: 'unmapped' })).toBeNull();
+    await userEvent.selectOptions(select, 'alternate');
+    await waitFor(() => expect(api.to('PATCH', modelUrl)[0]?.body).toEqual({ default_slicer_plugin_id: 'alternate' }));
+    await waitFor(() => expect((select as HTMLSelectElement).value).toBe('alternate'));
   });
 });

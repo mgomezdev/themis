@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchPrinterModels, setPrinterModelEnabled, type PrinterModelEntry } from '../api/printers';
+import { fetchPrinterModels, setPrinterModelEnabled, updatePrinterModel, type PrinterModelEntry } from '../api/printers';
 import { ModelSlicerProfiles } from '../components/ModelSlicerProfiles';
 
 const REASON: Record<NonNullable<PrinterModelEntry['dormant_reason']>, string> = {
@@ -40,12 +40,12 @@ export function PrinterModelsPanel() {
       <div className="col gap-3">
         {[...groups].map(([maker, list]) => (
           <fieldset key={maker} style={{ border: 'none', padding: 0, margin: 0 }}>
-            <legend className="small" style={{ fontWeight: 500 }}>{maker}</legend>
+            <legend className="small fw-500">{maker}</legend>
             {list.map(m => (
               <div key={m.id} className="col gap-2" style={{ marginBottom: 6 }}>
-                <div className="row gap-2" style={{ alignItems: 'center' }}>
-                  <label className="row gap-2" style={{ alignItems: 'center' }}>
-                    <input type="checkbox" checked={m.enabled} onChange={() => toggle(m)} aria-label={`${m.manufacturer_name} ${m.display_name}`} />
+                <div className="row gap-2">
+                  <label className="row gap-2">
+                    <input type="checkbox" checked={m.enabled} onChange={() => void toggle(m)} aria-label={`${m.manufacturer_name} ${m.display_name}`} />
                     <span className="small">{m.display_name}</span>
                   </label>
                   {m.dormant_reason && <span className="tiny muted">dormant — {REASON[m.dormant_reason]}</span>}
@@ -60,6 +60,11 @@ export function PrinterModelsPanel() {
                 {open === m.id && (
                   <div className="card" style={{ padding: 12, marginLeft: 24 }}>
                     <ModelSlicerProfiles modelUuid={m.id} modelLabel={`${m.manufacturer_name} ${m.display_name}`}
+                                         defaultSlicerId={m.default_slicer_plugin_id}
+                                         onDefaultSlicerChange={async id => {
+                                           const updated = await updatePrinterModel(m.id, { default_slicer_plugin_id: id });
+                                           setModels(prev => prev?.map(x => x.id === m.id ? { ...x, ...updated } : x) ?? null);
+                                         }}
                                          onChange={rows => setModels(prev => (prev ?? []).map(x => (x.id === m.id && x.slicer_profile_count !== rows.length
                                            ? { ...x, slicer_profile_count: rows.length } : x)))} />
                   </div>

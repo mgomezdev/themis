@@ -10,11 +10,14 @@ import time
 import uuid
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import Any, Callable, ClassVar
 
 import httpx
 import websocket
 
+from ...enums import PrinterState
+from .._protocols.payload import PayloadWarnings, decode_payload, present
+from .status import AttributesMessage, Envelope, FanSpeedBlock, LightBlock, PrintInfoBlock, StatusMessage
 from ...services.abstract_printer_client import (
     AbstractPrinterClient,
     ConnectionField,
@@ -22,13 +25,20 @@ from ...services.abstract_printer_client import (
     DiscoveredPrinter,
     PrinterCapabilities,
     PrinterFile,
+    PrinterRecording,
+    RecordingStream,
+    RecordingUnavailable,
     StartPrintOptions,
 )
+from .._protocols.http_media import guess_type, open_http_media, pin_to_host
+import asyncio
+from ...services.discovery_net import Network
+from ..printer_topology import PrinterTopology
 
 logger = logging.getLogger(__name__)
 
 
-def _as_bool(v) -> bool:
+def _as_bool(v: object) -> bool:
     """Coerce a config value (which arrives as a string from the frontend) to bool."""
     if isinstance(v, bool):
         return v
@@ -40,6 +50,13 @@ _CAMERA_PORT = 3031
 _ACK_TIMEOUT = 10.0
 _KEEPALIVE_INTERVAL = 50  # seconds between GET_STATUS keepalives
 _RECONNECT_DELAY = 5.0    # seconds to wait before reconnecting after a drop
+_HISTORY_BATCH = 20       # task ids per Cmd 321 request
+
+# SDCP TimeLapseVideoStatus: 0 not shot, 1 file exists, 2 deleted, 3 generating, 4 generation failed. 0 and 2 are not recordings.
+_TIMELAPSE_STATUS = {1: "ready", 3: "processing", 4: "failed"}
+_TIMELAPSE_UNREADY = {3: "This timelapse is still being generated", 4: "The printer failed to generate this timelapse",
+                      2: "This timelapse was deleted on the printer", 0: "No timelapse was recorded for this print"}
+_TASK_ID_FORBIDDEN = set("/\\\x00\r\n?#%&")
 
 
 class _Cmd:
@@ -50,6 +67,8 @@ class _Cmd:
     STOP_PRINT = 130
     RESTORE_PRINT = 131
     GET_FILE_LIST = 258
+    GET_HISTORY = 320          # SDCP V3 "Retrieve Historical Tasks": Data.HistoryData = [task id, ...]
+    GET_HISTORY_DETAIL = 321   # SDCP V3 "Retrieve Task Details": Data.Id = [task id, ...] -> Data.HistoryDetailList
     DELETE_FILE = 259
     EDIT_VIDEO_STREAMING = 386
     EDIT_AXIS_NUMBER = 401
@@ -72,14 +91,14 @@ _PRINT_INFO_STATE: dict[int, str] = {
 
 # Normalized state strings used by the rest of the app (matches Bambu convention)
 _NORM_STATE: dict[str, str] = {
-    "standby":   "IDLE",
-    "printing":  "RUNNING",
-    "warming_up":"RUNNING",
-    "leveling":  "RUNNING",
-    "pausing":   "RUNNING",
-    "paused":    "PAUSE",
-    "complete":  "FINISH",
-    "cancelled": "FAILED",
+    "standby":   PrinterState.IDLE,
+    "printing":  PrinterState.RUNNING,
+    "warming_up":PrinterState.RUNNING,
+    "leveling":  PrinterState.RUNNING,
+    "pausing":   PrinterState.RUNNING,
+    "paused":    PrinterState.PAUSE,
+    "complete":  PrinterState.FINISH,
+    "cancelled": PrinterState.FAILED,
 }
 
 _TEMP_MAP = {
@@ -120,7 +139,7 @@ class ElegooState:
 
     # Compat shims so generic code that reads Bambu fields doesn't crash
     @property
-    def raw_data(self):
+    def raw_data(self) -> None:
         return None
 
     @property
@@ -138,7 +157,7 @@ class ElegooState:
         return 0
 
 
-def _epoch_to_iso(value) -> str | None:
+def _epoch_to_iso(value: Any) -> str | None:
     """SDCP `CreateTime` is epoch seconds; absent or 0 means the printer did not report one."""
     try:
         seconds = int(value)
@@ -149,7 +168,7 @@ def _epoch_to_iso(value) -> str | None:
     return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat()
 
 
-def serialize_elegoo(state, printer_id: int) -> dict:
+def serialize_elegoo(state: ElegooState, printer_id: int) -> dict:
     total_ticks = getattr(state, "total_ticks", 0)
     current_ticks = getattr(state, "current_ticks", 0)
     if getattr(state, "print_state", "") != "complete" and total_ticks > 0 and current_ticks < total_ticks:
@@ -177,6 +196,8 @@ def serialize_elegoo(state, printer_id: int) -> dict:
 
 
 class ElegooCentauriClient(AbstractPrinterClient):
+    print_artifact_kind = "gcode"
+    raw_gcode_supported = True
     printer_type: ClassVar[str] = "elegoo_centauri"
 
     def __init__(
@@ -198,6 +219,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
         self._on_state_change = on_state_change
         self._on_print_complete = on_print_complete
 
+        self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
         self.state = ElegooState()
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -217,14 +239,14 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # ------------------------------------------------------------------
 
     @classmethod
-    async def discover_host(cls, net, ip: str):
+    async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
         """SDCP discovery: the datagram `M99999` to UDP 3000 is answered with a JSON description (documented in the
         SDCP spec; usually sent as a broadcast, here unicast to each address so it works across VLANs)."""
         reply = await net.udp_request(ip, 3000, b"M99999", 1.0)
         return cls.parse_discovery_reply(ip, reply) if reply else None
 
     @staticmethod
-    def parse_discovery_reply(ip: str, datagram: bytes):
+    def parse_discovery_reply(ip: str, datagram: bytes) -> DiscoveredPrinter | None:
         try:
             d = json.loads(datagram.decode("utf-8", "replace"))["Data"]
         except Exception:
@@ -259,7 +281,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 label="Bed type",
                 field_type="number",
                 default=4,
-                required=False,
+                required=False, connects=False,
                 help_text="Elegoo plate type code (PrintPlatformType) sent when starting a print.",
             ),
             ConnectionField(
@@ -267,7 +289,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 label="Auto bed leveling",
                 field_type="number",
                 default=1,
-                required=False,
+                required=False, connects=False,
                 help_text="1 = run bed-flatness calibration before each print, 0 = skip.",
             ),
             ConnectionField(
@@ -275,10 +297,21 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 label="Timelapse",
                 field_type="number",
                 default=0,
-                required=False,
+                required=False, connects=False,
                 help_text="1 = record a timelapse during the print, 0 = off.",
             ),
         ]
+
+    def refresh_topology(self, configuration: dict) -> PrinterTopology:
+        from ..printer_topology import PrinterTopology
+        sizes = configuration.get('nozzle_sizes_mm')
+        if not sizes or len(sizes) != 1:
+            raise ValueError('Supply the installed nozzle size; this device does not report it')
+        positions = configuration.get('positions') or [{'id': 'spool', 'filament': None}]
+        if len(positions) != 1:
+            raise ValueError('This printer has one filament position')
+        self.request_status_update()
+        return PrinterTopology.model_validate({'tools': [{'id': 'T0', 'nozzle_mm': sizes[0]}], 'positions': positions, 'swapping': False})
 
     def serialize_state(self, printer_id: int) -> dict:
         return serialize_elegoo(self.state, printer_id)
@@ -301,6 +334,8 @@ class ElegooCentauriClient(AbstractPrinterClient):
             # SDCP file list + delete are implemented; download is not (no documented read command).
             file_browser=True,
             file_delete=True,
+            # Timelapses from the SDCP print history. No delete: SDCP only deletes whole history records (Cmd 322).
+            recordings=True,
         )
 
     # ------------------------------------------------------------------
@@ -345,7 +380,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # Connection lifecycle
     # ------------------------------------------------------------------
 
-    def connect(self, loop=None) -> None:
+    def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
         self._stop_event.clear()
         threading.Thread(
@@ -395,12 +430,12 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # WebSocket event handlers
     # ------------------------------------------------------------------
 
-    def _on_ws_open(self, ws) -> None:
+    def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         # Request current state and static attributes immediately on connect
         self._send(_Cmd.GET_STATUS, {}, wait_ack=False)
         self._send(_Cmd.GET_ATTR, {}, wait_ack=False)
 
-    def _on_ws_close(self, ws, close_status_code, close_msg) -> None:
+    def _on_ws_close(self, ws: websocket.WebSocketApp, close_status_code: int | None, close_msg: str | None) -> None:
         with self._lock:
             was_connected = self.state.connected
             self.state.connected = False
@@ -410,15 +445,18 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 self._on_state_change(self.state), self._loop
             )
 
-    def _on_ws_error(self, ws, error) -> None:
+    def _on_ws_error(self, ws: websocket.WebSocketApp, error: object) -> None:
         pass  # run_forever handles reconnect via _on_ws_close
 
-    def _on_ws_message(self, ws, message: str) -> None:
+    def _on_ws_message(self, ws: websocket.WebSocketApp, message: str) -> None:
         try:
             data = json.loads(message)
         except Exception:
             return
-        topic = data.get("Topic", "")
+        envelope, data = decode_payload(Envelope, data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
+        if envelope is None:
+            return
+        topic = envelope.Topic or ""
         if "sdcp/status/" in topic or ("Status" in data and "Topic" not in data):
             self._parse_status_msg(data)
         elif "sdcp/attributes/" in topic:
@@ -433,9 +471,12 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # Message parsers
     # ------------------------------------------------------------------
 
-    def _parse_status_msg(self, data: dict) -> None:
-        status = data.get("Status") or {}
-        if not status:
+    def _parse_status_msg(self, raw_data: dict) -> None:
+        msg, data = decode_payload(StatusMessage, raw_data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
+        if msg is None or msg.Status is None:
+            return
+        status = msg.Status
+        if not data.get("Status"):
             return
 
         new = ElegooState()
@@ -452,14 +493,14 @@ class ElegooCentauriClient(AbstractPrinterClient):
         new.raw = data
 
         # CurrentStatus is a list of active state codes; 8 = print complete
-        codes = status.get("CurrentStatus", [])
+        codes = status.CurrentStatus if present(status, "CurrentStatus") else []
         if not isinstance(codes, list):
             codes = [codes]
         new.current_status = codes
         top = codes[0] if codes else 0
 
-        print_info = status.get("PrintInfo", {})
-        pi_status = print_info.get("Status")
+        pi = status.PrintInfo or PrintInfoBlock()
+        pi_status = pi.Status
 
         if 8 in codes:
             new.print_state = "complete"
@@ -472,49 +513,48 @@ class ElegooCentauriClient(AbstractPrinterClient):
 
         # PrintInfo fields (present during and after prints)
         try:
-            new.error_number = int(print_info.get("ErrorNumber") or 0)
+            new.error_number = int(pi.ErrorNumber or 0)
         except (TypeError, ValueError):
             new.error_number = 0
-        new.filename = print_info.get("Filename") or None
-        new.task_id = print_info.get("TaskId") or None
-        new.total_ticks = float(print_info.get("TotalTicks", 0))
-        new.current_ticks = float(print_info.get("CurrentTicks", 0))
-        total_layers = int(print_info.get("TotalLayer", 0))
-        current_layer = int(print_info.get("CurrentLayer", 0))
+        new.filename = pi.Filename or None
+        new.task_id = pi.TaskId or None
+        new.total_ticks = pi.TotalTicks
+        new.current_ticks = pi.CurrentTicks
+        total_layers = pi.TotalLayer
+        current_layer = pi.CurrentLayer
         new.total_layers = total_layers or None
         new.layer_num = current_layer or None
         if new.total_ticks > 0:
             new.progress = min(new.current_ticks / new.total_ticks * 100.0, 100.0)
         else:
-            new.progress = float(print_info.get("Progress", 0))
+            new.progress = pi.Progress
         if new.print_state == "complete" and new.total_ticks > 0:
             new.progress = 100.0  # hardware: a finished print reports CurrentTicks just short of TotalTicks (99.4%)
         # Hardware key is PrintSpeedPct (verified on a Centauri Carbon); PrintSpeed kept as a fallback.
-        new.print_speed_pct = int(print_info.get("PrintSpeedPct", print_info.get("PrintSpeed", 100)))
+        new.print_speed_pct = pi.PrintSpeedPct if present(pi, "PrintSpeedPct") else pi.PrintSpeed
 
         # Temperatures
         temps = {}
         for sdcp_key, norm_key in _TEMP_MAP.items():
-            if sdcp_key in status:
-                temps[norm_key] = round(float(status[sdcp_key]), 1)
+            if present(status, sdcp_key):
+                temps[norm_key] = round(getattr(status, sdcp_key), 1)
         new.temperatures = temps
 
         # Fans
-        fans = status.get("CurrentFanSpeed", {})
-        new.fan_model = int(fans.get("ModelFan", 0))
-        new.fan_aux = int(fans.get("AuxiliaryFan", 0))
-        new.fan_box = int(fans.get("BoxFan", 0))
+        fans = status.CurrentFanSpeed or FanSpeedBlock()
+        new.fan_model = fans.ModelFan
+        new.fan_aux = fans.AuxiliaryFan
+        new.fan_box = fans.BoxFan
 
         # Lights — RgbLight only updated when present to preserve accent color
-        lights = status.get("LightStatus", {})
-        new.chamber_light = bool(lights.get("SecondLight", False))
-        if "RgbLight" in lights:
-            new.rgb_light = list(lights["RgbLight"])
+        lights = status.LightStatus or LightBlock()
+        new.chamber_light = bool(lights.SecondLight)
+        if lights.RgbLight is not None:
+            new.rgb_light = list(lights.RgbLight)
 
         # Mainboard ID embedded in envelope
-        envelope_d = data.get("Data", {})
-        if envelope_d.get("MainboardID"):
-            new.mainboard_id = envelope_d["MainboardID"]
+        if msg.Data and msg.Data.MainboardID:
+            new.mainboard_id = msg.Data.MainboardID
 
         with self._lock:
             prev = self.state
@@ -536,18 +576,21 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 )
         self._prev_print_state = new.print_state
 
-    def _parse_attr_msg(self, data: dict) -> None:
+    def _parse_attr_msg(self, raw_data: dict) -> None:
+        msg, _ = decode_payload(AttributesMessage, raw_data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
+        if msg is None:
+            return
         # Attributes arrive either top-level or nested under Data.Data
-        attrs = data.get("Attributes") or data.get("Data", {}).get("Data", {})
+        attrs = msg.Attributes or (msg.Data.Data if msg.Data else None)
         if not attrs:
             return
         with self._lock:
-            if attrs.get("MainboardID"):
-                self.state.mainboard_id = attrs["MainboardID"]
-            if attrs.get("FirmwareVersion"):
-                self.state.firmware_version = attrs["FirmwareVersion"]
-            if attrs.get("MachineName"):
-                self.state.machine_name = attrs["MachineName"]
+            if attrs.MainboardID:
+                self.state.mainboard_id = attrs.MainboardID
+            if attrs.FirmwareVersion:
+                self.state.firmware_version = attrs.FirmwareVersion
+            if attrs.MachineName:
+                self.state.machine_name = attrs.MachineName
 
     def _parse_response_msg(self, data: dict) -> None:
         d = data.get("Data", {})
@@ -602,15 +645,15 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 "From": 1,
             },
         }
-        if wait_ack:
-            event = threading.Event()
+        event = threading.Event() if wait_ack else None
+        if event is not None:
             self._pending_acks[request_id] = event
         try:
             ws.send(json.dumps(payload))
         except Exception:
             self._pending_acks.pop(request_id, None)
             return False
-        if not wait_ack:
+        if event is None:
             return True
         fired = event.wait(timeout=_ACK_TIMEOUT)
         result = self._ack_results.pop(request_id, -1)
@@ -806,6 +849,72 @@ class ElegooCentauriClient(AbstractPrinterClient):
             )
             for f in resp.get("FileList", [])
         ]
+
+    # ------------------------------------------------------------------
+    # Recordings (timelapses): SDCP print history (Cmd 320 ids -> Cmd 321 details) carries each task's
+    # TimeLapseVideoStatus/Url and Thumbnail; the files themselves come from the mainboard's HTTP server.
+    # A recording's id is its TaskId; open re-reads the task, so the URL is always the printer's own.
+    # ------------------------------------------------------------------
+
+    def _history_details(self, task_ids: list[str]) -> list[dict]:
+        out: list[dict] = []
+        for i in range(0, len(task_ids), _HISTORY_BATCH):
+            ok, resp = self._send_with_response(_Cmd.GET_HISTORY_DETAIL, {"Id": task_ids[i:i + _HISTORY_BATCH]})
+            if not ok:
+                raise RuntimeError("the printer did not answer the print-history detail request")
+            out += [d for d in resp.get("HistoryDetailList") or [] if isinstance(d, dict)]
+        return out
+
+    def _task(self, recording_id: str) -> dict | None:
+        if not recording_id or len(recording_id) > 128 or any(c in _TASK_ID_FORBIDDEN for c in recording_id):
+            raise ValueError(f"Invalid recording id: {recording_id!r}")
+        return next((d for d in self._history_details([recording_id]) if d.get("TaskId") == recording_id), None)
+
+    def list_recordings(self) -> list[PrinterRecording]:
+        ok, resp = self._send_with_response(_Cmd.GET_HISTORY, {})
+        if not ok:
+            raise RuntimeError("the printer did not answer the print-history request")
+        ids = [i for i in resp.get("HistoryData") or [] if isinstance(i, str) and i]
+        out: list[tuple[float, PrinterRecording]] = []
+        for d in self._history_details(ids):
+            status = _TIMELAPSE_STATUS.get(d.get("TimeLapseVideoStatus"))     # type: ignore[arg-type]
+            task_id = d.get("TaskId")
+            if status is None or not isinstance(task_id, str) or not task_id:
+                continue
+            task = str(d.get("TaskName") or "").strip()
+            url = str(d.get("TimeLapseVideoUrl") or "")
+            video = os.path.basename(url.split("?", 1)[0]) if url else ""
+            stem = os.path.splitext(os.path.basename(task))[0] if task else task_id
+            begin, end = d.get("BeginTime"), d.get("EndTime")
+            seconds = int(end - begin) if isinstance(begin, (int, float)) and isinstance(end, (int, float)) and end > begin else None
+            when = end if isinstance(end, (int, float)) and end else begin
+            out.append((float(when) if isinstance(when, (int, float)) else 0.0, PrinterRecording(
+                id=task_id, name=video or f"{stem}.mp4", status=status,
+                created_at=_epoch_to_iso(when), has_thumbnail=bool(d.get("Thumbnail")),
+                print_name=task or None, print_seconds=seconds)))
+        out.sort(key=lambda t: t[0], reverse=True)
+        return [r for _, r in out]
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        task = self._task(recording_id)
+        if task is None:
+            return None
+        status = task.get("TimeLapseVideoStatus")
+        if status != 1:
+            raise RecordingUnavailable(_TIMELAPSE_UNREADY.get(status, "This timelapse is not available"))  # type: ignore[arg-type]
+        url = pin_to_host(str(task.get("TimeLapseVideoUrl") or ""), self._ip, self._port)
+        if url is None:
+            raise RecordingUnavailable("The printer reported no address for this timelapse")
+        name = os.path.basename(url.split("?", 1)[0]) or f"{recording_id}.mp4"
+        return open_http_media(url, byte_range=byte_range, filename=name, default_type=guess_type(name, "video/mp4"))
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        task = self._task(recording_id)
+        url = pin_to_host(str(task.get("Thumbnail") or ""), self._ip, self._port) if task else None
+        if url is None:
+            return None
+        name = os.path.basename(url.split("?", 1)[0])
+        return open_http_media(url, timeout=20, filename=name or None, default_type=guess_type(name, "image/png"))
 
     def delete_file(self, file_id: str) -> bool:
         if ".." in file_id or any(c in file_id for c in "\x00\r\n"):

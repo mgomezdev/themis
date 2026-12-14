@@ -16,6 +16,7 @@ from ...services.catalog_utils import MODEL_PROFILE_FIELD
 from ...plugins.capabilities.filament_inventory import PROFILE_LINKS_READ, PROFILE_LINKS_WRITE
 from ...services.inventory import provider as inventory_provider
 from ...services.providers.slicing import Catalog
+from ..schemas.laminus import CatalogPendingOut, CatalogStatusOut, CatalogSyncedOut, RemapConfirmedOut
 
 
 class RemapResolutionEntry(BaseModel):
@@ -62,7 +63,7 @@ def _http(exc: CatalogUnavailable) -> HTTPException:
     },
     dependencies=[Depends(require_scope("laminus:read"))],
 )
-async def get_laminus_catalog():
+async def get_laminus_catalog() -> Response:
     """Return the full machine/process/filament catalog as JSON (served from the
     Themis-side cache; the sidecar is only contacted if the cache is cold)."""
     cached = catalog_service.cached_bytes()
@@ -75,7 +76,7 @@ async def get_laminus_catalog():
     return Response(content=data, media_type="application/json")
 
 
-@router.get("/catalog/status", summary="Catalog cache status",
+@router.get("/catalog/status", summary="Catalog cache status", response_model=CatalogStatusOut,
            dependencies=[Depends(require_scope("laminus:read"))])
 async def get_catalog_status() -> dict:
     """Whether the Themis catalog cache is populated and Laminus's build state.
@@ -87,6 +88,7 @@ async def get_catalog_status() -> dict:
 @router.post(
     "/catalog/refresh",
     summary="Refresh catalog from Laminus",
+    response_model=CatalogSyncedOut | CatalogPendingOut, response_model_exclude_unset=True,
     responses={
         502: {"description": "Laminus sidecar unreachable"},
         503: {"description": "Laminus sidecar not configured"},
@@ -105,6 +107,7 @@ async def refresh_catalog(session: AsyncSession = Depends(get_session)) -> dict:
 @router.post(
     "/catalog/rescan",
     summary="Rescan profiles and refresh catalog",
+    response_model=CatalogSyncedOut | CatalogPendingOut, response_model_exclude_unset=True,
     responses={
         502: {"description": "Laminus sidecar unreachable"},
         503: {"description": "Laminus sidecar not configured"},
@@ -122,7 +125,7 @@ async def rescan_and_refresh_catalog(session: AsyncSession = Depends(get_session
 
 
 @router.post("/catalog/confirm-remap", summary="Confirm pending profile remap and commit catalog",
-            dependencies=[Depends(require_scope("laminus:write"))])
+             response_model=RemapConfirmedOut, dependencies=[Depends(require_scope("laminus:write"))])
 async def confirm_remap(
     body: ConfirmRemapBody,
     session: AsyncSession = Depends(get_session),
@@ -234,7 +237,7 @@ async def confirm_remap(
             # One read for the whole remap (not one per filament); the local copy follows our own writes, so several
             # entries touching the same material see each other's changes.
             fetched = await inventory_provider.call("list_materials")
-            materials = {m.ref: m for m in fetched.value} if fetched.ok else {}
+            materials = {m.ref: m for m in (fetched.value or [])} if fetched.ok else {}
             load_error = None if fetched.ok else inventory_provider.describe_failure(fetched)[1]
             for entry in pending["inventory_filaments"]:
                 printer_preset = entry["printer_preset"]

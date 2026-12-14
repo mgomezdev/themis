@@ -23,7 +23,7 @@ def _map_error(e: Exception) -> InventoryProviderError:
     return InventoryProviderError(str(e), code=type(e).__name__)
 
 
-def decode_links(raw_extra) -> dict[str, list[str]]:
+def decode_links(raw_extra: str | None) -> dict[str, list[str]]:
     """`extra.orca_profiles` is a JSON string of a JSON string; anything malformed reads as no links."""
     if not raw_extra:
         return {}
@@ -36,7 +36,7 @@ def decode_links(raw_extra) -> dict[str, list[str]]:
     return {k: list(v) for k, v in data.items() if isinstance(v, list)}
 
 
-def _hex(value) -> str | None:
+def _hex(value: object) -> str | None:
     return f"#{str(value).lstrip('#').upper()}" if value else None
 
 

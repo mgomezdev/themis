@@ -44,6 +44,22 @@ class Slow(Fake):
         return "never"
 
 
+class Rendezvous(Fake):
+    """Each ping waits until every rendezvous provider has been entered: they only all return if fan-out runs them at once."""
+    expected = 2
+    entered = 0
+    all_in: asyncio.Event | None = None
+
+    async def ping(self, value: str) -> str:      # type: ignore[override]
+        cls = type(self)
+        assert cls.all_in is not None
+        cls.entered += 1
+        if cls.entered == cls.expected:
+            cls.all_in.set()
+        await cls.all_in.wait()
+        return f"{self.label}:{value}"
+
+
 def manifest(pid: str, factory=Fake, *, defines: bool = False) -> PluginManifest:
     return PluginManifest(id=pid, name=pid, version="1.0.0", host_api=HOST_API, settings_model=DummySettings, factory=factory,
                           provides={c: Provide() for c in (EXCL, CHOOSE, FAN)}, defines=DEFS if defines else ())
@@ -57,6 +73,8 @@ def _register():
     plugins.register_plugin(manifest("p_broken", Broken))
     plugins.register_plugin(manifest("p_slow", Slow))
     plugins.register_plugin(manifest("p_slow2", Slow))
+    plugins.register_plugin(manifest("p_meet", Rendezvous))
+    plugins.register_plugin(manifest("p_meet2", Rendezvous))
 
 
 async def enable(host, *ids):
@@ -190,13 +208,15 @@ async def test_fan_out_skips_disabled_providers_and_is_empty_with_none(host):
 
 
 async def test_fan_out_calls_providers_concurrently(host):
+    """No wall clock: each provider blocks until both have been entered. Run one after another, the first would wait out its
+    timeout and report a failure; only concurrent calls both return."""
+    Rendezvous.entered, Rendezvous.all_in = 0, asyncio.Event()
     await host.start()
-    await enable(host, "p_slow", "p_slow2")
+    await enable(host, "p_meet", "p_meet2")
 
-    t = asyncio.get_running_loop().time()
-    await host.fan_out(H_FAN, lambda p: p.ping("e"), timeout=0.3)
+    out = await host.fan_out(H_FAN, lambda p: p.ping("e"), timeout=5)
 
-    assert asyncio.get_running_loop().time() - t < 0.5            # sequential would take ~0.6s
+    assert {k: (v.ok, v.value) for k, v in out.items()} == {"p_meet": (True, "p_meet:e"), "p_meet2": (True, "p_meet2:e")}
 
 
 async def test_fan_out_only_applies_to_fan_out_capabilities(host):

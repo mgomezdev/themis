@@ -1,4 +1,4 @@
-"""Job start windows: `jobs.not_before` and per-printer quiet hours."""
+"""Job start windows: `jobs.not_before`, and the HH:MM parsing shared by availability schedules and priority timeblocks."""
 from __future__ import annotations
 
 import re
@@ -21,16 +21,3 @@ def parse_not_before(value: str) -> str:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc).isoformat()
-
-
-def in_quiet_hours(start: str | None, end: str | None, now_local: datetime | None = None) -> bool:
-    """True when `now_local` (server-local clock) falls in [start, end). A window that wraps midnight
-    (22:00–06:00) is supported; start == end, or either unset, means no quiet hours."""
-    if not start or not end:
-        return False
-    s, e = parse_hhmm(start), parse_hhmm(end)
-    if s == e:
-        return False
-    now = now_local or datetime.now().astimezone()
-    minutes = now.hour * 60 + now.minute
-    return s <= minutes < e if s < e else (minutes >= s or minutes < e)

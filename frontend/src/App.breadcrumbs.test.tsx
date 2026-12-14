@@ -15,9 +15,9 @@ const PROJECT = {
 };
 
 function stubFetch(project: object) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (/\/api\/v1\/projects\/42$/.test(url)) return new Response(JSON.stringify(project), { status: 200 });
-    return new Response('[]', { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (/\/api\/v1\/projects\/42$/.test(url)) return Promise.resolve(new Response(JSON.stringify(project), { status: 200 }));
+    return Promise.resolve(new Response('[]', { status: 200 }));
   }));
 }
 
@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.setItem('themis.apiKey', 'thm_test_key');
   class FakeWS { onmessage = null; onopen = null; onclose = null; close() {} send() {} }
-  vi.stubGlobal('WebSocket', FakeWS as unknown as typeof WebSocket);
+  vi.stubGlobal('WebSocket', FakeWS);
 });
 
 describe('Project detail breadcrumbs', () => {

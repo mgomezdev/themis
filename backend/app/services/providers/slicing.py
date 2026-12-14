@@ -10,7 +10,9 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar
+from typing import Callable, ClassVar, Literal, get_args, Any
+
+from ...closed_values import coerce_closed
 
 from .format_provider import FormatProvider
 
@@ -25,12 +27,17 @@ class SlicingProviderNotReady(SlicingProviderError):
     """The provider answered but says it can't slice yet (e.g. still starting / building its catalog)."""
 
 
+Flow = Literal["standard", "high_flow"]
+FLOWS: tuple[Flow, ...] = get_args(Flow)
+
+
 @dataclass
 class Preset:
     ref: str
     name: str
-    compatible_printers: list[str] = field(default_factory=list)
-    raw: dict = field(default_factory=dict)
+    compatible_printers: list[str] = field(default_factory=list[str])
+    raw: dict[str, Any] = field(default_factory=dict[str, Any])
+    height_mm: float | None = None        # machine presets: printable height (bed Z), when the provider reports it (BIZ-363)
 
 
 @dataclass
@@ -39,10 +46,13 @@ class MachineCandidate:
     are addressed everywhere in Themis); `ref` is the provider's stable id for it. `confidence` is 0..1."""
     name: str
     nozzle_diameter_mm: float | None = None
-    flow: str = "standard"                 # standard | high_flow
+    flow: str = "standard"                 # standard | high_flow (anything else a provider sends becomes "standard")
     ref: str = ""
     confidence: float = 0.0
     match_reason: str = ""                 # exact_model | fuzzy_name | vendor_only
+
+    def __post_init__(self) -> None:
+        self.flow = coerce_closed(self.flow, FLOWS, "standard", what="slicing provider nozzle flow")
 
 
 @dataclass
@@ -54,15 +64,19 @@ class NozzleVariantOption:
     ref: str = ""
     is_default_guess: bool = False
 
+    def __post_init__(self) -> None:
+        self.flow = coerce_closed(self.flow, FLOWS, "standard", what="slicing provider nozzle flow")
+
 
 @dataclass
 class Catalog:
-    machines: list[Preset] = field(default_factory=list)
-    processes: list[Preset] = field(default_factory=list)
-    filaments: list[Preset] = field(default_factory=list)
+    machines: list[Preset] = field(default_factory=list[Preset])
+    processes: list[Preset] = field(default_factory=list[Preset])
+    filaments: list[Preset] = field(default_factory=list[Preset])
     # Legacy vendor payload ({"machine": [...], "process": [...], "filament": [...]}), kept so routes can
     # re-serialize the exact shape they always returned.
-    raw: dict = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict[str, Any])
+    provider_identity: tuple[type, str] | None = field(default=None, compare=False, repr=False)
 
     def presets_of(self, kind: str) -> list[Preset]:
         return {"machine": self.machines, "process": self.processes, "filament": self.filaments}[kind]
@@ -91,22 +105,27 @@ class SliceSpec:
     process_ref: str
     filament_refs: list[str]
     export_3mf: bool = False
-    extra_config: dict = field(default_factory=dict)
+    extra_config: dict[str, Any] = field(default_factory=dict[str, Any])
     prepared: bool = False   # source_file is a ready-to-slice project (needs PREPARED_PROJECT)
+    engine_version: str | None = None   # a pinned engine release (BIZ-416); None = the provider's default
 
 
-def default_compatible_presets(catalog: Catalog, machine_preset: str, kind: str) -> list[Preset]:
+def default_compatible_presets(catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
     """The default compatibility rule: presets of `kind` whose `compatible_printers` names the machine. Pure function of
     a (cached) catalog, so it works with no live server; `SlicingProvider.compatible_presets` delegates to it."""
     return [p for p in catalog.presets_of(kind) if machine_preset in p.compatible_printers]
 
 
 class SlicingProvider(ABC):
-    ARRANGE: ClassVar[bool] = False
-    PACK_MODELS: ClassVar[bool] = False
     PREPARED_PROJECT: ClassVar[bool] = False
     TOOL_MAPPING: ClassVar[bool] = False       # can route a 3MF's filaments to physical tool heads (apply_tool_mapping)
     SUGGEST_PROFILES: ClassVar[bool] = False   # can suggest machine profiles / nozzle variants for a printer model (BIZ-294)
+    ENGINE_VERSIONS: ClassVar[bool] = False    # can slice with a pinned engine release (BIZ-416, `engine_versions`)
+
+    def engine_versions(self, timeout: float | None = None) -> dict[str, Any]:
+        """`{"default": "2.5.1", "versions": ["2.5.1", "2.2.0"]}`: the engine release a slice uses unless pinned, and every
+        release a printer may be pinned to (newest first). Optional: a provider without it never honours a pin."""
+        raise SlicingProviderError(f"{type(self).__name__} cannot slice with a pinned engine version")
 
     def suggest_machines(self, manufacturer: str, model: str, model_key: str | None = None) -> list[MachineCandidate]:
         """Machine profiles that probably belong to this printer model, best first. Optional: manual mapping entry never needs it."""
@@ -117,7 +136,7 @@ class SlicingProvider(ABC):
         raise SlicingProviderError(f"{type(self).__name__} cannot list nozzle variants")
 
     def apply_tool_mapping(self, source_3mf: Path, *, tool_index: int | None = None,
-                           filament_map: list[dict] | None = None) -> None:
+                           filament_map: list[dict[str, Any]] | None = None) -> None:
         """Rewrite the prepared 3MF at `source_3mf` in place so its filament(s) print on the chosen physical tool(s) of a
         tool-changer printer. `tool_index` (0-based) puts every object on one tool; `filament_map` is
         `[{model_filament (1-based), tool_index (0-based)}]`. They are mutually exclusive; neither is a no-op."""
@@ -129,7 +148,7 @@ class SlicingProvider(ABC):
         """Stable id of this provider instance (e.g. the base URL); keys per-provider memoization."""
 
     @abstractmethod
-    def health(self, timeout: float | None = None) -> dict: ...
+    def health(self, timeout: float | None = None) -> dict[str, Any]: ...
 
     @abstractmethod
     def get_catalog(self) -> Catalog: ...
@@ -137,10 +156,10 @@ class SlicingProvider(ABC):
     @abstractmethod
     def merged_config(
         self, machine_ref: str, process_ref: str, filament_refs: list[str], timeout: float | None = None,
-    ) -> dict: ...
+    ) -> dict[str, Any]: ...
 
     @abstractmethod
-    def catalog_health(self, timeout: float = 5.0) -> dict:
+    def catalog_health(self, timeout: float = 5.0) -> dict[str, Any]:
         """Catalog readiness: {catalog_loaded, catalog_building, catalog_profile_count?}. A provider that is
         still building reports catalog_building=True instead of raising; raises SlicingProviderError when
         unreachable/unhealthy."""
@@ -150,45 +169,36 @@ class SlicingProvider(ABC):
         """Ask the provider to rebuild its catalog from source (returns immediately; poll `catalog_health`)."""
 
     @abstractmethod
-    def slice(self, spec: SliceSpec, output_dir: Path) -> str:
-        """Slice and write the artifact into `output_dir`; returns its path."""
+    def slice(self, spec: SliceSpec, output_dir: Path, *, should_stop: "Callable[[], bool] | None" = None) -> str:
+        """Slice and write the artifact into `output_dir`; returns its path. `should_stop` is polled while waiting: once it returns
+        True the provider abandons the slice and raises SlicingProviderError (the neutral producer reports CANCELLED)."""
 
-    def compatible_presets(self, catalog: Catalog, machine_preset: str, kind: str) -> list[Preset]:
+    def compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
         """Presets of `kind` ("process" | "filament") usable with `machine_preset`. Default: the preset names the
         machine in its `compatible_printers`; a provider with richer rules overrides this."""
         return default_compatible_presets(catalog, machine_preset, kind)
 
-    def arrange(self, project_path: Path, arrange: bool = True, orient: bool = True, timeout: float = 130.0) -> bytes:
-        raise NotImplementedError("provider does not support ARRANGE")
-
-    def pack_models(
-        self, paths: list[Path], *, machine_ref: str | None = None, process_ref: str | None = None,
-        filament_refs: list[str] | None = None, bed: tuple[float, float, float] | None = None,
-    ) -> bytes:
-        """Arrange loose models into a multi-plate project: by presets (machine/process/filaments refs)
-        or, without presets, by explicit bed dimensions (x, y, z)."""
-        raise NotImplementedError("provider does not support PACK_MODELS")
+    def resolved_compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
+        """`compatible_presets` as the provider itself answers it when it can (may do network I/O: call it off the event loop,
+        e.g. `asyncio.to_thread`). Default: the catalog rule."""
+        return self.compatible_presets(catalog, machine_preset, kind)
 
 
 # The slicing provider is whichever plugin the host resolves for the `gcode.produce` capability (BIZ-290): core names none. The plugin
 # id is the provider name in cache keys, so a second slicing plugin is selected on the capability and the keys follow.
 _CAP = "gcode.produce"
-# TODO(follow-up): the offline FormatProvider is not a capability yet, so it (and the cache-name fallback) still names the bundled plugin;
-# a second slicing plugin needs FormatProvider resolved the same way.
+# Offline operations also support files with no known producer or no configured slicer.
 _FORMAT_PLUGIN = "laminus"
 
 
 def default_provider_id() -> str | None:
-    """The plugin serving `gcode.produce` by default: the host's selection row (capability default) when it is enabled, else the
-    one enabled provider, else None (none, or several with no choice made). Reads manifests + stored config only, so it also
-    answers before the host has loaded (startup, tests)."""
-    from ...plugins import providers_of
+    """Use the enabled capability default, or the sole enabled provider when no choice has been recorded."""
     from ...plugins.host import plugin_host
 
     chosen = plugin_host.selected(_CAP)
-    if chosen and plugin_host.is_enabled(chosen):
-        return chosen
-    enabled = [m.id for m in providers_of(_CAP) if plugin_host.is_enabled(m.id)]
+    enabled = enabled_provider_ids()
+    if chosen is not None or plugin_host.is_explicit(_CAP):
+        return chosen if chosen in enabled else None
     return enabled[0] if len(enabled) == 1 else None
 
 
@@ -205,18 +215,15 @@ def enabled_provider_ids() -> list[str]:
     return [m.id for m in providers_of(_CAP) if plugin_host.is_enabled(m.id)]
 
 
-def slicing_provider_name() -> str:
-    """The plugin id of the default slicing provider (the cache-key identity); the bundled one when none resolves."""
-    return default_provider_id() or _FORMAT_PLUGIN
-
-
 def provider_url(plugin_id: str | None) -> str | None:
     """A slicing plugin's service URL as the host resolves it (BIZ-289): saved setting > deprecated env override read by core >
     the plugin's defaults.toml. None when the plugin is unknown, disabled or unconfigured. Read at call time."""
     from .laminus.connection import clean_url
+    from ...plugins import get_plugin
     from ...plugins.host import plugin_host
 
-    if not plugin_id or not plugin_host.is_enabled(plugin_id):
+    manifest = get_plugin(plugin_id) if plugin_id else None
+    if not plugin_id or manifest is None or _CAP not in manifest.provides or not plugin_host.is_enabled(plugin_id):
         return None
     return clean_url(plugin_host.effective_settings(plugin_id).get("url"))
 
@@ -226,27 +233,26 @@ def configured_server_url() -> str | None:
     return provider_url(default_provider_id())
 
 
-def _plugin_part(plugin_id: str, what: str, url: str | None = None):
-    """The throw-away plugin instance's accessor `what` (`slicing_provider` | `gcode_producer`) called with the resolved URL (given,
-    else `provider_url`), or None when the plugin is unconfigured, has invalid settings, or lacks the accessor."""
-    from ...plugins import PluginError
+def _plugin_part(plugin_id: str, what: str) -> Any:
+    """Ask an enabled slicing plugin for its adapter. The plugin decides which settings it needs."""
+    from ...plugins import PluginError, get_plugin
     from ...plugins.host import plugin_host
 
-    url = url or provider_url(plugin_id)
-    if not url:
+    manifest = get_plugin(plugin_id)
+    if manifest is None or _CAP not in manifest.provides or not plugin_host.is_enabled(plugin_id):
         return None
     # The plugin instance (built from the host-resolved settings: saved > deprecated env via core > defaults.toml) owns the
     # adapter and its connection options (timeouts); core only asks the host for it (BIZ-288).
     try:
         instance = plugin_host.build_candidate(plugin_id)
     except PluginError as e:                        # invalid saved settings: treat like unconfigured rather than crash the caller
-        logger.warning("Laminus settings are invalid, slicing is unavailable until they are fixed: %s", e)
+        logger.warning("%s settings are invalid, slicing is unavailable until they are fixed: %s", manifest.name, e)
         return None
     make = getattr(instance, what, None)
     if make is None:                                # a plugin that declares gcode.produce but lacks the accessor: unavailable
         logger.warning("Plugin %s provides gcode.produce but exposes no %s(); slicing is unavailable", plugin_id, what)
         return None
-    return make(url)
+    return make()
 
 
 def slicing_provider_for(plugin_id: str | None) -> SlicingProvider | None:
@@ -255,27 +261,45 @@ def slicing_provider_for(plugin_id: str | None) -> SlicingProvider | None:
     return _plugin_part(plugin_id, "slicing_provider") if plugin_id else None
 
 
-def gcode_producer_for(plugin_id: str | None):
+def gcode_producer_for(plugin_id: str | None) -> Any:
     """The neutral `GcodeProducer` of one specific plugin, or None while it is unconfigured/unavailable."""
     return _plugin_part(plugin_id, "gcode_producer") if plugin_id else None
 
 
+def provider_cache_salt(plugin_id: str | None) -> str:
+    """A slicing plugin's settings that change its output beyond the request (e.g. Laminus' setting translations, BIZ-385), as
+    an opaque string for the slice-cache key; "" when it has none (or is unavailable, or exposes no `cache_salt()`)."""
+    from ...plugins import get_plugin
+    from ...plugins.host import plugin_host
+
+    manifest = get_plugin(plugin_id) if plugin_id else None
+    if manifest is None or _CAP not in manifest.provides or not plugin_host.is_enabled(plugin_id or ""):
+        return ""
+    try:
+        instance = plugin_host.build_candidate(plugin_id or "")
+    except Exception:
+        return ""
+    salt = getattr(instance, "cache_salt", None)
+    try:
+        return str(salt() or "") if callable(salt) else ""
+    except Exception:
+        logger.warning("Plugin %s cache_salt() failed; slicing cache keys ignore its settings", plugin_id, exc_info=True)
+        return ""
+
+
 def get_slicing_provider() -> SlicingProvider | None:
     """The default slicing provider, or None when none is configured."""
-    pid = default_provider_id()
-    return _plugin_part(pid, "slicing_provider", configured_server_url()) if pid else None
+    return slicing_provider_for(default_provider_id())
 
 
-def get_format_provider() -> FormatProvider:
+def get_format_provider(provider_id: str | None = None) -> FormatProvider:
     """The offline `FormatProvider` for local file-format work (curated settings, estimates, override inspection).
     Unlike `get_slicing_provider()` it never returns None and never needs a configured server: it is a different
     object from the slicing provider (no URL, no network). `compatible_presets` needs a catalog, so it stays on
     `SlicingProvider` (use `get_slicing_provider()`)."""
-    from . import laminus  # noqa: F401  (registers the adapter)
+    from . import laminus  # noqa: F401  # pyright: ignore[reportUnusedImport] -- imported to register the adapter
 
-    # The format reader follows the default slicing plugin (it speaks that engine's vocabulary); a plugin with no reader of its own
-    # falls back to the bundled one, so this never returns None.
-    cls = _FORMAT_REGISTRY.get(default_provider_id() or "") or _FORMAT_REGISTRY[_FORMAT_PLUGIN]
+    cls = _FORMAT_REGISTRY.get(provider_id or default_provider_id() or "") or _FORMAT_REGISTRY[_FORMAT_PLUGIN]
     return cls()
 
 

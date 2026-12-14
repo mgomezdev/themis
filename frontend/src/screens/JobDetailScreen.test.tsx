@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { JobDetailScreen } from './JobDetailScreen';
 import * as queueApi from '../api/queue';
+import { apiJobDetails, apiJobOut, apiJobPrinterConfig, lowStockWarning } from '../test/apiFixtures';
+import { asFileId, asJobId, asPrinterId, asProjectId } from '../api/ids';
 
 vi.mock('../api/queue', async (importOriginal) => {
   const actual = await importOriginal<typeof queueApi>();
@@ -17,9 +19,9 @@ vi.mock('../api/queue', async (importOriginal) => {
   };
 });
 
-const BASE_JOB: queueApi.ApiJobDetails = {
-  id: 5,
-  uploaded_file_id: 10,
+const BASE_JOB = apiJobDetails({
+  id: asJobId(5),
+  uploaded_file_id: asFileId(10),
   plate_number: 1,
   order_id: null,
   assigned_printer_id: null,
@@ -29,7 +31,7 @@ const BASE_JOB: queueApi.ApiJobDetails = {
   block_reason: null,
   created_at: '2026-06-08T00:00:00Z',
   updated_at: '2026-06-08T00:00:00Z',
-  file: { id: 10, original_filename: 'part.3mf' },
+  file: { id: asFileId(10), original_filename: 'part.3mf' },
   plate: { estimated_time: 600, filament_g: 15, thumbnail_path: null },
   assigned_printer: null,
   filament_grams_live: null,
@@ -43,16 +45,13 @@ const BASE_JOB: queueApi.ApiJobDetails = {
   estimate_filament_grams: null,
   estimate_filament_breakdown: null,
   estimate_preset_label: null,
-  materials: [],
-  eligible_printers: [],
   model_targets: [],
-  low_stock_warning: null,
   filament_cost: null,
   not_before: null,
   save_slice: false, save_slice_name: null, allow_cached_slice: false, sliced_version_id: null, slice_cache_info: null,
   printer_configs: [
-    {
-      printer_id: 3,
+    apiJobPrinterConfig({
+      printer_id: asPrinterId(3),
       printer_name: 'U1',
       printer_type: 'snapmaker_extended',
       print_profile: '0.20mm Standard @U1',
@@ -66,9 +65,9 @@ const BASE_JOB: queueApi.ApiJobDetails = {
       slice_failed: false,
       slice_error: null,
       low_stock_warning: null,
-    },
+    }),
   ],
-};
+});
 
 function renderJobDetail(jobId = 5) {
   return render(
@@ -90,14 +89,14 @@ describe('JobDetailScreen — low_stock_warning', () => {
       ...BASE_JOB,
       printer_configs: [
         {
-          ...BASE_JOB.printer_configs[0],
-          low_stock_warning: {
+          ...BASE_JOB.printer_configs[0]!,
+          low_stock_warning: lowStockWarning({
             spool_id: 12,
             spool_label: 'Black PLA #12',
             remaining_g: 220,
             needed_g: 340,
             message: 'project needs ~340g PLA, spool Black PLA #12 has ~220g remaining',
-          },
+          }),
         },
       ],
     };
@@ -149,7 +148,7 @@ describe('JobDetailScreen — manual completion', () => {
   it('pre-selects the single eligible printer and calls the API on confirm', async () => {
     const user = userEvent.setup();
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'queued' });
-    vi.mocked(queueApi.completeJobManually).mockResolvedValue({ ...BASE_JOB, status: 'complete' } as queueApi.ApiJob);
+    vi.mocked(queueApi.completeJobManually).mockResolvedValue(apiJobOut({ ...BASE_JOB, status: 'complete' }));
     renderJobDetail();
 
     await user.click(await screen.findByRole('button', { name: /mark as already completed/i }));
@@ -169,8 +168,8 @@ describe('JobDetailScreen — manual completion', () => {
       ...BASE_JOB,
       status: 'queued',
       printer_configs: [
-        { ...BASE_JOB.printer_configs[0], printer_id: 3, printer_name: 'U1' },
-        { ...BASE_JOB.printer_configs[0], printer_id: 4, printer_name: 'U2' },
+        { ...BASE_JOB.printer_configs[0]!, printer_id: asPrinterId(3), printer_name: 'U1' },
+        { ...BASE_JOB.printer_configs[0]!, printer_id: asPrinterId(4), printer_name: 'U2' },
       ],
     };
     vi.mocked(queueApi.getJobDetails).mockResolvedValue(job);
@@ -180,7 +179,7 @@ describe('JobDetailScreen — manual completion', () => {
 
     // "U1"/"U2" also appear in the pre-existing eligible-printers card list, so
     // scope the assertion to the select's own options rather than the whole page.
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole<HTMLSelectElement>('combobox');
     const optionLabels = Array.from(select.options).map(o => o.textContent);
     expect(optionLabels).toContain('U1');
     expect(optionLabels).toContain('U2');
@@ -206,13 +205,13 @@ describe('JobDetailScreen — scheduled start', () => {
     vi.mocked(queueApi.setJobSchedule).mockResolvedValue({ ...BASE_JOB, not_before: '2030-02-03T04:05:00.000Z' });
     renderJobDetail();
 
-    const input = await screen.findByLabelText('Earliest start') as HTMLInputElement;
+    const input = await screen.findByLabelText<HTMLInputElement>('Earliest start');
     expect(input.value).not.toBe('');
     fireEvent.change(input, { target: { value: '2030-02-03T04:05' } });
     await user.click(within(screen.getByTestId('start-time-card')).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(queueApi.setJobSchedule).toHaveBeenCalledTimes(1));
-    const [id, sent] = vi.mocked(queueApi.setJobSchedule).mock.calls[0];
+    const [id, sent] = vi.mocked(queueApi.setJobSchedule).mock.calls[0]!;
     expect(id).toBe(5);
     expect(sent).toBe(new Date('2030-02-03T04:05').toISOString());     // local wall time → UTC
   });
@@ -226,7 +225,7 @@ describe('JobDetailScreen — scheduled start', () => {
     await user.click(await screen.findByRole('button', { name: /start as soon as possible/i }));
 
     await waitFor(() => expect(queueApi.setJobSchedule).toHaveBeenCalledWith(5, null));
-    expect((screen.getByLabelText('Earliest start') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText<HTMLInputElement>('Earliest start')).value).toBe('');
     expect(screen.queryByRole('button', { name: /start as soon as possible/i })).toBeNull();
   });
 
@@ -253,7 +252,7 @@ describe('JobDetailScreen — scheduled start', () => {
 
 describe('JobDetailScreen — why a printer does not match', () => {
   const withMatch = (filament_match: queueApi.ApiJobPrinterConfig['filament_match']): queueApi.ApiJobDetails => ({
-    ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0], filament_match }],
+    ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0]!, filament_match }],
   });
 
   it('lists every reason under the printer when the loaded filament does not satisfy the ask, and says the ask in full', async () => {
@@ -278,7 +277,7 @@ describe('JobDetailScreen — why a printer does not match', () => {
 
   it('an undefined ask reads "Any loaded filament"', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
-      ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0], filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }],
+      ...BASE_JOB, printer_configs: [{ ...BASE_JOB.printer_configs[0]!, filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null }],
     });
     renderJobDetail();
     expect(await screen.findByText('Any loaded filament')).toBeTruthy();
@@ -325,13 +324,13 @@ describe('JobDetailScreen — slicing cache (BIZ-194)', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' }));
 
     expect(patch).toHaveBeenCalledWith(BASE_JOB.id, true, null);
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Save sliced gcode to library' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save sliced gcode to library' })).checked).toBe(true));
     expect(within(screen.getByTestId('slice-cache-markers')).getByText('Saving gcode')).toBeTruthy();
   });
 
   it('hides the save option for a pre-sliced file', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
-      ...BASE_JOB, status: 'queued', file: { id: 10, original_filename: 'part.gcode.3mf' },
+      ...BASE_JOB, status: 'queued', file: { id: asFileId(10), original_filename: 'part.gcode.3mf' },
     });
     renderJobDetail();
     await screen.findByText(/part\.gcode\.3mf/);
@@ -348,13 +347,31 @@ describe('JobDetailScreen — project link', () => {
       'GET /api/v1/projects/3': { id: 3, name: 'Bracket run', stage: 'queued' },
       'PATCH /api/v1/jobs/5/project': { ...BASE_JOB, project_id: null },
     });
-    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, project_id: 3 });
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, project_id: asProjectId(3) });
 
     renderJobDetail();
 
     expect(await screen.findByText('Bracket run')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Unlink' }));
     expect(await screen.findByText('Link to project…')).toBeTruthy();
-    expect(api.to('PATCH', '/api/v1/jobs/5/project')[0].body).toEqual({ project_id: null });
+    expect(api.to('PATCH', '/api/v1/jobs/5/project')[0]!.body).toEqual({ project_id: null });
+  });
+});
+
+describe('JobDetailScreen — plate closeout snapshot (BIZ-404)', () => {
+  it('shows the saved plate image when the closeout recorded a failure', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'complete',
+      plate_closeout: { objects: {}, whole_plate_failed: true, snapshot: true, at: 't' } });
+    renderJobDetail();
+    const img = await screen.findByRole('img', { name: /Plate snapshot/ });
+    expect(img.getAttribute('src')).toBe('/api/v1/jobs/5/closeout/snapshot');
+  });
+
+  it('shows no image when the closeout saved none', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'complete',
+      plate_closeout: { objects: {}, whole_plate_failed: false, snapshot: false, at: 't' } });
+    renderJobDetail();
+    await screen.findByText(/part\.3mf/);
+    expect(screen.queryByRole('img', { name: /Plate snapshot/ })).toBeNull();
   });
 });

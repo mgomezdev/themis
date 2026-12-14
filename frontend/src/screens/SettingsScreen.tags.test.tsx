@@ -8,9 +8,9 @@ const TAGS = [{ id: 1, name: 'PLA', color: '#22c55e', category: 'Material', usag
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url.startsWith('/api/v1/tags')) return new Response(JSON.stringify(TAGS), { status: 200 });
-    return new Response('{}', { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response(JSON.stringify(TAGS), { status: 200 }));
+    return Promise.resolve(new Response('{}', { status: 200 }));
   }));
 });
 

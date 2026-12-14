@@ -14,6 +14,7 @@ grouping of those jobs, as projects already use it — and nothing is deleted.
 from __future__ import annotations
 import json
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 32
 name = "orders_to_projects"
@@ -21,7 +22,7 @@ name = "orders_to_projects"
 OPENING_NOTE = "Opening balance (migrated from order)"
 
 
-def _parts_text(raw) -> str:
+def _parts_text(raw: object) -> str:
     try:
         parts = json.loads(raw) if isinstance(raw, str) else (raw or [])
     except ValueError:
@@ -34,7 +35,7 @@ def _parts_text(raw) -> str:
     return "Parts from the original order:\n" + "\n".join(lines) if lines else ""
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(projects)"))).fetchall()}
     if "converted_from_order_id" not in cols:
         await conn.execute(text("ALTER TABLE projects ADD COLUMN converted_from_order_id INTEGER"))
@@ -74,7 +75,7 @@ async def up(conn) -> None:
             """), {"p": project_id, "amt": paid, "created": o["created_at"] or "", "note": OPENING_NOTE})
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     ids = [r[0] for r in (await conn.execute(text(
         "SELECT id FROM projects WHERE converted_from_order_id IS NOT NULL"))).fetchall()]
     for pid in ids:

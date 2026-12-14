@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { Empty, Progress } from '../components/ui';
+import { HeldPartsCard } from '../components/HeldPartsCard';
 import { useProjects, deleteProject, generateProject, type Project } from '../api/projects';
 import { fmtDate as formatDate } from '../data/helpers';
+import type { ProjectId } from '../api/ids';
 
 type Filter = 'all' | 'pending' | 'active' | 'completed';
 
@@ -45,7 +47,7 @@ function ProjectCard({
   onOpen: () => void;
   onEdit: () => void;
   onDelete: () => void;
-  onGenerate: () => void;
+  onGenerate: () => void | Promise<void>;
 }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
@@ -79,29 +81,21 @@ function ProjectCard({
         {project.order_type === 'customer' && (
           <span style={{
             fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10,
-            background: 'var(--bg-3)', color: 'var(--text-3)',
+            background: 'var(--bg-2)', color: 'var(--text-3)',
             textTransform: 'uppercase', letterSpacing: '0.04em',
           }}>Customer</span>
         )}
         {project.on_hold && (
-          <span style={{
-            fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10,
-            background: 'rgba(239,160,0,0.15)', color: 'var(--warn)',
-            textTransform: 'uppercase', letterSpacing: '0.04em',
-          }}>On hold</span>
+          <span className="tone-warn tint-bg tone-text" style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10, textTransform: 'uppercase', letterSpacing: '0.04em' }}>On hold</span>
         )}
         {project.stage !== 'queued' && (
-          <span style={{
-            fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10,
-            background: 'rgba(239,160,0,0.15)', color: 'var(--warn)',
-            textTransform: 'uppercase', letterSpacing: '0.04em',
-          }}>{project.stage}</span>
+          <span className="tone-warn tint-bg tone-text" style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 10, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{project.stage}</span>
         )}
         <span style={{ fontSize: 10, color: 'var(--text-4)', marginLeft: 'auto' }}>#{project.id}</span>
       </div>
 
       {/* Name + customer */}
-      <div style={{ flex: 1 }}>
+      <div className="grow">
         <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-1)' }}>{project.name}</div>
         {project.customer_id != null && project.customer_name ? (
           <div style={{ fontSize: 12, marginTop: 1 }}>
@@ -141,7 +135,7 @@ function ProjectCard({
         <button className="btn sm" onClick={onEdit} style={{ flex: 1 }}>Edit</button>
         <button
           className="btn primary sm"
-          onClick={handleGenerate}
+          onClick={e => void handleGenerate(e)}
           disabled={generating || project.items.length === 0 || project.stage === 'draft'}
           title={project.stage === 'draft' ? 'Promote to planning before creating jobs' : undefined}
           style={{ flex: 1 }}
@@ -181,19 +175,20 @@ export function ProjectsScreen() {
     completed: forCustomer.filter(p => projectFilter(p, 'completed')).length,
   };
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: ProjectId) {
     if (!confirm('Delete this project?')) return;
     await deleteProject(id);
     refetch();
   }
 
-  async function handleGenerate(id: number) {
+  async function handleGenerate(id: ProjectId) {
     await generateProject(id);
     refetch();
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <HeldPartsCard onCreated={refetch} />
       {/* Filter tabs */}
       <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
         {(['all', 'pending', 'active', 'completed'] as Filter[]).map(f => (
@@ -243,7 +238,7 @@ export function ProjectsScreen() {
               project={p}
               onOpen={() => navigate(`/projects/${p.id}`)}
               onEdit={() => navigate(`/projects/${p.id}/edit`)}
-              onDelete={() => handleDelete(p.id)}
+              onDelete={() => void handleDelete(p.id)}
               onGenerate={() => handleGenerate(p.id)}
             />
           ))}

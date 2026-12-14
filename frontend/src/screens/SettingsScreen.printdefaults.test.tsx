@@ -27,8 +27,8 @@ const puts = (api: ReturnType<typeof stubFetch>) => api.to('PUT', '/api/v1/setti
 const interval = () => screen.getAllByRole('spinbutton')[0] as HTMLInputElement;
 const snapshot = () => screen.getAllByRole('spinbutton')[1] as HTMLInputElement;
 const deadAfter = () => screen.getAllByRole('spinbutton')[2] as HTMLInputElement;
-const nameBox = () => screen.getByPlaceholderText('e.g. Workshop Lead') as HTMLInputElement;
-const estimates = () => screen.getByRole('switch') as HTMLButtonElement;
+const nameBox = () => screen.getByPlaceholderText<HTMLInputElement>('e.g. Workshop Lead');
+const estimates = () => screen.getByRole<HTMLButtonElement>('switch', { name: 'Enable estimate generation' });
 const alertText = () => screen.queryByRole('alert')?.textContent ?? null;
 
 afterEach(() => vi.unstubAllGlobals());
@@ -272,7 +272,7 @@ describe('Print defaults - profile maintenance', () => {
 });
 
 describe('Print defaults - slicing cache policy (BIZ-194)', () => {
-  const box = () => screen.getByRole('checkbox', { name: 'Always use latest slicer settings' }) as HTMLInputElement;
+  const box = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Always use latest slicer settings' });
 
   it('is checked by default (an older server that omits the field counts as on)', async () => {
     open();
@@ -336,5 +336,173 @@ describe('Print defaults - printer offline limit', () => {
 
     await waitFor(() => expect(alertText()).toContain("Couldn't save the printer offline limit"));
     expect(deadAfter().value).toBe('30');
+  });
+});
+
+
+describe('Print defaults - how new print groups pack', () => {
+  const pack = () => screen.getByLabelText<HTMLSelectElement>('Pack new print groups');
+
+  it('shows the stored choice, and pool for a server that does not say', async () => {
+    open({ 'GET /api/v1/settings/queue': { ...CONFIG, default_group_strategy: 'fixed' } });
+    await waitFor(() => expect(pack().value).toBe('fixed'));
+  });
+
+  it('defaults to packing when a printer picks the group up', async () => {
+    open();
+    await waitFor(() => expect(interval().value).toBe('5'));
+    expect(pack().value).toBe('pool');
+  });
+
+  it('saves the choice alone when it changes', async () => {
+    const api = open();
+    await waitFor(() => expect(interval().value).toBe('5'));
+    fireEvent.change(pack(), { target: { value: 'fixed' } });
+    await waitFor(() => expect(puts(api)).toEqual([{ default_group_strategy: 'fixed' }]));
+    expect(pack().value).toBe('fixed');
+  });
+
+  it('puts the choice back when the save is refused', async () => {
+    open({ [QUEUE]: () => new Reply(500, 'no') });
+    await waitFor(() => expect(interval().value).toBe('5'));
+    fireEvent.change(pack(), { target: { value: 'fixed' } });
+    await waitFor(() => expect(pack().value).toBe('pool'));
+  });
+});
+
+describe('Print defaults - fleet waiver thresholds', () => {
+  const flag = () => screen.getByLabelText<HTMLInputElement>('Flag a printer after it is waived for');
+  const stop = () => screen.getByLabelText<HTMLInputElement>('Take a printer out of the queue after it is waived for');
+  const fields = [['waiver_flag_at', flag], ['waiver_stop_at', stop]] as const;
+
+  it('shows the stored thresholds, defaulting to 0 when the server omits them', async () => {
+    open({ 'GET /api/v1/settings/queue': { ...CONFIG, waiver_flag_at: 3, waiver_stop_at: 7 } });
+    await waitFor(() => expect(flag().value).toBe('3'));
+    expect(stop().value).toBe('7');
+  });
+
+  it('defaults to 0 for an older server', async () => {
+    open();
+    await waitFor(() => expect(interval().value).toBe('5'));
+    expect(flag().value).toBe('0');
+    expect(stop().value).toBe('0');
+  });
+
+  it.each(fields)('saves %s alone on blur, clamped to 0..1000', async (key, field) => {
+    const api = open();
+    await waitFor(() => expect(interval().value).toBe('5'));
+
+    fireEvent.change(field(), { target: { value: '12' } });
+    fireEvent.blur(field());
+    await waitFor(() => expect(puts(api)).toEqual([{ [key]: 12 }]));
+
+    fireEvent.change(field(), { target: { value: '-5' } });
+    fireEvent.blur(field());
+    await waitFor(() => expect(puts(api)).toEqual([{ [key]: 12 }, { [key]: 0 }]));
+    expect(field().value).toBe('0');
+
+    fireEvent.change(field(), { target: { value: '5000' } });
+    fireEvent.blur(field());
+    await waitFor(() => expect(puts(api)).toEqual([{ [key]: 12 }, { [key]: 0 }, { [key]: 1000 }]));
+    expect(field().value).toBe('1000');
+  });
+
+  it.each(fields)('puts %s back to the last saved value when the save is refused', async (_key, field) => {
+    let attempts = 0;
+    open({
+      'GET /api/v1/settings/queue': { ...CONFIG, waiver_flag_at: 2, waiver_stop_at: 4 },
+      [QUEUE]: () => (++attempts === 2 ? new Reply(500, 'flaky') : CONFIG),
+    });
+    await waitFor(() => expect(field().value).not.toBe('0'));
+
+    fireEvent.change(field(), { target: { value: '9' } });
+    fireEvent.blur(field());                                             // saved
+    await waitFor(() => expect(attempts).toBe(1));
+    fireEvent.change(field(), { target: { value: '20' } });
+    fireEvent.blur(field());                                             // refused
+
+    await waitFor(() => expect(alertText()).toContain('500 flaky'));
+    expect(field().value).toBe('9');
+  });
+});
+
+describe('Print defaults - plate cleared without results', () => {
+  const clearComplete = () => screen.getByLabelText<HTMLSelectElement>('A finished print cleared without results');
+  const clearFailed = () => screen.getByLabelText<HTMLSelectElement>('A failed print cleared without results');
+  const pauseAfter = () => screen.getByLabelText<HTMLInputElement>('Pause a printer after failed prints in a row');
+  const STORED = { ...CONFIG, plate_clear_complete: 'ask', plate_clear_failed: 'ask', pause_after_failed_prints: 7 };
+
+  it('shows the stored values, defaulting to assume good / assume failed / 3', async () => {
+    open({ 'GET /api/v1/settings/queue': STORED });
+    await waitFor(() => expect(clearComplete().value).toBe('ask'));
+    expect(clearFailed().value).toBe('ask');
+    expect(pauseAfter().value).toBe('7');
+  });
+
+  it('defaults when the server does not report them', async () => {
+    open();
+    await waitFor(() => expect(interval().value).toBe('5'));
+    expect(clearComplete().value).toBe('assume_good');
+    expect(clearFailed().value).toBe('assume_failed');
+    expect(pauseAfter().value).toBe('3');
+  });
+
+  it('each control PUTs exactly its own key', async () => {
+    const api = open();
+    await waitFor(() => expect(interval().value).toBe('5'));
+
+    await userEvent.selectOptions(clearComplete(), 'ask');
+    await waitFor(() => expect(puts(api)).toEqual([{ plate_clear_complete: 'ask' }]));
+    await userEvent.selectOptions(clearFailed(), 'ask');
+    await waitFor(() => expect(puts(api)).toEqual([{ plate_clear_complete: 'ask' }, { plate_clear_failed: 'ask' }]));
+    fireEvent.change(pauseAfter(), { target: { value: '5' } });
+    fireEvent.blur(pauseAfter());
+    await waitFor(() => expect(puts(api)).toEqual([
+      { plate_clear_complete: 'ask' }, { plate_clear_failed: 'ask' }, { pause_after_failed_prints: 5 }]));
+  });
+
+  it('clamps the pause limit to 0..20 (0 = off)', async () => {
+    const api = open();
+    await waitFor(() => expect(pauseAfter().value).toBe('3'));
+    fireEvent.change(pauseAfter(), { target: { value: '99' } });
+    fireEvent.blur(pauseAfter());
+    await waitFor(() => expect(pauseAfter().value).toBe('20'));
+    fireEvent.change(pauseAfter(), { target: { value: '-4' } });
+    fireEvent.blur(pauseAfter());
+    await waitFor(() => expect(pauseAfter().value).toBe('0'));
+    await waitFor(() => expect(puts(api)).toEqual([{ pause_after_failed_prints: 20 }, { pause_after_failed_prints: 0 }]));
+  });
+
+  it('puts every control back when the save is refused', async () => {
+    open({ 'GET /api/v1/settings/queue': STORED, [QUEUE]: new Reply(500, 'nope') });
+    await waitFor(() => expect(clearComplete().value).toBe('ask'));
+
+    await userEvent.selectOptions(clearComplete(), 'assume_good');
+    await waitFor(() => expect(clearComplete().value).toBe('ask'));
+    await userEvent.selectOptions(clearFailed(), 'assume_failed');
+    await waitFor(() => expect(clearFailed().value).toBe('ask'));
+    fireEvent.change(pauseAfter(), { target: { value: '2' } });
+    fireEvent.blur(pauseAfter());
+    await waitFor(() => expect(pauseAfter().value).toBe('7'));
+    expect(alertText()).toContain("Couldn't save");
+  });
+});
+
+describe('Print defaults - timezone (BIZ-403)', () => {
+  const zone = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Timezone' });
+
+  it('shows the stored zone (UTC when the server omits it) and saves a change', async () => {
+    const api = open({ 'GET /api/v1/settings/queue': { ...CONFIG, timezone: 'Europe/Berlin' } });
+    await waitFor(() => expect(zone().value).toBe('Europe/Berlin'));
+    fireEvent.change(zone(), { target: { value: 'UTC' } });
+    await waitFor(() => expect(puts(api)).toEqual([{ timezone: 'UTC' }]));
+  });
+
+  it('defaults to UTC and puts the zone back when the save is refused', async () => {
+    open({ [QUEUE]: new Reply(422, { detail: 'Unknown timezone' }) });
+    await waitFor(() => expect(zone().value).toBe('UTC'));
+    fireEvent.change(zone(), { target: { value: 'Asia/Tokyo' } });
+    await waitFor(() => expect(alertText()).toContain("Couldn't save the timezone"));
+    expect(zone().value).toBe('UTC');
   });
 });

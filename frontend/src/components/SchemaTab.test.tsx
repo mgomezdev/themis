@@ -38,9 +38,9 @@ describe('SchemaTab', () => {
     render(<SchemaTab pluginId="demo" tabId="library" />);
 
     expect(await screen.findByRole('heading', { name: 'Library' })).toBeTruthy();
-    expect((await screen.findByLabelText('Currency') as HTMLInputElement).value).toBe('EUR');
-    expect((screen.getByLabelText('Spool size (g)') as HTMLInputElement).value).toBe('1000');
-    expect((screen.getByLabelText('Unit') as HTMLSelectElement).value).toBe('g');
+    expect((await screen.findByLabelText<HTMLInputElement>('Currency')).value).toBe('EUR');
+    expect((screen.getByLabelText<HTMLInputElement>('Spool size (g)')).value).toBe('1000');
+    expect((screen.getByLabelText<HTMLSelectElement>('Unit')).value).toBe('g');
     expect(screen.getByText('Currency *')).toBeTruthy();
     const table = within(await screen.findByTestId('schema-table'));
     expect(table.getByText('PLA Red')).toBeTruthy();
@@ -59,7 +59,7 @@ describe('SchemaTab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await screen.findByRole('status');
-    expect(api.to('PUT', `${P}/defaults`)[0].body).toEqual({ currency: 'EUR', spool_g: 750, archive_empty: false, unit: 'kg' });
+    expect(api.to('PUT', `${P}/defaults`)[0]!.body).toEqual({ currency: 'EUR', spool_g: 750, archive_empty: false, unit: 'kg' });
   });
 
   it('creates a row, then reloads the table; the add button waits for the required fields', async () => {
@@ -70,15 +70,15 @@ describe('SchemaTab', () => {
     }));
     render(<SchemaTab pluginId="demo" tabId="library" />);
     await screen.findByText('PLA Red');
-    const add = screen.getByRole('button', { name: 'Add material' }) as HTMLButtonElement;
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Add material' });
     expect(add.disabled).toBe(true);
 
-    await userEvent.type(within(screen.getByTestId('schema-table')).getAllByLabelText('Name')[0], 'ABS Grey');
+    await userEvent.type(within(screen.getByTestId('schema-table')).getAllByLabelText('Name')[0]!, 'ABS Grey');
     expect(add.disabled).toBe(false);
     await userEvent.click(add);
 
     expect(await screen.findByText('ABS Grey')).toBeTruthy();
-    expect(api.to('POST', `${P}/materials`)[0].body).toEqual({ name: 'ABS Grey', material: null });
+    expect(api.to('POST', `${P}/materials`)[0]!.body).toEqual({ name: 'ABS Grey', material: null });
   });
 
   it('runs a row action against the row (id substituted into the path), asking first when the schema says so', async () => {
@@ -139,10 +139,10 @@ describe('SchemaTab', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
-    expect(api.to('PUT', `${P}/conn`)[0].body).toEqual({ auth: 'none' });                 // the hidden field is not sent
+    expect(api.to('PUT', `${P}/conn`)[0]!.body).toEqual({ auth: 'none' });                 // the hidden field is not sent
 
     await userEvent.selectOptions(screen.getByLabelText('Auth'), 'basic');
-    expect((await screen.findByLabelText('User') as HTMLInputElement).value).toBe('old');
+    expect((await screen.findByLabelText<HTMLInputElement>('User')).value).toBe('old');
   });
 
   it('passes the declared constraints to the inputs', async () => {
@@ -152,9 +152,9 @@ describe('SchemaTab', () => {
     ] }] };
     stubFetch({ [`GET ${P}/ui/library`]: schema, [`GET ${P}/c`]: {} });
     render(<SchemaTab pluginId="demo" tabId="library" />);
-    const port = await screen.findByLabelText('Port') as HTMLInputElement;
+    const port = await screen.findByLabelText<HTMLInputElement>('Port');
     expect([port.min, port.max]).toEqual(['1', '65535']);
-    expect((screen.getByLabelText('Name') as HTMLInputElement).maxLength).toBe(12);
+    expect((screen.getByLabelText<HTMLInputElement>('Name')).maxLength).toBe(12);
   });
 
   it('refuses a path placeholder with no usable value instead of building a different URL', () => {

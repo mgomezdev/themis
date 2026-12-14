@@ -8,12 +8,12 @@ const FILES = [{ id: 7, original_filename: 'lib_part.3mf', relative_path: 'Job U
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url.startsWith('/api/v1/files/7/plates')) return new Response(JSON.stringify(
-      [{ plate_number: 1, thumbnail_path: null, estimated_time: 0, filament_g: 0 }]), { status: 200 });
-    if (url.startsWith('/api/v1/files')) return new Response(JSON.stringify(FILES), { status: 200 });
-    if (url.startsWith('/api/v1/printers')) return new Response('[]', { status: 200 });
-    return new Response('[]', { status: 200 });
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.startsWith('/api/v1/files/7/plates')) return Promise.resolve(new Response(JSON.stringify(
+      [{ plate_number: 1, thumbnail_path: null, estimated_time: 0, filament_g: 0 }]), { status: 200 }));
+    if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(FILES), { status: 200 }));
+    if (url.startsWith('/api/v1/printers')) return Promise.resolve(new Response('[]', { status: 200 }));
+    return Promise.resolve(new Response('[]', { status: 200 }));
   }));
 });
 

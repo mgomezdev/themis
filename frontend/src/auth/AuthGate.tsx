@@ -17,7 +17,7 @@ function ForbiddenToast({ message, onDismiss }: { message: string; onDismiss: ()
         position: 'fixed',
         bottom: 16,
         right: 16,
-        background: 'var(--error)',
+        background: 'var(--err)',
         color: 'white',
         padding: '12px 16px',
         borderRadius: 4,
@@ -74,9 +74,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       .then(async (r) => {
         if (!alive) return;
         if (!r.ok) throw new Error(String(r.status));
-        const me = await r.json();
+        const me: unknown = await r.json();
+        const role = typeof me === 'object' && me !== null && 'role' in me ? me.role : undefined;
         setUnreachable(false);
-        setState(me?.role ? 'ready' : 'manual');
+        setState(role ? 'ready' : 'manual');
       })
       .catch(() => {
         if (!alive) return;
@@ -116,7 +117,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     const trimmed = manualKey.trim();
     if (!trimmed) return;
-    validateKey(trimmed);
+    void validateKey(trimmed);
   }
 
   async function submitLogin(e: React.FormEvent) {
@@ -189,7 +190,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     <div className="col" style={{
       alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-0)',
     }}>
-      <form onSubmit={submitLogin} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
+      <form onSubmit={e => void submitLogin(e)} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
         <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 600 }}>Sign in</h2>
         <input className="input" type="text" autoComplete="username" value={email}
                onChange={(e) => setEmail(e.target.value)} placeholder="Email or username"
@@ -198,7 +199,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
                onChange={(e) => setPassword(e.target.value)} placeholder="Password"
                style={{ width: '100%', marginBottom: loginError ? 6 : 12 }} />
         {loginError && (
-          <p className="muted small" style={{ color: 'var(--error)', margin: '0 0 12px' }}>{loginError}</p>
+          <p className="muted small" style={{ color: 'var(--err)', margin: '0 0 12px' }}>{loginError}</p>
         )}
         <button type="submit" className="btn primary" disabled={!email.trim() || !password || isLoggingIn}
                 style={{ width: '100%' }}>
@@ -214,13 +215,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </p>
       </form>
       {recovering && (
-        <form onSubmit={submitRecovery} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
+        <form onSubmit={e => void submitRecovery(e)} className="card" style={{ padding: 28, width: 360, maxWidth: '90vw', marginBottom: 16 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600 }}>Reset admin password</h2>
           <p className="muted small" style={{ marginTop: 0, marginBottom: 12, lineHeight: 1.5 }}>
             Works offline: the code goes to the server log, not over the network. Or, on the server:{' '}
             <code style={{ fontSize: 'inherit' }}>docker compose exec themis python -m app.admin reset-password</code>
           </p>
-          <button type="button" className="btn sm" style={{ width: '100%', marginBottom: 8 }} onClick={sendRecoveryCode}>
+          <button type="button" className="btn sm" style={{ width: '100%', marginBottom: 8 }} onClick={() => void sendRecoveryCode()}>
             Write a one-time code to the server log
           </button>
           {recoveryMessage && <p className="muted small" style={{ margin: '0 0 8px', lineHeight: 1.5 }}>{recoveryMessage}</p>}
@@ -230,7 +231,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
                  onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="New admin password"
                  style={{ width: '100%', marginBottom: recoveryError ? 6 : 12 }} />
           {recoveryError && (
-            <p className="muted small" style={{ color: 'var(--error)', margin: '0 0 12px' }}>{recoveryError}</p>
+            <p className="muted small" style={{ color: 'var(--err)', margin: '0 0 12px' }}>{recoveryError}</p>
           )}
           <button type="submit" className="btn primary" disabled={!recoveryCode.trim() || !recoveryPassword}
                   style={{ width: '100%' }}>
@@ -242,7 +243,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <h2 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600 }}>Enter your API key</h2>
         {unreachable ? (
           <>
-            <p className="muted small" style={{ color: 'var(--error)', marginTop: 0, marginBottom: 12, lineHeight: 1.5 }}>
+            <p className="muted small" style={{ color: 'var(--err)', marginTop: 0, marginBottom: 12, lineHeight: 1.5 }}>
               Couldn't reach the Themis server. Check your connection and try again.
             </p>
             <button
@@ -270,7 +271,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           style={{ width: '100%', marginBottom: validationError ? 6 : 12 }}
         />
         {validationError && (
-          <p className="muted small" style={{ color: 'var(--error)', margin: '0 0 12px', lineHeight: 1.5 }}>
+          <p className="muted small" style={{ color: 'var(--err)', margin: '0 0 12px', lineHeight: 1.5 }}>
             {validationError}
           </p>
         )}

@@ -3,12 +3,13 @@ reference each other; nothing in core references them (spec §3.8)."""
 from __future__ import annotations
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 1
 name = "tables"
 
 
-async def up(conn) -> None:
+async def up(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS local_inv_materials (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,7 +52,7 @@ async def up(conn) -> None:
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_local_inv_weight_log_spool ON local_inv_weight_log (spool_id)"))
 
 
-async def down(conn) -> None:
+async def down(conn: AsyncConnection) -> None:
     await conn.execute(text("DROP TABLE IF EXISTS local_inv_weight_log"))
     await conn.execute(text("DROP TABLE IF EXISTS local_inv_spools"))
     await conn.execute(text("DROP TABLE IF EXISTS local_inv_materials"))

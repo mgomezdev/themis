@@ -1,7 +1,7 @@
 """Payload schemas of core events (BIZ-269). Kept apart from the registry so consumers can import them without a cycle."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -17,7 +17,17 @@ class JobStartedPayload(BaseModel):
     """`job.started`: a printer began a job's physical print. `loaded_filaments` is the printer's filament slots at that moment
     (what is loaded where), for observers that need to know what the print used; the event says nothing about inventory."""
     model_config = ConfigDict(extra="forbid")
-    loaded_filaments: list[dict] = []
+    loaded_filaments: list[dict[str, Any]] = []
+
+
+class JobAttemptEndedPayload(BaseModel):
+    """`job.attempt_ended`: a started physical print ended without completing (BIZ-366 v2). `loaded_filaments` = the printer's slots
+    at that moment (a spool loaded mid-print is found there)."""
+    model_config = ConfigDict(extra="forbid")
+    result: Literal["failed", "cancelled", "requeued"]
+    attempt_id: str
+    context: dict[str, Any] = {}                    # the attempt's start context (filament_usage_context) at the moment it ended
+    loaded_filaments: list[dict[str, Any]] = []
 
 
 class JobCompletePayload(BaseModel):
@@ -29,7 +39,7 @@ class JobCompletePayload(BaseModel):
     source: Literal["queue", "manual"]
     actual_seconds: int | None = None
     actual_grams: float | None = None
-    loaded_filaments: list[dict] = []
+    loaded_filaments: list[dict[str, Any]] = []
     inventory: InventoryUse | list[InventoryUse] | None = None
     deduction_notes: list[str] = []
 

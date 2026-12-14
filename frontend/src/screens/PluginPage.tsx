@@ -28,13 +28,13 @@ export function PluginPage() {
   });
   if (tabs.length === 0) return <div className="card" style={{ padding: 24 }}><div className="small muted">{plugin.name} has no pages available.</div></div>;
   const active = tabs.find(t => t.id === tab);
-  if (!active) return <Navigate to={`/plugins/${plugin.id}/${tabs[0].id}`} replace />;
+  if (!active) return <Navigate to={`/plugins/${plugin.id}/${tabs[0]!.id}`} replace />;
 
   const Component = active.renderer === 'component' ? COMPONENT_TABS[active.component ?? ''] : undefined;
   return (
     <div>
       {tabs.length > 1 && (
-        <nav className="settings-tabs" style={{ display: 'flex', gap: 4, marginBottom: 16 }} aria-label={`${plugin.name} tabs`}>
+        <nav className="settings-tabs plugin-tabs-scroll" style={{ display: 'flex', gap: 4, marginBottom: 16 }} aria-label={`${plugin.name} tabs`}>
           {tabs.map(t => (
             <NavLink key={t.id} to={`/plugins/${plugin.id}/${t.id}`} className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>
               {t.label}
@@ -45,10 +45,10 @@ export function PluginPage() {
       {active.renderer === 'default' && <PluginSettingsPage pluginId={plugin.id} />}
       {active.renderer === 'schema' && <SchemaTab pluginId={plugin.id} tabId={active.id} />}
       {!['default', 'schema', 'component'].includes(active.renderer) && (
-        <div role="alert" className="small" style={{ color: 'var(--err)' }}>This tab uses a renderer ({String(active.renderer)}) that this version of Themis does not support.</div>)}
+        <div role="alert" className="small text-err">This tab uses a renderer ({String(active.renderer)}) that this version of Themis does not support.</div>)}
       {active.renderer === 'component' && (Component
         ? <Component />
-        : <div role="alert" className="small" style={{ color: 'var(--err)' }}>This tab needs a component that is not part of this build.</div>)}
+        : <div role="alert" className="small text-err">This tab needs a component that is not part of this build.</div>)}
     </div>
   );
 }

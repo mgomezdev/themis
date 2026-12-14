@@ -13,6 +13,8 @@ from ...auth import require_scope
 from ...database import get_session
 from ...services.inventory import config as inventory_config, provider as inventory_provider
 from .filament_inventory import TRACKS_WEIGHT
+from typing import Any
+from ...models import InventoryConfig
 
 shared_router = APIRouter(tags=["inventory"])
 
@@ -34,20 +36,20 @@ class LowStock(BaseModel):
         return v
 
 
-def low_stock_out(row, provider_id: str | None) -> dict:
+def low_stock_out(row: InventoryConfig | None, provider_id: str | None) -> dict[str, Any]:
     return {"default_g": row.low_stock_default_g if row else None,
             "overrides": inventory_config.overrides_for(row, provider_id) if provider_id else {}}
 
 
 @shared_router.get("/low-stock", summary="Low-inventory alert thresholds of the active provider", response_model=LowStock,
                    dependencies=[Depends(require_scope("inventory:read"))])
-async def get_low_stock(session: AsyncSession = Depends(get_session)):
+async def get_low_stock(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     return low_stock_out(await inventory_config.get_config(session), inventory_provider.provider_id())
 
 
 @shared_router.put("/low-stock", summary="Set the low-inventory alert thresholds of the active provider", response_model=LowStock,
                    dependencies=[Depends(require_scope("inventory:write"))])
-async def put_low_stock(body: LowStock, session: AsyncSession = Depends(get_session)):
+async def put_low_stock(body: LowStock, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
     longer below it."""
     pid = inventory_provider.require(TRACKS_WEIGHT)

@@ -14,13 +14,14 @@ PLUS = "plus"
 
 # Suffix text -> canonical subtype. Anything else is kept (lower-cased) as the subtype text.
 _SUFFIX_ALIASES = {"+": PLUS, "plus": PLUS, "silk": "silk", "cf": "cf", "gf": "gf", "hf": "hf", "carbon fiber": "cf",
-                   "carbon": "cf", "glass fiber": "gf", "glass": "gf", "high flow": "hf", "basic": STANDARD, "standard": STANDARD}
+                   "carbon": "cf", "glass fiber": "gf", "glass": "gf", "high flow": "hf", "matte": "matte", "matt": "matte",
+                   "metal": "metal", "metallic": "metal", "basic": STANDARD, "standard": STANDARD}
 # Base materials: "PC-ABS" is a blend of two of these, so it is one type, not PC with an "abs" subtype.
 _BASE_TYPES = frozenset({"pla", "petg", "pet", "abs", "asa", "pc", "pa", "tpu", "hips", "pp", "pva", "pps", "pei", "pctg"})
 _SPLIT = re.compile(r"[\s_/-]+")
 
 
-def clean(value) -> str | None:
+def clean(value: object) -> str | None:
     """A trimmed string, or None when blank / not text."""
     if value is None:
         return None
@@ -28,19 +29,19 @@ def clean(value) -> str | None:
     return text or None
 
 
-def norm_name(value) -> str | None:
+def norm_name(value: object) -> str | None:
     """Case-insensitive comparison key for manufacturer / type / subtype (None when blank)."""
     text = clean(value)
     return text.casefold() if text else None
 
 
-def norm_color(value) -> str | None:
+def norm_color(value: object) -> str | None:
     """`#` and case ignored, otherwise exact (also the key for non-hex colour text until BIZ-311: identical text only)."""
     text = clean(value)
     return text.lstrip("#").strip().casefold() or None if text else None
 
 
-def split_type(raw) -> tuple[str | None, str | None]:
+def split_type(raw: object) -> tuple[str | None, str | None]:
     """Split a combined material string into (base type, subtype). Blank -> (None, None); plain -> (type, "standard");
     "PLA+" -> ("PLA", "plus"); "PLA-CF"/"PLA CF" -> ("PLA", "cf"); "PLA Silk" -> ("PLA", "silk"); unknown suffix kept as text;
     a blend of two base materials ("PC-ABS") stays whole as the type with subtype "standard"."""
@@ -61,13 +62,18 @@ def split_type(raw) -> tuple[str | None, str | None]:
     return base, _SUFFIX_ALIASES.get(suffix.casefold(), suffix.casefold())
 
 
-def canon_subtype(raw, default: str | None = STANDARD) -> str | None:
+def canon_subtype(raw: object, default: str | None = STANDARD) -> str | None:
     """A reported variant text as a subtype ("Basic" -> standard, "Silk" -> silk, "+" -> plus; unknown text kept lower-cased).
     Blank gives `default`."""
     text = clean(raw)
     if not text:
         return default
     return _SUFFIX_ALIASES.get(text.casefold(), text.casefold())
+
+
+def subtype_key(value: object) -> str | None:
+    """Comparison key for a subtype: aliases folded ("metallic" stored before it was an alias == "metal"), else case-insensitive."""
+    return canon_subtype(value, default=None)
 
 
 @dataclass(frozen=True)
@@ -78,7 +84,7 @@ class FilamentTuple:
     color: str | None = None
 
     @classmethod
-    def of(cls, manufacturer=None, type=None, subtype=None, color=None) -> "FilamentTuple":
+    def of(cls, manufacturer: str | None = None, type: str | None = None, subtype: str | None = None, color: str | None = None) -> "FilamentTuple":
         return cls(clean(manufacturer), clean(type), clean(subtype), clean(color))
 
     def is_undefined(self) -> bool:
@@ -93,7 +99,7 @@ def validate_ask(t: FilamentTuple) -> str | None:
     return None
 
 
-def ask_from_legacy(filament_type, filament_color) -> FilamentTuple:
+def ask_from_legacy(filament_type: str | None, filament_color: str | None) -> FilamentTuple:
     """A pre-tuple ask (single type string + colour; blank or "any" = no constraint) as a tuple (migration rules)."""
     ftype, fcolor = clean(filament_type), clean(filament_color)
     if ftype and ftype.casefold() == ANY:
@@ -126,7 +132,7 @@ def mismatches(ask: FilamentTuple, slot: FilamentTuple) -> list[str]:
         out.append("manufacturer")                      # an unknown slot manufacturer fails a manufacturer ask
     if ask.type and norm_name(ask.type) != norm_name(slot.type):
         out.append("type")
-    if ask.subtype and norm_name(ask.subtype) != ANY and norm_name(ask.subtype) != norm_name(slot.subtype):
+    if ask.subtype and norm_name(ask.subtype) != ANY and subtype_key(ask.subtype) != subtype_key(slot.subtype):
         out.append("subtype")
     if ask.color and norm_color(ask.color) != norm_color(slot.color):
         out.append("color")
@@ -140,7 +146,7 @@ def satisfies(ask: FilamentTuple, slot: FilamentTuple) -> bool:
 def conflicts(slot: FilamentTuple, spool: FilamentTuple) -> bool:
     """A slot is in conflict with its bound spool's material when they differ in any part known on both sides."""
     for a, b, norm in ((slot.manufacturer, spool.manufacturer, norm_name), (slot.type, spool.type, norm_name),
-                       (slot.subtype, spool.subtype, norm_name), (slot.color, spool.color, norm_color)):
+                       (slot.subtype, spool.subtype, subtype_key), (slot.color, spool.color, norm_color)):
         if a and b and norm(a) != norm(b):
             return True
     return False
@@ -148,5 +154,5 @@ def conflicts(slot: FilamentTuple, spool: FilamentTuple) -> bool:
 
 def describe(t: FilamentTuple) -> str:
     """Human text for reasons: "Acme PLA silk #FF0000"; undefined parts are left out."""
-    parts = [t.manufacturer, t.type, t.subtype, f"#{norm_color(t.color).upper()}" if t.color and norm_color(t.color) and re.fullmatch(r"[0-9a-fA-F]{3,8}", norm_color(t.color) or "") else t.color]
+    parts = [t.manufacturer, t.type, t.subtype, f"#{color.upper()}" if t.color and (color := norm_color(t.color)) and re.fullmatch(r"[0-9a-fA-F]{3,8}", color) else t.color]
     return " ".join(p for p in parts if p) or "any filament"

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json as _json
-from typing import Optional
+from typing import Optional, Any
 
 import httpx
 
@@ -11,7 +11,7 @@ def _headers(api_key: Optional[str]) -> dict:
     return {"X-API-Key": api_key} if api_key else {}
 
 
-async def _get(url: str, api_key: Optional[str], path: str, timeout: float):
+async def _get(url: str, api_key: Optional[str], path: str, timeout: float) -> Any:
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.get(f"{url.rstrip('/')}{path}", headers=_headers(api_key))
         resp.raise_for_status()

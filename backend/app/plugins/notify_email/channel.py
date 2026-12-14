@@ -26,7 +26,7 @@ def _send_sync(host: str, port: int, username: str | None, password: str | None,
     smtp.quit()
 
 
-class EmailChannel(FilteredChannel):
+class EmailChannel(FilteredChannel[EmailSettings]):
     def __init__(self, settings: EmailSettings) -> None:
         self.settings = settings
         self.secrets = (settings.password or "",)

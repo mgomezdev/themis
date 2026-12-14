@@ -74,7 +74,7 @@ class ArtifactWriter:
     """Handle yielded by `ArtifactStore.writer`. `write()` streams; the artifact appears atomically at context exit
     (and `info` is then set), or not at all if the block raised."""
 
-    def __init__(self, sink: BinaryIO, expected_sha256: str | None):
+    def __init__(self, sink: BinaryIO, expected_sha256: str | None) -> None:
         self._sink = sink
         self._hash = hashlib.sha256()
         self._size = 0
@@ -185,7 +185,7 @@ class LocalDiskArtifactStore(ArtifactStore):
     """Artifacts as plain files under `root`; key `a/b/c.3mf` is `root/a/b/c.3mf`. Same names, same layout, same
     umask-governed permissions as the code it will eventually replace, so an existing library is a valid store as-is."""
 
-    def __init__(self, root: Path | str, *, prune_empty: bool = True):
+    def __init__(self, root: Path | str, *, prune_empty: bool = True) -> None:
         """`prune_empty=False` keeps a folder when its last artifact leaves (the library: folders are user-visible
         objects created by `POST /files/folders`). Default True matches the flat-namespace contract (filecache)."""
         self.root = Path(root)

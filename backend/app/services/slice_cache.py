@@ -18,12 +18,13 @@ import hashlib
 import json
 import logging
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from .providers.slicing import SlicingProvider, slicing_provider_name
-from .slicer_service import SliceRequest, _export_3mf_name
+from .providers.slicing import SlicingProvider, default_provider_id, provider_cache_salt
+from .slicer_service import SliceRequest
+from ..models import Printer, SlicedVersion
 
 logger = logging.getLogger("app.services.slice_cache")
 
@@ -53,9 +54,6 @@ def sha256_of(value: Any) -> str:
     return hashlib.sha256(canonical_json(value).encode()).hexdigest()
 
 
-DEFAULT_PROVIDER = "laminus"      # the bundled slicing provider; only the dataclass default (a key always carries its provider)
-
-
 @dataclass(frozen=True)
 class CacheKeyInputs:
     """Everything that changes a slice's output. Build it with `key_inputs` from the exact `SliceRequest` the queue
@@ -73,25 +71,57 @@ class CacheKeyInputs:
     # provider never serves another's slice). Always part of the hash (BIZ-291): the default is no longer omitted, so a key never
     # depends on which provider happens to be the default. The engine version is deliberately NOT in the key (it is `slicer_version`
     # staleness): a key must be computable with the engine down (BIZ-201) and a stale version must stay reusable by policy.
-    provider: str = DEFAULT_PROVIDER
+    provider: str
+    # The printer's own overrides (SliceRequest.printer_overrides): hashed only when set, so keys of printers without any are
+    # unchanged. The project file's own preset changes need no field: they are a function of `source_content_hash`.
+    printer_overrides: dict = field(default_factory=dict)
+    nozzle_sizes_mm: tuple[float, ...] = ()
+    # The provider's own output-changing settings (`slicing.provider_cache_salt`, e.g. Laminus' setting translations, BIZ-385):
+    # hashed only when set, so keys under the shipped settings are unchanged.
+    provider_salt: str = ""
+    # A printer's pinned engine release (BIZ-416): a pinned slice is a different output from the default engine's, so it
+    # keys separately. Hashed only when set, so unpinned keys are unchanged. Known offline (it's a setting, not a probe).
+    slicer_version_pin: str = ""
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["filament_presets"] = list(self.filament_presets)
+        d["nozzle_sizes_mm"] = list(self.nozzle_sizes_mm)
+        if not d["nozzle_sizes_mm"]:
+            del d["nozzle_sizes_mm"]
+        if not d["printer_overrides"]:
+            del d["printer_overrides"]
+        if not d["provider_salt"]:
+            del d["provider_salt"]
+        if not d["slicer_version_pin"]:
+            del d["slicer_version_pin"]
         return d
 
 
+def nozzle_compatibility_reason(version: SlicedVersion, printer: Printer) -> str | None:
+    """Saved toolpaths require the same ordered physical nozzle-size vector."""
+    saved = version.nozzle_sizes_mm
+    if not saved:
+        return "Saved slice has unknown nozzle sizes; slice the source model again"
+    current = [tool['nozzle_mm'] for tool in (printer.topology or {}).get('tools', [])]
+    if not current:
+        return f"{printer.name} nozzle sizes are unavailable; refresh topology first"
+    if list(saved) != current:
+        return f"Saved slice nozzle sizes {saved} do not match {printer.name}: {current}; slice the source model again"
+    return None
+
+
 def key_inputs(
-    req: SliceRequest, source_content_hash: str | None, tool_index: int | None, filament_map: list | None,
+    req: SliceRequest, source_content_hash: str | None, tool_index: int | None, filament_map: list[dict[str, Any]] | None,
     provider: str | None = None,
 ) -> CacheKeyInputs | None:
-    """`tool_index`/`filament_map` aren't on the request (they reach the slicer as a 3MF remap via `prepare_hook`) but
+    """`tool_index`/`filament_map` are passed separately (the request carries them only when the printer needs a slice-side remap) but
     they change the output, so they're part of the key. `filament_map` must be the RESOLVED map (slot indices, after
     `queue_engine._resolve_filament_map`) — exactly what the remap used — or save and lookup drift apart.
 
-    Returns None (uncacheable) when the source has no content hash: without it two different models with the same
-    settings would share a key and one would print the other's gcode."""
-    if not source_content_hash:
+    A cache key requires both a source content hash and the selected provider's stable plugin ID."""
+    provider_id = provider or req.provider_id or default_provider_id()
+    if not source_content_hash or not provider_id:
         return None
     return CacheKeyInputs(
         source_content_hash=source_content_hash,
@@ -102,8 +132,13 @@ def key_inputs(
         extra_config=dict(req.extra_config or {}),
         tool_index=tool_index,
         filament_map=list(filament_map) if filament_map else None,
-        artifact_kind="gcode_3mf" if _export_3mf_name(req.export_args) is not None else "gcode",
-        provider=provider or req.provider_id or slicing_provider_name(),
+        artifact_kind=req.output_kind.value,
+        provider=provider_id,
+        printer_overrides=dict(getattr(req, "printer_overrides", None) or {}),
+        nozzle_sizes_mm=tuple(req.nozzle_sizes_mm),
+        provider_salt=provider_cache_salt(provider_id),
+        # The raw release name: "2.3.1-beta" and "2.3.1" are different installs, so they never share a key.
+        slicer_version_pin=(getattr(req, "slicer_version", None) or "").strip(),
     )
 
 
@@ -111,7 +146,7 @@ def cache_key(inputs: CacheKeyInputs) -> str:
     return sha256_of(inputs.as_dict())
 
 
-def key_fields(inputs: CacheKeyInputs) -> dict:
+def key_fields(inputs: CacheKeyInputs) -> dict[str, Any]:
     """The key inputs as log/info fields (bulky ones hashed), so a miss can be explained by diffing two lines."""
     return {
         "source_content_hash": inputs.source_content_hash,
@@ -120,10 +155,12 @@ def key_fields(inputs: CacheKeyInputs) -> dict:
         "process_preset": inputs.process_preset,
         "filament_presets": list(inputs.filament_presets),
         "extra_config_hash": sha256_of(inputs.extra_config),
+        "printer_overrides_hash": sha256_of(inputs.printer_overrides) if inputs.printer_overrides else None,
         "filament_map_hash": sha256_of(inputs.filament_map) if inputs.filament_map else None,
         "tool_index": inputs.tool_index,
         "artifact_kind": inputs.artifact_kind,
         "provider": inputs.provider,
+        **({"slicer_version_pin": inputs.slicer_version_pin} if inputs.slicer_version_pin else {}),
     }
 
 
@@ -139,11 +176,15 @@ class SlicerFingerprint:
 
 def current_fingerprint(
     machine_preset: str, process_preset: str, filament_presets: list[str], provider: "SlicingProvider | None",
+    pinned_version: str | None = None,
 ) -> SlicerFingerprint:
     """Blocking (HTTP to the slicing provider) — call via asyncio.to_thread. Never raises: an unreachable provider or
-    an unresolvable preset yields None parts, which `staleness` treats as unknown."""
+    an unresolvable preset yields None parts, which `staleness` treats as unknown.
+
+    `pinned_version` (a printer's pin, BIZ-416) is the engine that slices for it, so it IS the current version: an upgrade
+    of the provider's default never makes a pinned slice stale."""
     if provider is None:
-        return SlicerFingerprint(None, None)
+        return SlicerFingerprint(None, normalize_version(pinned_version))
     from .slicer_service import resolve_preset_uuids
     preset_hash: str | None = None
     version: str | None = None
@@ -153,6 +194,8 @@ def current_fingerprint(
         preset_hash = sha256_of(provider.merged_config(machine_uuid, process_uuid, filament_uuids, timeout=10))
     except Exception as exc:   # SliceError (unresolvable preset), SlicingProviderError, transport errors
         logger.debug("slice_cache could not fingerprint presets: %s", exc)
+    if pinned_version:
+        return SlicerFingerprint(preset_hash, normalize_version(pinned_version))
     try:
         health = provider.health(timeout=10)
         version = health.get("orca_version") or health.get("orcaslicer_version") or None
@@ -177,17 +220,19 @@ _fingerprints: dict[tuple, tuple[float, SlicerFingerprint]] = {}
 
 def cached_fingerprint(
     machine_preset: str, process_preset: str, filament_presets: list[str], provider: "SlicingProvider | None",
+    *, provider_id: str, pinned_version: str | None = None,
 ) -> SlicerFingerprint:
     """`current_fingerprint`, memoised for a minute per preset set — listing a model's versions or a burst of claims
     shouldn't each pay the sidecar round-trips. Blocking; call via asyncio.to_thread."""
     import time
-    key = (machine_preset, process_preset, tuple(filament_presets), provider.identity if provider else None)
+    key = (provider_id, machine_preset, process_preset, tuple(filament_presets), provider.identity if provider else None,
+           pinned_version or None)
     hit = _fingerprints.get(key)
     now = time.monotonic()
     if hit and now - hit[0] < (_FINGERPRINT_TTL if (hit[1].preset_content_hash or hit[1].slicer_version)
                                else _UNKNOWN_TTL):
         return hit[1]
-    fp = current_fingerprint(machine_preset, process_preset, filament_presets, provider)
+    fp = current_fingerprint(machine_preset, process_preset, filament_presets, provider, pinned_version)
     _fingerprints[key] = (now, fp)   # "unknown" too, briefly: a hung sidecar shouldn't stall every request
     return fp
 
@@ -247,10 +292,10 @@ def decision_info(
     decision: str, *, reason: str | None = None, cache_key: str | None, inputs: CacheKeyInputs | None = None,
     version: Any = None, cached_file_hash: str | None = None, current: SlicerFingerprint | None = None,
     stale: bool | None = None, stale_reasons: list[str] | None = None, policy: str | None = None,
-    previous: dict | None = None, gate: str | None = None,
-) -> dict:
+    previous: dict[str, Any] | None = None, gate: str | None = None,
+) -> dict[str, Any]:
     """The `jobs.slice_cache_info` record for a dispatch decision (`hit` | `miss`). Keeps a prior `save` outcome."""
-    info: dict = {
+    info: dict[str, Any] = {
         "decision": decision,
         "reason": reason,
         "at": now_iso(),
