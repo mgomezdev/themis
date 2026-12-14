@@ -38,6 +38,7 @@ from .printers import _get_or_404, router
 
 _LIST_TIMEOUT_S = 45            # SDCP history is one round trip per 20 prints; a large history takes a while
 _THUMB_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+_DELETE_TIMEOUT_S = 120         # a delete may take several printer calls (Moonraker: video, listing, previews)
 _OPEN_TIMEOUT_S = 30            # until the printer starts answering; the stream itself is not time-limited
 _RANGE = re.compile(r"^bytes=(\d+-\d*|-0*[1-9]\d*)$")        # a single range; anything else is ignored and the whole file served
 
@@ -184,7 +185,7 @@ def _respond(stream: RecordingStream, disposition: str | None, cache: str, media
     if stream.content_length is not None:
         headers["Content-Length"] = str(stream.content_length)
     if stream.status_code == 206:
-        headers["Content-Range"] = stream.content_range or ""
+        headers["Content-Range"] = stream.content_range or ""   # never empty: a 206 without it was refused above
     if stream.accept_ranges:
         headers["Accept-Ranges"] = "bytes"
     if disposition:
@@ -267,7 +268,7 @@ async def delete_recording(
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "recording_delete", "deleting recordings")
     try:
-        ok = await asyncio.wait_for(asyncio.to_thread(client.delete_recording, recording_id), _OPEN_TIMEOUT_S)
+        ok = await asyncio.wait_for(asyncio.to_thread(client.delete_recording, recording_id), _DELETE_TIMEOUT_S)
     except ValueError as e:
         raise HTTPException(422, str(e))
     except RecordingUnavailable as e:

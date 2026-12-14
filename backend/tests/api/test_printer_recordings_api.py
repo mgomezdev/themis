@@ -3,6 +3,7 @@ The clients are stand-ins that implement the contract; the real plugin code runs
 tests/services/test_printer_recording_clients.py."""
 import time
 
+import pytest
 import pytest_asyncio
 
 from app.plugins._protocols.http_media import stream_bytes
@@ -228,6 +229,29 @@ async def test_a_stream_that_opens_after_the_timeout_is_closed(client, pid, monk
     resp = await client.get(f"/api/v1/printers/{pid}/recordings/content", params={"recording_id": RID})
     assert resp.status_code == 502
     await wait_until(lambda: fake.closed == 1)                           # the late stream was released, not leaked
+
+
+async def test_a_stream_whose_request_is_cancelled_while_opening_is_closed(pid):
+    import asyncio
+
+    import app.api.routes.printer_recordings as mod
+    fake = FakeClient(recordings=True)
+    inner = fake.open_recording
+    task = asyncio.ensure_future(mod._open(fake, lambda: time.sleep(0.2) or inner(RID, None)))   # type: ignore[arg-type]
+    await asyncio.sleep(0.05)
+    task.cancel()                                                        # the browser left before the printer answered
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await wait_until(lambda: fake.closed == 1)
+
+
+async def test_a_delete_the_printer_never_finishes_is_a_502(client, pid, monkeypatch):
+    import app.api.routes.printer_recordings as mod
+    fake = printer_manager._clients[pid] = FakeClient(recordings=True, recording_delete=True)
+    fake.delete_recording = lambda rid: time.sleep(0.3) or True
+    monkeypatch.setattr(mod, "_DELETE_TIMEOUT_S", 0.05)
+    resp = await client.delete(f"/api/v1/printers/{pid}/recordings", params={"recording_id": RID})
+    assert resp.status_code == 502 and "in time" in resp.json()["detail"]
 
 
 async def test_a_206_without_content_range_is_refused(client, pid):

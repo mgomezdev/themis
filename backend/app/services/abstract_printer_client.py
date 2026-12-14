@@ -167,7 +167,7 @@ class PrinterRecording:
 class RecordingStream:
     """An open recording (or its thumbnail): what core proxies to the browser chunk by chunk. `chunks` is a blocking
     iterator (core iterates it off the event loop) and `close` releases the upstream connection — always called, also when
-    the browser goes away mid-stream. With a byte range honoured, `status_code` is 206 and `content_range` is set; a printer
+    the browser goes away mid-stream, and possibly more than once, so it must be idempotent. With a byte range honoured, `status_code` is 206 and `content_range` is set; a printer
     that ignores ranges answers 200 with the whole file, which is still correct HTTP."""
     chunks: Iterator[bytes]
     close: Callable[[], None]

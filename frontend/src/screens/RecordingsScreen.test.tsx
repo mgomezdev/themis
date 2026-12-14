@@ -217,4 +217,17 @@ describe('recording helpers', () => {
     await waitFor(() => expect(screen.getAllByTestId('rec-card').length).toBe(2));   // Atlas's two, not an empty page
     expect(screen.queryByText(/No recordings match/)).toBeNull();
   });
+
+  it('keeps Tab inside the player', async () => {
+    stubFetch({ [ALL]: { printers: [ATLAS, BOLT] } });
+    render(<RecordingsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Play Cube.mp4' }));
+    const dialog = screen.getByRole('dialog');
+    const download = within(dialog).getByRole('link', { name: /^Download$/ });
+    download.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }));   // wrapped to the first
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(download);                                                // and back to the last
+  });
 });

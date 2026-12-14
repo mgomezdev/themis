@@ -13,11 +13,11 @@ from __future__ import annotations
 from ....enums import PrinterState
 from ..gcode_controls import GcodeControls
 
-import os
 import asyncio
 import itertools
 import json
 import logging
+import os
 import threading
 from dataclasses import dataclass, field
 from typing import Callable, ClassVar, Any
