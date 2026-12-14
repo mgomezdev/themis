@@ -141,11 +141,14 @@ async def _items_by_project(session: AsyncSession, projects: list[Project]) -> d
     return out
 
 
+CUSTOMER_JOBS_LIMIT = 200      # the detail page shows the most recent jobs; older ones stay on the job history page
+
+
 async def _customer_jobs(session: AsyncSession, customer_id: CustomerId) -> list[dict]:
-    """Every job of the customer, newest first: `jobs.customer_id` covers project jobs (kept in step with the project) and standalone
+    """The customer's most recent jobs (up to CUSTOMER_JOBS_LIMIT), newest first: `jobs.customer_id` covers project jobs (kept in step with the project) and standalone
     jobs staff linked to the customer."""
     jobs = (await session.execute(
-        select(Job).where(Job.customer_id == customer_id).order_by(Job.created_at.desc(), Job.id.desc())
+        select(Job).where(Job.customer_id == customer_id).order_by(Job.created_at.desc(), Job.id.desc()).limit(CUSTOMER_JOBS_LIMIT)
     )).scalars().all()
     file_names = {i: n for i, n in (await session.execute(
         select(UploadedFile.id, UploadedFile.original_filename).where(UploadedFile.id.in_({j.uploaded_file_id for j in jobs}))
@@ -250,7 +253,7 @@ def _financials(projects: list[Project], jobs_by_project: dict[ProjectId, list[J
             dependencies=[Depends(require_scope("customers:read"))])
 async def list_customers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Customers with per-customer project counts and outstanding balance."""
-    rows = (await session.execute(select(Customer).order_by(Customer.name))).scalars().all()
+    rows = (await session.execute(select(Customer).order_by(func.coalesce(func.nullif(Customer.name, ''), Customer.company), Customer.id))).scalars().all()
     projects, jobs_by_project = await _customer_projects(session, [c.id for c in rows])
     items = await _items_by_project(session, projects)
     by_customer: dict[int, list[dict]] = defaultdict(list)

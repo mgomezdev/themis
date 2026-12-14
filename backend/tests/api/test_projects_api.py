@@ -723,3 +723,20 @@ def test_parse_plate_nums_uses_the_core_reader(tmp_path):
     bad = tmp_path / "bad.3mf"
     bad.write_bytes(b"nope")
     assert _parse_plate_nums(bad) == []
+
+
+async def test_generated_jobs_take_the_projects_customer(client, tmp_path):
+    """BIZ-423 §4: a job generated from a project is the project's customer's job."""
+    project_id, _ = await _setup_project_with_stl(client, tmp_path)
+    acme = (await client.post("/api/v1/customers", json={"name": "Acme", "phone": "1"})).json()["id"]
+    assert (await client.patch(f"/api/v1/projects/{project_id}", json={"customer_id": acme})).status_code == 200
+    with (
+        patch("app.config.get_library_dir", return_value=tmp_path / "library"),
+        patch("app.config.get_filecache_dir", return_value=tmp_path / "filecache"),
+        patch("app.api.routes.projects.get_project_constructor") as mock_get,
+    ):
+        mock_get.return_value = fake_packer(_make_3mf_bytes(plate_count=1))
+        resp = await client.post(f"/api/v1/projects/{project_id}/generate", json={"eligible_printer_ids": []})
+    assert resp.status_code == 200, resp.text
+    (job,) = resp.json()["jobs"]
+    assert (await client.get(f"/api/v1/jobs/{job['id']}")).json()["customer_id"] == acme

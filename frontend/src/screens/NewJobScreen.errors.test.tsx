@@ -142,6 +142,32 @@ describe('NewJobScreen - linking a project', () => {
   });
 });
 
+describe('NewJobScreen - customer of a standalone job (BIZ-423)', () => {
+  const CUSTOMERS = [{ id: 5, name: '', company: 'Vela Robotics', email: null, phone: '1', enabled: true, created_at: '',
+                       notes: null, has_password: false, project_count: 0, active_project_count: 0, outstanding: 0, last_project_at: null }];
+
+  it('sends the chosen customer with a job that has no project', async () => {
+    const api = open([plate(1)], { 'GET /api/v1/customers': CUSTOMERS });
+    await upload();
+    await configureActivePlate();
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Customer' }), '5');
+    await userEvent.click(addButton());
+    await screen.findByText(/1 job added to queue/);
+    expect(jobPosts(api)[0]!.body).toMatchObject({ project_id: null, customer_id: 5 });
+  });
+
+  it('offers no customer once a project is linked: the project decides', async () => {
+    const api = open([plate(1)], { 'GET /api/v1/customers': CUSTOMERS, 'GET /api/v1/projects': [project(7, 'Gate hinges')] },
+                     '/queue/new?project=7');
+    await upload();
+    await configureActivePlate();
+    expect(screen.queryByRole('combobox', { name: 'Customer' })).toBeNull();
+    await userEvent.click(addButton());
+    await screen.findByText(/1 job added to queue/);
+    expect(jobPosts(api)[0]!.body).not.toHaveProperty('customer_id');
+  });
+});
+
 describe('NewJobScreen - creating the job', () => {
   it('sends the plate, printer and profile, reports success, and offers the queue', async () => {
     const api = open();

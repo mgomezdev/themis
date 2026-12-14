@@ -8,14 +8,16 @@ from typing import Any, Iterable
 
 
 def item_progress(items: Iterable[Any]) -> dict:
-    """`items`: anything with `quantity`, `quantity_completed`, `quantity_failed`, `quantity_held` (a `ProjectItem` row)."""
+    """`items`: `ProjectItem` rows, or their dicts, with `quantity`, `quantity_completed`, `quantity_failed`, `quantity_held`."""
     total = complete = failed = held = 0
     for it in items:
-        qty = max(it.quantity or 0, 0)
+        def get(key: str, it: Any = it) -> int:
+            return max(int((it.get(key) if isinstance(it, dict) else getattr(it, key, 0)) or 0), 0)
+        qty = get("quantity")
         total += qty
-        complete += min(max(it.quantity_completed or 0, 0), qty)   # extra completions never push past 100 %
-        failed += max(it.quantity_failed or 0, 0)
-        held += max(it.quantity_held or 0, 0)
+        complete += min(get("quantity_completed"), qty)   # extra completions never push past 100 %
+        failed += get("quantity_failed")
+        held += get("quantity_held")
     return {
         "items_total": total,
         "items_complete": complete,

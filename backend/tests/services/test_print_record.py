@@ -124,3 +124,26 @@ def test_slicer_identity_names_the_engine_and_its_version():
     assert slice_cache.slicer_identity(_Provider(RuntimeError("down")), "laminus") == {"provider": "laminus", "name": None, "version": None}
     pinned = slice_cache.slicer_identity(_Provider({"orcaslicer_version": "OrcaSlicer 2.4.0"}), "laminus", "2.2.0")
     assert pinned["version"] == "2.2.0" and pinned["name"] == "OrcaSlicer"
+
+
+async def test_a_retry_replaces_the_record_with_the_new_attempts(session_factory):
+    """A job that is sent again (a retry) gets the record of what it printed this time, not the first attempt's."""
+    from unittest.mock import MagicMock
+    from app.enums import JobStatus
+    from app.services.queue_engine import QueueEngine
+    from app.services.slicer_service import SlicerService
+    from tests.services.test_queue_engine import _make_mock_printer_manager
+    printer_id, job_id, _, first = await _start(session_factory)
+    async with session_factory() as s:
+        job = await s.get(Job, job_id)
+        job.status = JobStatus.UPLOADING
+        (await s.get(UploadedFile, job.uploaded_file_id)).original_filename = "widget-v2.3mf"
+        await s.commit()
+    engine = QueueEngine(session_factory, _make_mock_printer_manager([printer_id]), MagicMock(spec=SlicerService))
+    assert await engine.mark_printing(job_id, printer_id, origin="core")
+    await settle_events(session_factory)
+    async with session_factory() as s:
+        second = (await s.get(Job, job_id)).print_record
+    assert second["attempt_id"] != first["attempt_id"]
+    assert second["model_file"]["name"] == "widget-v2.3mf"
+    assert second["filaments"][0]["spool"]["status"] == "recorded"

@@ -698,3 +698,15 @@ async def test_a_long_job_in_a_priority_timeblock_is_claimed_before_an_earlier_p
     async with session_factory() as s:
         claimed = (await s.get(Job, job)).assigned_printer_id == a
     assert (claimed, len(packer.next_calls) > 0) == ((True, False) if block_active else (False, True))
+
+
+async def test_a_pool_plate_is_the_projects_customers_job(client, upload_3mf, create_printer, session_factory, tmp_path):
+    """BIZ-423 §4: a plate packed from a pool takes the project's customer."""
+    printer = await create_printer(name="Pool", bed_x_mm=256.0, bed_y_mm=256.0)
+    packer = PoolPacker()
+    pid, gid, _ = await _pool_project(client, upload_3mf, [printer], tmp_path, packer, qty=2)
+    acme = (await client.post("/api/v1/customers", json={"name": "Acme", "phone": "1"})).json()["id"]
+    assert (await client.patch(f"/api/v1/projects/{pid}", json={"customer_id": acme})).status_code == 200
+    await _claim(session_factory, _engine(session_factory, [printer]), printer, tmp_path, packer)
+    (job,) = await _pool_jobs(session_factory, gid)
+    assert job.customer_id == acme

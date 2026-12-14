@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { Empty } from '../components/ui';
 import { ItemProgress } from '../components/ItemProgress';
+import { progressCounts } from '../lib/progress';
 import { HeldPartsCard } from '../components/HeldPartsCard';
 import { useProjects, deleteProject, generateProject, type Project } from '../api/projects';
 import { fmtDate as formatDate } from '../data/helpers';
@@ -24,8 +25,8 @@ function customerLabel(p: Project): string {
 function projectFilter(p: Project, f: Filter): boolean {
   switch (f) {
     case 'pending':   return p.jobs_total === 0;
-    case 'active':    return p.jobs_total > 0 && p.jobs_complete < p.jobs_total;
-    case 'completed': return p.jobs_total > 0 && p.jobs_complete === p.jobs_total;
+    case 'active':    { const c = progressCounts(p); return p.jobs_total > 0 && c.done < c.total; }
+    case 'completed': { const c = progressCounts(p); return p.jobs_total > 0 && c.total > 0 && c.done === c.total; }
     default:          return true;
   }
 }
@@ -117,7 +118,7 @@ function ProjectCard({
         </div>
       )}
 
-      {project.items_total > 0 && <ItemProgress p={project} />}
+      {(project.items_total > 0 || project.jobs_total > 0) && <ItemProgress p={project} />}
 
       {error && <div style={{ fontSize: 11, color: 'var(--err)' }}>{error}</div>}
 

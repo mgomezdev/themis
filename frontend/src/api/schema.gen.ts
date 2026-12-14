@@ -10970,7 +10970,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
         };
         /**
          * SessionOut

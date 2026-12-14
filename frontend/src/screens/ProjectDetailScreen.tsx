@@ -20,7 +20,7 @@ import { PaymentsCard } from '../components/PaymentsCard';
 import { LinkJobsModal } from '../components/LinkJobsModal';
 import { CostsCard } from '../components/CostsCard';
 import { FileDropZone } from '../components/FileDropZone';
-import { listCustomers, promoteProject, NEXT_STAGE, type Customer } from '../api/customers';
+import { customerName, listCustomers, promoteProject, NEXT_STAGE, type Customer } from '../api/customers';
 import type { LibraryFile } from '../data/types';
 import { asCustomerId, asProjectId } from '../api/ids';
 
@@ -285,7 +285,7 @@ export function ProjectDetailScreen() {
                     {project.customer_id != null && !customers?.some(c => c.id === project.customer_id) && (
                       <option value={project.customer_id}>{project.customer_name ?? `Customer #${project.customer_id}`}</option>
                     )}
-                    {customers?.map(c => <option key={c.id} value={c.id}>{c.name} ({c.email})</option>)}
+                    {customers?.map(c => <option key={c.id} value={c.id}>{customerName(c)}{c.email ? ` (${c.email})` : ''}</option>)}
                   </select>
                 </label>
                 {project.source_layout_id != null && (

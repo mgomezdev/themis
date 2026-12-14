@@ -50,8 +50,8 @@ export function PrintRecordCard({ record }: { record: PrintRecord }) {
         <div style={{ marginTop: 14 }}>
           <div className="tiny muted" style={{ marginBottom: 6 }}>Filaments</div>
           <div className="col gap-2">
-            {record.filaments.map(f => (
-              <div key={f.slot} className="small" data-testid="print-record-filament">
+            {record.filaments.map((f, i) => (
+              <div key={`${f.model_filament ?? 'x'}-${f.slot}-${i}`} className="small" data-testid="print-record-filament">
                 <span className="num">Slot {f.slot + 1}</span>
                 {' · '}
                 {[f.reported.type, f.reported.color].filter(Boolean).join(' ') || 'Unknown filament'}

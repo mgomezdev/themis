@@ -61,6 +61,16 @@ async def test_linking_a_job_to_a_project_sets_its_customer(client, upload_3mf, 
     assert r.json()["customer_id"] == acme
 
 
+async def test_linking_unlinked_projects_to_a_customer_moves_their_jobs(client, upload_3mf, create_printer):
+    proj = (await client.post("/api/v1/projects", json={"name": "P", "customer": "Acme", "stage": "planning"})).json()
+    job = (await _job(client, upload_3mf, create_printer, project_id=proj["id"])).json()
+    assert job["customer_id"] is None
+    acme = await _customer(client, "Acme")
+    r = await client.post("/api/v1/customers/link-projects", json={"links": [{"project_id": proj["id"], "customer_id": acme}]})
+    assert r.status_code == 200, r.text
+    assert (await client.get(f"/api/v1/jobs/{job['id']}")).json()["customer_id"] == acme
+
+
 async def test_customer_page_lists_current_and_past_jobs_and_delete_unlinks_them(client, upload_3mf, create_printer,
                                                                                 session_factory):
     from app.models import Job

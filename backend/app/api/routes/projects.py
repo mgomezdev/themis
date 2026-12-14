@@ -376,7 +376,6 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         select(Job).where(Job.project_id == project.id)
     )).scalars().all()
     progress = _project_progress(job_rows)
-    item_rows = (await session.execute(select(ProjectItem).where(ProjectItem.project_id == project.id))).scalars().all()
     customer = await session.get(Customer, project.customer_id) if project.customer_id else None
 
     return {
@@ -409,7 +408,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "costs": costs if costs is not None else
                  (await job_costs.costs_by_project(session, [project.id], {project.id: list(job_rows)}))[project.id],
         **progress,
-        **project_progress.item_progress(item_rows),
+        **project_progress.item_progress(items),
     }
 
 

@@ -22,7 +22,8 @@ const ACTIVE = project(2, 'In flight', { customer: 'Vela Robotics', order_type: 
 const DONE = project(3, 'All done', { jobs_total: 2, jobs_complete: 2, on_hold: true,
                                      items_total: 2, items_complete: 2, items_percent: 100 });
 const DRAFT = project(4, 'Customer draft', { stage: 'draft', items: [] });                             // no parts
-const ALL = [PENDING, ACTIVE, DONE, DRAFT];
+const LINKED = project(5, 'Hand linked', { items: [], jobs_total: 2, jobs_complete: 1 });                // jobs linked by hand, no items
+const ALL = [PENDING, ACTIVE, DONE, DRAFT, LINKED];
 
 function Where() { return <div data-testid="where">{useLocation().pathname}</div>; }
 const where = () => screen.getByTestId('where').textContent;
@@ -66,6 +67,7 @@ describe('ProjectsScreen - list', () => {
     expect(card('All done').getByText('On hold')).toBeTruthy();
     expect(card('All done').getByText('2 of 2 items done')).toBeTruthy();
     expect(card('Not started').queryByTestId('item-progress')).toBeNull();   // nothing printed or planned yet
+    expect(card('Hand linked').getByText('1 of 2 jobs done')).toBeTruthy();  // jobs but no items: falls back to job counts
     expect(card('Customer draft').getByText('No parts yet')).toBeTruthy();
     expect(card('Customer draft').getByText('draft')).toBeTruthy();            // a stage badge for anything not yet queued
     expect(card('Not started').queryByText('queued')).toBeNull();
@@ -90,13 +92,14 @@ describe('ProjectsScreen - filters', () => {
     open();
     await screen.findByText('Not started');
 
-    expect(tab(/^all/).textContent).toBe('all(4)');
+    expect(tab(/^all/).textContent).toBe('all(5)');
     expect(tab(/^pending/).textContent).toBe('pending(2)');       // no jobs yet: Not started + the draft
-    expect(tab(/^active/).textContent).toBe('active(1)');
+    expect(tab(/^active/).textContent).toBe('active(2)');           // In flight, and Hand linked by its job counts
     expect(tab(/^completed/).textContent).toBe('completed(1)');
 
     await userEvent.click(tab(/^active/));
     expect(screen.getByText('In flight')).toBeTruthy();
+    expect(screen.getByText('Hand linked')).toBeTruthy();
     expect(screen.queryByText('Not started')).toBeNull();
     expect(screen.queryByText('All done')).toBeNull();
 
@@ -110,7 +113,7 @@ describe('ProjectsScreen - filters', () => {
     expect(screen.queryByText('All done')).toBeNull();
 
     await userEvent.click(tab(/^all/));
-    expect(screen.getAllByText(/^#\d$/)).toHaveLength(4);
+    expect(screen.getAllByText(/^#\d$/)).toHaveLength(5);
   });
 
   it('omits the count on an empty tab and explains an empty filter', async () => {

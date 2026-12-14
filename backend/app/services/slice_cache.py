@@ -205,8 +205,8 @@ def current_fingerprint(
 
 
 def slicer_identity(provider: "SlicingProvider | None", provider_id: str | None, pinned_version: str | None = None) -> dict[str, Any]:
-    """What sliced an artifact, for the print record (BIZ-423): `{"provider", "name", "version"}`. Blocking (one health read, skipped
-    for a pinned engine) — call via asyncio.to_thread. Never raises; a part it can't read is None."""
+    """What sliced an artifact, for the print record (BIZ-423): `{"provider", "name", "version"}`. Blocking (one health read; a pinned
+    version overrides the version it reports) — call via asyncio.to_thread. Never raises; a part it can't read is None."""
     name: str | None = None
     version: str | None = normalize_version(pinned_version)
     if provider is not None:
