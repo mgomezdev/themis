@@ -57,8 +57,13 @@ MAX_EXTRUDERS = 8
 
 
 def extruder_names(count: int) -> tuple[str, ...]:
-    """Klipper object names of the first `count` extruders: extruder, extruder1, extruder2…"""
-    count = max(1, min(int(count or 1), MAX_EXTRUDERS))
+    """Klipper object names of the first `count` extruders: extruder, extruder1, extruder2… This is only the pre-connect guess of
+    which objects to subscribe to; a topology refresh reads the real extruders from Klipper's config, unclamped (BIZ-277)."""
+    declared = int(count or 1)
+    count = max(1, min(declared, MAX_EXTRUDERS))
+    if count != declared:
+        logger.warning("Declared toolhead count %s is outside 1..%s; subscribing to %s until the topology refresh reads Klipper's config",
+                       declared, MAX_EXTRUDERS, count)
     return tuple("extruder" if i == 0 else f"extruder{i}" for i in range(count))
 
 

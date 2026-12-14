@@ -189,3 +189,22 @@ class FakeWebSocket:
 def make_client(api_key: str | None = None):
     from app.plugins.snapmaker.client import SnapmakerExtendedClient
     return SnapmakerExtendedClient(ip_address="192.0.2.20", api_key=api_key)
+
+
+def happy_hare_mmu(gates: list[dict | None], ttg_map: list[int] | None = None, **extra) -> dict:
+    """A Happy Hare `mmu` printer object (BIZ-277), shaped as its `get_status` (`extras/mmu/mmu_gate_maps.py`): per-gate parallel
+    lists and the tool-to-gate map. A gate is `{"material", "vendor", "color", "name", "status"}` (status default 1 = available);
+    None = an empty gate (status 0). `ttg_map` defaults to tool n -> gate n. `extra` adds non-filament fields (`action`…)."""
+    g = [x or {} for x in gates]
+    return {
+        "num_gates": len(gates),
+        "ttg_map": list(range(len(gates))) if ttg_map is None else ttg_map,
+        "gate_status": [(x.get("status", 1) if gates[i] else 0) for i, x in enumerate(g)],
+        "gate_material": [x.get("material", "") for x in g],
+        "gate_vendor": [x.get("vendor", "") for x in g],
+        "gate_color": [x.get("color", "") for x in g],
+        "gate_filament_name": [x.get("name", "") for x in g],
+        "gate_spool_id": [-1] * len(gates),
+        "action": "Idle", "tool": -1, "gate": -1, "filament_pos": 0,
+        **extra,
+    }
