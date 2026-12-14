@@ -28,6 +28,7 @@ from ...services.inventory import (
     provider as inventory_provider, read as inventory_read, sync as inventory_sync,
 )
 from ...plugins.host import CallResult
+from ...services import filament_color
 
 router = APIRouter(prefix="/api/v1/inventory", tags=["inventory"])
 
@@ -125,7 +126,7 @@ async def sync_status(session: AsyncSession = Depends(get_session)) -> dict[str,
 
 # --- library management (capability-gated: only providers that own their library) -----------------------------------------
 
-_HEX = r"^#?[0-9A-Fa-f]{6}$"
+COLOR_MAX = 100     # a color text: one hex, a multi-color `#A,#B`, a gradient `#A>#B` or a name (BIZ-311)
 
 
 class _Clean(BaseModel):
@@ -144,7 +145,7 @@ class MaterialIn(_Clean):
     name: str = Field(max_length=200)                        # blank -> None -> rejected: a material needs a name
     material: str | None = Field(default=None, max_length=50)
     subtype: str | None = Field(default=None, max_length=50)
-    color_hex: str | None = Field(default=None, pattern=_HEX)
+    color_hex: str | None = Field(default=None, max_length=COLOR_MAX)
     vendor: str | None = Field(default=None, max_length=200)
     density: float | None = Field(default=None, gt=0, le=100)
     diameter: float | None = Field(default=None, gt=0, le=100)
@@ -155,7 +156,7 @@ class MaterialPatch(_Clean):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     material: str | None = Field(default=None, max_length=50)
     subtype: str | None = Field(default=None, max_length=50)
-    color_hex: str | None = Field(default=None, pattern=_HEX)
+    color_hex: str | None = Field(default=None, max_length=COLOR_MAX)
     vendor: str | None = Field(default=None, max_length=200)
     density: float | None = Field(default=None, gt=0, le=100)
     diameter: float | None = Field(default=None, gt=0, le=100)
@@ -189,7 +190,11 @@ class RemainingBody(BaseModel):
 
 
 def _hex(value: str | None) -> str | None:
-    return None if value is None else "#" + value.lstrip("#").upper()
+    """Hex kinds normalised (`#RRGGBB`, `,`/`>` lists upper-cased with `#`); a named color stays as written (filament_color)."""
+    if value is None:
+        return None
+    parsed = filament_color.parse(value)
+    return value if parsed is None or parsed.kind == "text" else filament_color.describe(value)
 
 
 def _patch(body: BaseModel) -> dict:

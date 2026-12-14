@@ -15,6 +15,7 @@ import { askIsUndefined, describeAsk } from '../lib/filamentAsk';
 import { typeBadge } from '../api/fleet';
 import { asJobId, asPrinterId } from '../api/ids';
 import type { PrinterId } from '../api/ids';
+import { swatchBackground } from '../lib/filamentColor';
 
 function SliceStatus({ cfg }: { cfg: ApiJobPrinterConfig }) {
   if (cfg.slice_failed) {
@@ -85,7 +86,7 @@ function PrinterConfigCard({ cfg, isAssigned }: { cfg: ApiJobPrinterConfig; isAs
             {cfg.filament_color && (
               <div style={{
                 width: 14, height: 14, borderRadius: 3, flexShrink: 0,
-                background: cfg.filament_color,
+                background: swatchBackground(cfg.filament_color) ?? undefined,
                 border: '1px solid rgba(255,255,255,0.15)',
               }} />
             )}

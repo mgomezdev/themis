@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from app.services import filament_color
+
 ANY = "any"                 # the subtype wildcard (never "undefined": that is None)
 STANDARD = "standard"       # plain filament
 PLUS = "plus"
@@ -36,9 +38,9 @@ def norm_name(value: object) -> str | None:
 
 
 def norm_color(value: object) -> str | None:
-    """`#` and case ignored, otherwise exact (also the key for non-hex colour text until BIZ-311: identical text only)."""
-    text = clean(value)
-    return text.lstrip("#").strip().casefold() or None if text else None
+    """Colour comparison key (`filament_color.key`): a single hex with `#` and case ignored; a multi-colour as a set, a gradient in
+    order, other text case-insensitively. Different kinds never compare equal."""
+    return filament_color.key(value)
 
 
 def split_type(raw: object) -> tuple[str | None, str | None]:
@@ -154,5 +156,5 @@ def conflicts(slot: FilamentTuple, spool: FilamentTuple) -> bool:
 
 def describe(t: FilamentTuple) -> str:
     """Human text for reasons: "Acme PLA silk #FF0000"; undefined parts are left out."""
-    parts = [t.manufacturer, t.type, t.subtype, f"#{color.upper()}" if t.color and (color := norm_color(t.color)) and re.fullmatch(r"[0-9a-fA-F]{3,8}", color) else t.color]
+    parts = [t.manufacturer, t.type, t.subtype, filament_color.describe(t.color)]
     return " ".join(p for p in parts if p) or "any filament"

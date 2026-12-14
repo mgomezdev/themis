@@ -94,7 +94,7 @@ async def test_no_provider_at_all_is_a_409_too(client):
 # --- validation + provider statuses --------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("body", [
-    {}, {"name": ""}, {"name": "x", "color_hex": "red"}, {"name": "x", "density": 0}, {"name": "x", "diameter": -1},
+    {}, {"name": ""}, {"name": "x", "color_hex": "#" + "f" * 100}, {"name": "x", "density": 0}, {"name": "x", "diameter": -1},
     {"name": "x" * 201},
 ])
 async def test_invalid_materials_are_422(client, lib, body):
@@ -219,3 +219,16 @@ async def test_library_writes_need_the_inventory_write_scope(client, session_fac
                                    ("PATCH", "/spools/1", {"location": "x"}), ("POST", "/spools/1/archive", None),
                                    ("PUT", "/spools/1/remaining", {"remaining_g": 1})]:
             assert (await reader.request(method, BASE + path, json=body)).status_code == 403, (method, path)
+
+
+@pytest.mark.parametrize("sent,stored", [
+    ("ff0000, 0000ff", "#FF0000,#0000FF"),           # multi-color: hexes normalised, order kept
+    ("#ff0000>ffff00", "#FF0000>#FFFF00"),            # gradient
+    ("Silk Rainbow", "Silk Rainbow"),                 # a named color stays as written (not "#SILK RAINBOW")
+])
+async def test_material_color_takes_every_color_kind(client, lib, sent, stored):
+    """BIZ-311: the library accepts the color text the matching rules read, and normalises only its hexes."""
+    m = (await client.post(f"{BASE}/materials", json={"name": "Multi", "color_hex": sent})).json()
+    assert m["color_hex"] == stored
+    patched = (await client.patch(f"{BASE}/materials/{m['ref']}", json={"color_hex": sent})).json()
+    assert patched["color_hex"] == stored
