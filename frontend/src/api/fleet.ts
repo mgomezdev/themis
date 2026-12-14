@@ -61,6 +61,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     dormantReason: p.dormant ? (DORMANT_TEXT[p.dormant_reason ?? ''] ?? 'Plugin unavailable') : undefined,
     badge: typeBadge(p.printer_type),
     buildVolume: '',
+    canSkipObjects: !!(p.capabilities as Record<string, unknown> | null | undefined)?.skip_objects,
     capabilities: Object.entries(p.capabilities ?? {})
       .filter(([, v]) => v)
       .map(([k]) => k.replace(/_/g, ' ')),

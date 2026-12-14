@@ -317,6 +317,21 @@ Every concrete subclass declares this as a class variable. The factory and statu
 
 **`_validate_file_id(file_id)`** is a protected helper on the ABC. It rejects null bytes, newlines, path traversal (`..`), absolute paths, tilde prefixes, Windows drive letters (`C:`), and double-encoded traversals (iteratively URL-decodes until stable). Any method that accepts a `file_id` from external input must call this first.
 
+### Skip objects (capability `skip_objects`, BIZ-396)
+
+| Method | Default | Notes |
+|--------|---------|-------|
+| `print_object_states(labels)` | raises `SkipObjectsUnsupported` | `{label: "printing" \| "skipped" \| "done"}` for the labels the printer knows on the current print; `None` = no active print. Blocking |
+| `skip_objects(labels)` | raises `SkipObjectsUnsupported` | Stop those objects; the rest keeps printing. `False` for a label the printer doesn't know (never forwarded). Blocking |
+
+Labels are the slice's own object labels (`jobs.plate_objects`, BIZ-404); core hands them over as they are and never sees a vendor
+id. The plugin translates: Moonraker/Klipper (`_protocols/moonraker`, so Snapmaker and generic Moonraker) matches them
+case-insensitively to `exclude_object.objects[].name` (Klipper upper-cases names) and sends `EXCLUDE_OBJECT NAME=<printer's name>`;
+it sets the flag only once the printer reports `exclude_object` (`[exclude_object]` configured). Mock implements it for tests and
+demos. Bambu and Elegoo keep the flag `False` until implemented. Routes: `GET /printers/{id}/print-objects` and
+`POST /printers/{id}/skip-objects` (409 unsupported / no active print with an object map, 422 a label not on the plate or not
+`printing`, 502 rejected); after the send, every object the printer now reports skipped is recorded in `jobs.skipped_objects` (an accepted skip, the part of a send that went through before a refusal, and anything skipped at the printer itself), so plate closeout starts those objects failed. An object skipped at the printer with no later skip from Themis is not recorded.
+
 ### Capability and lifecycle hooks
 
 | Method | Default | Notes |

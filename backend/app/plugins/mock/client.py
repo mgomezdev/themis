@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from .._protocols.gcode_controls import GcodeControls
 
 from ...services.abstract_printer_client import (
-    AbstractPrinterClient, PrinterCapabilities, PrinterRecording, RecordingStream, RecordingUnavailable, StartPrintOptions,
+    AbstractPrinterClient, PrintObjectState, PrinterCapabilities, PrinterRecording, RecordingStream, RecordingUnavailable, StartPrintOptions,
 )
 from .._protocols.http_media import stream_bytes
 import asyncio
@@ -40,6 +40,7 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
 
     def __init__(self, **_ignored: object) -> None:
         self._printing = False
+        self._skipped: set[str] = set()                 # labels skipped on the current print (BIZ-396)
         self._recordings = {r[0]: r for r in _DEMO_RECORDINGS}       # per printer, so a delete affects only this one
 
     def refresh_topology(self, configuration: dict[str, Any]) -> PrinterTopology:
@@ -82,6 +83,7 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         self._printing = True
+        self._skipped = set()
         return True
 
     def stop_print(self) -> bool:
@@ -111,7 +113,21 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
             gcode=True,
             axis_jog=True, home_axes=True, nozzle_temp=True, chamber_temp=True, direct_upload=True,
             recordings=True, recording_delete=True,
+            skip_objects=True,
         )
+
+    # --- Skip objects (BIZ-396): every label of the print is known; skipped ones stay skipped until the next start ---
+
+    def print_object_states(self, labels: list[str]) -> dict[str, PrintObjectState] | None:
+        if not self._printing:
+            return None
+        return {label: ("skipped" if label in self._skipped else "printing") for label in labels}
+
+    def skip_objects(self, labels: list[str]) -> bool:
+        if not self._printing or not labels:
+            return False
+        self._skipped.update(labels)
+        return True
 
     # --- Recordings: demo timelapses from the plugin's own folder (byte ranges honoured like an HTTP server) ---
 

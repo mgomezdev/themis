@@ -1359,6 +1359,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/{printer_id}/print-objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Objects of the active print and their live state (BIZ-396) */
+        get: operations["print_objects_api_v1_printers__printer_id__print_objects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/skip-objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip objects on the active print; the rest keeps printing (BIZ-396)
+         * @description Validate every label against the active job's plate and the printer's live states, then send one command. Recorded on the
+         *     job (`skipped_objects`) only once the printer accepted it, so plate closeout starts them as failed.
+         */
+        post: operations["skip_objects_api_v1_printers__printer_id__skip_objects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printer-models": {
         parameters: {
             query?: never;
@@ -9274,6 +9312,28 @@ export interface components {
             /** Brands */
             brands: components["schemas"]["ConversionBrandOut"][];
         };
+        /** PrintObjectOut */
+        PrintObjectOut: {
+            /** Label */
+            label: string;
+            footprint: components["schemas"]["FootprintOut"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "printing" | "skipped" | "done" | "unknown";
+        };
+        /**
+         * PrintObjectsOut
+         * @description The printer's current print. `job_id` null = no Themis job with an object map is printing here (nothing to skip).
+         */
+        PrintObjectsOut: {
+            /** Job Id */
+            job_id: JobId | null;
+            bed: components["schemas"]["BedOut"] | null;
+            /** Objects */
+            objects: components["schemas"]["PrintObjectOut"][];
+        };
         /** PrinterConfigInput */
         PrinterConfigInput: {
             /** Overrides */
@@ -10874,6 +10934,14 @@ export interface components {
             /** Deduct On Complete */
             deduct_on_complete?: boolean | null;
             low_stock?: components["schemas"]["LowStock"] | null;
+        };
+        /**
+         * SkipObjectsBody
+         * @description The objects to stop printing, by the labels `GET /printers/{id}/print-objects` returned.
+         */
+        SkipObjectsBody: {
+            /** Labels */
+            labels: string[];
         };
         /** SliceFailureOut */
         SliceFailureOut: {
@@ -15132,6 +15200,119 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    print_objects_api_v1_printers__printer_id__print_objects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintObjectsOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This printer can't skip objects */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    skip_objects_api_v1_printers__printer_id__skip_objects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipObjectsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintObjectsOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Can't skip: unsupported, or no active print */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An object is not on this plate, or can't be skipped now */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer rejected the command */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

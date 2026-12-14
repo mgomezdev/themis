@@ -3804,6 +3804,117 @@
         }
       }
     },
+    "/api/v1/printers/{printer_id}/print-objects": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Objects of the active print and their live state (BIZ-396)",
+        "operationId": "print_objects_api_v1_printers__printer_id__print_objects_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintObjectsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "This printer can't skip objects"
+          },
+          "503": {
+            "description": "Printer not connected"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/skip-objects": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Skip objects on the active print; the rest keeps printing (BIZ-396)",
+        "description": "Validate every label against the active job's plate and the printer's live states, then send one command. Recorded on the\njob (`skipped_objects`) only once the printer accepted it, so plate closeout starts them as failed.",
+        "operationId": "skip_objects_api_v1_printers__printer_id__skip_objects_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipObjectsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintObjectsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "Can't skip: unsupported, or no active print"
+          },
+          "422": {
+            "description": "An object is not on this plate, or can't be skipped now"
+          },
+          "502": {
+            "description": "Printer rejected the command"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      }
+    },
     "/api/v1/printer-models": {
       "get": {
         "tags": [
@@ -28943,6 +29054,82 @@
         ],
         "title": "PrintConversionOut"
       },
+      "PrintObjectOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootprintOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "printing",
+              "skipped",
+              "done",
+              "unknown"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "footprint",
+          "state"
+        ],
+        "title": "PrintObjectOut"
+      },
+      "PrintObjectsOut": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "bed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/PrintObjectOut"
+            },
+            "type": "array",
+            "title": "Objects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "bed",
+          "objects"
+        ],
+        "title": "PrintObjectsOut",
+        "description": "The printer's current print. `job_id` null = no Themis job with an object map is printing here (nothing to skip)."
+      },
       "PrinterConfigInput": {
         "properties": {
           "overrides": {
@@ -34730,6 +34917,25 @@
         },
         "type": "object",
         "title": "SettingsIn"
+      },
+      "SkipObjectsBody": {
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "labels"
+        ],
+        "title": "SkipObjectsBody",
+        "description": "The objects to stop printing, by the labels `GET /printers/{id}/print-objects` returned."
       },
       "SliceFailureOut": {
         "properties": {

@@ -50,6 +50,13 @@ class PrinterCapabilities:
     recording_delete: bool = False
 
 
+PrintObjectState = Literal["printing", "skipped", "done"]
+
+
+class SkipObjectsUnsupported(Exception):
+    """The printer plugin does not implement skipping objects (capability `skip_objects` is False)."""
+
+
 @dataclass
 class StartPrintOptions:
     plate_id: int = 1
@@ -435,6 +442,22 @@ class AbstractPrinterClient(ABC):
 
     def get_loaded_filaments(self) -> list:
         return []
+
+    # --- Skip objects on the active print (capability `skip_objects`, BIZ-396) ---
+    # Labels are the neutral object labels the slice emitted (`jobs.plate_objects`); core never sees a vendor id. Each plugin
+    # translates them to its own ids or commands. Blocking calls: core runs them off the event loop.
+
+    def print_object_states(self, labels: list[str]) -> dict[str, PrintObjectState] | None:
+        """The live state of each of these labels on the current print, as far as the printer reports it: `printing`
+        (not yet finished, not skipped), `skipped` or `done`. A label the printer doesn't know is left out. None = the printer
+        can't say right now (no print, not connected). Raises SkipObjectsUnsupported when the plugin has no such feature."""
+        raise SkipObjectsUnsupported("This printer does not support skipping objects")
+
+    def skip_objects(self, labels: list[str]) -> bool:
+        """Stop printing these objects; the rest of the print continues. Labels the printer doesn't know are refused by
+        the plugin (False), never forwarded. True = the printer accepted the command. Raises SkipObjectsUnsupported when
+        the plugin has no such feature."""
+        raise SkipObjectsUnsupported("This printer does not support skipping objects")
 
     # --- File ID validation (call before any external file_id input) ---
 
