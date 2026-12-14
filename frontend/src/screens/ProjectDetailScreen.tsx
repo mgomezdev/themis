@@ -2,7 +2,7 @@ import { describeAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
-import { Progress } from '../components/ui';
+import { ItemProgress } from '../components/ItemProgress';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { FailureLogCard } from '../components/FailureLogCard';
@@ -329,12 +329,12 @@ export function ProjectDetailScreen() {
             <div style={{ marginTop: 8, fontSize: 13, color: 'var(--err)' }}>{stageError}</div>
           )}
 
-          {/* Job progress bar */}
-          {project.jobs_total > 0 && (
+          {/* Progress: items done (every copy counts); estimates and actuals from the jobs */}
+          {(project.items_total > 0 || project.jobs_total > 0) && (
             <div style={{ marginTop: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4,
-                            fontSize: 12, color: 'var(--text-3)' }}>
-                <span>{project.jobs_complete} / {project.jobs_total} jobs complete</span>
+                            fontSize: 12, color: 'var(--text-3)', gap: 12 }}>
+                <span style={{ flex: '1 1 200px' }}><ItemProgress p={project} large /></span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-end', fontSize: 11 }}>
                   <span style={{ color: 'var(--text-3)' }}>
                     Est. total:{' '}
@@ -368,10 +368,6 @@ export function ProjectDetailScreen() {
                   </span>
                 </span>
               </div>
-              <Progress
-                value={project.jobs_total > 0 ? (project.jobs_complete / project.jobs_total) * 100 : 0}
-                tone={project.jobs_complete === project.jobs_total ? 'ok' : undefined}
-              />
             </div>
           )}
 

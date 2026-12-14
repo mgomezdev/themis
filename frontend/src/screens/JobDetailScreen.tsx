@@ -8,6 +8,7 @@ import { isPresliced } from '../lib/fileKind';
 import { getJobDetails, cancelJob, unblockJob, completeJobManually, setJobCost, setJobSchedule, plateThumbnailUrl, closeoutSnapshotUrl, type ApiJobDetails, type ApiJobPrinterConfig } from '../api/queue';
 import type { StatusKey } from '../data/types';
 import { JobProjectControl } from '../components/JobProjectControl';
+import { PrintRecordCard } from '../components/PrintRecordCard';
 import { getProject } from '../api/projects';
 import { startsIn, toLocalInput, fromLocalInput } from '../lib/schedule';
 import { askIsUndefined, describeAsk } from '../lib/filamentAsk';
@@ -539,6 +540,8 @@ export function JobDetailScreen() {
               </a>
             </div>
           )}
+
+          {job.print_record && <PrintRecordCard record={job.print_record} />}
 
           <SliceCacheDebug info={job.slice_cache_info} />
         </div>

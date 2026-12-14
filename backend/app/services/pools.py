@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import Job, JobItemFailure, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, UploadedFile
-from . import filament_matching, part_waivers, project_groups
+from . import filament_matching, job_customer, part_waivers, project_groups
 from .library_store import get_library_store
 from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter, ProjectConstructor
 from ..enums import JobStatus
@@ -201,6 +201,7 @@ async def pack_plate(factory: async_sessionmaker[AsyncSession], group_id: GroupI
         session.add(f)
         await session.flush()
         job = Job(uploaded_file_id=f.id, plate_number=1, project_id=project_id, order_id=order_id, queue_position=position,
+                  customer_id=await job_customer.for_project(session, project_id),
                   status=JobStatus.QUEUED, created_at=now, updated_at=now, project_item_quantities=json.dumps(quantities),
                   pool_group_id=group_id, overrides=overrides, printer_preference=preference)
         session.add(job)

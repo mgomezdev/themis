@@ -105,6 +105,11 @@ class ProjectOut(ApiModel):
     actual_filament_grams: Number | None
     actual_seconds: Number | None
     filament_cost_total: Number | None
+    items_total: int          # BIZ-423: every copy counts (quantity 5 = 5 items)
+    items_complete: int       # copies a finished print recorded; still-printing ones don't count
+    items_failed: int
+    items_held: int
+    items_percent: int | None  # items_complete / items_total, whole percent rounded down; null with no items
 
 
 class ProjectJobOut(ApiModel):

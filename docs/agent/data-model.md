@@ -182,6 +182,15 @@ skipped during the print (BIZ-396); the closeout record `{"objects": {label: {st
 skipped}}, "whole_plate_failed", "snapshot", "at"}`).
 - `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.
+- `customer_id: int?` (v099, BIZ-423; indexed, **no FK** so the column can be dropped on rollback): the customer the job is for.
+  Copied from the project's `customer_id` on create/link (`services/job_customer.py`; `PATCH /projects/{id}` and
+  `link_projects` re-sync a project's jobs), or set directly by `POST /jobs` `customer_id` for a job with no project (422 with
+  both). Unlinking a job from its project keeps it. `DELETE /customers/{id}` nulls it.
+- `print_record: JSON?` (v099, BIZ-423): what the print was made with, frozen at start by `print_record.capture` in
+  `mark_printing` (model file, printer, slicing profiles + slicer `{provider,name,version}` or `presliced`, and per filament
+  slot the reported type/colour, filament profile, inventory ref, `spool`). Spool details are I/O, so each linked slot starts
+  `{"status":"pending"}` and the `job_started.print_record` subscriber fills it once (`recorded`, with lot +
+  `weight_before_g`, or `unknown`). A retry overwrites it. Null inside an applicable section = unknown.
 - `project_item_quantities`: JSON dict mapping `project_item_id → quantity_on_this_plate`. Written by project generation from the constructor's `PlateManifest` (BIZ-359: real per-plate counts; items sharing one STL are filled in item order); only a pack with no manifest, or one that disagrees with the request, falls back to the round-robin guess (logged).
 - status enum: `queued|slicing|uploading|printing|paused|complete|blocked|failed|cancelled`.
 - `POST /api/v1/jobs/{id}/complete-manually`: slices for a chosen printer (real slice, isolated
@@ -309,6 +318,8 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
   Exposed on `GET /api/v1/jobs/{id}/details` as `filament_grams` / `estimated_seconds`.
   Aggregated per-project in the project dict as `filament_grams` / `estimated_seconds`.
   Row deleted when print completes or job is cancelled.
+- `slicer: JSON?` (v099, BIZ-423): `{provider, name, version}` of the slicer that produced it (`slice_cache.slicer_identity`,
+  from the provider's health; a pinned version wins); null for pre-sliced files. Feeds `jobs.print_record`.
 - `slice_inputs: JSON?` (v033) — the slicing-cache key inputs this artifact was sliced from (null for pre-sliced files /
   uncacheable sources), so a job flagged "save" after slicing can still be saved.
 
@@ -547,7 +558,8 @@ needing an explicit revoke.
   changes.
 
 ### customers
-`id, name, email` (unique, stored lowercased), `password_hash` (PBKDF2 — `services/password.py`),
+`id, name, email?` (unique, stored lowercased; nullable since v098 — BIZ-423: a customer needs an email **or** a phone, and a
+name **or** a company, enforced by the API; no email = can't sign in, and clearing it revokes their sessions), `password_hash` (PBKDF2 — `services/password.py`),
 `enabled, created_at, phone?, company?, notes?` (contact fields, v023). Staff-managed via
 `/api/v1/customers` (`customers:read`/`customers:write`); no self-signup. Password is optional on create —
 without one `password_hash` is `""`, which login always rejects (exposed as `has_password: false`) until

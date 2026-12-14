@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icons } from '../components/icons';
-import { Empty, Progress } from '../components/ui';
+import { Empty } from '../components/ui';
+import { ItemProgress } from '../components/ItemProgress';
 import { HeldPartsCard } from '../components/HeldPartsCard';
 import { useProjects, deleteProject, generateProject, type Project } from '../api/projects';
 import { fmtDate as formatDate } from '../data/helpers';
@@ -116,17 +117,7 @@ function ProjectCard({
         </div>
       )}
 
-      {project.jobs_total > 0 && (
-        <div>
-          <Progress
-            value={project.jobs_total > 0 ? (project.jobs_complete / project.jobs_total) * 100 : 0}
-            tone={project.jobs_complete === project.jobs_total ? 'ok' : undefined}
-          />
-          <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>
-            {project.jobs_complete} / {project.jobs_total} jobs
-          </div>
-        </div>
-      )}
+      {project.items_total > 0 && <ItemProgress p={project} />}
 
       {error && <div style={{ fontSize: 11, color: 'var(--err)' }}>{error}</div>}
 

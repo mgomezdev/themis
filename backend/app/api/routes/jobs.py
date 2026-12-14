@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_scope
 from ...database import get_session
-from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Order, Printer, PrinterModelRecord, Project, QueueConfig, SlicedVersion, UploadedFile
+from ...models import Customer, GcodeFile, Job, JobModelTarget, JobPrinterConfig, Order, Printer, PrinterModelRecord, Project, QueueConfig, SlicedVersion, UploadedFile
 from ...services import dispatch_explainer, job_details, slice_cache, slice_overrides
 from ...services.bed_requirement import MinBed
 from ...services.slicer_intent import OverrideFields, PrinterPreference, validate_preference
@@ -33,7 +33,7 @@ from ...enums import EstimateStatus, JobStatus
 from ..schemas.jobs import (
     JobDetailFieldsOut, JobDetailsOut, JobDispatchOut, JobHistoryOut, JobListOut, JobOut, OverrideCheckOut, OverrideSettingOut,
 )
-from ...ids import FileId, JobId, OrderId, PrinterId, ProjectId
+from ...ids import CustomerId, FileId, JobId, OrderId, PrinterId, ProjectId
 from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
@@ -306,6 +306,8 @@ class JobCreate(BaseModel):
     # Link to a project (customer or internal work). The job then takes the project's order grouping when the
     # project has one (else `order_id` stands). Not allowed while the project is still a draft.
     project_id: ProjectId | None = None
+    # BIZ-423: a job without a project may name its customer. A project job always takes the project's customer (422 if both given).
+    customer_id: CustomerId | None = None
     printer_configs: list[PrinterConfigInput] = []
     # Make/model eligibility ("any Bambu P1S"); at least one printer config or target is required.
     model_targets: list[ModelTargetInput] = []
@@ -340,6 +342,7 @@ def _to_dict(j: Job) -> dict:
         "plate_number": j.plate_number,
         "order_id": j.order_id,
         "project_id": j.project_id,
+        "customer_id": j.customer_id,
         "assigned_printer_id": j.assigned_printer_id,
         "queue_position": j.queue_position,
         "status": j.status,
@@ -375,6 +378,7 @@ def _to_dict(j: Job) -> dict:
         "sliced_version_id": j.sliced_version_id,
         "slice_cache_info": j.slice_cache_info,
         "plate_closeout": j.plate_closeout,
+        "print_record": j.print_record,
     }
 
 
@@ -459,6 +463,10 @@ async def create_job(
         if order.order_type == "customer":
             raise HTTPException(422, "Customer work is recorded as a project — link jobs to internal orders only")
     project = await _linkable_project(session, body.project_id) if body.project_id is not None else None
+    if project is not None and body.customer_id is not None:
+        raise HTTPException(422, "A project job takes the project's customer; leave customer_id out")
+    if body.customer_id is not None and await session.get(Customer, body.customer_id) is None:
+        raise HTTPException(404, f"Customer {body.customer_id} not found")
     if body.save_slice and is_presliced_file(uploaded_file):
         raise HTTPException(422, "This file is already sliced; there is no new slice to save")
 
@@ -472,6 +480,7 @@ async def create_job(
         plate_number=body.plate_number,
         order_id=project.order_id if project is not None and project.order_id is not None else body.order_id,
         project_id=project.id if project is not None else None,
+        customer_id=project.customer_id if project is not None else body.customer_id,
         # Slicing overrides mean nothing to pre-sliced gcode; they are dropped, not stored.
         overrides=None if is_presliced_file(uploaded_file) else _clean_overrides(body.overrides),
         queue_position=pos,

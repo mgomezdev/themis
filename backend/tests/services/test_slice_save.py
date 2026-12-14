@@ -152,6 +152,8 @@ async def test_an_unflagged_job_saves_nothing_but_records_its_slice_inputs(sessi
     async with session_factory() as s:
         gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
         assert gcode.slice_inputs["source_content_hash"] == "srchash"
+        # BIZ-423: every slice records what sliced it (not only a saved one), for the print record.
+        assert gcode.slicer is not None and gcode.slicer["provider"] == "laminus"
         assert (await s.get(Job, job_id)).slice_cache_info is None
 
 

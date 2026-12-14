@@ -19,6 +19,7 @@ const project = (over: object = {}) => ({
   result_file_id: null, source_app: null, source_user: null, source_layout_id: null, amount_paid: null,
   payment_status: 'unpaid', price_visible: false, quote_accepted_at: null, price: null, stage: 'planning', customer_id: null, created_at: '', updated_at: '',
   items: [ITEM], links: [], parts: [], jobs_total: 0, jobs_complete: 0,
+  items_total: 0, items_complete: 0, items_failed: 0, items_held: 0, items_percent: null,
   estimate_filament_grams_total: null, estimate_seconds_total: null, estimate_filament_grams_remaining: null,
   estimate_seconds_remaining: null, actual_filament_grams: null, actual_seconds: null, filament_cost_total: null,
   ...over,
@@ -555,13 +556,15 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
   it('shows progress and estimate/actual totals once jobs exist', async () => {
     open({}, project({
       jobs_total: 4, jobs_complete: 1,
+      items_total: 4, items_complete: 3, items_failed: 0, items_held: 1, items_percent: 75,
       estimate_filament_grams_total: 120.5, estimate_seconds_total: 7500,
       estimate_filament_grams_remaining: 90, estimate_seconds_remaining: 3600,
       actual_filament_grams: null, actual_seconds: 1800,
     }));
     await ready();
 
-    expect(screen.getByText('1 / 4 jobs complete')).toBeTruthy();
+    expect(screen.getByText('3 of 4 items done')).toBeTruthy();   // item progress, not job count (BIZ-423)
+    expect(screen.getByText('1 held')).toBeTruthy();
     expect(screen.getByText(/Est\. total:\s*120\.5 g \/ 2h 5m/)).toBeTruthy();
     expect(screen.getByText(/Est\. remaining:\s*90\.0 g \/ 1h 0m/)).toBeTruthy();
     expect(screen.getByText(/Actual:\s*— \/ 30m/)).toBeTruthy();

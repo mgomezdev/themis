@@ -16373,11 +16373,25 @@
       "CustomerCreate": {
         "properties": {
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "password": {
@@ -16426,10 +16440,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "name",
-          "email"
-        ],
         "title": "CustomerCreate"
       },
       "CustomerDeletedOut": {
@@ -16462,7 +16472,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "enabled": {
@@ -16517,6 +16534,13 @@
             "type": "array",
             "title": "Projects"
           },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
           "financials": {
             "$ref": "#/components/schemas/FinancialsOut"
           }
@@ -16533,9 +16557,112 @@
           "notes",
           "has_password",
           "projects",
+          "jobs",
           "financials"
         ],
         "title": "CustomerDetailOut"
+      },
+      "CustomerJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "project"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "file_name",
+          "plate_number",
+          "project_id",
+          "project_name",
+          "printer_name",
+          "created_at",
+          "completed_at",
+          "outcome"
+        ],
+        "title": "CustomerJobOut",
+        "description": "One of the customer's jobs (BIZ-423), current or past: project jobs and standalone jobs linked to the customer."
       },
       "CustomerListItemOut": {
         "properties": {
@@ -16549,7 +16676,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "enabled": {
@@ -16658,7 +16792,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "enabled": {
@@ -16855,6 +16996,33 @@
             "type": "integer",
             "title": "Jobs Complete"
           },
+          "items_total": {
+            "type": "integer",
+            "title": "Items Total"
+          },
+          "items_complete": {
+            "type": "integer",
+            "title": "Items Complete"
+          },
+          "items_failed": {
+            "type": "integer",
+            "title": "Items Failed"
+          },
+          "items_held": {
+            "type": "integer",
+            "title": "Items Held"
+          },
+          "items_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Percent"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -16941,6 +17109,11 @@
           "updated_at",
           "jobs_total",
           "jobs_complete",
+          "items_total",
+          "items_complete",
+          "items_failed",
+          "items_held",
+          "items_percent",
           "status",
           "price",
           "amount_paid",
@@ -20805,6 +20978,17 @@
             "title": "Archived",
             "default": false
           },
+          "lot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot"
+          },
           "url": {
             "anyOf": [
               {
@@ -20911,6 +21095,17 @@
             "type": "boolean",
             "title": "Archived",
             "default": false
+          },
+          "lot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot"
           },
           "url": {
             "anyOf": [
@@ -21107,6 +21302,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "printer_configs": {
             "items": {
               "$ref": "#/components/schemas/PrinterConfigInput"
@@ -21236,6 +21443,18 @@
               }
             ],
             "title": "Project Id"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
           },
           "assigned_printer_id": {
             "anyOf": [
@@ -21600,6 +21819,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "block_reason": {
             "anyOf": [
               {
@@ -21698,6 +21927,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -21729,6 +21959,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "block_reason",
           "unmatched_filaments",
           "file",
@@ -21952,6 +22183,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -22315,6 +22558,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "file_name": {
             "anyOf": [
               {
@@ -22356,6 +22609,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -22387,6 +22641,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "file_name",
           "printer_name",
           "project_name"
@@ -22434,6 +22689,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -22797,6 +23064,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "materials": {
             "items": {
               "type": "string"
@@ -22826,6 +23103,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -22857,6 +23135,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "materials",
           "eligible_printers",
           "model_targets"
@@ -22904,6 +23183,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -23266,6 +23557,16 @@
               }
             ],
             "title": "Plate Closeout"
+          },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -23275,6 +23576,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -23305,7 +23607,8 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
-          "plate_closeout"
+          "plate_closeout",
+          "print_record"
         ],
         "title": "JobOut",
         "description": "A job as `jobs._to_dict` returns it: every key is always present, a value may be null."
@@ -23350,6 +23653,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -23713,6 +24028,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failures": {
             "items": {
               "$ref": "#/components/schemas/OutcomeFailureOut"
@@ -23728,6 +24053,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -23759,6 +24085,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "failures"
         ],
         "title": "JobOutcomeOut"
@@ -28862,6 +29189,523 @@
         ],
         "title": "PrintConversionOut"
       },
+      "PrintRecordFilamentOut": {
+        "properties": {
+          "model_filament": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Filament"
+          },
+          "slot": {
+            "type": "integer",
+            "title": "Slot"
+          },
+          "reported": {
+            "$ref": "#/components/schemas/PrintRecordReportedOut"
+          },
+          "filament_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profile"
+          },
+          "inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordInventoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordSpoolOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_filament",
+          "slot",
+          "reported",
+          "filament_profile",
+          "inventory",
+          "spool"
+        ],
+        "title": "PrintRecordFilamentOut"
+      },
+      "PrintRecordFileOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "file"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "folder",
+          "content_hash"
+        ],
+        "title": "PrintRecordFileOut"
+      },
+      "PrintRecordInventoryOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "spool_ref": {
+            "type": "string",
+            "title": "Spool Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "spool_ref"
+        ],
+        "title": "PrintRecordInventoryOut"
+      },
+      "PrintRecordOut": {
+        "properties": {
+          "record_version": {
+            "type": "integer",
+            "title": "Record Version"
+          },
+          "sent_at": {
+            "type": "string",
+            "title": "Sent At"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "model_file": {
+            "$ref": "#/components/schemas/PrintRecordFileOut"
+          },
+          "presliced": {
+            "type": "boolean",
+            "title": "Presliced"
+          },
+          "slicing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordSlicingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "printer": {
+            "$ref": "#/components/schemas/PrintRecordPrinterOut"
+          },
+          "filaments": {
+            "items": {
+              "$ref": "#/components/schemas/PrintRecordFilamentOut"
+            },
+            "type": "array",
+            "title": "Filaments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_version",
+          "sent_at",
+          "attempt_id",
+          "model_file",
+          "presliced",
+          "slicing",
+          "printer",
+          "filaments"
+        ],
+        "title": "PrintRecordOut",
+        "description": "BIZ-423: what the job printed, frozen when it was sent (services/print_record.py). Inside a section that applies, null means\nunknown; `slicing` is null for a pre-sliced gcode file (`presliced`), `inventory`/`spool` null for a slot not linked to inventory."
+      },
+      "PrintRecordPrinterOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PrintRecordPrinterOut"
+      },
+      "PrintRecordReportedOut": {
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "filament_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "subtype",
+          "color",
+          "filament_id",
+          "name"
+        ],
+        "title": "PrintRecordReportedOut",
+        "description": "What the printer reported for the slot (any part it doesn't report is null)."
+      },
+      "PrintRecordSlicerOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "version"
+        ],
+        "title": "PrintRecordSlicerOut"
+      },
+      "PrintRecordSlicingOut": {
+        "properties": {
+          "printer_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Profile"
+          },
+          "process_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Profile"
+          },
+          "filament_profiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profiles"
+          },
+          "slicer": {
+            "$ref": "#/components/schemas/PrintRecordSlicerOut"
+          },
+          "saved_slice_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "sliced-version"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Slice Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_profile",
+          "process_profile",
+          "filament_profiles",
+          "slicer",
+          "saved_slice_id"
+        ],
+        "title": "PrintRecordSlicingOut"
+      },
+      "PrintRecordSpoolOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "recorded",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "lot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot"
+          },
+          "weight_before_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Before G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "PrintRecordSpoolOut",
+        "description": "`pending` until read after the start commit, then `recorded`, or `unknown` when the provider couldn't return the spool."
+      },
       "PrinterConfigInput": {
         "properties": {
           "overrides": {
@@ -32017,6 +32861,33 @@
               }
             ],
             "title": "Filament Cost Total"
+          },
+          "items_total": {
+            "type": "integer",
+            "title": "Items Total"
+          },
+          "items_complete": {
+            "type": "integer",
+            "title": "Items Complete"
+          },
+          "items_failed": {
+            "type": "integer",
+            "title": "Items Failed"
+          },
+          "items_held": {
+            "type": "integer",
+            "title": "Items Held"
+          },
+          "items_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Percent"
           }
         },
         "type": "object",
@@ -32055,7 +32926,12 @@
           "estimate_seconds_remaining",
           "actual_filament_grams",
           "actual_seconds",
-          "filament_cost_total"
+          "filament_cost_total",
+          "items_total",
+          "items_complete",
+          "items_failed",
+          "items_held",
+          "items_percent"
         ],
         "title": "ProjectOut",
         "description": "A project as `projects._project_dict` returns it: every key is always present, a value may be null."
