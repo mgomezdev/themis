@@ -22,7 +22,7 @@ Elegoo `bed_type/bed_leveling/timelapse`, Moonraker `toolheads`) whose edit neve
 `set_fan_speeds`/`set_chamber_light`, `printer_type` (ClassVar, the legacy key rows/backups/discovery still carry),
 `serialize_state(printer_id)` (the vendor's normalized status dict — see below; base default = identity only),
 `camera_configured` (default: a camera URL is stored; override when the feed isn't URL-based) / `camera_stream()` / `camera_snapshot()` / `camera_unavailable_reason()` (the client produces its own camera feed for the core camera hub; defaults proxy `camera_mjpeg_url`; Bambu transcodes RTSP in `plugins/bambu/camera.py`),
-`dispatch_exclusion()` (BIZ-411; default None — a plugin may return a reason its printer takes no queue work, shown by the dispatch explainer and honoured by the claim loop), `slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
+`list_recordings`/`open_recording(id, byte_range)`/`open_recording_thumbnail(id)`/`delete_recording(id)` (capabilities `recordings`/`recording_delete`; see **Recordings** below), `dispatch_exclusion()` (BIZ-411; default None — a plugin may return a reason its printer takes no queue work, shown by the dispatch explainer and honoured by the claim loop), `slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
 `SSDP_PORTS` (optional ClassVar tuple; discovery listens for announcements on these — Bambu). The camera routes only serve a client whose `camera_configured` is true (404 otherwise; default = a camera URL is stored); the feed itself comes from the client.
 
 **Callbacks** (set by `printer_manager.connect_printer`, fired from the client's bg thread via
@@ -204,6 +204,27 @@ looked up in its `TAG_VENDORS` table — one row per RFID spool maker; no tag or
 contents are an assumption to confirm against hardware** with `protocol_verification/test_bambu_ams.py`); Snapmaker U1 = `print_task_config` `filament_vendor` ("Generic"/"NONE" = unknown) + `filament_sub_type`
 (blank = standard); Elegoo reports none (hand-entered). `filament_id` in a tray dict carries the Bambu AMS material code (e.g. `"GFL99"`)
 and is never repurposed for Spoolman.
+
+## Recordings (timelapses)
+
+Printer-held timelapse videos, browsed and streamed through core without core knowing where they live.
+Contract (`services/abstract_printer_client.py`): `list_recordings() -> list[PrinterRecording]` (`id` opaque, handed back verbatim;
+`name`, `size`, `created_at`, `status` ready|processing|failed, `has_thumbnail`, `print_name`, `print_seconds`), `open_recording(id, byte_range)`
+and `open_recording_thumbnail(id)` -> `RecordingStream | None` (sync chunk iterator + `close()`, `status` 200/206, `content_range`,
+`accept_ranges`; None = not found; `close()` may be called twice and must be idempotent), `delete_recording(id)`. Raise `RecordingUnavailable` (feature off on the printer -> 409 / a note in the
+merged view) or `RangeNotSatisfiable(size)` (-> 416). Core (`api/routes/printer_recordings.py`) passes the single `Range` header through,
+streams via `iterate_in_threadpool` and always closes upstream (a stream that opens after the 30 s timeout is closed too). Printer bytes are served from Themis's origin, so only `video/*` plays inline (anything else is an `application/octet-stream` attachment), thumbnails must be raster (jpeg/png/webp/gif, never SVG), and both carry a sandboxing CSP. Shared HTTP plumbing: `plugins/_protocols/http_media.py`
+(`pin_to_host` rebuilds any printer-reported URL onto the printer's own host so a reply can't point Themis elsewhere; `open_http_media`, no redirects).
+
+| Vendor | Source | Delete |
+|---|---|---|
+| Moonraker / Snapmaker | moonraker-timelapse `timelapse` root: `/server/files/list?root=timelapse` (400/404 -> unavailable), `/server/files/timelapse/<path>`; same-stem `.jpg` = thumbnail; `moonraker/recordings.py` rejects traversal | yes (+ preview) |
+| Elegoo Centauri | SDCP V3 Cmd 320 (history ids) + 321 (`HistoryDetailList`, batches of 20): `TimeLapseVideoStatus` 1 ready / 3 generating / 4 failed (0, 2 hidden), `TimeLapseVideoUrl`, `Thumbnail`; id = `TaskId`; open re-queries 321 | no (Cmd 322 wipes the whole history) |
+| Bambu | TODO: FTPS `/timelapse/*.mp4` + `/timelapse/thumbnail/`; flag off until verified on hardware | — |
+| Mock | bundled demo clips in `plugins/mock/recordings/` | yes (in memory) |
+
+Virtual printers: `tests/virtual_printers/fake_moonraker.py` (timelapse root), `fake_sdcp.py` (history + HTTP files, `http_range.py` semantics); hardware checks
+`protocol_verification/test_{moonraker,elegoo}_recordings.py`.
 
 ## Vendor specifics
 

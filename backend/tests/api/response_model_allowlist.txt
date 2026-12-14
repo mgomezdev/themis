@@ -11,6 +11,8 @@ GET /api/v1/plugins/local_inventory/weight-log                           # plugi
 GET /api/v1/printers/{printer_id}/camera                                 # binary/stream: StreamingResponse (MJPEG)
 GET /api/v1/printers/{printer_id}/image                                  # binary image: FileResponse (response_class), no JSON body
 GET /api/v1/printers/{printer_id}/snapshot                               # binary/stream: image/jpeg Response
+GET /api/v1/printers/{printer_id}/recordings/content                     # binary/stream: StreamingResponse (the recording's video, ranges passed through)
+GET /api/v1/printers/{printer_id}/recordings/thumbnail                   # binary/stream: StreamingResponse (image)
 GET /api/v1/settings/fleet-backup                                        # binary/stream: JSON file download (Response, Content-Disposition: attachment)
 GET /api/v1/backups/archive                                              # binary/stream: zip FileResponse (BIZ-415 full backup)
 GET /api/v1/spoolman/filaments                                           # plugin-mounted router (a plugin owns its /api/v1/plugins/<id>/... routes and their shapes)

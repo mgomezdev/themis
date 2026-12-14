@@ -17,6 +17,7 @@ import asyncio
 import itertools
 import json
 import logging
+import os
 import threading
 from dataclasses import dataclass, field
 from typing import Callable, ClassVar, Any
@@ -26,9 +27,11 @@ import websocket
 
 from ....services.abstract_printer_client import (
     AbstractPrinterClient, Alarm, ConnectionField, DiscoveredPrinter, FileTooLargeError, PrinterCapabilities, PrinterFile,
-    StartPrintOptions,
+    PrinterRecording, RecordingStream, RecordingUnavailable, StartPrintOptions,
 )
 from . import files as mfiles
+from . import recordings as mrec
+from ..http_media import guess_type, open_http_media
 from ..payload import PayloadWarnings, decode_payload, present
 from .alarms import klipper_alarms
 from .status import Heater, MoonrakerStatus, RpcResult
@@ -267,6 +270,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             pause_resume=True, gcode=True, camera=self.camera_configured, temp_control=True,
             axis_jog=True, home_axes=True, nozzle_temp=True, direct_upload=True,
             file_browser=True, file_delete=True, file_download=True,
+            recordings=True, recording_delete=True,
             multi_nozzle=multi, fan_control=has_fan,
         )
 
@@ -595,6 +599,54 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         except Exception:
             logger.exception("%s %s: download of %s failed", self.label, self._ip, file_id)
             return None
+
+    # ---- recordings (Moonraker `timelapse` root; see recordings.py) ----
+    def list_recordings(self) -> list[PrinterRecording]:
+        r = httpx.get(f"{self._http_base}/server/files/list", params={"root": mrec.ROOT}, headers=self._headers(), timeout=30)
+        if r.status_code in (400, 404):
+            raise RecordingUnavailable(mrec.UNAVAILABLE)
+        r.raise_for_status()
+        result = r.json().get("result")
+        return mrec.parse_listing(result if isinstance(result, list) else [])
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        name = recording_id.rsplit("/", 1)[-1]
+        if not name.lower().endswith(mrec.VIDEO_EXTENSIONS):
+            return None                         # only videos are recordings; the root's previews are not opened as one
+        return open_http_media(f"{self._http_base}{mrec.url_path(recording_id)}", headers=self._headers(),
+                               byte_range=byte_range, filename=name, default_type=guess_type(name, "video/mp4"))
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        mrec.url_path(recording_id)              # validate before deriving anything from it
+        for candidate in mrec.thumbnail_candidates(recording_id):
+            stream = open_http_media(f"{self._http_base}{mrec.url_path(candidate)}", headers=self._headers(), timeout=20,
+                                     filename=candidate.rsplit("/", 1)[-1], default_type=guess_type(candidate, "image/jpeg"))
+            if stream is not None:
+                return stream
+        return None
+
+    def delete_recording(self, recording_id: str) -> bool:
+        if not recording_id.lower().endswith(mrec.VIDEO_EXTENSIONS):
+            return False
+        path = mrec.url_path(recording_id)       # a bad id is the caller's error (ValueError → 422), not the printer's
+        try:
+            r = httpx.delete(f"{self._http_base}{path}", headers=self._headers(), timeout=30)
+            r.raise_for_status()
+        except Exception:
+            logger.exception("%s %s: delete of recording %s failed", self.label, self._ip, recording_id)
+            return False
+        stem = os.path.splitext(recording_id)[0]
+        try:                                     # foo.mp4 and foo.mkv share foo.jpg: keep it while a sibling video remains
+            if any(os.path.splitext(r.id)[0] == stem for r in self.list_recordings()):
+                return True
+        except Exception:
+            return True                          # can't tell: leaving a stray preview beats deleting a sibling's
+        for candidate in mrec.thumbnail_candidates(recording_id):      # its preview goes with it (best effort, usually 1 of 3)
+            try:
+                httpx.delete(f"{self._http_base}{mrec.url_path(candidate)}", headers=self._headers(), timeout=30)
+            except Exception:
+                logger.debug("%s %s: preview %s not removed", self.label, self._ip, candidate, exc_info=True)
+        return True
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         return self._post("/printer/print/start", params={"filename": file_name})

@@ -1049,5 +1049,13 @@ from .printer_camera import (  # noqa: E402,F401,I001
     stream_camera,  # noqa: F401
 )
 
+from .printer_recordings import (  # noqa: E402,F401,I001
+    delete_recording,  # noqa: F401
+    list_all_printer_recordings,  # noqa: F401
+    list_printer_recordings,  # noqa: F401
+    recording_content,  # noqa: F401
+    recording_thumbnail,  # noqa: F401
+)
+
 from . import printer_image  # noqa: E402,F401
 from . import printer_topology  # noqa: E402,F401

@@ -3432,6 +3432,281 @@
         }
       }
     },
+    "/api/v1/printers/recordings/all": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Recordings stored on every printer",
+        "description": "Every printer whose plugin serves recordings, listed concurrently. A printer that is offline, times out or has no\nrecording storage reports `error` / `unavailable` instead of failing the request.",
+        "operationId": "list_all_printer_recordings_api_v1_printers_recordings_all_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllPrinterRecordingsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/recordings": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "List a printer's recordings",
+        "description": "The recordings (timelapses) a printer holds, newest first.",
+        "operationId": "list_printer_recordings_api_v1_printers__printer_id__recordings_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrinterRecordingsEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Delete a recording from the printer",
+        "description": "Permanently remove a recording from the printer's storage (only where its plugin supports it).",
+        "operationId": "delete_recording_api_v1_printers__printer_id__recordings_delete",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "A recording `id` from the listing, verbatim",
+              "title": "Recording Id"
+            },
+            "description": "A recording `id` from the listing, verbatim"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/recordings/content": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Stream or download a recording",
+        "description": "The recording's video, streamed from the printer as it arrives. A single `Range: bytes=\u2026` is passed to the printer so a\nbrowser can seek (206 + Content-Range when the printer honours it, the whole file otherwise).",
+        "operationId": "recording_content_api_v1_printers__printer_id__recordings_content_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "A recording `id` from the listing, verbatim",
+              "title": "Recording Id"
+            },
+            "description": "A recording `id` from the listing, verbatim"
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Serve as an attachment (save) instead of inline (play)",
+              "default": false,
+              "title": "Download"
+            },
+            "description": "Serve as an attachment (save) instead of inline (play)"
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          },
+          "206": {
+            "description": "The requested byte range"
+          },
+          "416": {
+            "description": "Requested range not satisfiable"
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/recordings/thumbnail": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "A recording's thumbnail image",
+        "description": "A still for the recording (404 when the printer has none).",
+        "operationId": "recording_thumbnail_api_v1_printers__printer_id__recordings_thumbnail_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "A recording `id` from the listing, verbatim",
+              "title": "Recording Id"
+            },
+            "description": "A recording `id` from the listing, verbatim"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      }
+    },
     "/api/v1/printers/{printer_id}/image": {
       "get": {
         "tags": [
@@ -14301,6 +14576,22 @@
           "printers"
         ],
         "title": "AllPrinterFilesOut"
+      },
+      "AllPrinterRecordingsOut": {
+        "properties": {
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterRecordingsEntry"
+            },
+            "type": "array",
+            "title": "Printers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printers"
+        ],
+        "title": "AllPrinterRecordingsOut"
       },
       "AnalyticsMaterial": {
         "properties": {
@@ -29901,6 +30192,144 @@
           "filament_profiles"
         ],
         "title": "PrinterProfilesOut"
+      },
+      "PrinterRecordingOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "processing",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "has_thumbnail": {
+            "type": "boolean",
+            "title": "Has Thumbnail"
+          },
+          "print_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Name"
+          },
+          "print_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "size",
+          "created_at",
+          "status",
+          "has_thumbnail",
+          "print_name",
+          "print_seconds"
+        ],
+        "title": "PrinterRecordingOut"
+      },
+      "PrinterRecordingsEntry": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "recordings": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterRecordingOut"
+            },
+            "type": "array",
+            "title": "Recordings"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "recordings",
+          "error",
+          "unavailable",
+          "can_delete"
+        ],
+        "title": "PrinterRecordingsEntry",
+        "description": "One printer's recordings. `error` = couldn't look (offline, timed out, protocol error); `unavailable` = the printer\nanswered but has nothing to serve in its current setup (e.g. no timelapse storage) \u2014 a note, not a failure."
       },
       "PrinterTypeOut": {
         "properties": {
