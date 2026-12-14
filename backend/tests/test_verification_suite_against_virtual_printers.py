@@ -194,3 +194,15 @@ def test_moonraker_exclude_object_checks_pass_against_the_virtual_printer(monkey
     ran = _run_all("protocol_verification.test_moonraker_exclude_object", client=moon_fake.make_client())
 
     assert len(ran) == 3
+
+
+def test_moonraker_mmu_checks_pass_against_the_virtual_printer(monkeypatch):
+    from app.plugins.moonraker.client import MoonrakerClient
+    server = moon_fake.VirtualMoonraker()
+    server.objects = {"mmu": moon_fake.happy_hare_mmu(
+        [{"material": "PLA", "vendor": "Acme", "color": "ff0000"}, None, {"material": "PETG", "color": "teal"}], ttg_map=[2, 0, 1, -1])}
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_mmu", client=MoonrakerClient("192.0.2.31"))
+
+    assert len(ran) == 4

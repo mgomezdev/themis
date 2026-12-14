@@ -66,15 +66,23 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
 
 * **Models:** only `moonraker/generic/custom_klipper` (`PrinterModel(custom=True)`). Bambu, Elegoo Centauri Carbon and Snapmaker U1 use their own plugins. Voron/Sovol are no longer advertised by this plugin; historical registry records and bindings are retained without rebinding.
 * **Ownership (BIZ-391):** one immutable plugin binding per physical printer. Create/edit return 409 for a host or serial already owned by another row, even if disabled/dormant or using another port/model/plugin. Import skips conflicts with warnings. Host comparisons ignore case, surrounding spaces and a trailing DNS dot; serial comparisons ignore case/spaces. Different DNS aliases or IPs require a shared serial to detect the same device. Multiple printers behind one hostname are outside this initial fleet. Delete a binding before assigning the device to another plugin. v081 database triggers guard concurrent writes; old duplicates remain stored, but startup/manual connection testing blocks them until reconciled.
-* **Multi-toolhead limits:** `toolheads` lives in `connection_config` only (the registry's per-model `toolheads` column is the *declared* value and
-  stays 1 for `custom_klipper`); it sets how many `extruderN` objects are subscribed and reported (clamped to 8). Telemetry and `multi_nozzle`
-  follow it, but **loaded-filament tracking and slice-time tool mapping are not supported** for generic Klipper printers (those are the
-  Snapmaker U1's own, `slice_tool_mapping`/`print_task_config`): a multi-tool Klipper printer prints single-material jobs.
+* **Multi-toolhead (BIZ-277):** `toolheads` in `connection_config` is only the pre-connect guess of which `extruderN` objects to subscribe to
+  (1..8; out of range logs a warning, never silently); a topology refresh reads the real extruders from Klipper's `configfile`, unclamped.
+  The registry's per-model `toolheads` only pre-fills the field. **Slots:** with a Happy Hare MMU (`mmu` object, subscribed always —
+  Klipper skips it when absent) the printer *reports* one slot per tool (`T<n>`, filled from gate `ttg_map[n]`: `gate_status` 0 = empty,
+  `gate_material` split by `split_type`, `gate_vendor` (Generic/NONE = unknown), `gate_color` hex → `#RRGGBB`, a name kept as text);
+  `_protocols/moonraker/mmu.py` parses it, a change to those fields only (not `action`/`filament_pos`) fires the filament callback and a
+  topology refresh. Without an MMU the user declares positions (topology refresh `positions`). Either way >1 slot needs
+  `gcode_macro T0..Tn` (Happy Hare generates them), and `SlotTools` maps the matched slot to the slicer tool (`slice_tool_mapping`).
+  Change detection compares the *derived* slots (Happy Hare flips `gate_status` 1↔2 on every toolchange; that is no change). Known
+  limits: a spool binding follows the tool id `T<n>`, not the gate, so an endless-spool `ttg_map` remap keeps it on the tool; a gate with
+  unknown status (`-1`) but a material counts as loaded; if the MMU disappears, the last reported slots come back as declared positions.
+  Other MMU stacks (AFC, klipper-toolchanger) are follow-ups.
 * **Backups:** a printer exports/imports with its identity triple, so a Moonraker printer re-imports bound to `moonraker`. An old backup entry
   with only a legacy `printer_type` is mapped through `LEGACY_IDENTITY`; one with **no mapping is skipped, never adopted** by a plugin that
   happens to share the key (`printer_type: moonraker` in a pre-plugin backup is not a Moonraker-plugin printer).
-* **Verification status:** generic Klipper is validated against the virtual Moonraker only — no real-hardware protocol check exists
-  yet (`backend/protocol_verification/` has none for the generic plugin); do not read "declared" as "hardware verified".
+* **Verification status:** generic Klipper is validated against the virtual Moonraker; the only real-hardware check is
+  `protocol_verification/test_moonraker_mmu.py` (Happy Hare `mmu` field shapes, skipped without an MMU); do not read "declared" as "hardware verified".
 * **Custom model:** the add flow asks for bed X/Y (stored on the printer row, `PrinterCreate.bed_x_mm/bed_y_mm`) and the form has a
   `toolheads` field (stored in `connection_config`, default = the declared model's count via `connection_fields_for(model)`). Both are
   user-owned and survive edits/upgrades.
