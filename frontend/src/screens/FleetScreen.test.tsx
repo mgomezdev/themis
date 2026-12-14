@@ -256,6 +256,24 @@ describe('FleetScreen', () => {
     spy.mockRestore();
   });
 
+  it('offers Skip objects on a running print only when the printer can skip objects, and opens the picker (BIZ-396)', async () => {
+    const spy = vi.spyOn(printersApi, 'getPrintObjects').mockResolvedValue({ job_id: null, bed: null, objects: [] });
+    mockFetch([PRINTER_CONTROLS]);
+    const { unmount } = render(<FleetScreen />);
+    fireEvent.click(await screen.findByText('Forge'));
+    await screen.findByText('Pause');
+    expect(screen.queryByRole('button', { name: 'Skip objects' })).toBeNull();
+    unmount();
+
+    mockFetch([{ ...PRINTER_CONTROLS, capabilities: { ...PRINTER_CONTROLS.capabilities, skip_objects: true } }]);
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByText('Forge'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip objects' }));
+    expect(await screen.findByRole('dialog', { name: 'Skip objects' })).toBeTruthy();
+    expect(spy).toHaveBeenCalledWith(1);
+    spy.mockRestore();
+  });
+
   it('details list every tool of a tool changer with its own temperature, and real targets', async () => {
     const u1: FleetPrinter = {
       ...PRINTER_CONTROLS, name: 'Shuna', printer_type: 'snapmaker_extended',

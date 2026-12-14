@@ -3804,6 +3804,117 @@
         }
       }
     },
+    "/api/v1/printers/{printer_id}/print-objects": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Objects of the active print and their live state (BIZ-396)",
+        "operationId": "print_objects_api_v1_printers__printer_id__print_objects_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintObjectsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "This printer can't skip objects"
+          },
+          "503": {
+            "description": "Printer not connected"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/skip-objects": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Skip objects on the active print; the rest keeps printing (BIZ-396)",
+        "description": "Validate every label against the active job's plate and the printer's live states, then send one command. Recorded on the\njob (`skipped_objects`) only once the printer accepted it, so plate closeout starts them as failed.",
+        "operationId": "skip_objects_api_v1_printers__printer_id__skip_objects_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipObjectsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintObjectsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "Can't skip: unsupported, or no active print"
+          },
+          "422": {
+            "description": "An object is not on this plate, or can't be skipped now"
+          },
+          "502": {
+            "description": "Printer rejected the command"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      }
+    },
     "/api/v1/printer-models": {
       "get": {
         "tags": [
@@ -4687,7 +4798,7 @@
           "files"
         ],
         "summary": "Set the library models a pre-sliced file prints",
-        "description": "Replace the whole set; an empty list unlinks every model.",
+        "description": "Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this\nfile prints (a whole-file 3MF link made before that was required is kept while sent back unchanged).",
         "operationId": "put_links_api_v1_files__file_id__links_put",
         "parameters": [
           {
@@ -4726,7 +4837,7 @@
             "description": "File not found"
           },
           "422": {
-            "description": "Not a pre-sliced file, or a listed file is missing or not a model"
+            "description": "Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown"
           }
         }
       }
@@ -18423,6 +18534,40 @@
             "type": "string",
             "title": "Filename"
           },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
+            "title": "Target Kind",
+            "description": "file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref",
+            "description": "Plate number or object id; null for a whole file"
+          },
+          "target_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Label",
+            "description": "The part as shown: 'Plate 2' or the object's name; null for a whole file"
+          },
           "completed_jobs": {
             "type": "integer",
             "title": "Completed Jobs"
@@ -18432,6 +18577,9 @@
         "required": [
           "file_id",
           "filename",
+          "target_kind",
+          "target_ref",
+          "target_label",
           "completed_jobs"
         ],
         "title": "FileLinkOut"
@@ -18449,29 +18597,73 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "needs_part": {
+            "type": "boolean",
+            "title": "Needs Part",
+            "description": "A 3MF: linking it names the plate or object this file prints"
           }
         },
         "type": "object",
         "required": [
           "file_id",
           "filename",
-          "reason"
+          "reason",
+          "needs_part"
         ],
         "title": "FileLinkSuggestionOut"
       },
-      "FileLinksBody": {
+      "FileLinkTargetIn": {
         "properties": {
-          "model_file_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Model File Ids"
+          "model_file_id": {
+            "type": "integer",
+            "title": "Model File Id"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
+            "title": "Target Kind",
+            "description": "file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)",
+            "default": "file"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref",
+            "description": "Plate number or object id (GET /files/{id}/objects)"
           }
         },
         "type": "object",
         "required": [
-          "model_file_ids"
+          "model_file_id"
+        ],
+        "title": "FileLinkTargetIn"
+      },
+      "FileLinksBody": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkTargetIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "links"
         ],
         "title": "FileLinksBody"
       },
@@ -29189,6 +29381,82 @@
         ],
         "title": "PrintConversionOut"
       },
+      "PrintObjectOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootprintOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "printing",
+              "skipped",
+              "done",
+              "unknown"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "footprint",
+          "state"
+        ],
+        "title": "PrintObjectOut"
+      },
+      "PrintObjectsOut": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "bed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/PrintObjectOut"
+            },
+            "type": "array",
+            "title": "Objects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "bed",
+          "objects"
+        ],
+        "title": "PrintObjectsOut",
+        "description": "The printer's current print. `job_id` null = no Themis job with an object map is printing here (nothing to skip)."
+      },
       "PrintRecordFilamentOut": {
         "properties": {
           "model_filament": {
@@ -35532,6 +35800,25 @@
         },
         "type": "object",
         "title": "SettingsIn"
+      },
+      "SkipObjectsBody": {
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "labels"
+        ],
+        "title": "SkipObjectsBody",
+        "description": "The objects to stop printing, by the labels `GET /printers/{id}/print-objects` returned."
       },
       "SliceFailureOut": {
         "properties": {

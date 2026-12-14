@@ -761,9 +761,9 @@ async def test_v085_adds_and_drops_the_plate_closeout_columns():
     await engine.dispose()
 
 
-async def test_v098_makes_customer_email_optional_without_touching_rows_or_children(tmp_path):
+async def test_v099_makes_customer_email_optional_without_touching_rows_or_children(tmp_path):
     """BIZ-423: the CREATE statement is rewritten in place (no table rebuild, so no FK cascades fire); email stays unique."""
-    from app.migrations import v098_customer_optional_email as v98
+    from app.migrations import v099_customer_optional_email as v98
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'v98.db'}")
     async with engine.begin() as conn:
         await conn.execute(text("PRAGMA foreign_keys=ON"))
@@ -784,8 +784,8 @@ async def test_v098_makes_customer_email_optional_without_touching_rows_or_child
     await engine.dispose()
 
 
-async def test_v099_backfills_job_customer_from_its_project_and_down_drops_the_columns():
-    from app.migrations import v099_job_customer_and_print_record as v99
+async def test_v100_backfills_job_customer_from_its_project_and_down_drops_the_columns():
+    from app.migrations import v100_job_customer_and_print_record as v99
     engine = create_async_engine('sqlite+aiosqlite:///:memory:')
     async with engine.begin() as conn:
         await conn.execute(text("CREATE TABLE customers (id INTEGER PRIMARY KEY)"))

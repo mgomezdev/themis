@@ -1,4 +1,4 @@
-"""v099: a job names its customer, and keeps a frozen record of what it printed (BIZ-423).
+"""v100: a job names its customer, and keeps a frozen record of what it printed (BIZ-423).
 
 * `jobs.customer_id`: the project's customer for a project job, or the one staff picked for a standalone job. Backfilled from the
   project for existing project jobs. Plain integer, no FK (as `printed_on_printer_id`): `delete_customer` nulls it.
@@ -9,7 +9,7 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-version = 99
+version = 100
 name = "job_customer_and_print_record"
 
 

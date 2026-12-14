@@ -1,4 +1,4 @@
-"""v098: a customer's email is optional (BIZ-423). A customer needs email or phone, and name or company; the API enforces that.
+"""v099: a customer's email is optional (BIZ-423). A customer needs email or phone, and name or company; the API enforces that.
 
 `customers.email` was `NOT NULL UNIQUE`. SQLite can't drop a column constraint in place, and rebuilding the table is unsafe: `DROP TABLE
 customers` deletes every row first, which fires `ON DELETE SET NULL` on `projects.customer_id` and `ON DELETE CASCADE` on
@@ -12,7 +12,7 @@ import re
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-version = 98
+version = 99
 name = "customer_optional_email"
 reshapes_schema = True
 

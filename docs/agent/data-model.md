@@ -28,7 +28,7 @@ sliced_versions     (file_id CASCADE → uploaded_files, source_file_id SET NULL
 plugin_configs      (plugin_id PK; enabled, settings, secrets, state JSON; v034)   — no FKs
 printer_models      (id UUID PK; unique (plugin_id, manufacturer_id, model_id); v043 — see its own section)
 file_machine_eligibility (file_id CASCADE → uploaded_files, model_uuid → printer_models; unique pair; v044 — see its own section)
-file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; unique pair; v091 — BIZ-392: a person's link from a pre-sliced file to a model it prints, not a slice-cache row)
+file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; target_kind file|3mf_plate|3mf_object, target_ref '' or plate number / object id, target_label?; unique (sliced, model, target_kind, target_ref); v091, targets v098 — BIZ-392: a person's link from a pre-sliced file to a model, or for a 3MF the plate/object of it, that it prints; not a slice-cache row)
 capability_selections (capability PK → plugin_id NULL, explicit; v040, replaced extension_slots)
 plugin_schema_versions (plugin_id, version PK; plugin-owned migrations; v034)
 inventory_config    (id=1 singleton; deduct_on_complete, low_stock_default_g, low_stock_overrides, low_stock_alerted; v035)
@@ -182,11 +182,11 @@ skipped during the print (BIZ-396); the closeout record `{"objects": {label: {st
 skipped}}, "whole_plate_failed", "snapshot", "at"}`).
 - `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.
-- `customer_id: int?` (v099, BIZ-423; indexed, **no FK** so the column can be dropped on rollback): the customer the job is for.
+- `customer_id: int?` (v100, BIZ-423; indexed, **no FK** so the column can be dropped on rollback): the customer the job is for.
   Copied from the project's `customer_id` on create/link (`services/job_customer.py`; `PATCH /projects/{id}` and
   `link_projects` re-sync a project's jobs), or set directly by `POST /jobs` `customer_id` for a job with no project (422 with
   both). Unlinking a job from its project keeps it. `DELETE /customers/{id}` nulls it.
-- `print_record: JSON?` (v099, BIZ-423): what the print was made with, frozen at start by `print_record.capture` in
+- `print_record: JSON?` (v100, BIZ-423): what the print was made with, frozen at start by `print_record.capture` in
   `mark_printing` (model file, printer, slicing profiles + slicer `{provider,name,version}` or `presliced`, and per filament
   slot the reported type/colour, filament profile, inventory ref, `spool`). Spool details are I/O, so each linked slot starts
   `{"status":"pending"}` and the `job_started.print_record` subscriber fills it once (`recorded`, with lot +
@@ -318,7 +318,7 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
   Exposed on `GET /api/v1/jobs/{id}/details` as `filament_grams` / `estimated_seconds`.
   Aggregated per-project in the project dict as `filament_grams` / `estimated_seconds`.
   Row deleted when print completes or job is cancelled.
-- `slicer: JSON?` (v099, BIZ-423): `{provider, name, version}` of the slicer that produced it (`slice_cache.slicer_identity`,
+- `slicer: JSON?` (v100, BIZ-423): `{provider, name, version}` of the slicer that produced it (`slice_cache.slicer_identity`,
   from the provider's health; a pinned version wins); null for pre-sliced files. Feeds `jobs.print_record`.
 - `slice_inputs: JSON?` (v033) — the slicing-cache key inputs this artifact was sliced from (null for pre-sliced files /
   uncacheable sources), so a job flagged "save" after slicing can still be saved.
@@ -558,7 +558,7 @@ needing an explicit revoke.
   changes.
 
 ### customers
-`id, name, email?` (unique, stored lowercased; nullable since v098 — BIZ-423: a customer needs an email **or** a phone, and a
+`id, name, email?` (unique, stored lowercased; nullable since v099 — BIZ-423: a customer needs an email **or** a phone, and a
 name **or** a company, enforced by the API; no email = can't sign in, and clearing it revokes their sessions), `password_hash` (PBKDF2 — `services/password.py`),
 `enabled, created_at, phone?, company?, notes?` (contact fields, v023). Staff-managed via
 `/api/v1/customers` (`customers:read`/`customers:write`); no self-signup. Password is optional on create —
