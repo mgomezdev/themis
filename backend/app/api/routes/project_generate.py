@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import hashlib
 import io
 import json
@@ -222,8 +223,10 @@ def _filament_label(ask: FilamentTuple) -> str:
     parts = [p.lower() for p in (ask.manufacturer, ask.type) if p]
     if ask.subtype and ask.subtype.casefold() not in ("any", "standard"):
         parts.append(ask.subtype.lower())
-    if ask.color:
-        parts.append(ask.color.lstrip("#"))
+    if ask.color:                       # a multi-color / gradient / name has `,` `>` spaces: keep filenames portable (BIZ-311)
+        color = re.sub(r"[^0-9A-Za-z]+", "-", ask.color).strip("-")
+        if color:
+            parts.append(color)
     return "-".join(parts) if parts else "any"
 
 

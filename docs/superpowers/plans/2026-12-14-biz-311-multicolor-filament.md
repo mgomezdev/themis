@@ -46,7 +46,8 @@ Backend:
   `filament_matching._slot_text` render through `filament_color.describe` (single → `#RRGGBB`, multi → `#RR..,#..`, gradient → `#..>#..`,
   text → as written).
 * Spoolman provider: `color_hex` becomes `multi_color_hexes` joined by `,` (coaxial) or `>` (longitudinal) when Spoolman has them. Otherwise it is `color_hex`, as today.
-* Local inventory: `color_hex` already takes free text, so no change. The create/edit form gains the format hint.
+* Local inventory: the `color_hex` field takes any color text (it was a 6-digit hex pattern); hex kinds are normalised, a name is kept as written. The create/edit form gains the format hint.
+* Generated 3MF file names: the color part is reduced to letters and digits (no `,` `>` `#` in a file name).
 
 Frontend:
 * `src/lib/filamentColor.ts` (new): the same parse and key, as a mirror of the backend. `normColor` becomes the key, so `slotSatisfies` follows.

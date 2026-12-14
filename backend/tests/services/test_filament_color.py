@@ -40,3 +40,15 @@ def test_reasons_name_both_colours_as_written():
     assert ft.describe(ft.FilamentTuple.of(color="Rainbow")) == "Rainbow"
     assert _slot_text({"type": "PLA", "subtype": "silk", "color": "#ff0000>#ffff00"}) == "PLA silk #FF0000>#FFFF00"
     assert _slot_text({"type": "PLA", "color": "ff0000"}) == "PLA standard #FF0000"
+
+
+@pytest.mark.parametrize("color,label", [
+    ("#FF0000", "pla-FF0000"),                             # single hex: unchanged
+    ("#FF0000>#0000FF", "pla-FF0000-0000FF"),              # no `>` / `#` / `,` in a filename (Windows rejects `>`)
+    ("#ff0000, #0000ff", "pla-ff0000-0000ff"),
+    ("Silk  Gold", "pla-Silk-Gold"),
+    ("##", "pla"),
+])
+def test_generated_file_labels_stay_portable(color, label):
+    from app.api.routes.project_generate import _filament_label
+    assert _filament_label(ft.FilamentTuple.of(type="PLA", subtype="any", color=color)) == label

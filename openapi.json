@@ -25164,7 +25164,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^#?[0-9A-Fa-f]{6}$"
+                "maxLength": 100
               },
               {
                 "type": "null"
@@ -25260,7 +25260,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^#?[0-9A-Fa-f]{6}$"
+                "maxLength": 100
               },
               {
                 "type": "null"

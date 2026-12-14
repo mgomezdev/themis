@@ -8,6 +8,7 @@ import { useInventory, useMaterials, type InvMaterial } from '../api/inventory';
 import { FilamentAskEditor } from '../components/FilamentAskEditor';
 import { NO_ASK, type FilamentAsk } from '../lib/filamentAsk';
 import { asOrderId } from '../api/ids';
+import { swatchBackground } from '../lib/filamentColor';
 
 interface PartRow extends FilamentAsk {
   id?: string;
@@ -217,7 +218,7 @@ export function NewOrderScreen() {
                       <td className="order-part-swatch">
                         <div style={{
                           width: 32, height: 32, borderRadius: 4,
-                          background: p.filament_color ?? matColor(p.material),
+                          background: swatchBackground(p.filament_color) ?? matColor(p.material),
                           border: '1px solid var(--border-1)', opacity: 0.85,
                         }} />
                       </td>
