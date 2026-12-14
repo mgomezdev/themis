@@ -22,6 +22,16 @@ describe('JobCustomerSelect (BIZ-423)', () => {
     expect(onChange).toHaveBeenLastCalledWith(2);
   });
 
+  it('renders nothing, and does not crash the form around it, when the list comes back as something other than a list', async () => {
+    const api = stubFetch({ 'GET /api/v1/customers': {} });
+    vi.spyOn(console, 'error').mockImplementation(() => {});      // a crash would log; the assertion below is what counts
+    render(<div><p>rest of the form</p><JobCustomerSelect value={null} onChange={() => {}} /></div>);
+    await vi.waitFor(() => expect(api.calls).toHaveLength(1));
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.getByText('rest of the form')).toBeTruthy();     // a render crash unmounts the whole tree
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
   it('renders nothing when customers can’t be listed', async () => {
     stubFetch({ 'GET /api/v1/customers': new Reply(403, { detail: 'forbidden' }) });
     const { container } = render(<JobCustomerSelect value={null} onChange={() => {}} />);

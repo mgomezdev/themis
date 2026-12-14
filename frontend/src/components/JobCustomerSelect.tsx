@@ -12,7 +12,7 @@ export function JobCustomerSelect({ value, onChange }: { value: CustomerId | nul
   useEffect(() => {
     let alive = true;
     listCustomers()
-      .then(c => { if (alive) setCustomers(c); })
+      .then(c => { if (alive) setCustomers(Array.isArray(c) ? c : []); })   // a proxy or old server answering oddly must not take New Job down
       .catch(() => { if (alive) setCustomers([]); });
     return () => { alive = false; };
   }, []);
