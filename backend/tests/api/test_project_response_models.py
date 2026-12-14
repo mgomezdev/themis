@@ -18,6 +18,7 @@ _PROJECT = {
     "jobs_total": 0, "jobs_complete": 0, "estimate_filament_grams_total": None, "estimate_seconds_total": None,
     "estimate_filament_grams_remaining": None, "estimate_seconds_remaining": None, "actual_filament_grams": None,
     "actual_seconds": None, "filament_cost_total": None,
+    "items_total": 0, "items_complete": 0, "items_failed": 0, "items_held": 0, "items_percent": None,
 }
 _GROUP = {
     "id": 1, "project_id": 1, "name": "Default Group", "sort_order": 0, "is_default": True, "strategy": "fixed",

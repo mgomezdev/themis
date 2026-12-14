@@ -119,6 +119,7 @@ class InvSpool:
     location: str | None = None
     label: str = ""
     archived: bool = False
+    lot: str | None = None                   # manufacturer lot / batch number; None = the provider has none (BIZ-423 print record)
     raw: dict[str, Any] = field(default_factory=dict[str, Any], repr=False, compare=False)
 
 

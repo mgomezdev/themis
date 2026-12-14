@@ -31,6 +31,7 @@ from ..database import rows_affected
 from ..models import Job, JobPrinterConfig, Printer
 from . import filament_matching, job_details
 from .inventory import subscribers as inventory_subscribers
+from . import print_record
 from ..enums import JobStatus
 from ..ids import JobId, PrinterId
 
@@ -159,6 +160,7 @@ def register() -> None:
         if not hub.has_subscriber(name):
             hub.subscribe(event, handler, name=name, timeout=HANDLER_TIMEOUT_S)
     inventory_subscribers.register(hub, timeout=HANDLER_TIMEOUT_S)
+    print_record.register(hub, timeout=HANDLER_TIMEOUT_S)
 
 
 register()

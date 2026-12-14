@@ -204,6 +204,23 @@ def current_fingerprint(
     return SlicerFingerprint(preset_hash, normalize_version(version))
 
 
+def slicer_identity(provider: "SlicingProvider | None", provider_id: str | None, pinned_version: str | None = None) -> dict[str, Any]:
+    """What sliced an artifact, for the print record (BIZ-423): `{"provider", "name", "version"}`. Blocking (one health read; a pinned
+    version overrides the version it reports) — call via asyncio.to_thread. Never raises; a part it can't read is None."""
+    name: str | None = None
+    version: str | None = normalize_version(pinned_version)
+    if provider is not None:
+        try:
+            health = provider.health(timeout=10)
+            full = str(health.get("orcaslicer_version") or health.get("engine") or "").strip()
+            name = (re.sub(r"\s*v?\d+(?:\.\d+)+.*$", "", full).strip() or None) if full else None
+            if version is None:
+                version = normalize_version(health.get("orca_version") or health.get("orcaslicer_version"))
+        except Exception as exc:
+            logger.debug("slice_cache could not read the slicer identity: %s", exc)
+    return {"provider": provider_id, "name": name, "version": version}
+
+
 def normalize_version(raw: Any) -> str | None:
     """`orca_version` ("2.3.1") and `orcaslicer_version` ("OrcaSlicer 2.3.1-beta") spell the same release
     differently; compare only the dotted number so a fallback between them is never a false "slicer changed"."""
