@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 98
 name = "file_link_targets"
+reshapes_schema = True   # rebuilds a table (tests/test_migrations.py skips it when it looks for a remove-only rollback)
 
 
 async def up(conn: AsyncConnection) -> None:
@@ -30,4 +31,26 @@ async def up(conn: AsyncConnection) -> None:
         SELECT id, sliced_file_id, model_file_id, created_at FROM file_links"""))
     await conn.execute(text("DROP TABLE file_links"))
     await conn.execute(text("ALTER TABLE file_links_new RENAME TO file_links"))
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_file_links_model_file_id ON file_links (model_file_id)"))
+
+
+async def down(conn: AsyncConnection) -> None:
+    """Back to one whole-file link per (sliced, model) pair: the earliest of a file's part links stands for it."""
+    cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(file_links)"))).all()}
+    if "target_kind" not in cols:
+        return
+    await conn.execute(text("""
+        CREATE TABLE file_links_old (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sliced_file_id INTEGER NOT NULL REFERENCES uploaded_files(id) ON DELETE CASCADE,
+            model_file_id INTEGER NOT NULL REFERENCES uploaded_files(id) ON DELETE CASCADE,
+            created_at VARCHAR(40) NOT NULL,
+            UNIQUE (sliced_file_id, model_file_id)
+        )"""))
+    await conn.execute(text("""
+        INSERT INTO file_links_old (id, sliced_file_id, model_file_id, created_at)
+        SELECT id, sliced_file_id, model_file_id, created_at FROM file_links
+        WHERE id IN (SELECT MIN(id) FROM file_links GROUP BY sliced_file_id, model_file_id)"""))
+    await conn.execute(text("DROP TABLE file_links"))
+    await conn.execute(text("ALTER TABLE file_links_old RENAME TO file_links"))
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_file_links_model_file_id ON file_links (model_file_id)"))

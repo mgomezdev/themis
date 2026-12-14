@@ -36,3 +36,16 @@ async def test_keeps_old_links_as_whole_file_and_allows_several_parts_of_one_fil
                                 "VALUES (1, 2, '3mf_plate', '2', 't4')"))
     idx = {r[1] for r in (await conn.execute(text("PRAGMA index_list(file_links)"))).all()}
     assert "ix_file_links_model_file_id" in idx
+
+
+async def test_down_keeps_one_whole_file_link_per_pair_and_up_round_trips(conn):
+    await v098.up(conn)
+    await conn.execute(text("INSERT INTO file_links (sliced_file_id, model_file_id, target_kind, target_ref, created_at) "
+                            "VALUES (1, 2, '3mf_plate', '2', 't3')"))
+    await v098.down(conn)
+    await v098.down(conn)                                                           # idempotent
+    rows = (await conn.execute(text("SELECT sliced_file_id, model_file_id, created_at FROM file_links ORDER BY id"))).all()
+    assert [tuple(r) for r in rows] == [(1, 2, "t1"), (1, 3, "t2")]
+    await v098.up(conn)
+    kinds = (await conn.execute(text("SELECT target_kind FROM file_links"))).scalars().all()
+    assert kinds == ["file", "file"]

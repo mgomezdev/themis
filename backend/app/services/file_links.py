@@ -113,7 +113,7 @@ async def set_links(session: AsyncSession, file: UploadedFile, targets: list[Lin
     if not is_presliced_name(file.original_filename):
         raise LinkError("Only a pre-sliced file (.gcode / .gcode.3mf) links to the models it prints")
     wanted = {t.model_file_id for t in targets}
-    found = {r.id: r for r in (await session.execute(select(UploadedFile).where(UploadedFile.id.in_(wanted)))).scalars()} \
+    found: dict[int, UploadedFile] = {r.id: r for r in (await session.execute(select(UploadedFile).where(UploadedFile.id.in_(wanted)))).scalars()} \
         if wanted else {}
     missing = sorted(wanted - found.keys())
     if missing:
