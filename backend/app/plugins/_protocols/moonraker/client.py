@@ -114,7 +114,8 @@ class MoonrakerState:
         }
 
 
-_SAFE_NAME = re.compile(r"[^\s;]{1,512}")
+# One G-code token: no whitespace, and none of what ends a Klipper argument or starts a comment (`;`, `#`, `*`).
+_SAFE_NAME = re.compile(r"[^\s;#*]{1,512}")
 
 
 def _apply_exclude_object(state: MoonrakerState, raw: object) -> None:
@@ -301,8 +302,11 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- skip objects: Klipper `exclude_object` (BIZ-396) ----
     def _exclude_supported(self) -> bool:
+        state = getattr(self, "state", None)          # capability probes may run on an unconnected, uninitialised client
+        if state is None:
+            return False
         with self._lock:
-            return self.state.exclude_objects is not None
+            return state.exclude_objects is not None
 
     def _klipper_names(self, labels: list[str]) -> dict[str, str]:
         """Each slice label → the name Klipper holds for it (case-insensitive, as Klipper upper-cases names). A label that
@@ -332,7 +336,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         names = self._klipper_names(labels)
         if not labels or len(names) != len(labels) or any(not _SAFE_NAME.fullmatch(n) for n in names.values()):
             return False      # only names the printer itself reported, one G-code token each, are ever sent
-        return all(self.send_gcode(f"EXCLUDE_OBJECT NAME={names[label]}") for label in labels)
+        sent = [self.send_gcode(f"EXCLUDE_OBJECT NAME={names[label]}") for label in labels]    # try every one: a refusal
+        return all(sent)                                                                        # of one doesn't stop the rest
 
     # ---- state properties ----
     @property
@@ -426,6 +431,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         with self._lock:
             self.state.connected = True
+            # Re-learnt from the subscription: a printer whose [exclude_object] was removed stops offering skip.
+            self.state.exclude_objects, self.state.excluded_objects = None, []
         logger.info("%s %s: Moonraker WebSocket connected", self.label, self._ip)
         self._ws_send("server.info")
         objs = self._subscribe_objects()

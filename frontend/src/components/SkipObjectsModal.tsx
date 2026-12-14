@@ -25,6 +25,12 @@ export function SkipObjectsModal({ printerId, onClose }: { printerId: PrinterId;
     return () => { alive = false; };
   }, [printerId]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
   const printing = new Set((data?.objects ?? []).filter(o => o.state === 'printing').map(o => o.label));
   const toggle = (label: string) => {
     if (!printing.has(label)) return;
@@ -45,6 +51,15 @@ export function SkipObjectsModal({ printerId, onClose }: { printerId: PrinterId;
       setConfirming(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      setConfirming(false);
+      // The plate moved on (an object finished, or was skipped elsewhere, or part of the send went through): show it as it is now,
+      // and keep only the picks that can still be skipped.
+      try {
+        const fresh = await getPrintObjects(printerId);
+        setData(fresh);
+        const still = new Set(fresh.objects.filter(o => o.state === 'printing').map(o => o.label));
+        setSelected(prev => new Set([...prev].filter(l => still.has(l))));
+      } catch { /* keep what we had; the error above already says what went wrong */ }
     } finally {
       setBusy(false);
     }
@@ -61,7 +76,7 @@ export function SkipObjectsModal({ printerId, onClose }: { printerId: PrinterId;
   const count = selected.size;
 
   return (
-    <div role="dialog" aria-label="Skip objects" onClick={onClose}
+    <div role="dialog" aria-label="Skip objects" onClick={() => { if (!busy) onClose(); }}
          style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'grid', placeItems: 'center', zIndex: 50 }}>
       <div className="card" style={{ padding: 20, minWidth: 360, maxWidth: 760, maxHeight: '92vh', overflow: 'auto' }}
            onClick={e => e.stopPropagation()}>

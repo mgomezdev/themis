@@ -115,8 +115,17 @@ async def skip_objects(printer_id: PrinterId, body: SkipObjectsBody, session: As
         ok = await asyncio.to_thread(client.skip_objects, labels)
     except SkipObjectsUnsupported as exc:
         raise HTTPException(409, str(exc)) from exc
+    # Record what the printer now reports skipped, whatever the command returned: a send that failed part-way has still
+    # excluded the objects before the failure, and closeout must start those as failed. Objects skipped at the printer
+    # itself (its screen, Mainsail) are picked up here too.
+    after = await _states(client, _labels(job)) or {}
+    now_skipped = {label for label, state in after.items() if state == "skipped"}
+    accepted = set(labels) | now_skipped if ok else now_skipped
+    if accepted:
+        await session.refresh(job)      # merge onto the latest record, not the one read before the printer round trip
+        job.skipped_objects = sorted(set(job.skipped_objects or []) | accepted)
+        await session.commit()
     if not ok:
-        raise HTTPException(502, "Printer rejected the command")
-    job.skipped_objects = sorted(set(job.skipped_objects or []) | set(labels))
-    await session.commit()
-    return _view(job, await _states(client, _labels(job)))
+        missed = [label for label in labels if label not in now_skipped]
+        raise HTTPException(502, f"Printer rejected the command for: {', '.join(missed)}" if missed else "Printer rejected the command")
+    return _view(job, after)

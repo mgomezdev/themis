@@ -107,8 +107,32 @@ async def test_no_active_print_with_a_map_means_nothing_to_skip(client, printing
     assert (await client.post(f"/api/v1/printers/{printer_id}/skip-objects", json={"labels": ["x"]})).status_code == 409
 
 
-async def test_a_printer_that_has_finished_reports_no_active_print(client, printing):
-    printer_id, _, mock = printing
+async def test_a_printer_that_has_finished_reports_no_active_print(client, printing, session_factory):
+    printer_id, job_id, mock = printing
     mock.stop_print()
     r = await client.post(f"/api/v1/printers/{printer_id}/skip-objects", json={"labels": ["clip_id_1_copy_0"]})
     assert r.status_code == 409 and "active print" in r.json()["detail"]
+    assert mock._skipped == set()                                            # nothing was sent
+    assert await _skipped(session_factory, job_id) is None                   # nothing was recorded
+
+
+async def test_a_send_that_fails_part_way_still_records_what_the_printer_skipped(client, printing, session_factory):
+    """The first EXCLUDE_OBJECT lands, the second is refused: the first is really skipped, so closeout must see it."""
+    printer_id, job_id, mock = printing
+
+    def first_only(labels):
+        mock._skipped.add(labels[0])
+        return False
+    mock.skip_objects = first_only
+    r = await client.post(f"/api/v1/printers/{printer_id}/skip-objects",
+                          json={"labels": ["bracket_id_0_copy_0", "clip_id_1_copy_0"]})
+    assert r.status_code == 502 and "clip_id_1_copy_0" in r.json()["detail"] and "bracket_id_0_copy_0" not in r.json()["detail"]
+    assert await _skipped(session_factory, job_id) == ["bracket_id_0_copy_0"]
+
+
+async def test_an_object_skipped_at_the_printer_is_recorded_with_the_next_skip(client, printing, session_factory):
+    printer_id, job_id, mock = printing
+    mock._skipped.add("clip_id_1_copy_0")                                    # skipped from the printer's own screen
+    r = await client.post(f"/api/v1/printers/{printer_id}/skip-objects", json={"labels": ["bracket_id_0_copy_0"]})
+    assert r.status_code == 200, r.text
+    assert await _skipped(session_factory, job_id) == ["bracket_id_0_copy_0", "clip_id_1_copy_0"]

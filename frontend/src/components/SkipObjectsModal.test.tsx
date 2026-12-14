@@ -76,6 +76,35 @@ describe('SkipObjectsModal (BIZ-396)', () => {
     expect(stateOf('bracket_id_0_copy_0')).toBe('To skip');
   });
 
+  it('after a refusal, reloads the plate and drops picks that can no longer be skipped', async () => {
+    const routes: Record<string, unknown> = {
+      'GET /api/v1/printers/1/print-objects': VIEW,
+      'POST /api/v1/printers/1/skip-objects': new Reply(502, { detail: 'Printer rejected the command for: bracket_id_0_copy_1' }),
+    };
+    stubFetch(routes);
+    render(<SkipObjectsModal printerId={PID} onClose={() => {}} />);
+    await screen.findByRole('list', { name: 'Objects' });
+    fireEvent.click(row('bracket_id_0_copy_0'));
+    fireEvent.click(row('bracket_id_0_copy_1'));
+    // Part of the send went through: the printer now reports the first one skipped.
+    routes['GET /api/v1/printers/1/print-objects'] = { ...VIEW, objects: objects({ bracket_id_0_copy_0: 'skipped' }) };
+    fireEvent.click(screen.getByRole('button', { name: /Skip 2 objects/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm skip' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/bracket_id_0_copy_1/);
+    await waitFor(() => expect(stateOf('bracket_id_0_copy_0')).toBe('Skipped'));
+    expect(stateOf('bracket_id_0_copy_1')).toBe('To skip');
+    expect(screen.getByRole('button', { name: /Skip 1 object/ })).toBeTruthy();
+  });
+
+  it('Escape closes it', async () => {
+    stubFetch({ 'GET /api/v1/printers/1/print-objects': VIEW });
+    const onClose = vi.fn();
+    render(<SkipObjectsModal printerId={PID} onClose={onClose} />);
+    await screen.findByRole('list', { name: 'Objects' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when the print has no object map', async () => {
     stubFetch({ 'GET /api/v1/printers/1/print-objects': { job_id: null, bed: null, objects: [] } });
     render(<SkipObjectsModal printerId={PID} onClose={() => {}} />);

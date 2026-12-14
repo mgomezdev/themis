@@ -330,7 +330,7 @@ case-insensitively to `exclude_object.objects[].name` (Klipper upper-cases names
 it sets the flag only once the printer reports `exclude_object` (`[exclude_object]` configured). Mock implements it for tests and
 demos. Bambu and Elegoo keep the flag `False` until implemented. Routes: `GET /printers/{id}/print-objects` and
 `POST /printers/{id}/skip-objects` (409 unsupported / no active print with an object map, 422 a label not on the plate or not
-`printing`, 502 rejected); an accepted skip is recorded in `jobs.skipped_objects`, so plate closeout starts those objects failed.
+`printing`, 502 rejected); after the send, every object the printer now reports skipped is recorded in `jobs.skipped_objects` (an accepted skip, the part of a send that went through before a refusal, and anything skipped at the printer itself), so plate closeout starts those objects failed. An object skipped at the printer with no later skip from Themis is not recorded.
 
 ### Capability and lifecycle hooks
 
