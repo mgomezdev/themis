@@ -4,7 +4,7 @@ import { Icons } from '../components/icons';
 import { Empty } from '../components/ui';
 import { fmtMoney } from '../data/helpers';
 import {
-  listCustomers, createCustomer, getUnlinkedProjects, linkProjects, portalStatus,
+  listCustomers, createCustomer, getUnlinkedProjects, linkProjects, portalStatus, contactProblem, customerName,
   type CustomerListItem, type UnlinkedProject,
 } from '../api/customers';
 import type { CustomerId } from '../api/ids';
@@ -16,7 +16,8 @@ function NewCustomerForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const canCreate = form.name.trim() !== '' && form.email.trim() !== '' && !saving;
+  const problem = contactProblem(form);
+  const canCreate = problem === null && !saving;
   const field = (k: keyof typeof EMPTY_FORM) => ({
     value: form[k],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value }),
@@ -40,9 +41,9 @@ function NewCustomerForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
     <form className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} onSubmit={e => void submit(e)}>
       <div style={{ fontSize: 14, fontWeight: 600 }}>New customer</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-        <label className="col gap-1"><span className="label">Name *</span>
+        <label className="col gap-1"><span className="label">Name</span>
           <input className="input" autoFocus {...field('name')} /></label>
-        <label className="col gap-1"><span className="label">Email *</span>
+        <label className="col gap-1"><span className="label">Email</span>
           <input className="input" type="email" {...field('email')} /></label>
         <label className="col gap-1"><span className="label">Company</span>
           <input className="input" {...field('company')} /></label>
@@ -51,7 +52,11 @@ function NewCustomerForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
         <label className="col gap-1"><span className="label">Portal password</span>
           <input className="input" type="password" placeholder="Optional" autoComplete="new-password" {...field('password')} /></label>
       </div>
-      <div className="small muted">Leave the password blank if this customer doesn't need to sign in to the portal yet.</div>
+      <div className="small muted">
+        A customer needs an email or a phone number, and a name or a company. Without an email they can’t sign in to the portal;
+        leave the password blank if they don’t need to yet.
+      </div>
+      {problem && (form.name || form.email || form.phone || form.company) && <div className="small text-warn">{problem}</div>}
       {error && <div className="small text-err">{error}</div>}
       <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
         <button type="button" className="btn sm" onClick={onCancel}>Cancel</button>
@@ -116,7 +121,7 @@ function LinkProjectsPanel({ unlinked, customers, onLinked }: {
                               value={choice[u.project_id] ?? ''}
                               onChange={e => setChoice({ ...choice, [u.project_id]: e.target.value ? asCustomerId(Number(e.target.value)) : null })}>
                         <option value="">Don’t link</option>
-                        {customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
+                        {customers.map(c => <option key={c.id} value={c.id}>{customerName(c)}{c.company && c.name.trim() ? ` (${c.company})` : ''}</option>)}
                       </select>
                     </td>
                   </tr>
@@ -215,10 +220,10 @@ export function CustomersScreen() {
               {visible.map(c => (
                 <tr key={c.id} onClick={() => navigate(`/customers/${c.id}`)}>
                   <td>
-                    <div className="fw-500">{c.name}</div>
-                    {c.company && <div className="small muted">{c.company}</div>}
+                    <div className="fw-500">{customerName(c)}</div>
+                    {c.company && c.name.trim() && <div className="small muted">{c.company}</div>}
                   </td>
-                  <td>{c.email}</td>
+                  <td>{c.email ?? <span className="muted">—</span>}</td>
                   <td>{c.phone ?? <span className="muted">—</span>}</td>
                   <td className="text-right">
                     {c.project_count === 0 ? <span className="muted">—</span>

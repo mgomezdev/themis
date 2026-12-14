@@ -27,7 +27,7 @@ const emptyWindow = { project_count: 0, revenue: 0, expenses: 0, profit: 0, bill
 const customerListItem = (c: Customer) =>
   ({ ...publicCustomer(c), project_count: 0, active_project_count: 0, outstanding: 0, last_project_at: null });
 const customerDetail = (c: Customer) => ({
-  ...publicCustomer(c), projects: [],
+  ...publicCustomer(c), projects: [], jobs: [],
   financials: { windows: { '30d': emptyWindow, '60d': emptyWindow, '90d': emptyWindow, all: emptyWindow }, unpriced_unpaid: 0 },
 });
 

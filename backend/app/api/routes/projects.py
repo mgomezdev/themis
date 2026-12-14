@@ -22,7 +22,7 @@ from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Customer, Job, PROJECT_STAGES, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
-from ...services import idempotency, job_costs, project_events, project_groups
+from ...services import idempotency, job_costs, job_customer, project_events, project_progress, project_groups
 from ...services.bed_requirement import MinBed
 from ...services.payments import adopt_manual_amount, has_payments, sync_project_totals
 from ...services.queue_engine import queue_engine
@@ -398,7 +398,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "quote_accepted_at": project.quote_accepted_at,
         "stage": project.stage,
         "customer_id": project.customer_id,
-        "customer_name": customer.name if customer else None,
+        "customer_name": customer.display_name if customer else None,
         "created_at": project.created_at,
         "updated_at": project.updated_at,
         "items": items,
@@ -408,6 +408,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "costs": costs if costs is not None else
                  (await job_costs.costs_by_project(session, [project.id], {project.id: list(job_rows)}))[project.id],
         **progress,
+        **project_progress.item_progress(items),
     }
 
 
@@ -656,6 +657,7 @@ async def patch_project(
         proj.payment_status = body.payment_status
     if "customer_id" in body.model_fields_set:
         proj.customer_id = await _valid_customer_id(body.customer_id, session)
+        await job_customer.sync_project(session, proj.id, proj.customer_id)
     if "price" in body.model_fields_set:
         await sync_project_totals(session, proj)  # paid/partial depends on the quoted price
     proj.updated_at = _now_iso()

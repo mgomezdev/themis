@@ -166,11 +166,16 @@ class FileLink(Base):
     """A person's link (BIZ-392) from a pre-sliced library file to a library model file it prints. Not a slice-cache entry:
     `sliced_versions` is Themis's own slices only, which the cache may reuse."""
     __tablename__ = "file_links"
-    __table_args__ = (UniqueConstraint("sliced_file_id", "model_file_id"),)
+    __table_args__ = (UniqueConstraint("sliced_file_id", "model_file_id", "target_kind", "target_ref"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     sliced_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"))
     model_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True)
+    # The part of the model it prints (v098): "file" (an STL, or a whole-file link made before v098) | "3mf_plate" (ref =
+    # plate number) | "3mf_object" (ref = object id); ref '' for "file". `target_label` is what the UI shows.
+    target_kind: Mapped[str] = mapped_column(String(20), default="file", server_default="file")
+    target_ref: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    target_label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[str] = mapped_column(String(40))
 
 
@@ -332,6 +337,11 @@ class Job(Base):
     # analytics can attribute outcomes to a printer.
     # Plain integer (no FK — see v025); delete_printer nulls it.
     printed_on_printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # BIZ-423: the job's customer (the project's for a project job, else optionally picked by staff), and the frozen record of
+    # what was printed, written once when the job is sent to a printer (services/print_record.py). Plain integer, no FK (a FK
+    # column can't be dropped on rollback); delete_customer nulls it.
+    customer_id: Mapped[Optional[CustomerId]] = mapped_column(Integer, nullable=True, index=True)
+    print_record: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # UTC ISO instant before which the queue engine won't start this job (None = as soon as possible).
     not_before: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     # --- Slicing cache (BIZ-191) ---
@@ -440,6 +450,8 @@ class GcodeFile(Base):
     slice_inputs: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # BIZ-404: the plate's object labels + footprints (+ bed), PlateObjects.to_json(); null when the artifact has none.
     plate_objects: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    # BIZ-423: what sliced it, {"provider", "name", "version"} (slice_cache.slicer_identity); null for pre-sliced/cached artifacts.
+    slicer: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
 
 class QueueConfig(Base):
@@ -530,13 +542,19 @@ class Customer(Base):
 
     id: Mapped[CustomerId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
-    email: Mapped[str] = mapped_column(String(255), unique=True)
+    # Optional (BIZ-423): a customer needs email or phone, and name or company. Unique when set; portal login is by email.
+    email: Mapped[Optional[str]] = mapped_column(String(255), unique=True, nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[str] = mapped_column(String(32))
     phone: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     company: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    @property
+    def display_name(self) -> str:
+        """What to call the customer: the name, else the company (one of the two is required)."""
+        return self.name or self.company or ""
 
 
 PROJECT_STAGES = ("draft", "planning", "queued")

@@ -5,7 +5,7 @@ import { type ApiPlate } from '../../api/queue';
 import { apiFetch } from '../../api/client';
 import { type PerPrinterCfg } from '../../components/PerPrinterConfig';
 import { type FileKind } from '../../lib/fileKind';
-import type { FileId, ProjectId } from '../../api/ids';
+import type { CustomerId, FileId, ProjectId } from '../../api/ids';
 
 export interface Plate {
   id: string;
@@ -21,6 +21,8 @@ export interface PlateConfig {
   selected: boolean;
   jobName: string;
   projectId: ProjectId | null;
+  /** Customer for a job with no project (BIZ-423); a project's own customer wins when one is linked. */
+  customerId: CustomerId | null;
   selectedPrinters: string[];
   perPrinter: Record<string, PerPrinterCfg>;
   confirmedOverrides: Record<string, string>;
@@ -73,6 +75,7 @@ export function defaultConfigForPlate(plate: Plate, projectId: ProjectId | null 
     selected: true,
     jobName: plate.name,
     projectId,
+    customerId: null,
     selectedPrinters: [],
     perPrinter: {},
     confirmedOverrides: {},

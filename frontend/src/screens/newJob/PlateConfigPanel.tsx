@@ -13,6 +13,7 @@ import { SettingTranslationsNotice } from '../../components/SettingTranslationsN
 import type { SettingTranslation } from '../../api/queue';
 import { Plate, PlateConfig } from './model';
 import { ProjectPicker, QueueToggle, StepNum } from './widgets';
+import { JobCustomerSelect } from '../../components/JobCustomerSelect';
 import type { FileId, ProjectId } from '../../api/ids';
 
 function PlateThumbnail({
@@ -153,6 +154,11 @@ export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers,
               Link this plate to the project its parts belong to. Optional.
             </div>
             <ProjectPicker selectedProjectId={config.projectId} onChange={onSetProject} />
+            {config.projectId == null && (
+              <div style={{ marginTop: 10, marginLeft: 30 }}>
+                <JobCustomerSelect value={config.customerId} onChange={customerId => onSetField({ customerId })} />
+              </div>
+            )}
           </div>
 
           <div className="divider" style={{ margin: 0 }} />

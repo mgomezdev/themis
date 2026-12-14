@@ -658,6 +658,7 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
                 uploaded_file_id=new_file.id,
                 plate_number=plate_num,
                 project_id=proj.id,
+                customer_id=proj.customer_id,
                 order_id=proj.order_id,
                 queue_position=next_pos,
                 status=JobStatus.QUEUED,

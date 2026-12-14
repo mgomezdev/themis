@@ -1689,7 +1689,8 @@ export interface paths {
         get: operations["get_links_api_v1_files__file_id__links_get"];
         /**
          * Set the library models a pre-sliced file prints
-         * @description Replace the whole set; an empty list unlinks every model.
+         * @description Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this
+         *     file prints (a whole-file 3MF link made before that was required is kept while sent back unchanged).
          */
         put: operations["put_links_api_v1_files__file_id__links_put"];
         post?: never;
@@ -5735,9 +5736,9 @@ export interface components {
         /** CustomerCreate */
         CustomerCreate: {
             /** Name */
-            name: string;
+            name?: string | null;
             /** Email */
-            email: string;
+            email?: string | null;
             /** Password */
             password?: string | null;
             /** Phone */
@@ -5761,7 +5762,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
             /** Enabled */
             enabled: boolean;
             /** Created At */
@@ -5776,7 +5777,34 @@ export interface components {
             has_password: boolean;
             /** Projects */
             projects: components["schemas"]["CustomerProjectOut"][];
+            /** Jobs */
+            jobs: components["schemas"]["CustomerJobOut"][];
             financials: components["schemas"]["FinancialsOut"];
+        };
+        /**
+         * CustomerJobOut
+         * @description One of the customer's jobs (BIZ-423), current or past: project jobs and standalone jobs linked to the customer.
+         */
+        CustomerJobOut: {
+            /** Id */
+            id: JobId;
+            status: components["schemas"]["JobStatus"];
+            /** File Name */
+            file_name: string | null;
+            /** Plate Number */
+            plate_number: number;
+            /** Project Id */
+            project_id: ProjectId | null;
+            /** Project Name */
+            project_name: string | null;
+            /** Printer Name */
+            printer_name: string | null;
+            /** Created At */
+            created_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Outcome */
+            outcome: string | null;
         };
         /** CustomerListItemOut */
         CustomerListItemOut: {
@@ -5785,7 +5813,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
             /** Enabled */
             enabled: boolean;
             /** Created At */
@@ -5814,7 +5842,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
             /** Enabled */
             enabled: boolean;
             /** Created At */
@@ -5868,6 +5896,16 @@ export interface components {
             jobs_total: number;
             /** Jobs Complete */
             jobs_complete: number;
+            /** Items Total */
+            items_total: number;
+            /** Items Complete */
+            items_complete: number;
+            /** Items Failed */
+            items_failed: number;
+            /** Items Held */
+            items_held: number;
+            /** Items Percent */
+            items_percent: number | null;
             /**
              * Status
              * @enum {string}
@@ -6272,6 +6310,22 @@ export interface components {
             file_id: number;
             /** Filename */
             filename: string;
+            /**
+             * Target Kind
+             * @description file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id; null for a whole file
+             */
+            target_ref: string | null;
+            /**
+             * Target Label
+             * @description The part as shown: 'Plate 2' or the object's name; null for a whole file
+             */
+            target_label: string | null;
             /** Completed Jobs */
             completed_jobs: number;
         };
@@ -6283,11 +6337,33 @@ export interface components {
             filename: string;
             /** Reason */
             reason: string;
+            /**
+             * Needs Part
+             * @description A 3MF: linking it names the plate or object this file prints
+             */
+            needs_part: boolean;
+        };
+        /** FileLinkTargetIn */
+        FileLinkTargetIn: {
+            /** Model File Id */
+            model_file_id: number;
+            /**
+             * Target Kind
+             * @description file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)
+             * @default file
+             * @enum {string}
+             */
+            target_kind?: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id (GET /files/{id}/objects)
+             */
+            target_ref?: string | null;
         };
         /** FileLinksBody */
         FileLinksBody: {
-            /** Model File Ids */
-            model_file_ids: number[];
+            /** Links */
+            links: components["schemas"]["FileLinkTargetIn"][];
         };
         /**
          * FileLinksOut
@@ -7045,6 +7121,8 @@ export interface components {
              * @default false
              */
             archived?: boolean;
+            /** Lot */
+            lot?: string | null;
             /** Url */
             url?: string | null;
             /**
@@ -7075,6 +7153,8 @@ export interface components {
              * @default false
              */
             archived?: boolean;
+            /** Lot */
+            lot?: string | null;
             /** Url */
             url?: string | null;
         } & {
@@ -7136,6 +7216,8 @@ export interface components {
             order_id?: OrderId | null;
             /** Project Id */
             project_id?: ProjectId | null;
+            /** Customer Id */
+            customer_id?: CustomerId | null;
             /**
              * Printer Configs
              * @default []
@@ -7189,6 +7271,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -7265,6 +7349,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** Block Reason */
             block_reason: string | null;
             /** Unmatched Filaments */
@@ -7348,6 +7433,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -7424,6 +7511,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** File Name */
             file_name: string | null;
             /** Printer Name */
@@ -7446,6 +7534,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -7522,6 +7612,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** Materials */
             materials: string[];
             /** Eligible Printers */
@@ -7544,6 +7635,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -7620,6 +7713,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
         };
         /** JobOutcomeOut */
         JobOutcomeOut: {
@@ -7633,6 +7727,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -7709,6 +7805,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** Failures */
             failures: components["schemas"]["OutcomeFailureOut"][];
         };
@@ -9295,6 +9392,125 @@ export interface components {
             /** Objects */
             objects: components["schemas"]["PrintObjectOut"][];
         };
+        /** PrintRecordFilamentOut */
+        PrintRecordFilamentOut: {
+            /** Model Filament */
+            model_filament: number | null;
+            /** Slot */
+            slot: number;
+            reported: components["schemas"]["PrintRecordReportedOut"];
+            /** Filament Profile */
+            filament_profile: string | null;
+            inventory: components["schemas"]["PrintRecordInventoryOut"] | null;
+            spool: components["schemas"]["PrintRecordSpoolOut"] | null;
+        };
+        /** PrintRecordFileOut */
+        PrintRecordFileOut: {
+            /** Id */
+            id: FileId | null;
+            /** Name */
+            name: string | null;
+            /** Folder */
+            folder: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+        };
+        /** PrintRecordInventoryOut */
+        PrintRecordInventoryOut: {
+            /** Provider */
+            provider: string | null;
+            /** Spool Ref */
+            spool_ref: string;
+        };
+        /**
+         * PrintRecordOut
+         * @description BIZ-423: what the job printed, frozen when it was sent (services/print_record.py). Inside a section that applies, null means
+         *     unknown; `slicing` is null for a pre-sliced gcode file (`presliced`), `inventory`/`spool` null for a slot not linked to inventory.
+         */
+        PrintRecordOut: {
+            /** Record Version */
+            record_version: number;
+            /** Sent At */
+            sent_at: string;
+            /** Attempt Id */
+            attempt_id: string | null;
+            model_file: components["schemas"]["PrintRecordFileOut"];
+            /** Presliced */
+            presliced: boolean;
+            slicing: components["schemas"]["PrintRecordSlicingOut"] | null;
+            printer: components["schemas"]["PrintRecordPrinterOut"];
+            /** Filaments */
+            filaments: components["schemas"]["PrintRecordFilamentOut"][];
+        };
+        /** PrintRecordPrinterOut */
+        PrintRecordPrinterOut: {
+            /** Id */
+            id: PrinterId | null;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * PrintRecordReportedOut
+         * @description What the printer reported for the slot (any part it doesn't report is null).
+         */
+        PrintRecordReportedOut: {
+            /** Type */
+            type: string | null;
+            /** Subtype */
+            subtype: string | null;
+            /** Color */
+            color: string | null;
+            /** Filament Id */
+            filament_id: string | null;
+            /** Name */
+            name: string | null;
+        };
+        /** PrintRecordSlicerOut */
+        PrintRecordSlicerOut: {
+            /** Provider */
+            provider: string | null;
+            /** Name */
+            name: string | null;
+            /** Version */
+            version: string | null;
+        };
+        /** PrintRecordSlicingOut */
+        PrintRecordSlicingOut: {
+            /** Printer Profile */
+            printer_profile: string | null;
+            /** Process Profile */
+            process_profile: string | null;
+            /** Filament Profiles */
+            filament_profiles: string[] | null;
+            slicer: components["schemas"]["PrintRecordSlicerOut"];
+            /** Saved Slice Id */
+            saved_slice_id: SlicedVersionId | null;
+        };
+        /**
+         * PrintRecordSpoolOut
+         * @description `pending` until read after the start commit, then `recorded`, or `unknown` when the provider couldn't return the spool.
+         */
+        PrintRecordSpoolOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "recorded" | "unknown";
+            /** Name */
+            name?: string | null;
+            /** Brand */
+            brand?: string | null;
+            /** Material */
+            material?: string | null;
+            /** Subtype */
+            subtype?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Lot */
+            lot?: string | null;
+            /** Weight Before G */
+            weight_before_g?: number | null;
+        };
         /** PrinterConfigInput */
         PrinterConfigInput: {
             /** Overrides */
@@ -10120,6 +10336,16 @@ export interface components {
             actual_seconds: number | null;
             /** Filament Cost Total */
             filament_cost_total: number | null;
+            /** Items Total */
+            items_total: number;
+            /** Items Complete */
+            items_complete: number;
+            /** Items Failed */
+            items_failed: number;
+            /** Items Held */
+            items_held: number;
+            /** Items Percent */
+            items_percent: number | null;
         };
         /** ProjectPartCreate */
         ProjectPartCreate: {
@@ -10843,7 +11069,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
         };
         /**
          * SessionOut
@@ -15891,7 +16117,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a pre-sliced file, or a listed file is missing or not a model */
+            /** @description Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -11,15 +11,19 @@ const item = (id: number, quantity: number) => ({
 });
 const project = (id: number, name: string, over: object = {}) => ({
   id, name, customer: '', order_type: 'internal', on_hold: false, due_date: null, notes: null, stage: 'queued',
-  items: [item(1, 2)], jobs_total: 0, jobs_complete: 0, ...over,
+  items: [item(1, 2)], jobs_total: 0, jobs_complete: 0,
+  items_total: 0, items_complete: 0, items_failed: 0, items_held: 0, items_percent: null, ...over,
 });
 
 const PENDING = project(1, 'Not started', { items: [item(1, 1)] });                                   // 1 part, 1 copy
 const ACTIVE = project(2, 'In flight', { customer: 'Vela Robotics', order_type: 'customer', jobs_total: 3, jobs_complete: 1,
+                                          items_total: 5, items_complete: 2, items_failed: 1, items_held: 0, items_percent: 40,
                                           items: [item(1, 2), item(2, 3)] });                          // 2 parts, 5 copies
-const DONE = project(3, 'All done', { jobs_total: 2, jobs_complete: 2, on_hold: true });
+const DONE = project(3, 'All done', { jobs_total: 2, jobs_complete: 2, on_hold: true,
+                                     items_total: 2, items_complete: 2, items_percent: 100 });
 const DRAFT = project(4, 'Customer draft', { stage: 'draft', items: [] });                             // no parts
-const ALL = [PENDING, ACTIVE, DONE, DRAFT];
+const LINKED = project(5, 'Hand linked', { items: [], jobs_total: 2, jobs_complete: 1 });                // jobs linked by hand, no items
+const ALL = [PENDING, ACTIVE, DONE, DRAFT, LINKED];
 
 function Where() { return <div data-testid="where">{useLocation().pathname}</div>; }
 const where = () => screen.getByTestId('where').textContent;
@@ -50,7 +54,7 @@ describe('ProjectsScreen - list', () => {
     expect(await screen.findByText('No projects yet — create one to start batching parts.')).toBeTruthy();
   });
 
-  it('summarises each project: parts and copies, customer, badges, job progress', async () => {
+  it('summarises each project: parts and copies, customer, badges, item progress', async () => {
     open();
     await screen.findByText('Not started');
 
@@ -58,9 +62,12 @@ describe('ProjectsScreen - list', () => {
     expect(card('In flight').getByText('2 parts · 5 copies')).toBeTruthy();
     expect(card('In flight').getByText('Vela Robotics')).toBeTruthy();
     expect(card('In flight').getByText('Customer')).toBeTruthy();
-    expect(card('In flight').getByText('1 / 3 jobs')).toBeTruthy();
+    expect(card('In flight').getByText('2 of 5 items done')).toBeTruthy();   // items, not jobs (BIZ-423)
+    expect(card('In flight').getByText('1 failed')).toBeTruthy();
     expect(card('All done').getByText('On hold')).toBeTruthy();
-    expect(card('All done').getByText('2 / 2 jobs')).toBeTruthy();
+    expect(card('All done').getByText('2 of 2 items done')).toBeTruthy();
+    expect(card('Not started').queryByTestId('item-progress')).toBeNull();   // nothing printed or planned yet
+    expect(card('Hand linked').getByText('1 of 2 jobs done')).toBeTruthy();  // jobs but no items: falls back to job counts
     expect(card('Customer draft').getByText('No parts yet')).toBeTruthy();
     expect(card('Customer draft').getByText('draft')).toBeTruthy();            // a stage badge for anything not yet queued
     expect(card('Not started').queryByText('queued')).toBeNull();
@@ -85,13 +92,14 @@ describe('ProjectsScreen - filters', () => {
     open();
     await screen.findByText('Not started');
 
-    expect(tab(/^all/).textContent).toBe('all(4)');
+    expect(tab(/^all/).textContent).toBe('all(5)');
     expect(tab(/^pending/).textContent).toBe('pending(2)');       // no jobs yet: Not started + the draft
-    expect(tab(/^active/).textContent).toBe('active(1)');
+    expect(tab(/^active/).textContent).toBe('active(2)');           // In flight, and Hand linked by its job counts
     expect(tab(/^completed/).textContent).toBe('completed(1)');
 
     await userEvent.click(tab(/^active/));
     expect(screen.getByText('In flight')).toBeTruthy();
+    expect(screen.getByText('Hand linked')).toBeTruthy();
     expect(screen.queryByText('Not started')).toBeNull();
     expect(screen.queryByText('All done')).toBeNull();
 
@@ -105,7 +113,7 @@ describe('ProjectsScreen - filters', () => {
     expect(screen.queryByText('All done')).toBeNull();
 
     await userEvent.click(tab(/^all/));
-    expect(screen.getAllByText(/^#\d$/)).toHaveLength(4);
+    expect(screen.getAllByText(/^#\d$/)).toHaveLength(5);
   });
 
   it('omits the count on an empty tab and explains an empty filter', async () => {
@@ -151,13 +159,13 @@ describe('ProjectsScreen - generate', () => {
     let listed: object[] = ALL;
     const api = open(ALL, {
       'GET /api/v1/projects': () => listed,
-      'POST /api/v1/projects/1/generate': () => { listed = [{ ...PENDING, jobs_total: 1 }, ACTIVE, DONE, DRAFT]; return { jobs: [{ id: 9 }] }; },
+      'POST /api/v1/projects/1/generate': () => { listed = [{ ...PENDING, jobs_total: 1, items_total: 1, items_percent: 0 }, ACTIVE, DONE, DRAFT]; return { jobs: [{ id: 9 }] }; },
     });
     await screen.findByText('Not started');
 
     await userEvent.click(card('Not started').getByRole('button', { name: 'Generate' }));
 
-    expect(await card('Not started').findByText('0 / 1 jobs')).toBeTruthy();
+    expect(await card('Not started').findByText('0 of 1 items done')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/1/generate').map(c => c.body)).toEqual([
       { eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true, save_slice: false },
     ]);

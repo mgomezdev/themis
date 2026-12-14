@@ -8,7 +8,7 @@ from ...ids import CustomerId
 class SessionCustomerOut(ApiModel):
     id: CustomerId
     name: str
-    email: str
+    email: str | None
 
 
 class LoginOut(ApiModel):

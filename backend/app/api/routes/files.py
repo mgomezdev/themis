@@ -15,7 +15,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, Query
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import iterate_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -410,8 +410,15 @@ async def put_eligibility(file_id: FileId, body: EligibilityBody, session: Async
     return await gcode_eligibility.eligibility_of(session, file_id)
 
 
+class FileLinkTargetIn(BaseModel):
+    model_file_id: int
+    target_kind: Literal["file", "3mf_plate", "3mf_object"] = Field(
+        "file", description="file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)")
+    target_ref: str | None = Field(None, max_length=64, description="Plate number or object id (GET /files/{id}/objects)")
+
+
 class FileLinksBody(BaseModel):
-    model_file_ids: list[int]
+    links: list[FileLinkTargetIn] = Field(max_length=500)
 
 
 async def _file_or_404(session: AsyncSession, file_id: FileId) -> UploadedFile:
@@ -432,13 +439,15 @@ async def get_links(file_id: FileId, session: AsyncSession = Depends(get_session
 
 @router.put("/{file_id}/links", summary="Set the library models a pre-sliced file prints", response_model=FileLinksOut,
             responses={404: {"description": "File not found"},
-                       422: {"description": "Not a pre-sliced file, or a listed file is missing or not a model"}},
+                       422: {"description": "Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown"}},
             dependencies=[Depends(require_scope("files:write"))])
 async def put_links(file_id: FileId, body: FileLinksBody, session: AsyncSession = Depends(get_session)) -> dict:
-    """Replace the whole set; an empty list unlinks every model."""
+    """Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this
+    file prints (a whole-file 3MF link made before that was required is kept while sent back unchanged)."""
     record = await _file_or_404(session, file_id)
     try:
-        await file_links.set_links(session, record, body.model_file_ids)
+        await file_links.set_links(session, record, [file_links.LinkTarget(t.model_file_id, t.target_kind, t.target_ref)
+                                                     for t in body.links])
     except file_links.LinkError as e:
         raise HTTPException(422, str(e))
     return await file_links.links_of(session, record)

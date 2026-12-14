@@ -12,6 +12,7 @@ const win = (o: Partial<Record<string, number>>) => ({
 const project = (o: object) => ({
   stage: 'queued', on_hold: false, due_date: null, created_at: '2026-09-01T00:00:00Z',
   updated_at: '2026-09-01T00:00:00Z', jobs_total: 0, jobs_complete: 0, status: 'pending',
+  items_total: 0, items_complete: 0, items_failed: 0, items_held: 0, items_percent: null,
   price: null, amount_paid: null, payment_status: 'unpaid', filament_cost_total: null, outstanding: 0, ...o,
 });
 const CUSTOMER = {
@@ -19,6 +20,7 @@ const CUSTOMER = {
   phone: '555-1234', company: 'Acme Inc', notes: null, has_password: false,
   projects: [
     project({ id: 1, name: 'Brackets', status: 'active', jobs_total: 2, jobs_complete: 1,
+              items_total: 4, items_complete: 1, items_failed: 1, items_held: 0, items_percent: 25,
               price: 50, amount_paid: 20, payment_status: 'partial', outstanding: 30 }),
     project({ id: 2, name: 'Old Order', status: 'completed', jobs_total: 1, jobs_complete: 1,
               price: 100, amount_paid: 100, payment_status: 'paid' }),
@@ -32,6 +34,12 @@ const CUSTOMER = {
     },
     unpriced_unpaid: 1,
   },
+  jobs: [
+    { id: 31, status: 'printing', file_name: 'bracket.3mf', plate_number: 1, project_id: 1, project_name: 'Brackets',
+      printer_name: 'Printer A', created_at: '2026-09-02T00:00:00', completed_at: null, outcome: null },
+    { id: 30, status: 'complete', file_name: 'loose.gcode', plate_number: 1, project_id: null, project_name: null,
+      printer_name: 'Printer B', created_at: '2026-08-01T00:00:00', completed_at: '2026-08-01T05:00:00', outcome: 'success' },
+  ],
 };
 
 const PAYMENTS = [
@@ -130,15 +138,41 @@ describe('CustomerDetailScreen', () => {
 
   it('splits projects into current and past', async () => {
     renderScreen();
-    await screen.findByText('Brackets', { selector: 'td a' });
+    await screen.findAllByText('Brackets', { selector: 'td a' });
     // The payment history below also names projects, so look in the projects table only.
     const projects = () => within(screen.getAllByRole('table').find(t => t.textContent?.includes('Progress')) as HTMLElement);
     expect(projects().queryByText('Old Order')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /past/i }));
+    const projectsCard = screen.getAllByRole('table').find(t => t.textContent?.includes('Progress'))!.closest('.card') as HTMLElement;
+    await userEvent.click(within(projectsCard).getByRole('button', { name: /past/i }));
     expect(projects().getByText('Old Order')).toBeTruthy();
     expect(projects().queryByText('Brackets')).toBeNull();
     await userEvent.click(projects().getByText('Old Order'));
     expect(await screen.findByText('project page')).toBeTruthy();
+  });
+
+  it('shows item progress per project, failures included (BIZ-423)', async () => {
+    renderScreen();
+    await screen.findAllByText('Brackets', { selector: 'td a' });
+    expect(screen.getByText('1 of 4 items done')).toBeTruthy();
+    expect(screen.getByText('1 failed')).toBeTruthy();
+  });
+
+  it('lists the customer’s jobs, current then past, each linking to its job (BIZ-423)', async () => {
+    render(
+      <MemoryRouter initialEntries={['/customers/7']}>
+        <Routes>
+          <Route path="/customers/:id" element={<CustomerDetailScreen />} />
+          <Route path="/jobs/:id" element={<div>job page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const jobs = within(await screen.findByTestId('customer-jobs'));
+    expect(jobs.getByText('bracket.3mf')).toBeTruthy();
+    expect(jobs.queryByText('loose.gcode')).toBeNull();          // finished jobs sit under Past
+    await userEvent.click(jobs.getByRole('button', { name: /past/i }));
+    expect(jobs.getByText('loose.gcode')).toBeTruthy();         // a job with no project still belongs to the customer
+    await userEvent.click(jobs.getByText('loose.gcode'));
+    expect(await screen.findByText('job page')).toBeTruthy();
   });
 
   it('flags a customer who has no password yet', async () => {

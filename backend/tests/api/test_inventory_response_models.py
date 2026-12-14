@@ -87,7 +87,7 @@ async def test_the_routes_serve_a_provider_that_reports_nothing_but_a_ref(client
     assert m == {"ref": "1", "name": "", "material": None, "subtype": None, "color_hex": None, "vendor": None, "density": None,
                  "diameter": None, "profile_links": None, "archived": False}
     assert s == {"ref": "9", "material_ref": "1", "material": None, "remaining_g": None, "initial_g": None, "location": None, "label": "",
-                 "archived": False, "url": None, "unsynced": False}
+                 "archived": False, "lot": None, "url": None, "unsynced": False}
 
 
 @pytest.mark.parametrize("path", ["/api/v1/inventory/sync-status", "/api/v1/inventory/tracking", "/api/v1/inventory/pending-writes",
