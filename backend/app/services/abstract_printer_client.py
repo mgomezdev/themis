@@ -1,7 +1,7 @@
 from __future__ import annotations
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator, Callable, Awaitable
+from collections.abc import AsyncGenerator, Callable, Awaitable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, get_args, Literal
 
@@ -44,6 +44,10 @@ class PrinterCapabilities:
     file_browser: bool = False
     file_delete: bool = False
     file_download: bool = False
+    # Recordings: timelapses (or other videos) the printer stored itself. How they are listed and fetched is the plugin's
+    # own business (list_recordings / open_recording); core only proxies the stream.
+    recordings: bool = False
+    recording_delete: bool = False
 
 
 @dataclass
@@ -60,6 +64,19 @@ class CameraUnavailable(Exception):
 
 class FileTooLargeError(Exception):
     """A download was aborted because it would exceed the caller's size cap."""
+
+
+class RecordingUnavailable(Exception):
+    """A printer's recordings (or one recording) can't be served right now; the message is user-facing (e.g. "still being
+    generated", "no timelapse storage on this printer"). Not an error in the plugin: a state the user can act on."""
+
+
+class RangeNotSatisfiable(Exception):
+    """The requested byte range lies outside the recording. `size` is its full length when the printer said so."""
+
+    def __init__(self, size: int | None = None) -> None:
+        super().__init__("Requested range not satisfiable")
+        self.size = size
 
 
 Severity = Literal["info", "warning", "error", "fatal"]
@@ -126,6 +143,40 @@ class PrinterFile:
     modified_at: str | None = None          # UTC ISO-8601 when the protocol reports it
     is_dir: bool = False
     metadata: dict | None = None            # {"estimated_seconds", "filament_grams", "filament_mm", "slicer"} when known
+
+
+RECORDING_STATUSES: tuple[str, ...] = ("ready", "processing", "failed")
+
+
+@dataclass
+class PrinterRecording:
+    """One recording stored on a printer. `id` is the plugin's own opaque handle (a path, a task id…), handed back to
+    open/delete verbatim; core never parses it. `status` is "ready" (openable), "processing" (still being generated) or
+    "failed" — the last two are listed so the user knows they exist, but not opened."""
+    id: str
+    name: str                                 # display / download file name
+    size: int | None = None                   # bytes, when the protocol says
+    created_at: str | None = None             # UTC ISO-8601
+    status: str = "ready"
+    has_thumbnail: bool = False
+    print_name: str | None = None             # the print it recorded, when known
+    print_seconds: int | None = None          # how long that print ran, when known
+
+
+@dataclass
+class RecordingStream:
+    """An open recording (or its thumbnail): what core proxies to the browser chunk by chunk. `chunks` is a blocking
+    iterator (core iterates it off the event loop) and `close` releases the upstream connection — always called, also when
+    the browser goes away mid-stream. With a byte range honoured, `status_code` is 206 and `content_range` is set; a printer
+    that ignores ranges answers 200 with the whole file, which is still correct HTTP."""
+    chunks: Iterator[bytes]
+    close: Callable[[], None]
+    content_type: str = "application/octet-stream"
+    content_length: int | None = None
+    status_code: int = 200
+    content_range: str | None = None
+    accept_ranges: bool = False
+    filename: str | None = None
 
 
 @dataclass
@@ -360,6 +411,27 @@ class AbstractPrinterClient(ABC):
 
     def storage_info(self) -> dict | None:
         return None
+
+    # --- Recordings (capability `recordings`; delete: `recording_delete`) ---
+    # Blocking calls: core runs them off the event loop. Ids come from list_recordings and are handed back verbatim; a plugin
+    # validates them itself and never turns one into a fetch of anything but its own printer.
+
+    def list_recordings(self) -> list[PrinterRecording]:
+        """Every recording the printer holds, newest first where the protocol orders them. Raises RecordingUnavailable for a
+        state the user can act on; any other exception means "couldn't look" (never return [] for that)."""
+        return []
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        """Open a recording's video for streaming. `byte_range` is a single validated `bytes=start-end` HTTP range or None.
+        None = no such recording; RecordingUnavailable = it exists but isn't ready; RangeNotSatisfiable = range outside it."""
+        return None
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        """A still image for the recording, or None when there is none."""
+        return None
+
+    def delete_recording(self, recording_id: str) -> bool:
+        return False
 
     def get_loaded_filaments(self) -> list:
         return []

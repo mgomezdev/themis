@@ -1,7 +1,8 @@
 """The manual real-protocol checks (backend/protocol_verification) must themselves be correct, and our virtual
 printers must agree with them. So run those very checks against the virtual printers: if a virtual printer drifts
 from what the verification asserts about real hardware, this fails in CI long before anyone plugs in a printer.
-(Elegoo's SDCP websocket has no virtual device yet, so its checks only run against real hardware.)"""
+(Elegoo's SDCP websocket has a virtual device only for print history / timelapses, so its file checks still only run against real
+hardware.)"""
 import importlib
 import inspect
 
@@ -54,6 +55,31 @@ def test_moonraker_verification_checks_pass_against_the_virtual_printer(monkeypa
                    client=moon_fake.make_client(), require_write=None, sacrificial_name=SACRIFICIAL)
 
     assert len(ran) == 6 and SACRIFICIAL not in server.files
+
+
+def test_moonraker_recording_checks_pass_against_the_virtual_printer(monkeypatch):
+    server = moon_fake.VirtualMoonraker()
+    server.timelapse = {
+        "timelapse_part_20261201_0930.mp4": {"data": b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64, "modified": 1_764_581_400.0},
+        "timelapse_part_20261201_0930.jpg": {"data": b"\xff\xd8", "modified": 1_764_581_400.0},
+    }
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_recordings", client=moon_fake.make_client())
+
+    assert len(ran) == 3
+
+
+def test_elegoo_recording_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.history = [fake_sdcp.task("a1b2c3", "Cube.gcode", video="/local/aic_tlp/Cube.mp4", thumb="/local/aic_tlp/Cube.png")]
+    printer.http_files = {"/local/aic_tlp/Cube.mp4": b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64,
+                          "/local/aic_tlp/Cube.png": b"\x89PNG\r\n"}
+
+    ran = _run_all("protocol_verification.test_elegoo_recordings", client=fake_sdcp.install(monkeypatch, printer))
+
+    assert len(ran) == 4
 
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):

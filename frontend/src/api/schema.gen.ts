@@ -1239,6 +1239,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/recordings/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recordings stored on every printer
+         * @description Every printer whose plugin serves recordings, listed concurrently. A printer that is offline, times out or has no
+         *     recording storage reports `error` / `unavailable` instead of failing the request.
+         */
+        get: operations["list_all_printer_recordings_api_v1_printers_recordings_all_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a printer's recordings
+         * @description The recordings (timelapses) a printer holds, newest first.
+         */
+        get: operations["list_printer_recordings_api_v1_printers__printer_id__recordings_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a recording from the printer
+         * @description Permanently remove a recording from the printer's storage (only where its plugin supports it).
+         */
+        delete: operations["delete_recording_api_v1_printers__printer_id__recordings_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/recordings/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream or download a recording
+         * @description The recording's video, streamed from the printer as it arrives. A single `Range: bytes=…` is passed to the printer so a
+         *     browser can seek (206 + Content-Range when the printer honours it, the whole file otherwise).
+         */
+        get: operations["recording_content_api_v1_printers__printer_id__recordings_content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/recordings/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A recording's thumbnail image
+         * @description A still for the recording (404 when the printer has none).
+         */
+        get: operations["recording_thumbnail_api_v1_printers__printer_id__recordings_thumbnail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printers/{printer_id}/image": {
         parameters: {
             query?: never;
@@ -4998,6 +5084,11 @@ export interface components {
         AllPrinterFilesOut: {
             /** Printers */
             printers: components["schemas"]["PrinterFilesEntry"][];
+        };
+        /** AllPrinterRecordingsOut */
+        AllPrinterRecordingsOut: {
+            /** Printers */
+            printers: components["schemas"]["PrinterRecordingsEntry"][];
         };
         /** AnalyticsMaterial */
         AnalyticsMaterial: {
@@ -9503,6 +9594,47 @@ export interface components {
             print_profiles: string[];
             /** Filament Profiles */
             filament_profiles: string[];
+        };
+        /** PrinterRecordingOut */
+        PrinterRecordingOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number | null;
+            /** Created At */
+            created_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "processing" | "failed";
+            /** Has Thumbnail */
+            has_thumbnail: boolean;
+            /** Print Name */
+            print_name: string | null;
+            /** Print Seconds */
+            print_seconds: number | null;
+        };
+        /**
+         * PrinterRecordingsEntry
+         * @description One printer's recordings. `error` = couldn't look (offline, timed out, protocol error); `unavailable` = the printer
+         *     answered but has nothing to serve in its current setup (e.g. no timelapse storage) — a note, not a failure.
+         */
+        PrinterRecordingsEntry: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Printer Name */
+            printer_name: string;
+            /** Recordings */
+            recordings: components["schemas"]["PrinterRecordingOut"][];
+            /** Error */
+            error: string | null;
+            /** Unavailable */
+            unavailable: string | null;
+            /** Can Delete */
+            can_delete: boolean;
         };
         /**
          * PrinterTypeOut
@@ -14616,6 +14748,277 @@ export interface operations {
                 };
             };
             /** @description Printer not connected or camera unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_all_printer_recordings_api_v1_printers_recordings_all_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllPrinterRecordingsOut"];
+                };
+            };
+        };
+    };
+    list_printer_recordings_api_v1_printers__printer_id__recordings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterRecordingsEntry"];
+                };
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_recording_api_v1_printers__printer_id__recordings_delete: {
+        parameters: {
+            query: {
+                /** @description A recording `id` from the listing, verbatim */
+                recording_id: string;
+            };
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recording_content_api_v1_printers__printer_id__recordings_content_get: {
+        parameters: {
+            query: {
+                /** @description A recording `id` from the listing, verbatim */
+                recording_id: string;
+                /** @description Serve as an attachment (save) instead of inline (play) */
+                download?: boolean;
+            };
+            header?: {
+                Range?: string | null;
+            };
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requested range not satisfiable */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recording_thumbnail_api_v1_printers__printer_id__recordings_thumbnail_get: {
+        parameters: {
+            query: {
+                /** @description A recording `id` from the listing, verbatim */
+                recording_id: string;
+            };
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
             503: {
                 headers: {
                     [name: string]: unknown;

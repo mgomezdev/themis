@@ -432,6 +432,10 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             file_browser=True,
             file_delete=True,
             file_download=True,
+            # TODO(recordings): Bambu timelapses are not served yet (`recordings` stays False until it can be tested on
+            # hardware). Expected shape: FTPS (same session as list_files) `/timelapse/*.mp4` (older firmware: `.avi`), previews
+            # in `/timelapse/thumbnail/<stem>.jpg`; implement list_recordings / open_recording (RETR with REST for a byte range)
+            # / open_recording_thumbnail / delete_recording, add a protocol_verification check, then flip the flag.
         )
 
     @property

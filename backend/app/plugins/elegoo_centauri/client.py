@@ -25,8 +25,12 @@ from ...services.abstract_printer_client import (
     DiscoveredPrinter,
     PrinterCapabilities,
     PrinterFile,
+    PrinterRecording,
+    RecordingStream,
+    RecordingUnavailable,
     StartPrintOptions,
 )
+from .._protocols.http_media import guess_type, open_http_media, pin_to_host
 import asyncio
 from ...services.discovery_net import Network
 from ..printer_topology import PrinterTopology
@@ -46,6 +50,13 @@ _CAMERA_PORT = 3031
 _ACK_TIMEOUT = 10.0
 _KEEPALIVE_INTERVAL = 50  # seconds between GET_STATUS keepalives
 _RECONNECT_DELAY = 5.0    # seconds to wait before reconnecting after a drop
+_HISTORY_BATCH = 20       # task ids per Cmd 321 request
+
+# SDCP TimeLapseVideoStatus: 0 not shot, 1 file exists, 2 deleted, 3 generating, 4 generation failed. 0 and 2 are not recordings.
+_TIMELAPSE_STATUS = {1: "ready", 3: "processing", 4: "failed"}
+_TIMELAPSE_UNREADY = {3: "This timelapse is still being generated", 4: "The printer failed to generate this timelapse",
+                      2: "This timelapse was deleted on the printer", 0: "No timelapse was recorded for this print"}
+_TASK_ID_FORBIDDEN = set("/\\\x00\r\n?#%&")
 
 
 class _Cmd:
@@ -56,6 +67,8 @@ class _Cmd:
     STOP_PRINT = 130
     RESTORE_PRINT = 131
     GET_FILE_LIST = 258
+    GET_HISTORY = 320          # SDCP V3 "Retrieve Historical Tasks": Data.HistoryData = [task id, ...]
+    GET_HISTORY_DETAIL = 321   # SDCP V3 "Retrieve Task Details": Data.Id = [task id, ...] -> Data.HistoryDetailList
     DELETE_FILE = 259
     EDIT_VIDEO_STREAMING = 386
     EDIT_AXIS_NUMBER = 401
@@ -321,6 +334,8 @@ class ElegooCentauriClient(AbstractPrinterClient):
             # SDCP file list + delete are implemented; download is not (no documented read command).
             file_browser=True,
             file_delete=True,
+            # Timelapses from the SDCP print history. No delete: SDCP only deletes whole history records (Cmd 322).
+            recordings=True,
         )
 
     # ------------------------------------------------------------------
@@ -834,6 +849,72 @@ class ElegooCentauriClient(AbstractPrinterClient):
             )
             for f in resp.get("FileList", [])
         ]
+
+    # ------------------------------------------------------------------
+    # Recordings (timelapses): SDCP print history (Cmd 320 ids -> Cmd 321 details) carries each task's
+    # TimeLapseVideoStatus/Url and Thumbnail; the files themselves come from the mainboard's HTTP server.
+    # A recording's id is its TaskId; open re-reads the task, so the URL is always the printer's own.
+    # ------------------------------------------------------------------
+
+    def _history_details(self, task_ids: list[str]) -> list[dict]:
+        out: list[dict] = []
+        for i in range(0, len(task_ids), _HISTORY_BATCH):
+            ok, resp = self._send_with_response(_Cmd.GET_HISTORY_DETAIL, {"Id": task_ids[i:i + _HISTORY_BATCH]})
+            if not ok:
+                raise RuntimeError("the printer did not answer the print-history detail request")
+            out += [d for d in resp.get("HistoryDetailList") or [] if isinstance(d, dict)]
+        return out
+
+    def _task(self, recording_id: str) -> dict | None:
+        if not recording_id or len(recording_id) > 128 or any(c in _TASK_ID_FORBIDDEN for c in recording_id):
+            raise ValueError(f"Invalid recording id: {recording_id!r}")
+        return next((d for d in self._history_details([recording_id]) if d.get("TaskId") == recording_id), None)
+
+    def list_recordings(self) -> list[PrinterRecording]:
+        ok, resp = self._send_with_response(_Cmd.GET_HISTORY, {})
+        if not ok:
+            raise RuntimeError("the printer did not answer the print-history request")
+        ids = [i for i in resp.get("HistoryData") or [] if isinstance(i, str) and i]
+        out: list[tuple[float, PrinterRecording]] = []
+        for d in self._history_details(ids):
+            status = _TIMELAPSE_STATUS.get(d.get("TimeLapseVideoStatus"))     # type: ignore[arg-type]
+            task_id = d.get("TaskId")
+            if status is None or not isinstance(task_id, str) or not task_id:
+                continue
+            task = str(d.get("TaskName") or "").strip()
+            url = str(d.get("TimeLapseVideoUrl") or "")
+            video = os.path.basename(url.split("?", 1)[0]) if url else ""
+            stem = os.path.splitext(os.path.basename(task))[0] if task else task_id
+            begin, end = d.get("BeginTime"), d.get("EndTime")
+            seconds = int(end - begin) if isinstance(begin, (int, float)) and isinstance(end, (int, float)) and end > begin else None
+            when = end if isinstance(end, (int, float)) and end else begin
+            out.append((float(when) if isinstance(when, (int, float)) else 0.0, PrinterRecording(
+                id=task_id, name=video or f"{stem}.mp4", status=status,
+                created_at=_epoch_to_iso(when), has_thumbnail=bool(d.get("Thumbnail")),
+                print_name=task or None, print_seconds=seconds)))
+        out.sort(key=lambda t: t[0], reverse=True)
+        return [r for _, r in out]
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        task = self._task(recording_id)
+        if task is None:
+            return None
+        status = task.get("TimeLapseVideoStatus")
+        if status != 1:
+            raise RecordingUnavailable(_TIMELAPSE_UNREADY.get(status, "This timelapse is not available"))  # type: ignore[arg-type]
+        url = pin_to_host(str(task.get("TimeLapseVideoUrl") or ""), self._ip, self._port)
+        if url is None:
+            raise RecordingUnavailable("The printer reported no address for this timelapse")
+        name = os.path.basename(url.split("?", 1)[0]) or f"{recording_id}.mp4"
+        return open_http_media(url, byte_range=byte_range, filename=name, default_type=guess_type(name, "video/mp4"))
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        task = self._task(recording_id)
+        url = pin_to_host(str(task.get("Thumbnail") or ""), self._ip, self._port) if task else None
+        if url is None:
+            return None
+        name = os.path.basename(url.split("?", 1)[0])
+        return open_http_media(url, timeout=20, filename=name or None, default_type=guess_type(name, "image/png"))
 
     def delete_file(self, file_id: str) -> bool:
         if ".." in file_id or any(c in file_id for c in "\x00\r\n"):
