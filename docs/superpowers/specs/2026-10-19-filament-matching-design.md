@@ -6,7 +6,7 @@ comments on BIZ-307.
 Supersedes the matching rules in `2026-06-15-filament-constraint-and-3mf-overrides-design.md` (constraint modes),
 `2026-06-17-per-color-filament-assignment-design.md` (per-color catalog assignment) and `2026-06-17-spool-picker-slot-config-design.md`
 (what a slot stores). Those documents stay as history; where they disagree with this one, this one wins. Gradients and multicolor
-filaments are out of scope (BIZ-311); this spec treats color as one hex value.
+filaments are covered in **Color** below (BIZ-311).
 
 ## Goal
 
@@ -22,7 +22,7 @@ A filament is described by four parts: **manufacturer**, **type**, **subtype**, 
 | manufacturer | the maker ("Bambu Lab", "Acme"). The inventory contract already calls it `vendor` | case-insensitive |
 | type | base material: PLA, PETG, ABS, TPU... | case-insensitive |
 | subtype | variant of the type: `standard` (plain), `plus` ("+"), `silk`, `cf`, `gf`, `hf`, others a provider reports | case-insensitive |
-| color | one hex value | `#` and case ignored, otherwise exact (no tolerance) |
+| color | one color text (see **Color**) | same kind and same key; a single hex: `#` and case ignored, otherwise exact (no tolerance) |
 
 * **Type and subtype are two separate fields everywhere** (inventory contract, job asks, slots). A provider plugin translates its own
   provider's strings into the two fields and back; core never parses a combined string. How Spoolman splits "PLA+" is Spoolman's
@@ -94,7 +94,7 @@ Matching reads **only the slot's tuple**, never the bound spool's current materi
 * manufacturer: the slot's manufacturer is known and equal. **An unknown manufacturer fails a manufacturer ask.**
 * type: equal.
 * subtype: ask is `any`, or equal.
-* color: equal.
+* color: the same kind and the same key (see **Color**).
 
 An unbound slot is matched the same way, on the fields it has: the missing spool ref plays no part. An undefined part of the ask is
 always satisfied, including against an unknown slot value. Whatever feeds a slot (spool pick, telemetry, hand
@@ -121,6 +121,33 @@ filament makes the job claimable on the next queue cycle.
 
 A filament removed **after** the eligibility check passed (before or during slicing) is still a slice failure: the config is
 `slice_failed`, the job `blocked`, recoverable with unblock, as in `CLAUDE.md` (Slicing failure recovery).
+
+## Color
+
+The color is one string everywhere: an ask's `filament_color`, a slot's `color`, an inventory material's `color_hex`. No column or API
+field changes; its text is read as one of four kinds (`app/services/filament_color.py`, mirrored by `frontend/src/lib/filamentColor.ts`;
+both run `contracts/filament-color-cases.json`):
+
+| Kind | Written as | Example | Meaning | Key (equal key = match) |
+|---|---|---|---|---|
+| single | one hex | `#FF0000` | one color | the hex, `#` and case ignored |
+| multi | hexes joined by `,` | `#FF0000,#0000FF` | coaxial / multi-extrusion: colors side by side along the strand | the set of hexes: order and repeats ignored |
+| gradient | hexes joined by `>` | `#FF0000>#FFFF00` | longitudinal: the color changes along the length, in this order | the hexes in order: the reverse is another filament |
+| text | anything else | `Rainbow` | a named color with no hex | the text, case-folded, whitespace collapsed |
+
+A hex is an optional `#` and 3, 6 or 8 hex digits; digit length is kept (`#F00` ≠ `#FF0000`). Spaces around separators are ignored. A list
+with a part that is not a hex, or one mixing `,` and `>`, is text. A list with one hex (`#FF0000,`) is single.
+
+**Different kinds never match.** A multi or gradient ask fails against a single-hex slot, and the reverse: a slot's single hex can't say
+"red and blue", and Themis doesn't guess. Reasons name both colors as written (`T0: PLA standard #FF0000; wanted PLA #FF0000,#0000FF`).
+The same key decides slot↔spool conflicts and snapshot identity.
+
+**Sources.** Spoolman's `multi_color_hexes` becomes a multi (`multi_color_direction` coaxial or unset) or a gradient (longitudinal);
+otherwise its `color_hex`. Local inventory and hand-entered slots/asks take the text as typed. Printers report single hexes; a slot gets a
+multi color when an operator sets it or binds a spool (printer-reported multicolor trays are a follow-up).
+
+**UI.** A swatch is solid for a single hex, hard-stop stripes for a multi, a smooth blend for a gradient, and neutral with the name as its
+title for text. The ask editor uses a color picker for a single hex and a text input for the other kinds.
 
 ## Deduction
 
@@ -181,6 +208,9 @@ Slots: T0 = Acme / PLA / standard / #FF0000, T1 = Acme / PLA / silk / #FF0000, T
 | (Acme, PETG, standard, #00FF00) | none | T2's manufacturer is unknown |
 | (none, PETG, standard, #00FF00) | T2 | manufacturer undefined |
 | (none, PLA, any, #FF0001) | none | color is exact |
+| (none, PLA, any, `#FF0000,#0000FF`) | none | a multi ask never matches a single-hex slot |
+| (none, PLA, any, `#0000FF,#FF0000`) | a T3 with color `#FF0000,#0000FF` | a multi-color is a set: order ignored |
+| (none, PLA, any, `#0000FF>#FF0000`) | not a T3 with color `#FF0000>#0000FF` | a gradient is ordered |
 
 Two-color job asking (none, PLA, standard, #FF0000) twice: both colors resolve to T0.
 

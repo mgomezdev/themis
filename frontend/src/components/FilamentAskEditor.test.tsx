@@ -56,6 +56,28 @@ describe('FilamentAskEditor', () => {
     expect(onChange).toHaveBeenLastCalledWith(NO_ASK);
   });
 
+  it('edits a multi-color, gradient or named color as text and stays in text through a single hex', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<FilamentAskEditor value={ask({ filament_color: '#FF0000,#0000FF' })} onChange={onChange} />);
+    expect(screen.queryByLabelText('Filament color')).toBeNull();                  // no picker: one hex can't show two colors
+    const input = screen.getByTestId<HTMLInputElement>('ask-color-text');
+    expect(input.value).toBe('#FF0000,#0000FF');
+    fireEvent.change(input, { target: { value: '#FF0000' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#FF0000' }));
+    rerender(<FilamentAskEditor value={ask({ filament_color: '#FF0000' })} onChange={onChange} />);
+    expect(screen.getByTestId('ask-color-text')).toBeTruthy();                        // mid-edit, a single hex doesn't swap the input away
+    fireEvent.change(screen.getByTestId('ask-color-text'), { target: { value: '#FF0000>#0000FF' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#FF0000>#0000FF' }));
+  });
+
+  it('switches a single hex to text to enter a multi-color', () => {
+    const onChange = vi.fn();
+    render(<FilamentAskEditor value={ask({ filament_color: '#ff0000' })} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('ask-color-as-text'));
+    fireEvent.change(screen.getByTestId('ask-color-text'), { target: { value: 'Rainbow' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: 'Rainbow' }));
+  });
+
   it('fills all four parts from an inventory material and keeps no reference to it', () => {
     const onChange = vi.fn();
     const materials = [mkMaterial({ ref: '5', name: 'Silk Red', material: 'PLA', subtype: 'silk', vendor: 'Acme', color_hex: '#FF0000' })];

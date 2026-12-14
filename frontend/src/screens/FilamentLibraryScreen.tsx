@@ -6,6 +6,7 @@ import {
 } from '../api/inventory';
 import { SUBTYPES } from '../lib/filamentAsk';
 import { UNKNOWN_DOT_COLOR } from '../data/helpers';
+import { swatchBackground } from '../lib/filamentColor';
 
 /** The filament library: materials and spools of the active provider, for providers that own their library. Works only
  *  through the neutral inventory API and its capabilities (MANAGE_MATERIALS / MANAGE_SPOOLS / WRITE_WEIGHT). */
@@ -28,7 +29,8 @@ function MaterialForm({ initial, onSave, onCancel }: { initial?: InvMaterial; on
                disabled={!v.material.trim()} style={{ width: 140 }} />
         <datalist id="material-subtypes">{SUBTYPES.filter(s => s !== 'any').map(s => <option key={s} value={s} />)}</datalist>
         <input className="input" aria-label="Vendor" placeholder="Vendor" value={v.vendor} onChange={set('vendor')} />
-        <input className="input" aria-label="Colour" placeholder="#RRGGBB" value={v.color_hex} onChange={set('color_hex')} style={{ width: 110 }} />
+        <input className="input" aria-label="Colour" placeholder="#RRGGBB" value={v.color_hex} onChange={set('color_hex')} style={{ width: 150 }}
+               title="One hex; hexes joined by , for a multi-color; joined by > for a gradient (in order); or a color name" />
         <input className="input" aria-label="Density" placeholder="Density" type="number" step="0.01" value={v.density} onChange={set('density')} style={{ width: 90 }} />
         <input className="input" aria-label="Diameter" placeholder="Diameter" type="number" step="0.01" value={v.diameter} onChange={set('diameter')} style={{ width: 90 }} />
       </div>
@@ -141,7 +143,7 @@ export function FilamentLibraryScreen() {
               {visibleMaterials.length === 0 && <tr><td colSpan={5} className="muted small">No materials yet.</td></tr>}
               {visibleMaterials.map(m => (
                 <tr key={m.ref} data-testid={`material-${m.ref}`} style={{ opacity: m.archived ? 0.5 : 1 }}>
-                  <td><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: '50%', background: m.color_hex || UNKNOWN_DOT_COLOR }} /></td>
+                  <td><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: '50%', background: swatchBackground(m.color_hex) ?? UNKNOWN_DOT_COLOR }} title={m.color_hex ?? undefined} /></td>
                   <td>{materialDisplayName(m)}{m.archived && <span className="tiny muted"> · archived</span>}</td>
                   <td>{m.material ?? '—'}</td>
                   <td style={{ textAlign: 'center' }}>{spoolCount(m.ref)}</td>

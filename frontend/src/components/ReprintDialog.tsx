@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createReprint, previewReprint, type ReprintItem } from '../api/projects';
 import type { ProjectId, ProjectItemId } from '../api/ids';
-import { describeAsk, normColor } from '../lib/filamentAsk';
+import { describeAsk } from '../lib/filamentAsk';
+import { Swatch } from './ui';
 
 interface Props {
   projectId: ProjectId;
@@ -126,7 +127,6 @@ export function ReprintDialog({ projectId, projectName, onClose }: Props) {
             {items.map(it => {
               const on = !off.has(it.item_id);
               const where = printedOn(it);
-              const hex = normColor(it.filament.color);
               return (
                 <div key={it.item_id} data-testid={`reprint-item-${it.item_id}`}
                      style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: '4px 12px', alignItems: 'center',
@@ -147,7 +147,7 @@ export function ReprintDialog({ projectId, projectName, onClose }: Props) {
                   </span>
                   <span />
                   <span className="row small" style={{ gap: 8, flexWrap: 'wrap', gridColumn: '2 / 4', color: 'var(--text-1)' }}>
-                    <span className="swatch" style={hex ? { ['--c' as string]: `#${hex}` } : undefined} />
+                    <Swatch color={it.filament.color} />
                     <span>{describeAsk(asAsk(it.filament))}</span>
                     {where && <span className="muted">· {where}</span>}
                     <SourcePill item={it} />

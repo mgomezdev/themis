@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage } from './ui';
+import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch } from './ui';
 import { Icons } from './icons';
 
 describe('StatusPill', () => {
@@ -143,5 +143,23 @@ describe('PrinterImage', () => {
     rerender(<PrinterImage printerId="2" />);                       // another printer gets its own image
     expect(screen.queryByTestId('printer-image-fallback')).toBeNull();
     expect(container.querySelector('img')!.getAttribute('src')).toContain('/api/v1/printers/2/image');
+  });
+});
+
+describe('Swatch (BIZ-311 color kinds)', () => {
+  const chip = (color: string | null) => render(<Swatch color={color} />).container.querySelector('.swatch') as HTMLElement;
+
+  it('fills one hex, stripes a multi-color, blends a gradient', () => {
+    expect(chip('ff0000').style.getPropertyValue('--c')).toBe('#ff0000');
+    const multi = chip('#FF0000,#0000FF');
+    expect(multi.dataset.colorKind).toBe('multi');
+    expect(multi.style.getPropertyValue('--c')).toBe('linear-gradient(90deg, #ff0000 0% 50%, #0000ff 50% 100%)');
+    expect(chip('#FF0000>#0000FF').style.getPropertyValue('--c')).toBe('linear-gradient(90deg, #ff0000, #0000ff)');
+  });
+
+  it('keeps a named color neutral and puts the name in its title', () => {
+    const named = chip('Silk Gold');
+    expect(named.style.getPropertyValue('--c')).toBe('');
+    expect(named.title).toBe('Silk Gold');
   });
 });

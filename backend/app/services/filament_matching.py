@@ -11,6 +11,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import filament_color
 from . import filament_tuple as ft
 from .inventory import read as inventory_read, refs as inventory_refs
 from ..plugins.capabilities.filament_inventory import InvSpool
@@ -68,8 +69,7 @@ def _label(i: int) -> str:
 
 def _slot_text(slot: dict) -> str:
     t = ft.slot_tuple(slot)
-    color = ft.norm_color(t.color) if t.color else None
-    return " ".join(p for p in (t.manufacturer, t.type, t.subtype, f"#{color.upper()}" if color else None) if p) \
+    return " ".join(p for p in (t.manufacturer, t.type, t.subtype, filament_color.describe(t.color)) if p) \
         or "unknown filament"
 
 

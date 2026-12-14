@@ -3,6 +3,7 @@ import { Icons } from './icons';
 import type { StatusKey } from '../data/types';
 import { fmtClock } from '../data/helpers';
 import { withKeyParam } from '../api/client';
+import { describeColor, parseColor, swatchBackground } from '../lib/filamentColor';
 
 const STATUS_MAP: Record<string, [string, string]> = {
   printing:    ['info',   'Printing'],
@@ -38,8 +39,14 @@ export function Progress({ value = 0, tone, large }: { value?: number; tone?: st
   );
 }
 
-export function Swatch({ color, large }: { color: string; large?: boolean }) {
-  return <span className={`swatch ${large ? 'lg' : ''}`} style={{ '--c': color } as React.CSSProperties} />;
+/** A filament color chip: solid for one hex, stripes for a multi-color, a blend for a gradient, neutral with the name as its title for
+ *  a named color (filamentColor.ts). */
+export function Swatch({ color, large }: { color: string | null | undefined; large?: boolean }) {
+  const background = swatchBackground(color);
+  return (
+    <span className={`swatch ${large ? 'lg' : ''}`} data-color-kind={parseColor(color)?.kind}
+          title={describeColor(color) ?? undefined} style={background ? { '--c': background } as React.CSSProperties : undefined} />
+  );
 }
 
 export function MaterialChip({ material, color }: { material: string; color: string }) {

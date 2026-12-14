@@ -3,6 +3,7 @@
  *  and to turn an inventory material into an ask; the server decides eligibility. `null` = undefined (matches anything). */
 import type { InvMaterial } from '../api/inventory';
 import type { LoadedFilament } from '../api/printers';
+import { colorKey, describeColor, parseColor } from './filamentColor';
 
 // A `type`, not an `interface`: an interface has no implicit index signature, so it can't be sent as a generated `{ [key: string]: unknown }` body field.
 export type FilamentAsk = {
@@ -23,6 +24,8 @@ const clean = (v: string | null | undefined): string | null => {
   return t ? t : null;
 };
 const name = (v: string | null | undefined): string | null => clean(v)?.toLowerCase() ?? null;
+/** A single hex color without `#`, lower-cased (null for blank). For matching use `colorKey` (filamentColor.ts), which also reads
+ *  multi-colors, gradients and text. */
 export const normColor = (v: string | null | undefined): string | null => clean(clean(v)?.replace(/^#+/, ''))?.toLowerCase() ?? null;
 
 const SUFFIX: Record<string, string> = {
@@ -56,7 +59,7 @@ export function askFromMaterial(m: Pick<InvMaterial, 'vendor' | 'material' | 'su
     filament_manufacturer: clean(m.vendor),
     filament_type: type,
     filament_subtype: type ? (clean(m.subtype) ?? STANDARD) : null,
-    filament_color: m.color_hex ? `#${m.color_hex.replace(/^#/, '')}` : null,
+    filament_color: parseColor(m.color_hex)?.kind === 'single' ? `#${m.color_hex!.trim().replace(/^#+/, '')}` : clean(m.color_hex),
   };
 }
 
@@ -74,7 +77,7 @@ export function normalizeAsk(a: FilamentAsk): FilamentAsk {
 export const askIsUndefined = (a: FilamentAsk): boolean => !(a.filament_manufacturer || a.filament_type || a.filament_subtype || a.filament_color);
 
 export function describeAsk(a: FilamentAsk): string {
-  const color = a.filament_color ? `#${normColor(a.filament_color)?.toUpperCase()}` : null;
+  const color = describeColor(a.filament_color);
   return [a.filament_manufacturer, a.filament_type, a.filament_subtype, color].filter(Boolean).join(' ') || 'any filament';
 }
 
@@ -96,7 +99,7 @@ export function slotSatisfies(ask: FilamentAsk, slot: SlotLike): boolean {
   if (ask.filament_manufacturer && name(ask.filament_manufacturer) !== name(t.manufacturer)) return false;
   if (ask.filament_type && name(ask.filament_type) !== name(t.type)) return false;
   if (ask.filament_subtype && name(ask.filament_subtype) !== ANY && subKey(ask.filament_subtype) !== subKey(t.subtype)) return false;
-  if (ask.filament_color && normColor(ask.filament_color) !== normColor(t.color)) return false;
+  if (ask.filament_color && colorKey(ask.filament_color) !== colorKey(t.color)) return false;   // a different kind never matches
   return true;
 }
 
