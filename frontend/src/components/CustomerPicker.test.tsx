@@ -54,7 +54,23 @@ describe('CustomerPicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(changes[changes.length - 1]).toEqual({ customerId: 9, customerText: 'Zed' }));
     const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
-    expect(jsonBodyOf(post[1])).toEqual({ name: 'Zed', email: 'zed@x.test' });
+    expect(jsonBodyOf(post[1])).toEqual({ name: 'Zed', email: 'zed@x.test', phone: '' });
+  });
+
+  it('creates a phone-only customer, and blocks one with no way to reach them (BIZ-423)', async () => {
+    render(<Harness initial={{ customerId: null, customerText: '' }} />);
+    await screen.findByRole('option', { name: 'Bob' });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Customer' }), '__new');
+    await userEvent.type(screen.getByRole('textbox', { name: 'New customer name' }), 'Zed');
+    const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create' });
+    expect(create.disabled).toBe(true);
+    expect(screen.getByText('Add an email or a phone number')).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: 'New customer phone' }), '555-0100');
+    expect(create.disabled).toBe(false);
+    await userEvent.click(create);
+    await waitFor(() => expect(changes[changes.length - 1]?.customerId).toBe(9));
+    const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
+    expect(jsonBodyOf(post[1])).toEqual({ name: 'Zed', email: '', phone: '555-0100' });
   });
 
   it('falls back to a plain name box when customers can’t be listed', async () => {

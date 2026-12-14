@@ -759,3 +759,48 @@ async def test_v085_adds_and_drops_the_plate_closeout_columns():
                            ("jobs", "plate_closeout"), ("job_item_failures", "quantity_not_printed")):
             assert col not in {r[1] for r in (await conn.execute(text(f"PRAGMA table_info({table})"))).fetchall()}
     await engine.dispose()
+
+
+async def test_v099_makes_customer_email_optional_without_touching_rows_or_children(tmp_path):
+    """BIZ-423: the CREATE statement is rewritten in place (no table rebuild, so no FK cascades fire); email stays unique."""
+    from app.migrations import v099_customer_optional_email as v98
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'v98.db'}")
+    async with engine.begin() as conn:
+        await conn.execute(text("PRAGMA foreign_keys=ON"))
+        await conn.execute(text("CREATE TABLE customers (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL, "
+                                "email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL)"))
+        await conn.execute(text("CREATE TABLE projects (id INTEGER PRIMARY KEY, "
+                                "customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL)"))
+        await conn.execute(text("INSERT INTO customers VALUES (1, 'A', 'a@x.test', '')"))
+        await conn.execute(text("INSERT INTO projects VALUES (1, 1)"))
+        await v98.up(conn)
+        await v98.up(conn)
+        notnull = {r[1]: r[3] for r in (await conn.execute(text("PRAGMA table_info(customers)"))).fetchall()}
+        assert notnull["email"] == 0 and notnull["name"] == 1
+        assert (await conn.execute(text("SELECT customer_id FROM projects"))).scalar_one() == 1
+        await conn.execute(text("INSERT INTO customers VALUES (2, 'B', NULL, ''), (3, 'C', NULL, '')"))
+        with pytest.raises(IntegrityError):
+            await conn.execute(text("INSERT INTO customers VALUES (4, 'D', 'a@x.test', '')"))
+    await engine.dispose()
+
+
+async def test_v100_backfills_job_customer_from_its_project_and_down_drops_the_columns():
+    from app.migrations import v100_job_customer_and_print_record as v99
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE customers (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("CREATE TABLE projects (id INTEGER PRIMARY KEY, customer_id INTEGER)"))
+        await conn.execute(text("CREATE TABLE jobs (id INTEGER PRIMARY KEY, project_id INTEGER)"))
+        await conn.execute(text("CREATE TABLE gcode_files (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("INSERT INTO customers VALUES (7)"))
+        await conn.execute(text("INSERT INTO projects VALUES (1, 7), (2, NULL)"))
+        await conn.execute(text("INSERT INTO jobs VALUES (1, 1), (2, 2), (3, NULL)"))
+        await v99.up(conn)
+        await v99.up(conn)
+        rows = (await conn.execute(text("SELECT id, customer_id, print_record FROM jobs ORDER BY id"))).all()
+        assert [tuple(r) for r in rows] == [(1, 7, None), (2, None, None), (3, None, None)]
+        await v99.down(conn)
+        await v99.down(conn)
+        cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(jobs)"))).fetchall()}
+        assert not cols & {"customer_id", "print_record"}
+    await engine.dispose()

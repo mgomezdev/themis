@@ -90,7 +90,7 @@ async def _login(body: LoginBody, session: AsyncSession) -> dict:
         expires_at=_fmt(now + timedelta(days=_SESSION_DAYS)), customer_id=cust.id,
     ))
     await session.commit()
-    return {"key": raw, "customer": {"id": cust.id, "name": cust.name, "email": cust.email}}
+    return {"key": raw, "customer": {"id": cust.id, "name": cust.display_name, "email": cust.email}}
 
 
 @router.get("/me", summary="Current session", response_model=SessionOut, response_model_exclude_unset=True)
@@ -120,7 +120,7 @@ async def _me(request: Request, session: AsyncSession) -> dict:
     cust = await session.get(Customer, key.customer_id)
     return {
         "local": False, "role": "customer", "scopes": scopes,
-        "customer": {"id": cust.id, "name": cust.name, "email": cust.email} if cust else None,
+        "customer": {"id": cust.id, "name": cust.display_name, "email": cust.email} if cust else None,
     }
 
 

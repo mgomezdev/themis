@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listCustomers, createCustomer, type Customer } from '../api/customers';
+import { listCustomers, createCustomer, contactProblem, customerName, type Customer } from '../api/customers';
 import type { CustomerId } from '../api/ids';
 import { asCustomerId } from '../api/ids';
 
@@ -23,7 +23,7 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
   const [unavailable, setUnavailable] = useState(false);
   const [other, setOther] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: '', email: '' });
+  const [draft, setDraft] = useState({ name: '', email: '', phone: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -55,18 +55,18 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
     if (v === OTHER) { onChange({ customerId: null, customerText: value.customerId != null ? '' : value.customerText }); return; }
     if (v === '') { onChange({ customerId: null, customerText: '' }); return; }
     const c = customers?.find(x => x.id === Number(v));
-    onChange({ customerId: asCustomerId(Number(v)), customerText: c?.name ?? value.customerText });
+    onChange({ customerId: asCustomerId(Number(v)), customerText: c ? customerName(c) : value.customerText });
   }
 
   async function create() {
     setBusy(true);
     setError(null);
     try {
-      const c = await createCustomer({ name: draft.name.trim(), email: draft.email.trim() });
-      setCustomers(prev => [...(prev ?? []), c].sort((a, b) => a.name.localeCompare(b.name)));
+      const c = await createCustomer({ name: draft.name.trim(), email: draft.email.trim(), phone: draft.phone.trim() });
+      setCustomers(prev => [...(prev ?? []), c].sort((a, b) => customerName(a).localeCompare(customerName(b))));
       setCreating(false);
-      setDraft({ name: '', email: '' });
-      onChange({ customerId: c.id, customerText: c.name });
+      setDraft({ name: '', email: '', phone: '' });
+      onChange({ customerId: c.id, customerText: customerName(c) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -83,7 +83,7 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
         <option value="">Choose a customer…</option>
         {linkedMissing && <option value={value.customerId!}>{value.customerText || `Customer #${value.customerId}`}</option>}
         {customers?.map(c => (
-          <option key={c.id} value={c.id}>{c.name}{c.company ? ` (${c.company})` : ''}</option>
+          <option key={c.id} value={c.id}>{customerName(c)}{c.company && c.name.trim() ? ` (${c.company})` : ''}</option>
         ))}
         <option value={NEW}>+ New customer…</option>
         <option value={OTHER}>Other (no account)</option>
@@ -100,11 +100,17 @@ export function CustomerPicker({ value, onChange }: { value: CustomerChoice; onC
           <input className="input" type="email" placeholder="Email" aria-label="New customer email"
                  style={{ flex: 1, minWidth: 160 }}
                  value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} />
+          <input className="input" type="tel" placeholder="or phone" aria-label="New customer phone"
+                 style={{ flex: 1, minWidth: 120 }}
+                 value={draft.phone} onChange={e => setDraft({ ...draft, phone: e.target.value })} />
           <button type="button" className="btn primary sm" onClick={() => void create()}
-                  disabled={busy || !draft.name.trim() || !draft.email.trim()}>
+                  disabled={busy || contactProblem(draft) !== null}>
             {busy ? 'Creating…' : 'Create'}
           </button>
         </div>
+      )}
+      {creating && (draft.name || draft.email || draft.phone) && contactProblem(draft) && (
+        <div className="tiny muted">{contactProblem(draft)}</div>
       )}
       {error && <div className="small text-err">{error}</div>}
     </div>

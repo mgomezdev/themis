@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_scope
 from ...database import get_session
-from ...models import ApiKey, Customer, Job, Project, ProjectPayment
-from ...services import job_costs
+from ...models import ApiKey, Customer, Job, Printer, Project, ProjectItem, ProjectPayment, UploadedFile
+from ...services import job_costs, job_customer, project_progress
 from ...services.payments import outstanding, paid_amount, payment_dict
 from ...services.password import hash_password
 from ...enums import JobStatus
@@ -42,8 +42,9 @@ def _clean(v: str | None) -> str | None:
 
 
 class CustomerCreate(BaseModel):
-    name: str
-    email: str
+    # BIZ-423 contact rules (`_check_contact`): at least one of email or phone, and at least one of name or company.
+    name: str | None = None
+    email: str | None = None
     # Optional: without one the customer exists for bookkeeping but can't sign in to the
     # portal until staff set a password.
     password: str | None = None
@@ -53,13 +54,28 @@ class CustomerCreate(BaseModel):
 
 
 class CustomerPatch(BaseModel):
-    name: str | None = None
-    email: str | None = None
+    name: str | None = None     # "" clears (company must then be set)
+    email: str | None = None    # "" clears (phone must then be set; the customer can no longer sign in)
     password: str | None = None
     enabled: bool | None = None
     phone: str | None = None    # "" clears
     company: str | None = None  # "" clears
     notes: str | None = None    # "" clears
+
+
+def _clean_email(v: str | None) -> str | None:
+    email = (v or "").strip().lower() or None
+    if email is not None and "@" not in email:  # also keeps the admin username ("admin") from being a customer email
+        raise HTTPException(422, "email must be an email address")
+    return email
+
+
+def _check_contact(name: str, email: str | None, phone: str | None, company: str | None) -> None:
+    """A customer needs a way to be reached (email or phone) and something to call them by (name or company)."""
+    if not (email or phone):
+        raise HTTPException(422, "A customer needs an email or a phone number")
+    if not (name or company):
+        raise HTTPException(422, "A customer needs a name or a company")
 
 
 async def _email_taken(session: AsyncSession, email: str, exclude_id: int | None = None) -> bool:
@@ -115,7 +131,44 @@ async def _customer_projects(session: AsyncSession, customer_ids: list[int]) -> 
     return list(projects), jobs_by_project
 
 
-def _project_summary(p: Project, jobs: list[Job], costs: dict | None = None) -> dict:
+async def _items_by_project(session: AsyncSession, projects: list[Project]) -> dict[ProjectId, list[ProjectItem]]:
+    out: dict[ProjectId, list[ProjectItem]] = defaultdict(list)
+    if projects:
+        for it in (await session.execute(
+            select(ProjectItem).where(ProjectItem.project_id.in_([p.id for p in projects]))
+        )).scalars().all():
+            out[it.project_id].append(it)
+    return out
+
+
+CUSTOMER_JOBS_LIMIT = 200      # the detail page shows the most recent jobs; older ones stay on the job history page
+
+
+async def _customer_jobs(session: AsyncSession, customer_id: CustomerId) -> list[dict]:
+    """The customer's most recent jobs (up to CUSTOMER_JOBS_LIMIT), newest first: `jobs.customer_id` covers project jobs (kept in step with the project) and standalone
+    jobs staff linked to the customer."""
+    jobs = (await session.execute(
+        select(Job).where(Job.customer_id == customer_id).order_by(Job.created_at.desc(), Job.id.desc()).limit(CUSTOMER_JOBS_LIMIT)
+    )).scalars().all()
+    file_names = {i: n for i, n in (await session.execute(
+        select(UploadedFile.id, UploadedFile.original_filename).where(UploadedFile.id.in_({j.uploaded_file_id for j in jobs}))
+    )).all()} if jobs else {}
+    project_names = {i: n for i, n in (await session.execute(
+        select(Project.id, Project.name).where(Project.id.in_({j.project_id for j in jobs if j.project_id is not None}))
+    )).all()} if jobs else {}
+    printer_ids: set[int] = {pid for j in jobs if (pid := j.printed_on_printer_id or j.assigned_printer_id) is not None}
+    printer_names: dict[int, str] = {i: n for i, n in (await session.execute(
+        select(Printer.id, Printer.name).where(Printer.id.in_(printer_ids))
+    )).all()} if printer_ids else {}
+    return [{
+        "id": j.id, "status": j.status, "file_name": file_names.get(j.uploaded_file_id), "plate_number": j.plate_number,
+        "project_id": j.project_id, "project_name": project_names.get(j.project_id) if j.project_id is not None else None,
+        "printer_name": printer_names.get(pid) if (pid := j.printed_on_printer_id or j.assigned_printer_id) is not None else None,
+        "created_at": j.created_at, "completed_at": j.completed_at, "outcome": j.outcome,
+    } for j in jobs]
+
+
+def _project_summary(p: Project, jobs: list[Job], items: list[ProjectItem], costs: dict | None = None) -> dict:
     jobs_total = len(jobs)
     jobs_complete = sum(1 for j in jobs if j.status == JobStatus.COMPLETE)
     filament = [j.filament_cost for j in jobs if j.filament_cost is not None]
@@ -129,6 +182,7 @@ def _project_summary(p: Project, jobs: list[Job], costs: dict | None = None) -> 
         "updated_at": p.updated_at,
         "jobs_total": jobs_total,
         "jobs_complete": jobs_complete,
+        **project_progress.item_progress(items),
         "status": _project_status(jobs_total, jobs_complete),
         "price": p.price,
         "amount_paid": p.amount_paid,
@@ -199,13 +253,14 @@ def _financials(projects: list[Project], jobs_by_project: dict[ProjectId, list[J
             dependencies=[Depends(require_scope("customers:read"))])
 async def list_customers(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Customers with per-customer project counts and outstanding balance."""
-    rows = (await session.execute(select(Customer).order_by(Customer.name))).scalars().all()
+    rows = (await session.execute(select(Customer).order_by(func.coalesce(func.nullif(Customer.name, ''), Customer.company), Customer.id))).scalars().all()
     projects, jobs_by_project = await _customer_projects(session, [c.id for c in rows])
+    items = await _items_by_project(session, projects)
     by_customer: dict[int, list[dict]] = defaultdict(list)
     for p in projects:
         if p.customer_id is None:
             continue
-        by_customer[p.customer_id].append(_project_summary(p, jobs_by_project.get(p.id, [])))
+        by_customer[p.customer_id].append(_project_summary(p, jobs_by_project.get(p.id, []), items.get(p.id, [])))
     out = []
     for c in rows:
         summaries = by_customer.get(c.id, [])
@@ -233,7 +288,7 @@ async def unlinked_projects(session: AsyncSession = Depends(get_session)) -> lis
     customers = (await session.execute(select(Customer))).scalars().all()
     index: dict[str, set[int]] = defaultdict(set)
     for c in customers:
-        for key in (c.name, c.company, c.email):
+        for key in (c.name, c.company, c.email or ""):
             if _norm(key):
                 index[_norm(key)].add(c.id)
     projects = (await session.execute(
@@ -280,6 +335,7 @@ async def link_projects(body: LinkProjectsBody, session: AsyncSession = Depends(
             raise HTTPException(409, f"Project {link.project_id} is already linked to another customer")
         p.customer_id = link.customer_id
         p.order_type = "customer"
+        await job_customer.sync_project(session, p.id, link.customer_id)
         linked += 1
     await session.commit()
     return {"linked": linked}
@@ -295,9 +351,11 @@ async def get_customer(customer_id: CustomerId, session: AsyncSession = Depends(
     projects, jobs_by_project = await _customer_projects(session, [c.id])
     payments = await _customer_payments(session, projects)
     costs = await job_costs.costs_by_project(session, [p.id for p in projects], jobs_by_project)
+    items = await _items_by_project(session, projects)
     return {
         **_to_dict(c),
-        "projects": [_project_summary(p, jobs_by_project.get(p.id, []), costs[p.id]) for p in projects],
+        "projects": [_project_summary(p, jobs_by_project.get(p.id, []), items.get(p.id, []), costs[p.id]) for p in projects],
+        "jobs": await _customer_jobs(session, c.id),
         "financials": _financials(projects, jobs_by_project, datetime.now(timezone.utc), payments, costs),
     }
 
@@ -317,18 +375,16 @@ async def customer_payments(customer_id: CustomerId, session: AsyncSession = Dep
 @router.post("", status_code=201, summary="Create customer", response_model=CustomerOut,
              dependencies=[Depends(require_scope("customers:write"))])
 async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(get_session)) -> dict:
-    email = body.email.strip().lower()
-    if not email:
-        raise HTTPException(422, "email is required")
-    if "@" not in email:  # also keeps the admin username ("admin") from being a customer email
-        raise HTTPException(422, "email must be an email address")
-    if await _email_taken(session, email):
+    email = _clean_email(body.email)
+    name, phone, company = (body.name or "").strip(), _clean(body.phone), _clean(body.company)
+    _check_contact(name, email, phone, company)
+    if email is not None and await _email_taken(session, email):
         raise HTTPException(409, "Email already in use")
-    # No password → empty hash, which login always rejects (see session.py).
+    # No password → empty hash, which login always rejects (see session.py). Without an email there is no portal login at all.
     password_hash = await asyncio.to_thread(hash_password, body.password) if body.password else ""
-    c = Customer(name=body.name.strip() or email, email=email,
+    c = Customer(name=name, email=email,
                  password_hash=password_hash, enabled=True, created_at=_now(),
-                 phone=_clean(body.phone), company=_clean(body.company), notes=_clean(body.notes))
+                 phone=phone, company=company, notes=_clean(body.notes))
     session.add(c)
     await session.commit()
     await session.refresh(c)
@@ -344,15 +400,13 @@ async def update_customer(customer_id: CustomerId, body: CustomerPatch,
     if c is None:
         raise HTTPException(404, "Customer not found")
     if body.name is not None:
-        c.name = body.name.strip() or c.name
+        c.name = body.name.strip()
     if body.email is not None:
-        email = body.email.strip().lower()
-        if not email:
-            raise HTTPException(422, "email must not be empty")
-        if "@" not in email:
-            raise HTTPException(422, "email must be an email address")
-        if await _email_taken(session, email, exclude_id=c.id):
+        email = _clean_email(body.email)
+        if email is not None and await _email_taken(session, email, exclude_id=c.id):
             raise HTTPException(409, "Email already in use")
+        if email is None and c.email is not None:
+            await _revoke_sessions(session, c.id)   # no email, no portal sign-in: end the sessions it already has
         c.email = email
     if body.password:
         c.password_hash = await asyncio.to_thread(hash_password, body.password)
@@ -364,6 +418,7 @@ async def update_customer(customer_id: CustomerId, body: CustomerPatch,
     for field in ("phone", "company", "notes"):
         if field in body.model_fields_set:
             setattr(c, field, _clean(getattr(body, field)))
+    _check_contact(c.name, c.email, c.phone, c.company)
     await session.commit()
     await session.refresh(c)
     return _to_dict(c)
@@ -381,7 +436,8 @@ async def delete_customer(customer_id: CustomerId, session: AsyncSession = Depen
     for p in projects:
         p.customer_id = None
         if not (p.customer or "").strip():
-            p.customer = c.name
+            p.customer = c.name or c.company or ""
+    await session.execute(update(Job).where(Job.customer_id == c.id).values(customer_id=None))
     await session.execute(delete(ApiKey).where(ApiKey.customer_id == c.id))
     await session.delete(c)
     await session.commit()

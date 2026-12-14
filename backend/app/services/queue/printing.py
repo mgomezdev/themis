@@ -20,7 +20,7 @@ from ...models import (
     Printer,
     QueueConfig,
 )
-from .. import completion_events, job_details, print_snapshot, print_start, schedules
+from .. import completion_events, job_details, print_record, print_snapshot, print_start, schedules
 from ...eventing.hub import hub as event_hub
 from .. import filament_matching, power_budget, printer_holds
 
@@ -332,6 +332,11 @@ class PrintingMixin(EngineContract):
             # Observers (inventory snapshots the spools in use) react to this durable event; the queue names none of them.
             await completion_events.enqueue_job_started(session, job, printer_id, origin=origin or "core",
                                                         loaded_filaments=(printer.loaded_filaments if printer else None))
+            # BIZ-423: the frozen record of what was sent (file, slice, printer, slots); spool details follow from its subscriber.
+            usage = (await job_details.get_details_in(session, job_id, ["filament_usage_context"], origin="core"))["filament_usage_context"]
+            record = await print_record.capture(session, job, printer, sent_at=now, attempt_id=print_record.attempt_of(usage))
+            if record is not None:
+                job.print_record = record
             await session.commit()
         event_hub.wake()
         return True

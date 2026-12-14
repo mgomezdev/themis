@@ -42,6 +42,8 @@ export async function mockApi(page: Page, over: Partial<{
   platesByFile: Record<number, any[]>;
   /** GET /queue body (a function so a test can make it change as the journey progresses). */
   queue: () => any[];
+  /** GET /customers body (default: none, so New Job shows no customer select). */
+  customers: any[];
   /** GET /plugins body (default: no plugin active). */
   plugins: any;
   /** Answer a mutating request (already recorded in `captured`); return undefined for the default `{id, status}` reply. */
@@ -121,6 +123,7 @@ export async function mockApi(page: Page, over: Partial<{
     if (path === '/queue') return ok(route, over.queue ? over.queue() : []);
     if (path === '/jobs') return ok(route, []);
     if (path === '/orders' || path === '/projects' || path === '/projects/held-parts') return ok(route, []);
+    if (path === '/customers') return ok(route, over.customers ?? []);                       // BIZ-423 New Job customer select
     if (path === '/machine-catalog') return ok(route, []);
     // A model's slicer profiles (BIZ-294): none mapped, and the provider offers no suggestions
     if (/^\/printer-models\/[^/]+\/slicer-profiles$/.test(path)) return ok(route, []);

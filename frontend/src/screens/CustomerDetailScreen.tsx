@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
-import { Progress } from '../components/ui';
 import { useTopbarOverride } from '../components/topbarOverride';
 import { fmtDate, fmtMoney } from '../data/helpers';
 import {
-  getCustomer, updateCustomer, deleteCustomer, portalStatus,
-  type CustomerDetail, type CustomerFields, type ExpenseBreakdown, type CustomerProject, type FinancialSummary, type FinancialWindow,
+  getCustomer, updateCustomer, deleteCustomer, portalStatus, customerName, contactProblem,
+  type CustomerDetail, type CustomerFields, type CustomerJob, type ExpenseBreakdown, type CustomerProject, type FinancialSummary,
+  type FinancialWindow,
 } from '../api/customers';
+import { ItemProgress } from '../components/ItemProgress';
 import { getCustomerPayments, methodLabel, type CustomerPayment } from '../api/payments';
 import type { CustomerId } from '../api/ids';
 import { asCustomerId } from '../api/ids';
@@ -39,7 +40,7 @@ const STATUS_LABEL = { pending: 'Not started', active: 'In progress', completed:
 type ProjectTab = 'current' | 'past' | 'all';
 
 const toFields = (c: CustomerDetail): CustomerFields => ({
-  name: c.name, email: c.email, phone: c.phone ?? '', company: c.company ?? '', notes: c.notes ?? '',
+  name: c.name, email: c.email ?? '', phone: c.phone ?? '', company: c.company ?? '', notes: c.notes ?? '',
 });
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
@@ -170,15 +171,7 @@ function ProjectsCard({ customerId, projects }: { customerId: CustomerId; projec
                     </div>
                   </td>
                   <td>{STATUS_LABEL[p.status]}</td>
-                  <td style={{ minWidth: 110 }}>
-                    {p.jobs_total > 0 ? (
-                      <>
-                        <div className="small muted">{p.jobs_complete}/{p.jobs_total} jobs</div>
-                        <Progress value={(p.jobs_complete / p.jobs_total) * 100}
-                                  tone={p.jobs_complete === p.jobs_total ? 'ok' : undefined} />
-                      </>
-                    ) : <span className="muted">—</span>}
-                  </td>
+                  <td style={{ minWidth: 130 }}><ItemProgress p={p} /></td>
                   <td>{fmtDate(p.due_date) ?? <span className="muted">—</span>}</td>
                   <td className="text-right">{p.price != null ? fmtMoney(p.price) : <span className="muted">—</span>}</td>
                   <td className="text-right">
@@ -188,6 +181,64 @@ function ProjectsCard({ customerId, projects }: { customerId: CustomerId; projec
                   <td style={{ textAlign: 'right', color: p.outstanding > 0 ? 'var(--warn)' : undefined }}>
                     {p.outstanding > 0 ? fmtMoney(p.outstanding) : <span className="muted">—</span>}
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const JOB_STATUS_LABEL: Record<string, string> = {
+  queued: 'Queued', slicing: 'Slicing', sliced: 'Sliced', uploading: 'Uploading', printing: 'Printing', paused: 'Paused',
+  complete: 'Complete', failed: 'Failed', cancelled: 'Cancelled', blocked: 'Blocked',
+};
+const PAST_JOB = new Set(['complete', 'failed', 'cancelled']);
+
+/** The customer's jobs (BIZ-423): project jobs and standalone jobs linked to them, current first, then past. */
+function JobsCard({ jobs }: { jobs: CustomerJob[] }) {
+  const navigate = useNavigate();
+  const current = jobs.filter(j => !PAST_JOB.has(j.status));
+  const past = jobs.filter(j => PAST_JOB.has(j.status));
+  const [tab, setTab] = useState<ProjectTab>(current.length > 0 || past.length === 0 ? 'current' : 'past');
+  const visible = tab === 'current' ? current : tab === 'past' ? past : jobs;
+  const counts: Record<ProjectTab, number> = { current: current.length, past: past.length, all: jobs.length };
+  return (
+    <div className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="customer-jobs">
+      <div className="row gap-2 wrap">
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', marginRight: 8 }}>Jobs</div>
+        {(['current', 'past', 'all'] as ProjectTab[]).map(t => (
+          <button key={t} className={`btn sm ${tab === t ? 'primary' : 'ghost'}`}
+                  onClick={() => setTab(t)} style={{ textTransform: 'capitalize' }}>
+            {t}<span style={{ marginLeft: 5, opacity: 0.7 }}>({counts[t]})</span>
+          </button>
+        ))}
+      </div>
+      {visible.length === 0 ? (
+        <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-4)', fontSize: 13 }}>
+          {jobs.length === 0 ? 'No jobs for this customer yet.' : `No ${tab} jobs.`}
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="tbl">
+            <thead><tr><th>Job</th><th>Status</th><th>Project</th><th>Printer</th><th>Created</th><th>Finished</th></tr></thead>
+            <tbody>
+              {visible.map(j => (
+                <tr key={j.id} onClick={() => navigate(`/jobs/${j.id}`)}>
+                  <td>
+                    <div className="fw-500">{j.file_name ?? <span className="muted">Missing file</span>}</div>
+                    <div className="small muted">#{j.id} · plate {j.plate_number}</div>
+                  </td>
+                  <td>{JOB_STATUS_LABEL[j.status] ?? j.status}</td>
+                  <td>{j.project_id != null
+                    ? <Link to={`/projects/${j.project_id}`} onClick={e => e.stopPropagation()}
+                            style={{ color: 'var(--accent)', textDecoration: 'none' }}>{j.project_name ?? `#${j.project_id}`}</Link>
+                    : <span className="muted">—</span>}</td>
+                  <td>{j.printer_name ?? <span className="muted">—</span>}</td>
+                  <td className="nowrap">{fmtDate(j.created_at)}</td>
+                  <td className="nowrap">{j.completed_at ? fmtDate(j.completed_at) : <span className="muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -248,6 +299,7 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
   const saved = toFields(customer);
   const dirty = (Object.keys(form) as (keyof CustomerFields)[]).some(k => form[k] !== saved[k]);
   const savedKey = JSON.stringify(saved);
+  const problem = contactProblem(form);
 
   // Reset only when the saved details change — not on a reload after Enable/Set password,
   // which would otherwise wipe unsaved edits.
@@ -264,11 +316,12 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
 
   function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!dirty || !form.name.trim() || !form.email.trim()) return;
+    if (!dirty || problem) return;
     void run(() => updateCustomer(customer.id, form), 'Saved');
   }
 
   function resetPassword() {
+    if (!customer.email) return;
     const pw = window.prompt(customer.has_password
       ? `New portal password for ${customer.email} (signs them out everywhere):`
       : `Portal password for ${customer.email} (lets them sign in):`);
@@ -277,7 +330,7 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
 
   async function remove() {
     const n = customer.projects.length;
-    const msg = `Delete ${customer.name}? This can't be undone.` + (n > 0
+    const msg = `Delete ${customerName(customer)}? This can't be undone.` + (n > 0
       ? `\n\nTheir ${n} project${n !== 1 ? 's are' : ' is'} kept but unlinked (the name stays on each project).`
       : '');
     if (!window.confirm(msg)) return;
@@ -298,7 +351,8 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Details</div>
         <span className={`pill ${status.tone}`} style={{ fontSize: 10 }}>{status.label}</span>
         <div className="grow" />
-        <button type="button" className="btn ghost sm" disabled={saving} onClick={resetPassword}>
+        <button type="button" className="btn ghost sm" disabled={saving || !customer.email} onClick={resetPassword}
+                title={customer.email ? undefined : 'Add an email first: the portal signs in by email'}>
           {customer.has_password ? 'Reset password' : 'Set password'}
         </button>
         <button type="button" className="btn ghost sm" disabled={saving}
@@ -325,12 +379,13 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
         <textarea className="textarea" rows={3} {...field('notes')} /></label>
       <div className="row gap-2" style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
         {error && <span className="small" style={{ color: 'var(--err)', marginRight: 'auto' }}>{error}</span>}
+        {!error && dirty && problem && <span className="small text-warn" style={{ marginRight: 'auto' }}>{problem}</span>}
         {notice && !dirty && <span className="small text-ok">{notice}</span>}
         {dirty && (
           <button type="button" className="btn sm" onClick={() => setForm(saved)} disabled={saving}>Discard</button>
         )}
         <button type="submit" className="btn primary sm"
-                disabled={!dirty || saving || !form.name.trim() || !form.email.trim()}>
+                disabled={!dirty || saving || problem !== null}>
           {saving ? 'Saving…' : 'Save changes'}
         </button>
       </div>
@@ -355,7 +410,7 @@ export function CustomerDetailScreen() {
   useEffect(() => { reload(); }, [reload]);
 
   const current = customer?.id === customerId ? customer : null;
-  useTopbarOverride(current?.name, current ? ['Workshop', { label: 'Customers', to: '/customers' }] : undefined);
+  useTopbarOverride(current ? customerName(current) : undefined, current ? ['Workshop', { label: 'Customers', to: '/customers' }] : undefined);
 
   if (error && !customer) {
     return <div style={{ padding: 24, color: 'var(--err)' }}>{error}</div>;
@@ -369,6 +424,7 @@ export function CustomerDetailScreen() {
       <DetailsCard customer={customer} onSaved={reload} />
       <FinancialSummaryCard financials={customer.financials} />
       <ProjectsCard customerId={customer.id} projects={customer.projects} />
+      <JobsCard jobs={customer.jobs} />
       <PaymentHistoryCard customerId={customer.id} />
     </div>
   );

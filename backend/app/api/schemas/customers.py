@@ -7,13 +7,14 @@ from __future__ import annotations
 from .common import ApiModel, DeletedOut, Number
 from .literals import CustomerProjectStatus, PaymentStatus, ProjectStage
 from .projects import ProjectCostsOut
-from ...ids import CustomerId, ProjectId
+from ...enums import JobStatus
+from ...ids import CustomerId, JobId, ProjectId
 
 
 class CustomerOut(ApiModel):
     id: CustomerId
     name: str
-    email: str
+    email: str | None   # optional (BIZ-423); without one the customer can't sign in to the portal
     enabled: bool
     created_at: str
     phone: str | None
@@ -39,6 +40,11 @@ class CustomerProjectOut(ApiModel):
     updated_at: str
     jobs_total: int
     jobs_complete: int
+    items_total: int          # BIZ-423: every copy counts (quantity 5 = 5 items)
+    items_complete: int       # copies a finished print recorded; still-printing ones don't count
+    items_failed: int
+    items_held: int
+    items_percent: int | None  # items_complete / items_total, whole percent rounded down; null with no items
     status: CustomerProjectStatus
     price: Number | None
     amount_paid: Number | None
@@ -71,8 +77,23 @@ class FinancialsOut(ApiModel):
     unpriced_unpaid: int
 
 
+class CustomerJobOut(ApiModel):
+    """One of the customer's jobs (BIZ-423), current or past: project jobs and standalone jobs linked to the customer."""
+    id: JobId
+    status: JobStatus
+    file_name: str | None
+    plate_number: int
+    project_id: ProjectId | None
+    project_name: str | None
+    printer_name: str | None   # the printer it ran on (or is assigned to); null before one is picked
+    created_at: str
+    completed_at: str | None
+    outcome: str | None
+
+
 class CustomerDetailOut(CustomerOut):
     projects: list[CustomerProjectOut]
+    jobs: list[CustomerJobOut]
     financials: FinancialsOut
 
 

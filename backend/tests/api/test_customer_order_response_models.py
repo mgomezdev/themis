@@ -38,7 +38,7 @@ def test_a_bare_customer_round_trips_as_account_list_item_and_detail():
     assert _round_trip(CustomerOut, _CUSTOMER) == _CUSTOMER
     listed = {**_CUSTOMER, "project_count": 0, "active_project_count": 0, "outstanding": 0, "last_project_at": None}
     assert _round_trip(CustomerListItemOut, listed) == listed
-    detail = {**_CUSTOMER, "projects": [], "financials": {"windows": {k: _WINDOW for k in ("30d", "60d", "90d", "all")},
+    detail = {**_CUSTOMER, "projects": [], "jobs": [], "financials": {"windows": {k: _WINDOW for k in ("30d", "60d", "90d", "all")},
                                                           "unpriced_unpaid": 0}}
     out = _round_trip(CustomerDetailOut, detail)
     assert out == detail and type(out["financials"]["windows"]["all"]["revenue"]) is int
@@ -46,9 +46,10 @@ def test_a_bare_customer_round_trips_as_account_list_item_and_detail():
 
 def test_a_customer_project_summary_keeps_numbers_and_costs():
     project = {"id": 1, "name": "P", "stage": "draft", "on_hold": False, "due_date": None, "created_at": "t", "updated_at": "t",
-               "jobs_total": 0, "jobs_complete": 0, "status": "pending", "price": None, "amount_paid": None,
+               "jobs_total": 0, "jobs_complete": 0, "items_total": 0, "items_complete": 0, "items_failed": 0, "items_held": 0,
+               "items_percent": None, "status": "pending", "price": None, "amount_paid": None,
                "payment_status": "unpaid", "filament_cost_total": None, "costs": _COSTS, "outstanding": 0.0}
-    body = {**_CUSTOMER, "projects": [project, {**project, "price": 5, "amount_paid": 2.5, "outstanding": 2.5}],
+    body = {**_CUSTOMER, "jobs": [], "projects": [project, {**project, "price": 5, "amount_paid": 2.5, "outstanding": 2.5}],
             "financials": {"windows": {"all": {**_WINDOW, "revenue": 2.5}}, "unpriced_unpaid": 1}}
     out = _round_trip(CustomerDetailOut, body)
     assert out == body and type(out["projects"][1]["price"]) is int and type(out["projects"][0]["outstanding"]) is float
