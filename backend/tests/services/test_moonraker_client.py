@@ -325,3 +325,66 @@ def test_connect_starts_one_named_daemon_thread_and_disconnect_stops_it_and_drop
 
     assert started == [("moonraker-192.0.2.30", True)]
     assert ws.closed is True and c._stop_event.is_set() and c.connected is False
+
+
+# --- skip objects: Klipper exclude_object (BIZ-396) -----------------------------------------------------------------------
+
+LABELS = ["Bracket.stl_id_0_copy_0", "Bracket.stl_id_0_copy_1", "clip_id_1_copy_0"]
+
+
+def printing_with_objects(server) -> MoonrakerClient:
+    server.exclude_objects = [label.upper() for label in LABELS]       # Klipper upper-cases EXCLUDE_OBJECT_DEFINE names
+    c = ready(client())
+    c._on_ws_message(None, fm.status_frame(print_stats={"state": "printing"}, exclude_object=server.exclude_object_status()))
+    return c
+
+
+def test_without_exclude_object_the_capability_is_off_and_core_is_told_so(server):
+    from app.services.abstract_printer_client import SkipObjectsUnsupported
+    c = ready(client())
+    c._on_ws_message(None, fm.status_frame(print_stats={"state": "printing"}))
+    assert c.get_capabilities().skip_objects is False
+    with pytest.raises(SkipObjectsUnsupported):
+        c.skip_objects(LABELS[:1])
+    assert server.gcode_scripts == []
+
+
+def test_exclude_object_is_subscribed_and_turns_the_capability_on(server):
+    c, ws = client(), fm.FakeWebSocket()
+    c._ws = ws
+    c._on_ws_open(ws)
+    sub = next(m for m in ws.sent if m["method"] == "printer.objects.subscribe")
+    assert "exclude_object" in sub["params"]["objects"]
+    assert printing_with_objects(server).get_capabilities().skip_objects is True
+
+
+def test_skipping_maps_slice_labels_to_klippers_names_and_the_rest_keeps_printing(server):
+    c = printing_with_objects(server)
+    assert c.print_object_states(LABELS) == {label: "printing" for label in LABELS}
+    assert c.skip_objects(["Bracket.stl_id_0_copy_1"]) is True
+    assert server.gcode_scripts == ["EXCLUDE_OBJECT NAME=BRACKET.STL_ID_0_COPY_1"]
+    assert server.excluded_objects == ["BRACKET.STL_ID_0_COPY_1"]
+    c._on_ws_message(None, fm.status_frame(exclude_object={"excluded_objects": server.excluded_objects}))   # partial update
+    assert c.print_object_states(LABELS) == {"Bracket.stl_id_0_copy_0": "printing", "Bracket.stl_id_0_copy_1": "skipped",
+                                             "clip_id_1_copy_0": "printing"}
+    assert not any("/printer/print/" in str(r) for r in server.requests)   # the print itself was never paused or cancelled
+
+
+def test_a_label_the_printer_does_not_know_is_never_sent(server):
+    c = printing_with_objects(server)
+    assert c.skip_objects(["Bracket.stl_id_0_copy_0", "other_object"]) is False
+    assert c.skip_objects(["evil\nFIRMWARE_RESTART"]) is False
+    assert server.gcode_scripts == []
+    assert "other_object" not in c.print_object_states(LABELS + ["other_object"])
+
+
+def test_labels_differing_only_in_case_are_ambiguous_and_refused(server):
+    c = printing_with_objects(server)
+    assert c.skip_objects(["clip_id_1_copy_0", "CLIP_ID_1_COPY_0"]) is False
+    assert server.gcode_scripts == []
+
+
+def test_no_object_states_without_an_active_print(server):
+    c = printing_with_objects(server)
+    c._on_ws_message(None, fm.status_frame(print_stats={"state": "complete"}))
+    assert c.print_object_states(LABELS) is None

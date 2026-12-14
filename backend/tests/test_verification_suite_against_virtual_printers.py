@@ -182,3 +182,15 @@ def test_topology_verification_against_virtual_moonraker(monkeypatch):
     assert [t.nozzle_mm for t in topology.tools] == [.4, .6, .4, .4]
     assert [p.filament is None for p in topology.positions] == [False, True, False, True]
     assert all(method == 'GET' for method, _ in server.requests)
+
+
+def test_moonraker_exclude_object_checks_pass_against_the_virtual_printer(monkeypatch):
+    server = moon_fake.VirtualMoonraker()
+    server.exclude_objects = ["BRACKET.STL_ID_0_COPY_0", "CLIP_ID_1_COPY_0"]
+    server.excluded_objects = ["CLIP_ID_1_COPY_0"]
+    server.objects = {"exclude_object": server.exclude_object_status()}     # what /printer/objects/query answers
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_exclude_object", client=moon_fake.make_client())
+
+    assert len(ran) == 3

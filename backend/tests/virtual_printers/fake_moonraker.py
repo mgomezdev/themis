@@ -20,6 +20,10 @@ class VirtualMoonraker:
         self.requests: list[tuple[str, str]] = []
         self.print_state = "standby"          # Klipper print_stats.state, driven by start/pause/resume/cancel
         self.gcode_scripts: list[str] = []
+        # Klipper `exclude_object` ([exclude_object] configured): object names as Klipper holds them — upper-cased when the
+        # G-code's EXCLUDE_OBJECT_DEFINE ran — and the ones excluded so far. None = the section is not configured.
+        self.exclude_objects: list[str] | None = None
+        self.excluded_objects: list[str] = []
         self.fail_paths: dict[str, int] = {}  # path -> HTTP status to answer with (error injection)
         # The `timelapse` root moonraker-timelapse registers: path -> {"data": bytes, "modified": float}. None = no such root.
         self.timelapse: dict[str, dict] | None = None
@@ -116,9 +120,29 @@ class VirtualMoonraker:
             self.print_state = to
             return self._resp(req, 200, {"result": "ok"})
         if method == "POST" and path == "/printer/gcode/script":
-            self.gcode_scripts.append((params or {}).get("script", ""))
+            script = (params or {}).get("script", "")
+            self.gcode_scripts.append(script)
+            if script.startswith("EXCLUDE_OBJECT "):
+                return self._exclude(req, script)
             return self._resp(req, 200, {"result": "ok"})
         return self._resp(req, 404, {"error": {"code": 404, "message": f"Not found: {method} {path}"}})
+
+
+    def _exclude(self, req: httpx.Request, script: str) -> httpx.Response:
+        """Klipper's `EXCLUDE_OBJECT NAME=<name>`: names are matched upper-cased; an unknown one is a gcode error."""
+        if self.exclude_objects is None:
+            return self._resp(req, 400, {"error": {"code": 400, "message": "Unknown command:\"EXCLUDE_OBJECT\""}})
+        name = script.split("NAME=", 1)[1].strip().upper() if "NAME=" in script else ""
+        if name not in self.exclude_objects:
+            return self._resp(req, 400, {"error": {"code": 400, "message": f"Unknown object name: {name}"}})
+        if name not in self.excluded_objects:
+            self.excluded_objects.append(name)
+        return self._resp(req, 200, {"result": "ok"})
+
+    def exclude_object_status(self) -> dict:
+        """The `exclude_object` status Moonraker pushes (`objects` with name/center/polygon, `excluded_objects`)."""
+        return {"objects": [{"name": n, "center": [0.0, 0.0], "polygon": [[0, 0], [1, 0], [1, 1]]} for n in self.exclude_objects or []],
+                "excluded_objects": list(self.excluded_objects), "current_object": None}
 
 
 class _StreamCtx:
