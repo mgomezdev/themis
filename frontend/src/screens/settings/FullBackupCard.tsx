@@ -112,7 +112,13 @@ export function FullBackupCard() {
       {data.backups.length > 0 && (
         <div className="col gap-1" style={{ marginBottom: 16 }}>
           {data.backups.map(b => (
-            <div key={b.name} className="row between small"><span className="mono">{b.name}</span><span className="muted">{(b.size / MB).toFixed(1)} MB</span></div>
+            <div key={b.name} className="row between small">
+              <span className="mono">{b.name}</span>
+              {b.holds_credentials && (
+                <span className="small text-err" data-testid="holds-credentials">Holds credentials in plain text (older Themis): delete this file</span>
+              )}
+              <span className="muted">{(b.size / MB).toFixed(1)} MB</span>
+            </div>
           ))}
         </div>
       )}

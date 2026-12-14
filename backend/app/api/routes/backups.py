@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.background import BackgroundTask
 
@@ -54,7 +54,8 @@ async def list_backups(session: AsyncSession = Depends(get_session)) -> dict:
     folder = backup_schedule.folder_of(cfg, data_dir())
     def scan() -> tuple[list[dict], full_backup.Manifest | None]:   # filesystem: off the event loop
         found = [{"name": p.name, "size": p.stat().st_size,
-                  "created_at": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()}
+                  "created_at": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat(),
+                  "holds_credentials": full_backup.holds_credentials(p)}
                  for p in full_backup.list_archives(folder)]
         return found, full_backup.pending_restore(data_dir())
     files, pending = await asyncio.to_thread(scan)
@@ -62,6 +63,8 @@ async def list_backups(session: AsyncSession = Depends(get_session)) -> dict:
 
 
 class BackupConfigIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")        # e.g. the removed `include_credentials`: refused, not ignored
+
     enabled: bool | None = None
     interval_hours: int | None = Field(default=None, ge=1, le=24 * 30)
     keep: int | None = Field(default=None, ge=1, le=1000)

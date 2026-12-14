@@ -19,6 +19,7 @@ class BackupFileOut(ApiModel):
     name: str
     size: int
     created_at: str
+    holds_credentials: bool          # made by an older Themis with credentials in plain text: delete it
 
 
 class BackupConfigOut(ApiModel):

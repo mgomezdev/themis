@@ -67,4 +67,15 @@ describe('FullBackupCard (BIZ-415)', () => {
     expect(url).not.toContain('include_credentials');
     expect(screen.queryByLabelText('Include credentials')).toBeNull();
   });
+
+  it('warns about a stored archive an older Themis made with credentials, and only that one', async () => {
+    stub({ backups: [
+      { name: 'themis-backup-old.zip', size: 1024, created_at: '2026-11-01T00:00:00Z', holds_credentials: true },
+      { name: 'themis-backup-new.zip', size: 1024, created_at: '2026-12-01T00:00:00Z', holds_credentials: false },
+    ] });
+    render(<FullBackupCard />);
+    const warnings = await screen.findAllByTestId('holds-credentials');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]!.parentElement?.textContent).toContain('themis-backup-old.zip');
+  });
 });

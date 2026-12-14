@@ -14884,6 +14884,7 @@
             "title": "Max File Mb"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "BackupConfigIn"
       },
@@ -14974,13 +14975,18 @@
           "created_at": {
             "type": "string",
             "title": "Created At"
+          },
+          "holds_credentials": {
+            "type": "boolean",
+            "title": "Holds Credentials"
           }
         },
         "type": "object",
         "required": [
           "name",
           "size",
-          "created_at"
+          "created_at",
+          "holds_credentials"
         ],
         "title": "BackupFileOut"
       },

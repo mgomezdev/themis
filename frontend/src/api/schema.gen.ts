@@ -5206,6 +5206,8 @@ export interface components {
             size: number;
             /** Created At */
             created_at: string;
+            /** Holds Credentials */
+            holds_credentials: boolean;
         };
         /** BackupManifestOut */
         BackupManifestOut: {

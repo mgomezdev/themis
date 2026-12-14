@@ -1,4 +1,5 @@
 """Fleet backup/import carries availability schedules (BIZ-403): the schedule by name, its window, and whether it was paused."""
+import pytest
 import io
 import json
 
@@ -8,6 +9,8 @@ from app.models import AvailabilitySchedule, Printer
 from app.plugins.host import plugin_host
 from tests.catalog_helpers import patch_cached_catalog
 from sqlalchemy import select
+
+pytestmark = pytest.mark.admin_session        # fleet import is a restore: signed-in admin only
 
 
 @pytest_asyncio.fixture(autouse=True)

@@ -3,6 +3,9 @@
 The backup file lands in ~/Downloads and whatever syncs it, so printer LAN
 credentials (Bambu access_code, etc.) must not ride along by default.
 """
+import pytest
+
+pytestmark = pytest.mark.admin_session        # fleet import is a restore: signed-in admin only
 
 
 async def _create_bambu_printer(client, access_code="00000000"):
@@ -149,3 +152,44 @@ async def test_backup_restores_topology_configuration_but_reacquires_hardware_fa
         restored = await session.get(Printer, restored_id)
         assert restored.topology['tools'][0]['nozzle_mm'] == .6
     assert printer_manager.get_client(restored_id) is new_client
+
+
+async def test_a_printer_whose_plugin_is_gone_keeps_no_credentials(client, session_factory):
+    """Fails closed: with no client to say which fields are secret, only plain address fields survive."""
+    from app.models import Printer
+    from tests.fake_topology import declared_topology
+    async with session_factory() as s:
+        s.add(Printer(topology=declared_topology(), name="Ghost", printer_type="gone_plugin", plugin_id="gone_plugin",
+                      connection_config={"ip_address": "192.0.2.9", "access_code": "ghost-secret"}))
+        await s.commit()
+    resp = await client.get("/api/v1/settings/fleet-backup")
+    (p,) = [p for p in resp.json()["printers"] if p["name"] == "Ghost"]
+    assert p["connection_config"] == {"ip_address": "192.0.2.9", "access_code": ""}
+    assert "ghost-secret" not in resp.text
+
+
+async def test_import_refuses_a_plain_api_key(session_factory):
+    """Fleet import is a restore: signed-in admin only (a full-scope plain key is refused)."""
+    from httpx import ASGITransport, AsyncClient
+    from app.auth import SCOPES
+    from app.database import get_session
+    from app.main import app
+    from app.models import ApiKey
+    from app.services.api_key_service import generate_key, hash_key
+    raw, prefix = generate_key()
+    async with session_factory() as s:
+        s.add(ApiKey(name="plain", key_prefix=prefix, key_hash=hash_key(raw), scopes=sorted(SCOPES), enabled=True,
+                     created_at="2026-01-01T00:00:00"))
+        await s.commit()
+
+    async def session():
+        async with session_factory() as s:
+            yield s
+    app.dependency_overrides[get_session] = session
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-Api-Key": raw}) as c:
+            resp = await c.post("/api/v1/settings/fleet-import",
+                                files={"file": ("b.json", b'{"themis_backup_version": 1, "printers": []}', "application/json")})
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+    assert resp.status_code == 403

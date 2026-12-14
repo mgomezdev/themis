@@ -1,4 +1,5 @@
 """Fleet backup carries each printer's plugin identity and import restores it (BIZ-251 review)."""
+import pytest
 from tests.printer_ips import ip_config
 import io
 import json
@@ -8,6 +9,8 @@ from sqlalchemy import text
 
 from app.plugins.host import plugin_host
 from tests.catalog_helpers import patch_cached_catalog
+
+pytestmark = pytest.mark.admin_session        # fleet import is a restore: signed-in admin only
 
 CATALOG = {"machine": [], "process": [], "filament": []}
 

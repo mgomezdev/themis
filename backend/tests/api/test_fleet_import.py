@@ -9,6 +9,8 @@ import pytest
 from app.services.printer_manager import printer_manager
 from tests.catalog_helpers import patch_cached_catalog
 
+pytestmark = pytest.mark.admin_session        # fleet import is a restore: signed-in admin only
+
 CATALOG = {"machine": [{"name": "Known Machine"}], "process": [], "filament": [{"name": "Known Filament"}]}
 
 

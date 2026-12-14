@@ -35,10 +35,11 @@ async def admin(client, session_factory):
         yield c
 
 
-async def test_download_and_restore_refuse_a_plain_api_key(client, dirs):
+async def test_every_backup_action_refuses_a_plain_api_key(client, dirs):
     assert (await client.get("/api/v1/backups/archive")).status_code == 403
     assert (await client.put("/api/v1/backups/config", json={"enabled": True})).status_code == 403
     assert (await client.post("/api/v1/backups/run")).status_code == 403
+    assert (await client.delete("/api/v1/backups/restore")).status_code == 403
     assert (await client.get("/api/v1/backups")).json()["enabled"] is False      # the refused change wasn't made
     assert (await client.post("/api/v1/backups/restore", files={"file": ("b.zip", b"x", "application/zip")})).status_code == 403
 
@@ -71,13 +72,29 @@ async def test_schedule_settings_and_run_now(admin, client, dirs):
     body = (await client.get("/api/v1/backups")).json()
     assert (body["enabled"], body["interval_hours"], body["keep"], body["folder"], body["backups"]) == (False, 24, 7, None, [])
     assert body["effective_folder"] == str(data / "backups")
-    r = await admin.put("/api/v1/backups/config", json={"enabled": True, "keep": 3, "include_library": False,
-                                                        "include_credentials": True})
+    # the removed credentials option is refused, not silently ignored, and nothing is changed
+    assert (await admin.put("/api/v1/backups/config", json={"enabled": True, "include_credentials": True})).status_code == 422
+    assert (await client.get("/api/v1/backups")).json()["enabled"] is False
+    r = await admin.put("/api/v1/backups/config", json={"enabled": True, "keep": 3, "include_library": False})
     assert r.status_code == 200 and (r.json()["enabled"], r.json()["keep"], r.json()["include_library"]) == (True, 3, False)
     assert "include_credentials" not in r.json()                        # no setting puts credentials in a backup
     assert (await admin.put("/api/v1/backups/config", json={"folder": "relative/dir"})).status_code == 422
     r = await admin.post("/api/v1/backups/run")
     assert r.status_code == 200, r.text
-    assert r.json()["include_library"] is False and r.json()["include_credentials"] is False
+    assert r.json()["include_library"] is False
     body = (await client.get("/api/v1/backups")).json()
     assert len(body["backups"]) == 1 and body["last_run_at"] and body["last_error"] is None
+
+
+async def test_a_stored_archive_holding_credentials_is_flagged(client, dirs):
+    """An archive an older Themis made with credentials in plain text is listed with a flag, so it can be deleted."""
+    import json
+    data, _ = dirs
+    folder = data / "backups"
+    folder.mkdir(parents=True)
+    for name, creds in (("themis-backup-old.zip", True), ("themis-backup-new.zip", False)):
+        with zipfile.ZipFile(folder / name, "w") as z:
+            z.writestr("manifest.json", json.dumps({"format": 1, "schema_version": 95, "created_at": "t", "include_library": True,
+                                                    "include_credentials": creds, "max_file_mb": 0}))
+    listed = {b["name"]: b["holds_credentials"] for b in (await client.get("/api/v1/backups")).json()["backups"]}
+    assert listed == {"themis-backup-old.zip": True, "themis-backup-new.zip": False}
