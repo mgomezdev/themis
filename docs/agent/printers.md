@@ -74,6 +74,9 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
   `_protocols/moonraker/mmu.py` parses it, a change to those fields only (not `action`/`filament_pos`) fires the filament callback and a
   topology refresh. Without an MMU the user declares positions (topology refresh `positions`). Either way >1 slot needs
   `gcode_macro T0..Tn` (Happy Hare generates them), and `SlotTools` maps the matched slot to the slicer tool (`slice_tool_mapping`).
+  Change detection compares the *derived* slots (Happy Hare flips `gate_status` 1↔2 on every toolchange; that is no change). Known
+  limits: a spool binding follows the tool id `T<n>`, not the gate, so an endless-spool `ttg_map` remap keeps it on the tool; a gate with
+  unknown status (`-1`) but a material counts as loaded; if the MMU disappears, the last reported slots come back as declared positions.
   Other MMU stacks (AFC, klipper-toolchanger) are follow-ups.
 * **Backups:** a printer exports/imports with its identity triple, so a Moonraker printer re-imports bound to `moonraker`. An old backup entry
   with only a legacy `printer_type` is mapped through `LEGACY_IDENTITY`; one with **no mapping is skipped, never adopted** by a plugin that

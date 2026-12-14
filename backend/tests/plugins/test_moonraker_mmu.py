@@ -17,7 +17,7 @@ def _slot(t: dict) -> tuple:
 
 def test_one_slot_per_tool_from_the_gate_it_maps_to():
     mmu = fm.happy_hare_mmu([
-        {"material": "PLA Silk", "vendor": "Acme", "color": "ff0000ff", "name": "Silk Red"},    # hex with alpha -> #RRGGBB
+        {"material": "PLA SILK", "vendor": "Acme", "color": "ff0000ff", "name": "Silk Red"},    # hex with alpha -> #RRGGBB
         None,                                                                                   # empty gate
         {"material": "PETG", "vendor": "Generic", "color": "teal"},                             # named color kept; Generic = unknown
         {"material": "PLA+", "vendor": "", "color": "", "status": -1},                          # unknown status keeps its last filament
@@ -76,14 +76,15 @@ def test_mmu_tools_still_need_tool_selection_macros(mocker):
 
 
 @pytest.fixture
-def live():
+def live(monkeypatch):
+    from app.plugins._protocols.moonraker.client import MoonrakerClientBase
     c = MoonrakerClient("192.0.2.30")
-    c._loop = Mock()
-    c._on_filament_change = Mock()
-    c._topology_callback = Mock()
-    fired = {"trays": [], "topology": 0}
-    c._fire_trays_change = lambda trays: fired["trays"].append(trays)
-    c.notify_topology_changed = lambda: fired.__setitem__("topology", fired["topology"] + 1)
+    fired = {"trays": [], "topology": 0, "locked_at_notify": []}
+    monkeypatch.setattr(MoonrakerClientBase, "_fire_trays_change", lambda self, trays: fired["trays"].append(trays))
+    def notify():
+        fired["topology"] += 1
+        fired["locked_at_notify"].append(c._lock.locked())
+    c.notify_topology_changed = notify
     return c, fired
 
 
@@ -105,9 +106,19 @@ def test_a_gate_change_reports_new_slots_and_asks_for_a_topology_refresh(live):
 
 def test_print_progress_inside_the_mmu_object_is_not_a_filament_change(live):
     c, fired = live
-    _push(c, mmu=fm.happy_hare_mmu([{"material": "PLA"}]))
+    _push(c, mmu=fm.happy_hare_mmu([{"material": "PLA"}, {"material": "PETG"}]))
     _push(c, mmu={"action": "Loading", "filament_pos": 7, "tool": 0, "gate": 0})
+    _push(c, mmu={"gate_status": [2, 1]})            # unloaded to the buffer on a toolchange: still available, same slots
+    _push(c, mmu={"gate_status": [1, 2]})
     assert len(fired["trays"]) == 1 and fired["topology"] == 1
+    _push(c, mmu={"gate_status": [0, 2]})            # gate 0 emptied: that is a change
+    assert fired["trays"][-1][0]["empty"] is True and fired["topology"] == 2
+
+
+def test_the_topology_refresh_is_asked_for_outside_the_client_lock(live):
+    c, fired = live
+    _push(c, mmu=fm.happy_hare_mmu([{"material": "PLA"}]))
+    assert fired["locked_at_notify"] == [False]
 
 
 def test_a_printer_without_an_mmu_reports_nothing(live):

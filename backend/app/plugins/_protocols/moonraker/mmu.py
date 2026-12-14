@@ -18,8 +18,7 @@ from typing import Any
 from ....services.filament_tuple import canon_subtype, split_type
 
 GATE_EMPTY = 0
-# The `mmu` fields that define what is loaded; anything else in the object (`action`, `filament_pos`, …) changes during a print and
-# must not count as a filament change.
+# The `mmu` fields that define what is loaded (the rest — `action`, `filament_pos`… — changes all print long).
 FILAMENT_FIELDS = ("ttg_map", "gate_status", "gate_material", "gate_vendor", "gate_color", "gate_filament_name")
 _HEX = re.compile(r"#?([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?")
 _NO_MAKER = frozenset({"", "NONE", "GENERIC", "UNKNOWN"})
@@ -41,11 +40,6 @@ def _color(value: object) -> str:
 
 def _empty(tool: int) -> dict[str, Any]:
     return {"slot": tool, "filament_id": None, "name": "", "manufacturer": None, "type": "", "subtype": None, "color": "", "empty": True}
-
-
-def filament_view(mmu: dict[str, Any]) -> tuple:
-    """The loaded-filament part of an `mmu` status, for change detection."""
-    return tuple(repr(mmu.get(k)) for k in FILAMENT_FIELDS)
 
 
 def trays_from_mmu(mmu: dict[str, Any]) -> list[dict[str, Any]]:

@@ -9,7 +9,7 @@ from typing import ClassVar, Any
 
 from ...services.abstract_printer_client import ConnectionField, DiscoveredPrinter
 from .._protocols.moonraker.client import MoonrakerClientBase, MoonrakerState
-from .._protocols.moonraker.mmu import filament_view, positions_from_mmu, trays_from_mmu
+from .._protocols.moonraker.mmu import positions_from_mmu, trays_from_mmu
 from ...services.discovery_net import Network
 from collections.abc import Iterable
 
@@ -35,16 +35,22 @@ class MoonrakerClient(SlotTools, MoonrakerClientBase):
         return {"mmu": None}          # Klipper skips an object it doesn't have, so a printer without an MMU is unaffected
 
     def _apply_extra(self, status: dict) -> bool:
+        """Caller holds the lock. True only when the slots *as Themis reads them* change: Happy Hare flips `gate_status` 1<->2
+        (available from spool / from buffer) on every toolchange and updates `action`, `filament_pos`… all print long."""
         mmu = status.get("mmu")
         if not isinstance(mmu, dict):
             return False
-        before = filament_view(self.state.mmu)
         self.state.mmu = {**self.state.mmu, **mmu}
-        if filament_view(self.state.mmu) == before:
-            return False                                   # `action`, `filament_pos`… change all print long: not a filament change
-        self.state.trays = trays_from_mmu(self.state.mmu)
-        self.notify_topology_changed()                     # the reported positions changed: refresh, as a U1 tool-data change does
+        trays = trays_from_mmu(self.state.mmu)
+        if trays == self.state.trays:
+            return False
+        self.state.trays = trays
         return True
+
+    def _fire_trays_change(self, trays: list) -> None:
+        """After the lock is released: persist the reported slots and refresh the topology, as a U1 tool-data change does."""
+        super()._fire_trays_change(trays)
+        self.notify_topology_changed()
 
     def _topology_positions(self, status: dict[str, Any], configuration: dict[str, Any], names: Iterable[str]) -> list[dict[str, Any]]:
         mmu = status.get("mmu")
