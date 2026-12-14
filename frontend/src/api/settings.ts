@@ -70,8 +70,8 @@ export function cancelRestore(): Promise<void> {
   return backupRequest(api.DELETE('/api/v1/backups/restore'));
 }
 
-export async function downloadFullBackup(opts: { includeLibrary: boolean; includeCredentials: boolean; maxFileMb: number }): Promise<void> {
-  const q = new URLSearchParams({ include_library: String(opts.includeLibrary), include_credentials: String(opts.includeCredentials),
+export async function downloadFullBackup(opts: { includeLibrary: boolean; maxFileMb: number }): Promise<void> {
+  const q = new URLSearchParams({ include_library: String(opts.includeLibrary),
                                   max_file_mb: String(opts.maxFileMb) });
   const resp = await apiFetch(`/api/v1/backups/archive?${q.toString()}`);
   if (!resp.ok) {

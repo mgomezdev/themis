@@ -19,6 +19,7 @@ class BackupFileOut(ApiModel):
     name: str
     size: int
     created_at: str
+    holds_credentials: bool          # made by an older Themis with credentials in plain text: delete it
 
 
 class BackupConfigOut(ApiModel):
@@ -28,7 +29,6 @@ class BackupConfigOut(ApiModel):
     folder: str | None               # None = <data dir>/backups
     effective_folder: str
     include_library: bool
-    include_credentials: bool
     max_file_mb: int
     last_run_at: str | None
     last_error: str | None

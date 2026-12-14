@@ -110,6 +110,7 @@ async def client(session_factory, request) -> AsyncGenerator[AsyncClient, None]:
             _seed.add(ApiKey(
                 name="test-fixture", key_prefix=prefix, key_hash=hash_key(raw),
                 scopes=sorted(SCOPES), enabled=True, created_at="2026-01-01T00:00:00",
+                admin_session=request.node.get_closest_marker("admin_session") is not None,
             ))
             await _seed.commit()
 
