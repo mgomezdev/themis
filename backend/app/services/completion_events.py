@@ -82,6 +82,26 @@ async def enqueue_job_started(session: AsyncSession, job: Job, printer_id: Print
     return accepted
 
 
+def measured_usage(printer_id: PrinterId | None) -> dict[str, float] | None:
+    """The printer's own measurement of the print that is ending (`print_usage`, BIZ-436), or None. Read as the print ends, from the
+    client's cached state; a printer that is not connected (a requeue after it died) says nothing."""
+    if printer_id is None:
+        return None
+    from .printer_manager import printer_manager
+    try:
+        client = printer_manager.get_client(printer_id)
+        usage = client.print_usage() if client is not None and client.connected else None
+    except Exception:
+        logger.debug("No measured usage for printer %s", printer_id, exc_info=True)
+        return None
+    if usage is None:
+        return None
+    mm, seconds = float(usage.filament_mm), float(usage.duration_s or 0.0)
+    if not (mm > 0 and mm < 1e9 and seconds >= 0 and seconds < 1e8):
+        return None
+    return {"filament_mm": mm, "duration_s": seconds}
+
+
 async def enqueue_attempt_ended(session: AsyncSession, job_id: JobId, printer_id: PrinterId | None, *, result: str,
                                 loaded_filaments: list[dict[str, Any]] | None = None, origin: str | None = "core") -> bool:
     """Add the durable `job.attempt_ended` event to the caller's transaction (no commit): a STARTED print ended without completing
@@ -96,10 +116,14 @@ async def enqueue_attempt_ended(session: AsyncSession, job_id: JobId, printer_id
     envelope = EventEnvelope(name=ATTEMPT_ENDED, schema_version=CORE_EVENTS[ATTEMPT_ENDED].version, origin=origin, entities=entities,
                              dedup_key=f"{ATTEMPT_ENDED}:{context['attempt_id']}",
                              payload={"result": result, "attempt_id": context["attempt_id"], "context": deepcopy(context),
-                                      "loaded_filaments": list(loaded_filaments or [])})
+                                      "loaded_filaments": list(loaded_filaments or []),
+                                      "measured_usage": measured_usage(printer_id) if result in ("failed", "cancelled") else None})
     from datetime import datetime, timedelta, timezone
     deliver_at = datetime.now(timezone.utc) + timedelta(seconds=CANCEL_SETTLE_GRACE_S) if result == "cancelled" else None
-    return await hub.enqueue_durable(session, envelope, deliver_at=deliver_at)
+    accepted = await hub.enqueue_durable(session, envelope, deliver_at=deliver_at)
+    if accepted and envelope.payload["measured_usage"] is not None:
+        await job_details.set_details(session, job_id, "core", {"measured_usage": envelope.payload["measured_usage"]})
+    return accepted
 
 
 async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: PrinterId | None, *, source: str,
@@ -116,8 +140,13 @@ async def enqueue_job_complete(session: AsyncSession, job: Job, printer_id: Prin
     envelope = EventEnvelope(name=EVENT, schema_version=CORE_EVENTS[EVENT].version, origin=origin, entities=entities,
                              dedup_key=f"{EVENT}:{job.id}", payload={
         "source": source, "actual_seconds": job.actual_seconds, "actual_grams": job.actual_filament_grams,
-        "loaded_filaments": list(loaded_filaments or [])})
-    return await hub.enqueue_durable(session, envelope)
+        "loaded_filaments": list(loaded_filaments or []),
+        # Only a printer-driven completion: a manual one may follow some other print on that printer.
+        "measured_usage": measured_usage(printer_id) if source == "queue" else None})
+    accepted = await hub.enqueue_durable(session, envelope)
+    if accepted and envelope.payload["measured_usage"] is not None:
+        await job_details.set_details(session, job.id, "core", {"measured_usage": envelope.payload["measured_usage"]})
+    return accepted
 
 
 async def accrue_maintenance(envelope: EventEnvelope) -> None:

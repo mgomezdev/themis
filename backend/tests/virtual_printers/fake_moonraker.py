@@ -1,33 +1,281 @@
-"""A Moonraker file_manager, at the `httpx.get/delete/post` surface the Snapmaker client uses. Endpoints and
-response shapes follow the Moonraker web API docs (root `gcodes`, `/server/files/directory?extended=true`,
-`/server/files/gcodes/<path>`, `/printer/print/start`)."""
+"""A virtual Moonraker/Klipper printer (BIZ-433), following the Moonraker web API and JSON-RPC docs.
+
+* HTTP, at the `httpx.get/delete/post/stream` surface the clients use: the file manager (root `gcodes`,
+  `/server/files/directory?extended=true`, `/server/files/gcodes/<path>`, `timelapse`), print control, G-code scripts,
+  `/printer/objects/query|list`, `/server/info`, `/printer/info`, `/machine/system_info` and the webcam on port 80.
+* The WebSocket's JSON-RPC (`send`): `server.info`, `printer.info`, `machine.system_info`, `printer.objects.list|query|subscribe`
+  and `server.webcams.list`. Replies and `notify_status_update` pushes (only the changed keys, only of subscribed objects) go to the
+  client in process (`connect`) or over a real socket (`serve`).
+* Klipper's object model (`objects`), and the print timeline: start -> printing -> complete / cancelled / error, a klippy shutdown,
+  a Klipper restart, a filament runout. `u1_objects()` is a Snapmaker U1-shaped object set (four extruders, `print_task_config`)."""
 from __future__ import annotations
 
+import contextlib
+import json
+import threading
 import urllib.parse
+from collections.abc import Iterator
+from typing import Any
 
 import httpx
 
 from . import http_range
 
+MJPEG = "multipart/x-mixed-replace; boundary=frame"
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16 + b"\xff\xd9"
+
+
+def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = ("e0_filament", "e1_filament", "e2_filament", "e3_filament")) -> dict:
+    """A Snapmaker U1-shaped Klipper object set: `tools` extruders with T0..Tn macros, `print_task_config` for each tool (T0 PLA red,
+    T1 PETG, T2 empty, T3 PLA), `gcode_move`, `exclude_object`, filament switch sensors. `fan` adds a part-cooling fan (unconfirmed on
+    the real U1, BIZ-434)."""
+    names = ["extruder" if i == 0 else f"extruder{i}" for i in range(tools)]
+    settings: dict[str, Any] = {n: {"nozzle_diameter": 0.4} for n in names}
+    settings.update({f"gcode_macro t{i}": {"gcode": f"ACTIVATE_EXTRUDER EXTRUDER={names[i]}"} for i in range(tools)})
+    settings["exclude_object"] = {}
+    objs: dict[str, Any] = {
+        "configfile": {"settings": settings},
+        "webhooks": {"state": "ready", "state_message": "Printer is ready"},
+        "print_stats": {"state": "standby", "filename": "", "message": "", "print_duration": 0.0, "total_duration": 0.0,
+                        "filament_used": 0.0, "info": {"current_layer": None, "total_layer": None}},
+        "display_status": {"progress": 0.0, "message": None},
+        "heater_bed": {"temperature": 24.0, "target": 0.0},
+        "toolhead": {"extruder": "extruder", "homed_axes": ""},
+        "gcode_move": {"speed_factor": 1.0, "extrude_factor": 1.0},
+        "exclude_object": {"objects": [], "excluded_objects": [], "current_object": None},
+        "print_task_config": {
+            "filament_exist": [True, True, False, True][:tools] + [False] * max(0, tools - 4),
+            "filament_type": ["PLA", "PETG", "NONE", "PLA"][:tools] + ["NONE"] * max(0, tools - 4),
+            "filament_vendor": ["Snapmaker", "Generic", "NONE", "Polymaker"][:tools] + ["NONE"] * max(0, tools - 4),
+            "filament_sub_type": ["Basic", "", "", "Matte"][:tools] + [""] * max(0, tools - 4),
+            "filament_color_rgba": ["FF0000FF", "00FF00FF", "00000000", "FFFFFFFF"][:tools] + ["00000000"] * max(0, tools - 4),
+        },
+    }
+    for n in names:
+        objs[n] = {"temperature": 24.0, "target": 0.0}
+    for s in sensors:
+        objs[f"filament_switch_sensor {s}"] = {"filament_detected": True, "enabled": True}
+    if fan:
+        objs["fan"] = {"speed": 0.0, "rpm": None}
+    return objs
+
 
 class VirtualMoonraker:
-    def __init__(self, files: dict[str, dict] | None = None, api_key: str | None = None) -> None:
+    def __init__(self, files: dict[str, dict] | None = None, api_key: str | None = None, objects: dict | None = None,
+                 ip: str = "192.0.2.20", port: int = 7125) -> None:
+        self.ip, self.port = ip, port
         # path (relative to gcodes) -> {"data": bytes, "modified": float, "meta": {estimated_time, ...}}
         self.files = files or {}
-        self.objects: dict = {}
+        self.objects: dict = objects if objects is not None else {}
         self.api_key = api_key
         self.started: list[str] = []
         self.requests: list[tuple[str, str]] = []
-        self.print_state = "standby"          # Klipper print_stats.state, driven by start/pause/resume/cancel
+        self.rpc: list[tuple[str, dict]] = []      # JSON-RPC (method, params) as received over the WebSocket
+        self.webcams: list[dict] = []              # server.webcams.list entries
+        self.webcam_port80 = True                  # the U1's own MJPEG/snapshot server on port 80 (/webcam/...)
+        self.camera_requests: list[tuple[str, dict]] = []
+        self.printer_info = {"state": "ready", "state_message": "Printer is ready", "hostname": "snapmaker-u1",
+                             "software_version": "v0.12.0-snapmaker-u1", "cpu_info": "4 core ARM"}
+        self.system_info: dict = {"product_info": {"machine_type": "Snapmaker U1", "device_name": "U1",
+                                                   "serial_number": "U1SN0001", "firmware_version": "1.0.2"},
+                                  "cpu_info": {"serial_number": "a1b2c3d4"}, "distribution": {"name": "Debian"}}
+        self.klippy_state = "ready"
+        self.disk_usage = {"total": 30_000_000_000, "used": 5_000_000_000, "free": 25_000_000_000}
+        self.client: Any = None                    # in-process WebSocket peer (connect)
+        self.muted = False                         # stop delivering anything (the link went silent)
+        self.subscribed: set[str] = set()
+        self._conns: list[Any] = []                # socket mode: open connections
+        self._conns_lock = threading.Lock()
+        self.connections = 0                       # socket mode: connections accepted so far
+        self.rejected_handshakes = 0               # socket mode: handshakes refused for a wrong API key
         self.gcode_scripts: list[str] = []
         # Klipper `exclude_object` ([exclude_object] configured): object names as Klipper holds them — upper-cased when the
         # G-code's EXCLUDE_OBJECT_DEFINE ran — and the ones excluded so far. None = the section is not configured.
         self.exclude_objects: list[str] | None = None
         self.excluded_objects: list[str] = []
         self.fail_paths: dict[str, int] = {}  # path -> HTTP status to answer with (error injection)
+        self.refuse_gcode: str | None = None    # a G-code script containing this is refused (Klipper's error for a bad move)
         # The `timelapse` root moonraker-timelapse registers: path -> {"data": bytes, "modified": float}. None = no such root.
         self.timelapse: dict[str, dict] | None = None
 
+    # ------------------------------------------------------------------ Klipper object model
+    @property
+    def print_state(self) -> str:
+        return str((self.objects.get("print_stats") or {}).get("state") or "standby")
+
+    @print_state.setter
+    def print_state(self, value: str) -> None:
+        self.update(print_stats={"state": value})
+
+    def update(self, **changes: dict) -> None:
+        """Merge `changes` into the object model (`name={key: value}`; a name with a space is passed through `**{...}`) and push
+        the changed keys to subscribers, as Moonraker does."""
+        pushed: dict[str, dict] = {}
+        for name, values in changes.items():
+            current = self.objects.setdefault(name, {})
+            diff = {k: v for k, v in values.items() if current.get(k) != v}
+            current.update(values)
+            if diff and name in self.subscribed:
+                pushed[name] = diff
+        if pushed:
+            self.notify("notify_status_update", [pushed, 1.0])
+
+    def notify(self, method: str, params: list | None = None) -> None:
+        msg: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            msg["params"] = params
+        self._deliver(msg)
+
+    # ------------------------------------------------------------------ print timeline
+    def start_print(self, filename: str, *, filament_used: float = 0.0) -> None:
+        self.update(print_stats={"state": "printing", "filename": filename, "message": "", "print_duration": 0.0,
+                                 "total_duration": 0.0, "filament_used": filament_used}, display_status={"progress": 0.0})
+
+    def progress(self, fraction: float, *, filament_used: float | None = None, duration: float | None = None) -> None:
+        ps: dict[str, Any] = {}
+        if filament_used is not None:
+            ps["filament_used"] = filament_used
+        if duration is not None:
+            ps["print_duration"] = ps["total_duration"] = duration
+        if ps:
+            self.update(print_stats=ps)
+        self.update(display_status={"progress": fraction})
+
+    def finish_print(self) -> None:
+        self.update(display_status={"progress": 1.0})
+        self.update(print_stats={"state": "complete"})
+
+    def fail_print(self, message: str = "Move out of range: 300.000 0.000 0.200 [0.000]") -> None:
+        """A G-code error mid-print: Klipper's print_stats `error` with the message (the machine itself stays ready)."""
+        self.update(print_stats={"state": "error", "message": message})
+
+    def klippy_shutdown(self, message: str = "MCU 'mcu' shutdown: Timer too close") -> None:
+        """Klipper shut down (an MCU fault): Moonraker announces it; status objects stop updating."""
+        self.klippy_state = "shutdown"
+        self.printer_info = {**self.printer_info, "state": "shutdown", "state_message": message}
+        self.objects.setdefault("webhooks", {}).update({"state": "shutdown", "state_message": message})
+        self.notify("notify_klippy_shutdown")
+
+    def klippy_restart(self) -> None:
+        """FIRMWARE_RESTART: Klipper disconnects, its print_stats come back as standby, then it is ready again."""
+        self.klippy_state = "startup"
+        self.notify("notify_klippy_disconnected")
+        self.objects.setdefault("print_stats", {}).update({"state": "standby", "filename": "", "message": "",
+                                                          "print_duration": 0.0, "total_duration": 0.0, "filament_used": 0.0})
+        self.objects.setdefault("webhooks", {}).update({"state": "ready", "state_message": "Printer is ready"})
+        self.printer_info = {**self.printer_info, "state": "ready", "state_message": "Printer is ready"}
+        self.klippy_state = "ready"
+        self.notify("notify_klippy_ready")
+
+    def runout(self, sensor: str = "e0_filament", *, pause: bool = True) -> None:
+        """A filament switch sensor reports no filament; its runout_gcode pauses the print."""
+        self.update(**{f"filament_switch_sensor {sensor}": {"filament_detected": False}})
+        if pause and self.print_state == "printing":
+            self.update(print_stats={"state": "paused"})
+
+    # ------------------------------------------------------------------ JSON-RPC (WebSocket)
+    def _rpc_result(self, method: str, params: dict) -> Any:
+        if method == "server.info":
+            return {"klippy_connected": True, "klippy_state": self.klippy_state, "moonraker_version": "v0.9.3-virtual",
+                    "components": ["file_manager", "webcam", "machine"]}
+        if method == "printer.info":
+            return dict(self.printer_info)
+        if method == "machine.system_info":
+            return {"system_info": self.system_info}
+        if method == "printer.objects.list":
+            return {"objects": list(self.objects)}
+        if method in ("printer.objects.query", "printer.objects.subscribe"):
+            wanted = (params or {}).get("objects") or {}
+            if method == "printer.objects.subscribe":
+                self.subscribed = {k for k in wanted if k in self.objects}
+            return {"eventtime": 1.0, "status": {k: json.loads(json.dumps(self.objects[k])) for k in wanted if k in self.objects}}
+        if method == "server.webcams.list":
+            return {"webcams": list(self.webcams)}
+        raise KeyError(method)
+
+    def send(self, text: str) -> None:
+        """The client sent a JSON-RPC request over the WebSocket."""
+        msg = json.loads(text)
+        method, params, rid = msg.get("method", ""), msg.get("params") or {}, msg.get("id")
+        self.rpc.append((method, params))
+        try:
+            reply: dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "result": self._rpc_result(method, params)}
+        except KeyError:
+            reply = {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+        self._deliver(reply)
+
+    def methods(self) -> list[str]:
+        return [m for m, _ in self.rpc]
+
+    def close(self) -> None:          # the client closing its (in-process) socket
+        pass
+
+    def _deliver(self, msg: dict) -> None:
+        if self.muted:
+            return
+        text = json.dumps(msg)
+        with self._conns_lock:
+            conns = list(self._conns)
+        for c in conns:
+            with contextlib.suppress(Exception):
+                c.send(text)
+        if not conns and self.client is not None:
+            self.client._on_ws_message(None, text)
+
+    # ------------------------------------------------------------------ socket mode
+    @contextlib.contextmanager
+    def serve(self) -> Iterator[int]:
+        """Serve the Moonraker WebSocket on 127.0.0.1 (path /websocket; a wrong API key is refused with 401 at the handshake).
+        Yields the port."""
+        from websockets.sync.server import serve
+
+        def check(conn: Any, request: Any) -> Any:
+            if request.path != "/websocket":
+                return conn.respond(404, "Not Found\n")
+            if self.api_key and request.headers.get("X-Api-Key") != self.api_key:
+                self.rejected_handshakes += 1
+                return conn.respond(401, "Unauthorized\n")
+            return None
+
+        def handler(conn: Any) -> None:
+            with self._conns_lock:
+                self._conns.append(conn)
+                self.connections += 1
+            try:
+                for text in conn:
+                    self.send(text if isinstance(text, str) else text.decode())
+            except Exception:
+                pass
+            finally:
+                with self._conns_lock:
+                    if conn in self._conns:
+                        self._conns.remove(conn)
+
+        server = serve(handler, "127.0.0.1", 0, process_request=check)
+        port = server.socket.getsockname()[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield port
+        finally:
+            server.shutdown()
+            self.drop()
+            thread.join(timeout=5)
+
+    def drop(self) -> None:
+        """Socket mode: close every open connection (the printer rebooted, Wi-Fi blipped)."""
+        with self._conns_lock:
+            conns, self._conns = list(self._conns), []
+        for c in conns:
+            with contextlib.suppress(Exception):
+                c.close()
+
+    @property
+    def open_connections(self) -> int:
+        with self._conns_lock:
+            return len(self._conns)
+
+    # ------------------------------------------------------------------ HTTP
     def _resp(self, req: httpx.Request, status: int, body) -> httpx.Response:
         return httpx.Response(status, json=body, request=req) if isinstance(body, (dict, list)) \
             else httpx.Response(status, content=body, request=req)
@@ -40,12 +288,30 @@ class VirtualMoonraker:
         self.requests.append((method, path))
         if path in self.fail_paths:
             return self._resp(req, self.fail_paths[path], {"error": {"code": self.fail_paths[path], "message": "injected failure"}})
+        if path.startswith("/webcam/"):                 # the camera server (the U1 serves it on port 80, outside Moonraker)
+            self.camera_requests.append((path, dict(headers or {})))
+            if parsed.port not in (None, 80) or not self.webcam_port80:
+                return self._resp(req, 404, b"Not Found")
+            if path == "/webcam/stream.mjpg":
+                return httpx.Response(200, headers={"content-type": MJPEG},
+                                      content=b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + JPEG + b"\r\n", request=req)
+            if path == "/webcam/snapshot.jpg":
+                return httpx.Response(200, headers={"content-type": "image/jpeg"}, content=JPEG, request=req)
+            return self._resp(req, 404, b"Not Found")
         if self.api_key and (headers or {}).get("X-Api-Key") != self.api_key:
             return self._resp(req, 401, {"error": {"code": 401, "message": "Unauthorized"}})
 
         if method == "GET" and path == "/printer/objects/query" and self.objects:
             keys = params or self.objects
             return self._resp(req, 200, {'result': {'status': {key: self.objects[key] for key in keys if key in self.objects}, 'eventtime': 1.0}})
+        if method == "GET" and path == "/printer/objects/list":
+            return self._resp(req, 200, {"result": {"objects": list(self.objects)}})
+        if method == "GET" and path == "/printer/info":
+            return self._resp(req, 200, {"result": dict(self.printer_info)})
+        if method == "GET" and path == "/server/webcams/list":
+            return self._resp(req, 200, {"result": {"webcams": list(self.webcams)}})
+        if method == "GET" and path == "/machine/system_info":
+            return self._resp(req, 200, {"result": {"system_info": self.system_info}})
         if method == "GET" and path == "/server/files/directory":
             root = (params or {}).get("path", "gcodes")
             if root != "gcodes" and not root.startswith("gcodes/"):
@@ -68,7 +334,7 @@ class VirtualMoonraker:
             if rel and not dirs and not files:
                 return self._resp(req, 404, {"error": {"code": 404, "message": f"Directory {root} does not exist"}})
             return self._resp(req, 200, {"result": {"dirs": list(dirs.values()), "files": files,
-                                                    "disk_usage": {"total": 1, "used": 1, "free": 1},
+                                                    "disk_usage": dict(self.disk_usage),
                                                     "root_info": {"name": "gcodes", "permissions": "rw"}}})
 
         if method == "GET" and path == "/server/files/list":
@@ -100,7 +366,7 @@ class VirtualMoonraker:
                 return self._resp(req, 200, {"result": {"item": {"path": rel, "root": "gcodes"}, "action": "delete_file"}})
 
         if method == "GET" and path == "/server/info":
-            return self._resp(req, 200, {"result": {"klippy_state": "ready", "moonraker_version": "v0.9.3-virtual"}})
+            return self._resp(req, 200, {"result": {"klippy_state": self.klippy_state, "moonraker_version": "v0.9.3-virtual"}})
 
         if method == "POST" and path == "/server/files/upload":
             name, data = files["file"][0], files["file"][1]
@@ -108,8 +374,9 @@ class VirtualMoonraker:
             return self._resp(req, 201, {"item": {"path": name, "root": "gcodes"}, "action": "create_file"})
 
         if method == "POST" and path == "/printer/print/start":
-            self.started.append((params or {}).get("filename", ""))
-            self.print_state = "printing"
+            name = (params or {}).get("filename", "")
+            self.started.append(name)
+            self.start_print(name)
             return self._resp(req, 200, {"result": "ok"})
         transitions = {"/printer/print/pause": ("printing", "paused"), "/printer/print/resume": ("paused", "printing"),
                        "/printer/print/cancel": (None, "cancelled")}
@@ -119,9 +386,16 @@ class VirtualMoonraker:
                 return self._resp(req, 400, {"error": {"code": 400, "message": f"Klippy Request Error: not {needs}"}})
             self.print_state = to
             return self._resp(req, 200, {"result": "ok"})
+        if method == "GET" and path == "/server/files/metadata":
+            f = self.files.get((params or {}).get("filename", ""))
+            if f is None:
+                return self._resp(req, 404, {"error": {"code": 404, "message": "Metadata not available"}})
+            return self._resp(req, 200, {"result": {"filename": params["filename"], **f.get("meta", {})}})
         if method == "POST" and path == "/printer/gcode/script":
             script = (params or {}).get("script", "")
             self.gcode_scripts.append(script)
+            if self.refuse_gcode and self.refuse_gcode in script:     # Klipper aborts a script at the first error
+                return self._resp(req, 400, {"error": {"code": 400, "message": "Move out of range"}})
             if script.startswith("EXCLUDE_OBJECT "):
                 return self._exclude(req, script)
             return self._resp(req, 200, {"result": "ok"})
@@ -154,6 +428,15 @@ class _StreamCtx:
 
     def __exit__(self, *exc):
         return False
+
+
+def connect(server: VirtualMoonraker, client: Any) -> Any:
+    """Wire `client` to `server` in process: its WebSocket is the server (requests answered at once, pushes delivered to
+    `client._on_ws_message`), and the session opens as Moonraker's would (subscribe, query, webcams)."""
+    server.client = client
+    client._ws = server
+    client._on_ws_open(server)
+    return client
 
 
 def install(monkeypatch, server: VirtualMoonraker):

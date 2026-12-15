@@ -201,6 +201,11 @@ class HomeBody(BaseModel):
 
 class NozzleTempBody(BaseModel):
     celsius: int = Field(..., ge=0, le=350)
+    tool: int | None = Field(None, ge=0, le=15, description="0-based tool of a multi-tool printer; omitted = the printer's default")
+
+
+class ToolBody(BaseModel):
+    tool: int = Field(..., ge=0, le=15, description="0-based tool to make active")
 
 
 class ChamberTempBody(BaseModel):

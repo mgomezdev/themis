@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useFleetRaw, type FleetPrinter } from '../api/fleet';
 import {
-  jogAxis, homePrinter, setNozzleTemp, setBedTemp, setChamberTemp, uploadToPrinter, type Axis,
+  jogAxis, homePrinter, setNozzleTemp, setBedTemp, setChamberTemp, selectTool, uploadToPrinter, type Axis,
 } from '../api/printers';
 import { Icons } from '../components/icons';
 import { TempChart } from '../components/TempChart';
@@ -84,6 +84,9 @@ export function PrinterConsoleScreen() {
   const offline = !printer.connected;
   const motionDisabled = offline || printing;
   const temps = printer.temperatures ?? {};
+  const tools = temps.extruders ?? [];
+  const perTool = !!caps.multi_nozzle && tools.length > 1;     // one setpoint per tool: M104 would heat only the active one
+  const activeTool = printer.active_tool ?? null;
 
   async function act(label: string, fn: () => Promise<unknown>) {
     setNotice(null);
@@ -168,6 +171,17 @@ export function PrinterConsoleScreen() {
                       onClick={() => void act(`Home ${a}`, () => homePrinter(printer.id, a))}>Home {a}</button>
             ))}
           </div>
+          {caps.tool_select && tools.length > 1 && (
+            <div className="row gap-2" style={{ marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="small muted">Tool</span>
+              {tools.map(t => (
+                <button key={t.index} className={`btn sm${t.index === activeTool ? ' primary' : ''}`} aria-pressed={t.index === activeTool}
+                        disabled={motionDisabled} onClick={() => void act(`Select T${t.index}`, () => selectTool(printer.id, t.index))}>
+                  T{t.index}
+                </button>
+              ))}
+            </div>
+          )}
           {!caps.axis_jog && (
             <div className="tiny muted" style={{ marginTop: 8 }}>This printer type only supports Z jog and home-all from here.</div>
           )}
@@ -176,10 +190,15 @@ export function PrinterConsoleScreen() {
         <div className="card" style={{ padding: 20 }}>
           <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Temperatures</div>
           <div className="col gap-2">
-            {caps.nozzle_temp && (
+            {caps.nozzle_temp && !perTool && (
               <SetpointRow key={`n${printer.id}`} label="Nozzle" current={temps.nozzle} target={temps.nozzle_target} disabled={motionDisabled}
                            onSet={c => act(`Nozzle ${c}°C`, () => setNozzleTemp(printer.id, c))} />
             )}
+            {caps.nozzle_temp && perTool && tools.map(t => (
+              <SetpointRow key={`n${printer.id}-${t.index}`} label={`Nozzle T${t.index}`} current={t.temp} target={t.target}
+                           disabled={motionDisabled}
+                           onSet={c => act(`Nozzle T${t.index} ${c}°C`, () => setNozzleTemp(printer.id, c, t.index))} />
+            ))}
             {caps.temp_control && (
               <SetpointRow key={`b${printer.id}`} label="Bed" current={temps.bed} target={temps.bed_target} disabled={offline}
                            onSet={c => act(`Bed ${c}°C`, () => setBedTemp(String(printer.id), c))} />

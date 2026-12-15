@@ -222,8 +222,15 @@ export function homePrinter(id: string | number, axes: 'all' | Axis = 'all'): Pr
   return request(api.POST('/api/v1/printers/{printer_id}/home', { params: { path: { printer_id: asPrinterId(Number(id)) } }, body: { axes } }));
 }
 
-export function setNozzleTemp(id: string | number, celsius: number): Promise<void> {
-  return request(api.POST('/api/v1/printers/{printer_id}/nozzle-temp', { params: { path: { printer_id: asPrinterId(Number(id)) } }, body: { celsius } }));
+/** Nozzle setpoint; `tool` (0-based) targets one tool of a multi-tool printer. */
+export function setNozzleTemp(id: string | number, celsius: number, tool?: number): Promise<void> {
+  const body = tool === undefined ? { celsius } : { celsius, tool };
+  return request(api.POST('/api/v1/printers/{printer_id}/nozzle-temp', { params: { path: { printer_id: asPrinterId(Number(id)) } }, body }));
+}
+
+/** Make tool `tool` (0-based) the active one (capability `tool_select`). */
+export function selectTool(id: string | number, tool: number): Promise<void> {
+  return request(api.POST('/api/v1/printers/{printer_id}/tool', { params: { path: { printer_id: asPrinterId(Number(id)) } }, body: { tool } }));
 }
 
 export function setChamberTemp(id: string | number, celsius: number): Promise<void> {

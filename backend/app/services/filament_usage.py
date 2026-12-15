@@ -50,7 +50,7 @@ ENDINGS = ("complete", "failed", "cancelled", "requeued")
 class Allocation:
     """What one attempt used: `slots` = [(the loaded-slot dict it fed from, grams)], with the source and any note."""
     slots: list[tuple[dict, float]] = field(default_factory=list)
-    source: str = "estimated"           # reported | measured | estimated | none
+    source: str = "estimated"           # reported | measured | measured_length | estimated | none
     reason: str | None = None
 
     @property
@@ -120,3 +120,26 @@ def _estimate(context: dict, grams: Any, breakdown: list | None) -> Allocation:
             return Allocation(reason=f"Estimated filament {index + 1} has no planned slot")
         by_index[target] = by_index.get(target, 0.0) + float(used)
     return Allocation([(slot, g) for i, g in by_index.items() if (slot := at(i)) is not None])
+
+
+def route_length(context: dict, filament_mm: float, breakdown: list | None) -> Allocation:
+    """A printer's measured filament LENGTH for the whole print (BIZ-436: Klipper's `print_stats.filament_used`, every tool together),
+    routed through the claim-time slot plan like the estimate: one planned slot takes it all, several split it in the slicer's
+    per-filament proportions. The quantities are millimetres (source `measured_length`); the caller converts them to grams."""
+    if not (math.isfinite(filament_mm) and filament_mm > 0):
+        return Allocation(source="none", reason="The printer measured no filament for this print")
+    total = sum(float(e.get("grams") or 0) for e in breakdown or [] if isinstance(e, dict) and type(e.get("grams")) in (int, float)
+                and math.isfinite(e["grams"]) and e["grams"] > 0)
+    shares = _estimate(context, total if total > 0 else 1.0, breakdown)
+    if not shares.slots:
+        return Allocation(source="none", reason=shares.reason or "The measured filament could not be routed to a slot")
+    whole = shares.grams
+    return Allocation([(slot, filament_mm * g / whole) for slot, g in shares.slots], "measured_length")
+
+
+def length_to_grams(filament_mm: float, *, density: float | None, diameter: float | None) -> float | None:
+    """Grams of `filament_mm` of filament (density g/cm³, diameter mm, 1.75 when unknown); None without a usable density."""
+    if not isinstance(density, (int, float)) or not math.isfinite(density) or density <= 0:
+        return None
+    d = float(diameter) if isinstance(diameter, (int, float)) and math.isfinite(diameter) and 0.5 < diameter < 5 else 1.75
+    return filament_mm * math.pi * (d / 2) ** 2 / 1000.0 * float(density)

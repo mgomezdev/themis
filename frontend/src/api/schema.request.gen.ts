@@ -1047,6 +1047,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/{printer_id}/tool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select the active tool
+         * @description Make a tool of a multi-tool printer the active one (needs the `tool_select` capability). Refused while printing.
+         */
+        post: operations["select_tool_api_v1_printers__printer_id__tool_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printers/{printer_id}/chamber-temp": {
         parameters: {
             query?: never;
@@ -6575,6 +6595,8 @@ export interface components {
             klippy_state?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Active Tool */
+            active_tool?: number | null;
             /** Alarm Count */
             alarm_count: number;
             /** Alarm Severity */
@@ -8391,6 +8413,11 @@ export interface components {
         NozzleTempBody: {
             /** Celsius */
             celsius: number;
+            /**
+             * Tool
+             * @description 0-based tool of a multi-tool printer; omitted = the printer's default
+             */
+            tool?: number | null;
         };
         /** NozzleVariantOut */
         NozzleVariantOut: {
@@ -11673,6 +11700,14 @@ export interface components {
              */
             short_waiting?: number;
         };
+        /** ToolBody */
+        ToolBody: {
+            /**
+             * Tool
+             * @description 0-based tool to make active
+             */
+            tool: number;
+        };
         /** TopologyRefreshOut */
         TopologyRefreshOut: {
             /** Topology */
@@ -12070,6 +12105,11 @@ export interface components {
              * @default null
              */
             cover_url?: string | null;
+            /**
+             * Active Tool
+             * @default null
+             */
+            active_tool?: number | null;
             /**
              * Awaiting Plate Clear
              * @default null
@@ -14497,6 +14537,69 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NozzleTempBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the printer is printing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Printer rejected the command */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    select_tool_api_v1_printers__printer_id__tool_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolBody"];
             };
         };
         responses: {

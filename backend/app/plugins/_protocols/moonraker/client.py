@@ -14,36 +14,48 @@ from ....enums import PrinterState
 from ..gcode_controls import GcodeControls
 
 import asyncio
+import copy
 import itertools
 import json
 import logging
 import os
 import re
+import socket
 import threading
-from dataclasses import dataclass, field
+import time
+from dataclasses import asdict, dataclass, field, fields
 from typing import Callable, ClassVar, Any
+from urllib.parse import urlsplit
 
 import httpx
 import websocket
 
 from ....services.abstract_printer_client import (
     AbstractPrinterClient, Alarm, ConnectionField, DiscoveredPrinter, FileTooLargeError, PrinterCapabilities, PrinterFile,
-    PrintObjectState, PrinterRecording, RecordingStream, RecordingUnavailable, SkipObjectsUnsupported, StartPrintOptions,
+    PrintObjectState, PrintUsage, PrinterRecording, RecordingStream, RecordingUnavailable, SkipObjectsUnsupported, StartPrintOptions,
 )
 from . import files as mfiles
 from . import recordings as mrec
 from ..http_media import guess_type, open_http_media
 from ..payload import PayloadWarnings, decode_payload, present
-from .alarms import klipper_alarms
+from .alarms import klipper_alarms, runout_alarms
+from ..backoff import reconnect_delay
 from .status import Heater, MoonrakerStatus, RpcResult
 from ....services.discovery_net import Network
 from ...printer_topology import PrinterTopology
-from collections.abc import Iterable
+from collections.abc import AsyncGenerator, Iterable
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 7125
-RECONNECT_DELAY = 5.0
+PING_INTERVAL = 30
+# Moonraker pushes `notify_proc_stat_update` every second, so a link with nothing for this long is dead even when TCP says otherwise.
+STALE_TIMEOUT = 2.5 * PING_INTERVAL
+_TICK = 5.0
+_JOIN_TIMEOUT = 5.0
+# Optional Klipper objects found with `printer.objects.list` and subscribed when present (BIZ-438/439).
+_SENSOR_PREFIXES = ("filament_switch_sensor ", "filament_motion_sensor ")
+_CHAMBER_PREFIXES = ("temperature_sensor ", "heater_generic ", "temperature_fan ")
 # Klipper print_stats.state -> Themis normalized state string.
 NORM_STATE = {
     "standby": PrinterState.IDLE,
@@ -82,6 +94,7 @@ class MoonrakerState:
     extruder_temps: list = field(default_factory=lambda: [0.0])
     extruder_targets: list = field(default_factory=lambda: [0.0])
     active_extruder: int = 0
+    homed_axes: str = ""                  # toolhead.homed_axes, e.g. "xyz"
     fan_speed: float | None = None        # part-cooling fan 0..1, None = the printer has no `fan` object
     klippy_state: str | None = None       # webhooks.state
     klippy_message: str | None = None     # webhooks.state_message
@@ -90,6 +103,23 @@ class MoonrakerState:
     # as Klipper holds them (it upper-cases them when the G-code defines them).
     exclude_objects: list[str] | None = None
     excluded_objects: list[str] = field(default_factory=list)
+    speed_factor: float = 1.0             # gcode_move.speed_factor
+    chamber_temp: float | None = None     # None = the printer has no chamber sensor
+    chamber_target: float | None = None
+    filament_used: float = 0.0            # print_stats.filament_used, mm of the current/last print (BIZ-436)
+    total_duration: float = 0.0           # print_stats.total_duration, s (includes pauses)
+    # Identity (BIZ-437): printer.info + machine.system_info.
+    hostname: str | None = None
+    firmware: str | None = None
+    serial: str | None = None
+    model: str | None = None
+    auth_failed: bool = False             # Moonraker answered the WebSocket handshake 401/403: the API key is wrong
+    # A klippy shutdown/disconnect during a print: the print is over and failed, whatever Klipper reports after its restart.
+    # Cleared when the next print starts (BIZ-435).
+    failure_latched: bool = False
+    # Filament sensors (BIZ-439): sensor name -> filament detected (None until reported).
+    sensors: dict = field(default_factory=dict)
+    cover_url: str | None = None
     raw: dict = field(default_factory=dict)
 
     @property
@@ -110,13 +140,50 @@ class MoonrakerState:
     def temperatures(self) -> dict:
         n = len(self.extruder_temps)
         i = self.active_extruder if 0 <= self.active_extruder < n else 0
-        return {
+        out = {
             "nozzle": self.extruder_temps[i],
             "nozzle_target": self.extruder_targets[i],
             "bed": self.bed_temp,
             "bed_target": self.bed_target,
             "extruders": [{"index": j, "temp": self.extruder_temps[j], "target": self.extruder_targets[j]} for j in range(n)],
         }
+        if self.chamber_temp is not None:
+            out["chamber"] = self.chamber_temp
+            if self.chamber_target is not None:
+                out["chamber_target"] = self.chamber_target
+        return out
+
+
+def _close_ws(ws: Any, *, polite: bool) -> None:
+    """End `run_forever` on another thread. `WebSocketApp.close()` alone does not reliably wake a thread blocked in its select loop,
+    so the raw socket is also shut down. `polite` sends the close frame first (bounded wait)."""
+    if not isinstance(ws, websocket.WebSocketApp):
+        try:
+            ws.close()                       # anything else that stands in for the socket (tests' in-process fake)
+        except Exception:
+            pass
+        return
+    ws.keep_running = False
+    conn = getattr(ws, "sock", None)
+    raw = getattr(conn, "sock", None)
+    if polite and conn is not None:
+        try:
+            conn.close(timeout=1)
+        except Exception:
+            logger.debug("Moonraker close handshake failed", exc_info=True)
+    if raw is not None:
+        try:
+            raw.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+
+def _log_callback_failure(fut: Any) -> None:
+    if fut.cancelled():
+        return
+    exc = fut.exception()
+    if exc is not None:
+        logger.error("Moonraker state callback failed", exc_info=exc)
 
 
 # One G-code token: no whitespace, and none of what ends a Klipper argument or starts a comment (`;`, `#`, `*`).
@@ -155,9 +222,14 @@ def serialize_moonraker(state: MoonrakerState, printer_id: int, printer_type: st
         "fan_model": int(round(fan * 100)) if fan is not None else 0,
         "fan_aux": 0,
         "fan_box": 0,
-        "speed_factor": 1.0,
+        "speed_factor": getattr(state, "speed_factor", 1.0),
         "klippy_state": "ready" if conn else "disconnected",
-        "cover_url": None,
+        "cover_url": getattr(state, "cover_url", None),
+        "active_tool": getattr(state, "active_extruder", 0),
+        "hostname": getattr(state, "hostname", None),
+        "firmware": getattr(state, "firmware", None),
+        "serial": getattr(state, "serial", None),
+        "model": getattr(state, "model", None),
     }
 
 
@@ -196,10 +268,21 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._stop_event = threading.Event()
         self._ws: websocket.WebSocketApp | None = None
         self._loop = None
-        self._prev_print_state = "standby"
+        self._threads: list[threading.Thread] = []
+        # None until the session's first status: connecting to a printer resting in `complete` must not fire completion.
+        self._prev_print_state: str | None = None
+        self._usage_file: str | None = None        # the file this client started (BIZ-436): only its print's counters are reported
+        self._usage_seen = False                   # Klipper reported that file printing, so the counters were reset for it
         self._rpc_id = itertools.count(1)
         self._topology_observed = {}
         self._webcam_url: str | None = None   # discovered via server.webcams.list (None = none advertised / not asked yet)
+        self._snapshot_url: str | None = None
+        self._sensor_raw: dict[str, dict] = {}         # filament sensor -> last enabled / filament_detected seen
+        self._optional_objects: dict[str, None] = {}   # chamber / filament sensors found by printer.objects.list
+        self._last_message_at: float | None = None
+        self._messages_received = 0
+        self._last_published: str | None = None        # what the last state-change callback carried (BIZ-435)
+        self._cover_for: str | None = None             # the file whose thumbnail `cover_url` was looked up for
 
     # ---- hooks for subclasses ----
     def _new_state(self) -> MoonrakerState:
@@ -222,8 +305,9 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     # ---- standard subscription ----
     def _subscribe_objects(self) -> dict:
         objs = {"configfile": None, "print_stats": None, "webhooks": None, "display_status": None, "heater_bed": None, "toolhead": None, "fan": None,
-                "exclude_object": None}
+                "exclude_object": None, "gcode_move": None}
         objs.update({name: None for name in self._extruders})
+        objs.update(self._optional_objects)
         objs.update(self._extra_objects())
         return objs
 
@@ -231,7 +315,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         with self._lock:
             s = self.state
             return klipper_alarms({"state": s.klippy_state, "state_message": s.klippy_message},
-                                  {"state": s.print_state, "message": s.print_message})
+                                  {"state": s.print_state, "message": s.print_message}) \
+                + runout_alarms(s.sensors, printing=s.print_state in ("printing", "paused"))
 
     # ---- discovery (Moonraker web API: GET /server/info, GET /printer/info) ----
     @classmethod
@@ -292,16 +377,25 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def _topology_positions(self, status: dict[str, Any], configuration: dict[str, Any], names: Iterable[str]) -> list[dict[str, Any]]:
         return configuration.get('positions') or [{'id': name, 'filament': None} for name in names]
 
-    def get_capabilities(self) -> PrinterCapabilities:
-        multi = len(self._extruders) > 1
+    def _fan_controllable(self) -> bool:
+        """Whether a part-cooling fan command is offered: the printer reported a `fan` object. A plugin whose firmware's fan is
+        unverified overrides this."""
+        state = getattr(self, "state", None)
+        if state is None:
+            return False
         with self._lock:
-            has_fan = self.state.fan_speed is not None
+            return state.fan_speed is not None
+
+    def get_capabilities(self) -> PrinterCapabilities:
+        initialised = hasattr(self, "_ip")              # capability probes may run on an unconnected, uninitialised client
+        extruders = getattr(self, "_extruders", ())
         return PrinterCapabilities(
-            pause_resume=True, gcode=True, camera=self.camera_configured, temp_control=True,
+            pause_resume=True, gcode=True, camera=initialised and self.camera_configured, temp_control=True,
             axis_jog=True, home_axes=True, nozzle_temp=True, direct_upload=True,
             file_browser=True, file_delete=True, file_download=True,
             recordings=True, recording_delete=True,
-            multi_nozzle=multi, fan_control=has_fan,
+            multi_nozzle=len(extruders) > 1, fan_control=self._fan_controllable(),
+            tool_select=len(extruders) > 1 and initialised and bool(self._tool_macros()),
             skip_objects=self._exclude_supported(),
         )
 
@@ -352,8 +446,9 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     @property
     def is_idle(self) -> bool:
+        # `error` too: the print is over (it failed), and core's reconcile must see it to fail the job (BIZ-435).
         with self._lock:
-            return self.state.print_state in ("standby", "complete", "cancelled")
+            return self.state.print_state in ("standby", "complete", "cancelled", "error")
 
     @property
     def is_printing(self) -> bool:
@@ -375,6 +470,16 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def control_endpoint(self) -> tuple[str, int]:
         return (self._ip, self._port)
 
+    def connection_problem(self) -> str | None:
+        with self._lock:
+            auth_failed, linked, klippy = self.state.auth_failed, self.state.connected, self.state.klippy_state
+        if auth_failed:
+            return (f"Moonraker at {self._ip}:{self._port} rejected the API key. Check the key in the printer's connection settings "
+                    f"(or clear it if Moonraker trusts this network).")
+        if linked and klippy not in (None, "ready"):
+            return f"Moonraker answered, but Klipper is not ready (state: {klippy}). Check the printer's screen or the Klipper log."
+        return None
+
     # ---- HTTP helpers ----
     @property
     def _http_base(self) -> str:
@@ -385,37 +490,96 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- connection lifecycle ----
     def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
-        self._loop = loop
-        self._stop_event.clear()
-        threading.Thread(target=self._run_ws, name=f"{self.label.lower()}-{self._ip}", daemon=True).start()
+        """Start the WebSocket and watchdog threads. Idempotent: a second call while they run only updates the loop."""
+        with self._lock:
+            self._loop = loop
+            if any(t.is_alive() for t in self._threads):
+                return
+            self._stop_event = threading.Event()       # a fresh one per session: an old thread still exiting keeps its own
+            stop = self._stop_event
+            name = f"{self.label.lower()}-{self._ip}"
+            self._threads = [threading.Thread(target=self._run_ws, args=(stop,), name=name, daemon=True),
+                             threading.Thread(target=self._run_watchdog, args=(stop,), name=f"{name}-wd", daemon=True)]
+            threads = list(self._threads)
+        for t in threads:
+            t.start()
 
-    def _run_ws(self) -> None:
+    def _run_ws(self, stop: threading.Event | None = None) -> None:
+        stop = stop or self._stop_event
         url = f"ws://{self._ip}:{self._port}/websocket"
         header = [f"X-Api-Key: {self._api_key}"] if self._api_key else None
-        while not self._stop_event.is_set():
+        attempt = 0
+        while not stop.is_set():
             ws = websocket.WebSocketApp(
                 url, header=header,
                 on_open=self._on_ws_open, on_message=self._on_ws_message,
                 on_close=self._on_ws_close, on_error=self._on_ws_error,
             )
-            self._ws = ws
+            received_before = self._messages_received
+            with self._lock:                          # disconnect() sets stop under the same lock: no session starts after it
+                if stop.is_set():
+                    break
+                self._last_message_at = None
+                self._ws = ws
             logger.info("%s %s: opening Moonraker WebSocket %s", self.label, self._ip, url)
-            ws.run_forever(ping_interval=30, ping_timeout=10)
-            self._ws = None
-            if not self._stop_event.is_set():
-                self._stop_event.wait(RECONNECT_DELAY)
+            ws.run_forever(ping_interval=PING_INTERVAL, ping_timeout=10)
+            with self._lock:
+                if self._ws is ws:                    # never clear a newer session's socket
+                    self._ws = None
+            self._mark_disconnected()                 # a session that ended without a close frame (refused, reset)
+            if stop.is_set():
+                break
+            if self._messages_received != received_before:
+                attempt = 0                           # that session worked: start the backoff over
+            stop.wait(reconnect_delay(attempt))
+            attempt += 1
+
+    def _run_watchdog(self, stop: threading.Event) -> None:
+        while not stop.wait(_TICK):
+            self.check_staleness()
+
+    def check_staleness(self, now: float | None = None) -> bool:
+        """Drop the socket (the WebSocket thread then reconnects) when nothing has arrived for STALE_TIMEOUT. True when it did."""
+        last = self._last_message_at
+        now = time.monotonic() if now is None else now
+        if last is None or now - last < STALE_TIMEOUT:
+            return False
+        logger.warning("%s %s: no message for %.0f s, reconnecting", self.label, self._ip, now - last)
+        self._last_message_at = None
+        self._mark_disconnected()
+        ws = self._ws
+        if ws is not None:
+            _close_ws(ws, polite=False)          # a dead link would block a close handshake
+        return True
 
     def disconnect(self, timeout: int = 0) -> None:
-        self._stop_event.set()
-        ws = self._ws
-        if ws:
-            try:
-                ws.close()
-            except Exception:
-                pass
         with self._lock:
+            stop = self._stop_event
+            threads, self._threads = self._threads, []
+            stop.set()
+            ws = self._ws
+        try:
+            asyncio.get_running_loop()
+            on_loop = True                       # called on the event loop: never stall it; the threads exit on their own
+        except RuntimeError:
+            on_loop = False
+        if ws:
+            _close_ws(ws, polite=not on_loop)    # a polite close waits for the handshake
+        self._mark_disconnected()
+        me = threading.current_thread()
+        join_timeout = 0.1 if on_loop else (timeout or _JOIN_TIMEOUT)
+        for t in threads:
+            if t is not me and t.is_alive():
+                t.join(timeout=join_timeout)
+
+    def _mark_disconnected(self) -> None:
+        with self._lock:
+            was = self.state.connected
             self.state.connected = False
             self.state.klippy_ready = False
+        if was:
+            logger.warning("%s %s: Moonraker WebSocket disconnected", self.label, self._ip)
+            self._fire_state_change()
 
     # ---- WebSocket JSON-RPC ----
     def _next_id(self) -> int:
@@ -434,33 +598,51 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             logger.exception("%s %s: WebSocket send failed (%s)", self.label, self._ip, method)
 
     def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
+        self._prev_print_state = None             # a new session seeds from its first status (no stale completion)
+        self._last_message_at = time.monotonic()
         with self._lock:
             self.state.connected = True
+            self.state.auth_failed = False
             # Re-learnt from the subscription: a printer whose [exclude_object] was removed stops offering skip.
             self.state.exclude_objects, self.state.excluded_objects = None, []
         logger.info("%s %s: Moonraker WebSocket connected", self.label, self._ip)
         self._ws_send("server.info")
+        self._ws_send("printer.info")              # klippy state + hostname / Klipper version
+        self._ws_send("machine.system_info")       # product identity (model, serial, firmware) where the OS reports one
+        self._ws_send("printer.objects.list")      # optional hardware (chamber, filament sensors): re-subscribes when found
         objs = self._subscribe_objects()
         self._ws_send("printer.objects.subscribe", {"objects": objs})
         self._ws_send("printer.objects.query", {"objects": objs})
         self._ws_send("server.webcams.list")       # camera discovery; an install without the webcam component just errors
 
     def _on_ws_close(self, ws: websocket.WebSocketApp, *_: object) -> None:
-        with self._lock:
-            was = self.state.connected
-            self.state.connected = False
-            self.state.klippy_ready = False
-        if was:
-            logger.warning("%s %s: Moonraker WebSocket disconnected", self.label, self._ip)
-            self._fire_state_change()
+        self._mark_disconnected()
 
     def _on_ws_error(self, ws: websocket.WebSocketApp, error: object) -> None:
+        status = getattr(error, "status_code", None)
+        if status in (401, 403):
+            with self._lock:
+                self.state.auth_failed = True
+            logger.warning("%s %s: Moonraker rejected the API key (HTTP %s)", self.label, self._ip, status)
+            self._fire_state_change()
+            return
         logger.warning("%s %s: WebSocket error: %s", self.label, self._ip, error)
 
+    def _latch_failure(self, why: str) -> None:
+        """Klipper went away mid-print (caller holds the lock): the print is over and failed (BIZ-435)."""
+        if self.state.print_state in ("printing", "paused"):
+            self.state.print_state = "error"
+            self.state.print_message = why
+            self.state.failure_latched = True
+
     def _on_ws_message(self, ws: websocket.WebSocketApp, message: str) -> None:
+        self._last_message_at = time.monotonic()
+        self._messages_received += 1
         try:
             data = json.loads(message)
         except Exception:
+            return
+        if not isinstance(data, dict):
             return
         method = data.get("method")
         if method == "notify_status_update":
@@ -472,13 +654,19 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 self.state.klippy_ready = True
                 self.state.klippy_state, self.state.klippy_message = "ready", None
             self._fire_state_change()
+            # A restarted Klipper has a fresh object model: subscribe again (Moonraker drops the old subscription).
+            objs = self._subscribe_objects()
+            self._ws_send("printer.objects.subscribe", {"objects": objs})
+            self._ws_send("printer.objects.query", {"objects": objs})
         elif method in ("notify_klippy_disconnected", "notify_klippy_shutdown"):
+            shutdown = method == "notify_klippy_shutdown"
             with self._lock:
                 self.state.klippy_ready = False
-                if method == "notify_klippy_shutdown":
+                if shutdown:
                     self.state.klippy_state = "shutdown"
+                self._latch_failure("Klipper shut down during the print" if shutdown else "Klipper restarted during the print")
             self._fire_state_change()
-            if method == "notify_klippy_shutdown":
+            if shutdown:
                 # Moonraker doesn't push `webhooks` updates once Klippy is gone: ask for the reason (`printer.info`
                 # → state + state_message) so the alarm says WHY, not just "shutdown".
                 self._ws_send("printer.info", {})
@@ -491,29 +679,81 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 if present(rpc, "state_message") and rpc.state in ("startup", "ready", "shutdown", "error"):
                     with self._lock:                               # `printer.info` reply
                         self.state.klippy_state, self.state.klippy_message = rpc.state, rpc.state_message
+                        if rpc.hostname:
+                            self.state.hostname = rpc.hostname
+                        if rpc.software_version and not self.state.firmware:
+                            self.state.firmware = rpc.software_version
                     self._fire_state_change()
                 if present(rpc, "klippy_state"):
                     with self._lock:
                         self.state.klippy_ready = (rpc.klippy_state == "ready")
                     self._fire_state_change()
+                if rpc.system_info is not None:
+                    self._apply_system_info(rpc.system_info)
+                if rpc.objects is not None:
+                    self._apply_object_list(rpc.objects)
                 if rpc.status is not None:
                     self._apply_status(rpc.status)
                 if rpc.webcams is not None:
                     self._apply_webcams(rpc.webcams)
 
+    def _apply_system_info(self, info: dict) -> None:
+        product = info.get("product_info")
+        if not isinstance(product, dict):
+            return
+        def text(*keys: str) -> str | None:
+            for k in keys:
+                v = product.get(k)
+                if isinstance(v, (str, int, float)) and str(v).strip():
+                    return str(v).strip()
+            return None
+        with self._lock:
+            self.state.model = text("machine_type", "device_name") or self.state.model
+            self.state.serial = text("serial_number") or self.state.serial
+            self.state.firmware = text("firmware_version") or self.state.firmware
+        self._fire_state_change()
+
+    def _apply_object_list(self, objects: list) -> None:
+        """Subscribe to the optional objects this printer actually has (chamber, filament sensors)."""
+        found: dict[str, None] = {}
+        for name in objects:
+            if not isinstance(name, str):
+                continue
+            if name.startswith(_SENSOR_PREFIXES):
+                found[name] = None
+            elif name.startswith(_CHAMBER_PREFIXES) and "chamber" in name.split(" ", 1)[1].lower():
+                found.setdefault(name, None)
+        chamber = [n for n in found if n.startswith(_CHAMBER_PREFIXES)]
+        for extra in chamber[1:]:
+            found.pop(extra)                         # one chamber reading
+        if found == self._optional_objects:
+            return
+        self._optional_objects = found
+        objs = self._subscribe_objects()
+        self._ws_send("printer.objects.subscribe", {"objects": objs})
+        self._ws_send("printer.objects.query", {"objects": dict(found)})
+
     def _apply_webcams(self, webcams: list) -> None:
         """First enabled webcam's MJPEG stream (Moonraker's `stream_url`, relative to the host). A webcam list with only a
         webrtc-style stream or no entry at all leaves the camera unsupported rather than guessing a URL."""
-        url = None
+        url = snapshot = None
         for cam in webcams:
             if not isinstance(cam, dict) or cam.get("enabled") is False:
                 continue
             service = str(cam.get("service") or "").lower()
             stream = cam.get("stream_url")
+            if snapshot is None and cam.get("snapshot_url"):
+                snapshot = self._absolute(str(cam["snapshot_url"]))
             if stream and service in ("", "mjpegstreamer", "mjpegstreamer-adaptive", "uv4l-mjpeg"):
-                url = stream if str(stream).startswith("http") else f"http://{self._ip}{stream if str(stream).startswith('/') else '/' + str(stream)}"
+                url = self._absolute(str(stream))
+                snapshot = self._absolute(str(cam["snapshot_url"])) if cam.get("snapshot_url") else snapshot
                 break
         self._webcam_url = url
+        self._snapshot_url = snapshot
+
+    def _absolute(self, path: str) -> str:
+        """A webcam URL as Moonraker advertises it (usually host-relative, served by the printer's web server on port 80)."""
+        return path if path.startswith("http") else f"http://{self._ip}{path if path.startswith('/') else '/' + path}"
 
     def _apply_status(self, raw_status: dict) -> None:
         who = f"{self.label} {self._ip}"
@@ -534,14 +774,23 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                     self.state.klippy_message = wh.state_message
             ps = decoded.print_stats
             if ps:
-                if present(ps, "message"):
-                    self.state.print_message = ps.message or None
-                if present(ps, "state"):
-                    self.state.print_state = ps.state
+                if present(ps, "state") and ps.state == "printing":
+                    self.state.failure_latched = False           # a new print: the last one's failure is history
+                if not self.state.failure_latched:               # latched: keep the failure and its reason
+                    if present(ps, "message"):
+                        self.state.print_message = ps.message or None
+                    if present(ps, "state"):
+                        self.state.print_state = ps.state
                 if present(ps, "filename"):
                     self.state.filename = ps.filename or None
+                if self.state.print_state in ("printing", "paused") and self._usage_file and self.state.filename == self._usage_file:
+                    self._usage_seen = True
                 if present(ps, "print_duration"):
                     self.state.print_duration = ps.print_duration or 0.0
+                if present(ps, "filament_used"):
+                    self.state.filament_used = float(ps.filament_used or 0.0)
+                if present(ps, "total_duration"):
+                    self.state.total_duration = float(ps.total_duration or 0.0)
                 info = ps.info
                 if info and info.current_layer is not None:
                     self.state.layer_num = info.current_layer
@@ -568,44 +817,127 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             th = decoded.toolhead
             if th and th.extruder and th.extruder in self._extruders:
                 self.state.active_extruder = self._extruders.index(th.extruder)
+            if th and present(th, "homed_axes"):
+                self.state.homed_axes = (th.homed_axes or "").lower()
             fan = decoded.fan
             if fan and fan.speed is not None:
                 self.state.fan_speed = fan.speed
+            gm = decoded.gcode_move
+            if gm and gm.speed_factor is not None:
+                self.state.speed_factor = float(gm.speed_factor)
+            for name in self._optional_objects:
+                obj = status.get(name)
+                if not isinstance(obj, dict):
+                    continue
+                if name.startswith(_SENSOR_PREFIXES):
+                    key = name.split(" ", 1)[1]           # partial diffs: merge each key, then derive the reading
+                    raw = self._sensor_raw.setdefault(key, {"enabled": True, "filament_detected": None})
+                    for k in ("enabled", "filament_detected"):
+                        if isinstance(obj.get(k), bool):
+                            raw[k] = obj[k]
+                    self.state.sensors[key] = raw["filament_detected"] if raw["enabled"] else None
+                else:
+                    ch, _ = decode_payload(Heater, obj, printer=who, warnings=self._payload_warnings, field=name, prefix=f"{name}.")
+                    if ch and present(ch, "temperature"):
+                        self.state.chamber_temp = ch.temperature
+                    if ch and present(ch, "target"):
+                        self.state.chamber_target = ch.target
             _apply_exclude_object(self.state, status.get("exclude_object"))
             trays_changed = self._apply_extra(status)
             cur = self.state.print_state
             trays_now = list(getattr(self.state, "trays", []))
+            filename = self.state.filename
         if trays_changed:
             self._fire_trays_change(trays_now)
+        if filename != self._cover_for:
+            self._lookup_cover(filename)
         self._fire_state_change()
-        if cur == "complete" and self._prev_print_state != "complete":
+        prev, self._prev_print_state = self._prev_print_state, cur
+        if prev is not None and cur == "complete" and prev != "complete":
             self._fire_print_complete()
-        self._prev_print_state = cur
+        if cur == "complete" and prev != "complete" and self._extra_objects():
+            self._ws_send("printer.objects.query", {"objects": self._extra_objects()})   # re-read the tool data at the end (BIZ-436)
+
+    def _lookup_cover(self, filename: str | None) -> None:
+        """`cover_url`: the largest thumbnail Moonraker extracted from the printing file's metadata. Off the WebSocket thread;
+        only for an open printer (a keyed Moonraker would refuse the browser's image request)."""
+        self._cover_for = filename
+        with self._lock:
+            self.state.cover_url = None
+        if not filename or self._api_key:
+            return
+
+        def look() -> None:
+            try:
+                r = httpx.get(f"{self._http_base}/server/files/metadata", params={"filename": filename}, timeout=10)
+                r.raise_for_status()
+                thumbs = (r.json().get("result") or {}).get("thumbnails") or []
+                best = max((t for t in thumbs if isinstance(t, dict) and t.get("relative_path")),
+                           key=lambda t: int(t.get("width") or 0), default=None)
+            except Exception:
+                logger.debug("%s %s: no thumbnail for %s", self.label, self._ip, filename, exc_info=True)
+                return
+            if best is None or self._cover_for != filename:
+                return
+            folder = filename.rsplit("/", 1)[0] + "/" if "/" in filename else ""
+            url = f"{self._http_base}{self._gcodes_url_path(folder + str(best['relative_path']))}"
+            with self._lock:
+                self.state.cover_url = url
+            self._fire_state_change()
+
+        threading.Thread(target=look, name=f"{self.label.lower()}-cover-{self._ip}", daemon=True).start()
+
+    def _snapshot(self) -> MoonrakerState:
+        """A copy of the state for a callback on another thread: its lists and dicts are not shared with the live state."""
+        with self._lock:
+            snap = copy.copy(self.state)
+            for f in fields(snap):
+                value = getattr(snap, f.name)
+                if isinstance(value, (list, dict)):
+                    setattr(snap, f.name, copy.copy(value))
+        return snap
+
+    def _dispatch(self, callback: Callable | None, arg: object) -> None:
+        loop = self._loop
+        if callback is None or loop is None or loop.is_closed():
+            return
+        try:
+            fut = asyncio.run_coroutine_threadsafe(callback(arg), loop)
+        except RuntimeError:                       # the loop shut down between the check and the call
+            logger.debug("%s %s: event loop gone, dropped a callback", self.label, self._ip)
+            return
+        fut.add_done_callback(_log_callback_failure)
+
+    def _published_view(self) -> str:
+        """What a state-change event tells core: the serialised state, the link, idleness, capabilities and alarms."""
+        state = self.serialize_state(0)
+        return json.dumps([state, self.connected, self.is_idle, asdict(self.get_capabilities()),
+                           [asdict(a) for a in self.get_alarms()]], sort_keys=True, default=str)
 
     def _fire_state_change(self) -> None:
-        if self._on_state_change and self._loop:
-            try:
-                asyncio.run_coroutine_threadsafe(self._on_state_change(self.state), self._loop)
-            except Exception:
-                pass
+        """Publish a state change, only when something core sees changed (BIZ-435): a temperature tick that rounds the same,
+        or a status frame of fields nobody reads, is not an event."""
+        if not (self._on_state_change and self._loop):
+            return
+        try:
+            view = self._published_view()
+        except Exception:
+            logger.debug("%s %s: state view failed", self.label, self._ip, exc_info=True)
+            view = None
+        if view is not None and view == self._last_published:
+            return
+        self._last_published = view
+        self._dispatch(self._on_state_change, self._snapshot())
 
     def _fire_trays_change(self, trays: list) -> None:
-        if self._on_filament_change and self._loop:
-            try:
-                asyncio.run_coroutine_threadsafe(self._on_filament_change(trays), self._loop)
-            except Exception:
-                pass
+        self._dispatch(self._on_filament_change, list(trays))
 
     def get_loaded_filaments(self) -> list:
         with self._lock:
             return list(getattr(self.state, "trays", []))
 
     def _fire_print_complete(self) -> None:
-        if self._on_print_complete and self._loop:
-            try:
-                asyncio.run_coroutine_threadsafe(self._on_print_complete(self.state), self._loop)
-            except Exception:
-                pass
+        self._dispatch(self._on_print_complete, self._snapshot())
 
     def request_status_update(self) -> None:
         self._ws_send("printer.objects.query", {"objects": self._subscribe_objects()})
@@ -647,6 +979,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     def delete_file(self, file_id: str) -> bool:
         try:
+            self._validate_file_id(file_id)               # nothing is sent for a refused id
             r = httpx.delete(f"{self._http_base}{self._gcodes_url_path(file_id)}", headers=self._headers(), timeout=30)
             r.raise_for_status()
             return True
@@ -656,6 +989,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     def download_file(self, file_id: str, max_bytes: int | None = None) -> bytes | None:
         try:
+            self._validate_file_id(file_id)               # nothing is sent for a refused id
             chunks: list[bytes] = []
             total = 0
             with httpx.stream("GET", f"{self._http_base}{self._gcodes_url_path(file_id)}",
@@ -722,6 +1056,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         return True
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
+        with self._lock:
+            self._usage_file, self._usage_seen = file_name, False
         return self._post("/printer/print/start", params={"filename": file_name})
 
     def stop_print(self) -> bool:
@@ -738,6 +1074,113 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     def set_bed_temp(self, celsius: int) -> bool:
         return self.send_gcode(f"M140 S{int(celsius)}")
+
+    # ---- console (BIZ-438) ----
+    def _tool_macros(self) -> set[int]:
+        """Tool numbers with a `T<n>` G-code macro in Klipper's config (how a multi-tool Klipper printer selects a tool)."""
+        cfg = self._topology_observed.get("configfile")
+        settings = cfg.get("settings") if isinstance(cfg, dict) else None
+        if not isinstance(settings, dict):
+            return set()
+        out: set[int] = set()
+        for name in settings:
+            if isinstance(name, str) and name.lower().startswith("gcode_macro t") and name[13:].isdigit():
+                out.add(int(name[13:]))
+        return out
+
+    def select_tool(self, tool: int) -> bool:
+        tool = int(tool)
+        if tool not in self._tool_macros() or not 0 <= tool < len(self._extruders):
+            return False
+        return self.send_gcode(f"T{tool}")
+
+    def set_nozzle_temp(self, celsius: int, tool: int | None = None) -> bool:
+        c = int(celsius)
+        if tool is None and len(self._extruders) == 1:
+            return self.send_gcode(f"M104 S{c}")
+        if tool is not None and not 0 <= int(tool) < len(self._extruders):
+            return False
+        # M104 heats only the active tool: name each heater (every tool of a multi-tool printer unless one is given).
+        heaters = self._extruders if tool is None else (self._extruders[int(tool)],)
+        return self.send_gcode("\n".join(f"SET_HEATER_TEMPERATURE HEATER={h} TARGET={c}" for h in heaters))
+
+    def jog(self, axis: str, distance_mm: float) -> bool:
+        """One script (a relative move inside G91/G90). Klipper aborts a script at an error, so the G90 is resent then."""
+        axis = axis.upper()
+        if axis not in ("X", "Y", "Z"):
+            return False
+        if self.send_gcode(f"G91\nG1 {axis}{float(distance_mm):g}\nG90"):
+            return True
+        self.send_gcode("G90")              # never leave the printer in relative mode
+        return False
+
+    def jog_z(self, distance_mm: float, force: bool = False) -> bool:
+        """`force` moves an unhomed Z: Klipper refuses a move on an unhomed axis (and has no Marlin M211), so the current position
+        is declared Z=0 first (`SET_KINEMATIC_POSITION`). Klipper's position_min still refuses a move below that."""
+        with self._lock:
+            homed = "z" in self.state.homed_axes
+        if not force or homed:
+            return self.jog("Z", distance_mm)
+        if self.send_gcode(f"SET_KINEMATIC_POSITION Z=0\nG91\nG1 Z{float(distance_mm):g}\nG90"):
+            return True
+        self.send_gcode("G90")
+        return False
+
+    # ---- camera (BIZ-439) ----
+    def _camera_headers(self, url: str) -> dict:
+        """The API key goes with a camera request only to Moonraker itself (its port), never to a separate stream server."""
+        a, b = urlsplit(url), urlsplit(self._http_base)
+        same = (a.scheme, a.hostname, a.port, a.username) == (b.scheme, b.hostname, b.port, None)   # userinfo tricks don't pass
+        return self._headers() if same else {}
+
+    async def camera_stream(self) -> AsyncGenerator[bytes, None]:
+        url = self.camera_mjpeg_url
+        if not url:
+            from ....services.abstract_printer_client import CameraUnavailable
+            raise CameraUnavailable("No camera URL configured")
+        from ....services.camera_proxy import stream_mjpeg
+        async for chunk in stream_mjpeg(url, headers=self._camera_headers(url)):
+            yield chunk
+
+    async def camera_snapshot(self) -> bytes | None:
+        """The advertised snapshot URL when the printer has one (one JPEG, cheaper than a frame off the stream)."""
+        from ....services.camera_proxy import fetch_jpeg, grab_jpeg_frame
+        snap = self._snapshot_url
+        if snap:
+            try:
+                return await fetch_jpeg(snap, headers=self._camera_headers(snap))
+            except Exception:
+                logger.debug("%s %s: snapshot URL failed, grabbing a stream frame", self.label, self._ip, exc_info=True)
+        url = self.camera_mjpeg_url
+        if not url:
+            return None
+        return await grab_jpeg_frame(url, headers=self._camera_headers(url))
+
+    # ---- measured usage (BIZ-436) ----
+    def print_usage(self) -> PrintUsage | None:
+        """Klipper's `print_stats.filament_used` (mm, every extruder together) and `total_duration` of the print this client started.
+        None unless Klipper has reported that file printing (its counters were reset for it) and still names it: a reading left
+        from an earlier print, or one taken before the start reached Klipper, or after a restart, is never someone else's usage."""
+        with self._lock:
+            mine = self._usage_seen and self._usage_file is not None and self.state.filename == self._usage_file
+            mm, seconds = self.state.filament_used, self.state.total_duration
+        if not mine or mm <= 0:
+            return None
+        return PrintUsage(filament_mm=float(mm), duration_s=float(seconds))
+
+    # ---- storage (BIZ-439) ----
+    def storage_info(self) -> dict | None:
+        """The gcodes root's disk usage (bytes): {"total", "used", "free"}. None when Moonraker doesn't report it."""
+        try:
+            r = httpx.get(f"{self._http_base}/server/files/directory", params={"path": "gcodes"}, headers=self._headers(), timeout=15)
+            r.raise_for_status()
+            usage = (r.json().get("result") or {}).get("disk_usage")
+        except Exception:
+            logger.debug("%s %s: disk usage unavailable", self.label, self._ip, exc_info=True)
+            return None
+        if not isinstance(usage, dict) or not all(isinstance(usage.get(k), (int, float)) for k in ("total", "used", "free")):
+            return None
+        return {k: int(usage[k]) for k in ("total", "used", "free")}
 
     def set_fan_speeds(self, model_pct: int, aux_pct: int, box_pct: int) -> bool:
         with self._lock:

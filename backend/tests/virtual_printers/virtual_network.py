@@ -67,7 +67,10 @@ class VirtualNetwork:
             "MainboardID": board, "ProtocolVersion": "V3.0.0", "FirmwareVersion": "V1.1.25"}}).encode()
         self.host(ip).udp[3000] = lambda payload: reply if payload == b"M99999" else None
 
-    def add_moonraker(self, ip: str, *, hostname: str | None = "snapmaker-u1", needs_key: bool = False) -> None:
+    def add_moonraker(self, ip: str, *, hostname: str | None = "snapmaker-u1", needs_key: bool = False,
+                      product: str | None = "Snapmaker U1") -> None:
+        """A Moonraker on :7125. `product` is the OS's product info (`machine.system_info`), how a U1 is told apart (BIZ-437);
+        None = a generic Klipper box."""
         h = self.host(ip)
         h.tcp.add(7125)
         if needs_key:
@@ -75,6 +78,9 @@ class VirtualNetwork:
             return
         h.http[(7125, "/server/info")] = (200, {"result": {"klippy_state": "ready", "moonraker_version": "v0.9.3"}})
         h.http[(7125, "/printer/info")] = (200, {"result": {"hostname": hostname, "software_version": "v0.12"}})
+        h.http[(7125, "/machine/system_info")] = (200, {"result": {"system_info": (
+            {"product_info": {"machine_type": product}} if product else {"distribution": {"name": "Debian"}})}})
+        h.http[(7125, "/printer/objects/list")] = (200, {"result": {"objects": ["print_stats", "webhooks"]}})
 
     def add_bystander(self, ip: str) -> None:
         """A non-printer: a web server and an SSH port, which must not be mistaken for a printer."""

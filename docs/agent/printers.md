@@ -61,7 +61,7 @@ existing printers are not dormant after upgrade; `moonraker` too); `mock` is ena
 `app/plugins/_protocols/moonraker/` is the shared transport: `client.MoonrakerClientBase` (WebSocket JSON-RPC subscribe + reconnect, HTTP control via
 `httpx`, file browser/upload/download/delete, completion + klippy-state reconciliation, camera discovery via `server.webcams.list`,
 normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A plugin subclasses it for what is its own:
-`app/plugins/snapmaker/client.py` (four tools, `print_task_config` trays, fixed camera URL, tool-mapping — behaviour unchanged) and
+`app/plugins/snapmaker/client.py` (four tools, `print_task_config` trays, camera fallback URL, tool-mapping, no fan control) and
 `app/plugins/moonraker/` — the **generic Klipper provider**: it is manufacturer-neutral; branded integrations each own a separate plugin. `printer_type` key `moonraker`.
 
 * **Models:** only `moonraker/generic/custom_klipper` (`PrinterModel(custom=True)`). Bambu, Elegoo Centauri Carbon and Snapmaker U1 use their own plugins. Voron/Sovol are no longer advertised by this plugin; historical registry records and bindings are retained without rebinding.
@@ -93,6 +93,28 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
   (`snapmaker_extended` and `moonraker`); the user selects one plugin binding for the physical printer. A printer is never rebound to another provider: `plugin_id`
   is immutable, `PATCH` can only move to another model the *same* plugin declares, and the same hardware offered by two plugins is two
   registry identities (`tests/api/test_moonraker_plugin_api.py`).
+* **Transport (BIZ-435/437, shared by every Moonraker plugin):** `connect` is idempotent and starts a WS thread plus a `-wd` watchdog
+  (`check_staleness`: no frame for `STALE_TIMEOUT` = 2.5 × `PING_INTERVAL` closes the socket); reconnects back off with
+  `_protocols/backoff.reconnect_delay` (1 s → 60 s, ±25 % jitter, shared with Elegoo; resets after a session that received frames);
+  `disconnect` joins both threads. `notify_klippy_ready` re-subscribes. A Klipper shutdown/disconnect or a WS drop **during a print** latches
+  `print_state=error` + message (`failure_latched`) until a new print starts — no new event: core's polling reconcile sees an idle FAILED
+  printer and fails the job. Duplicate state publications are deduped on the serialized view. `connection_problem()` names a rejected API key
+  (401/403 handshake) or a not-ready Klipper; `printer_setup.failure_hint` shows it. Identity from `printer.info`/`machine.system_info`
+  (`hostname`, `firmware`, `serial`, `model`, shown on the normalized state).
+* **Telemetry/console (BIZ-438/439):** `gcode_move.speed_factor`, `toolhead.homed_axes`, one chamber `temperature_sensor`/`heater_generic`
+  (`temperatures.chamber`), `filament_switch_sensor`/`filament_motion_sensor` objects found via `printer.objects.list` →
+  a `FILAMENT_RUNOUT` warning while printing. Multi-extruder: `set_nozzle_temp(c, tool)` = `SET_HEATER_TEMPERATURE` per heater;
+  `select_tool(n)` sends `T<n>` (capability `tool_select`: >1 extruder **and** `gcode_macro t<n>` seen; `POST /printers/{id}/tool`,
+  refused while printing). `jog` sends `G91/G1/G90` as one script; `jog_z(force)` on an unhomed Z sets `SET_KINEMATIC_POSITION Z=0` first.
+  Camera: webcam `snapshot_url` from `server.webcams.list` (absolute or relative), key header only to the printer's own host; job cover =
+  largest thumbnail from `/server/files/metadata` (`cover_url`; skipped when an API key is set — the browser can't send it). Alarm
+  `help_url`s point at the Klipper status reference.
+* **Measured usage (BIZ-436):** `print_usage()` = `print_stats.filament_used` (mm) + `total_duration` (s), only for the file this client
+  started and only once Klipper has reported it printing (so a stale reading from the previous print, or a print running before a restart, is None). Core reads it as a print ends
+  (`completion_events.measured_usage`, connected client only, 0 < mm < 1e9) into `measured_usage` on `job.complete` (queue source) and
+  `job.attempt_ended` (failed/cancelled); inventory uses it only when the plugin sent no UsageReport for that attempt, splitting length across
+  slots by the slice estimate and converting with the spool's density/diameter (no density: a completed print keeps the estimate, a failed one
+  records `source=none` with a note).
 * **Jobs:** raw `.gcode` only (`raw_gcode_supported`, no sliced archive); G-code machine eligibility (BIZ-263) and the normal queue/slicing
   resolution apply before dispatch. Completion = `print_stats.state` → `complete` (fires once); `cancelled`/`error` → FAILED.
 * **Setup:** Moonraker listens on 7125; if `[authorization]` requires an API key, paste it in the form (stored as the password field
@@ -281,7 +303,9 @@ loop + `check_staleness` closes the WS to force reconnect on silence. RPC ids vi
 vocab is IDLE/RUNNING/PAUSE/FINISH/FAILED only). **Filaments**: 4 **manual** slots (slot 0-3 ↔
 extruder0-3); `get_loaded_filaments` is unused — slots are user-set in the DB `loaded_filaments`, no
 `_on_filament_change` auto-sync. **Camera**: snapshot `http://<ip>/webcam/snapshot.jpg`; `camera_mjpeg_url` =
-`/webcam/stream` (best-effort). Per-tool temps in `state.temperatures["extruders"]`.
+the webcam Moonraker advertises, else `/webcam/stream.mjpg`. Fan control off (`set_fan_speeds` → False) until the U1 fan is verified (BIZ-434).
+Discovery (BIZ-437) offers a host to this plugin only when it is open (no API key) and fingerprints as a U1 (`machine.system_info`
+`product_info`, else `print_task_config` in `printer.objects.list`); every Moonraker host is also offered to the generic plugin. Per-tool temps in `state.temperatures["extruders"]`.
 **Single-filament tool pick** (Project 2 — delivered): user selects a tool (T0–T3) per printer in
 `NewJobScreen`; persisted as `job_printer_configs.tool_index`; queue routes via `_slot_for_config` and
 applies the routing via the slicing provider's `apply_tool_mapping` → `plugins/_protocols/three_mf/remap.remap_3mf` (see Slicing pipeline above).

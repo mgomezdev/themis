@@ -27,6 +27,7 @@ from .printers import (  # noqa: I001
     JogZBody,
     LightBody,
     NozzleTempBody,
+    ToolBody,
     _get_or_404,
     router,
 )
@@ -331,7 +332,26 @@ async def set_nozzle_temp(printer_id: PrinterId, body: NozzleTempBody, session: 
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "nozzle_temp", "a nozzle setpoint")
     _require_not_printing(client)      # M104 mid-print would cool the nozzle and ruin the print
-    return _ok_or_502(await asyncio.to_thread(client.set_nozzle_temp, body.celsius))
+    if body.tool is None:
+        return _ok_or_502(await asyncio.to_thread(client.set_nozzle_temp, body.celsius))
+    _require_capability(client, "multi_nozzle", "a per-tool nozzle setpoint")
+    return _ok_or_502(await asyncio.to_thread(client.set_nozzle_temp, body.celsius, body.tool))
+
+
+@router.post(
+    "/{printer_id}/tool",
+    summary="Select the active tool",
+    response_model=OkOut,
+    responses=_CONSOLE_RESPONSES,
+    dependencies=[Depends(require_scope("printers:control"))],
+)
+async def select_tool(printer_id: PrinterId, body: ToolBody, session: AsyncSession = Depends(get_session)) -> dict:
+    """Make a tool of a multi-tool printer the active one (needs the `tool_select` capability). Refused while printing."""
+    await _get_or_404(printer_id, session)
+    client = _printers._get_connected_client(printer_id)
+    _require_capability(client, "tool_select", "tool selection")
+    _require_not_printing(client)
+    return _ok_or_502(await asyncio.to_thread(client.select_tool, body.tool))
 
 
 @router.post(
