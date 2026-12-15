@@ -2499,10 +2499,9 @@ export interface paths {
         head?: never;
         /**
          * Save (or stop saving) a job's slice to the library
-         * @description Flag any unfinished job to keep its production slice as a cached library version (BIZ-192), optionally under
-         *     `name`. If the job is already sliced, its slice is saved right away; otherwise it is saved when slicing finishes.
-         *     Re-sending `save_slice: true` after a failed save retries it. Turning the flag off cancels a pending save but never
-         *     deletes a version already saved.
+         * @description Every production slice is saved to the job history store (BIZ-441); this names the version (`name`) and retries a
+         *     save that failed (or never ran) when the job is already sliced. `save_slice: false` is accepted for older clients but
+         *     saves are no longer optional; it never deletes a version already saved.
          */
         patch: operations["set_job_save_slice_api_v1_jobs__job_id__save_slice_patch"];
         trace?: never;
@@ -6769,11 +6768,6 @@ export interface components {
              */
             eligible_any_printer: boolean;
             /**
-             * Save Slice
-             * @default false
-             */
-            save_slice: boolean;
-            /**
              * Allow Cached
              * @default true
              */
@@ -7234,11 +7228,6 @@ export interface components {
             } | null;
             /** Not Before */
             not_before?: string | null;
-            /**
-             * Save Slice
-             * @default false
-             */
-            save_slice: boolean;
             /** Save Slice Name */
             save_slice_name?: string | null;
             /**
@@ -17939,6 +17928,13 @@ export interface operations {
             };
             /** @description Job not found, or no snapshot was saved for it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The saved snapshot no longer matches the hash recorded when it was saved */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

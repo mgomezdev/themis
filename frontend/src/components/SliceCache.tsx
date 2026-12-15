@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { setJobSaveSlice, type ApiJob, type SliceCacheInfo } from '../api/queue';
 
 // Slicing cache (BIZ-194): the per-job pieces of UI — status markers, the "save sliced gcode" control, and the

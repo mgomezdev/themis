@@ -109,6 +109,17 @@ async def test_rescanning_or_wiping_the_library_never_touches_history_files(sess
     assert get_library_store().open(row.relative_path).read() == b"G28\n"
 
 
+async def test_a_scan_leaves_a_history_row_alone_even_when_its_file_is_gone(session_factory, tmp_path, library):
+    """The scan reconciles the library only: a lost history file is the integrity check's to report, never a scan's
+    to delete or flag missing (BIZ-441)."""
+    hid = await _history_row(session_factory)
+    (tmp_path / "job-history" / "slices" / "1" / "saved.gcode").unlink()
+    async with session_factory() as s:
+        summary = await LibraryScanner(s, library, tmp_path / "filecache", library_store=get_library_store()).scan()
+        row = await s.get(UploadedFile, hid)
+        assert row is not None and row.missing is False and summary == {"added": 0, "moved": 0, "removed": 0, "missing": 0}
+
+
 async def test_a_history_file_cannot_be_renamed_or_moved_and_is_not_listed(client, session_factory, library):
     hid = await _history_row(session_factory)
     r = await client.patch(f"/api/v1/files/{hid}", json={"folder": "/Prints"})

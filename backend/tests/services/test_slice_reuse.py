@@ -374,3 +374,52 @@ async def test_a_hand_picked_version_blocks_on_a_printer_whose_profile_changed(s
     job = await _job(session_factory, job_id)
     assert job.status == "blocked" and "no longer a" in job.block_reason
     mgr.get_client.return_value.start_print.assert_not_called()
+
+
+async def _move_version_to_history(factory, tmp_path: Path, version_id: int) -> Path:
+    """Re-home a version's file in the job history store, with its true sha256 recorded (BIZ-441)."""
+    import hashlib
+    key = "job-history:/slices/1/Benchy cached.gcode"
+    disk = tmp_path / "job-history" / "slices" / "1" / "Benchy cached.gcode"
+    disk.parent.mkdir(parents=True, exist_ok=True)
+    disk.write_bytes(CACHED)
+    async with factory() as s:
+        f = await s.get(UploadedFile, (await s.get(SlicedVersion, version_id)).file_id)
+        f.relative_path, f.folder = key, "/job-history:/slices/1"
+        f.content_hash = hashlib.sha256(CACHED).hexdigest()
+        f.size_bytes, f.mtime = disk.stat().st_size, disk.stat().st_mtime
+        await s.commit()
+        return disk
+
+
+@pytest.mark.asyncio
+async def test_a_history_slice_is_reused_when_its_bytes_match(session_factory, tmp_path, env):
+    version_id = await _add_version(session_factory, env)
+    await _move_version_to_history(session_factory, tmp_path, version_id)
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed_allowing(session_factory)
+
+    await _run_to_printing(qe, session_factory, job_id)
+
+    qe._slicer.slice.assert_not_called()
+    assert (await _job(session_factory, job_id)).sliced_version_id == version_id
+
+
+@pytest.mark.asyncio
+async def test_a_tampered_history_slice_is_refused_flagged_and_resliced(session_factory, tmp_path, env):
+    import os
+    version_id = await _add_version(session_factory, env)
+    disk = await _move_version_to_history(session_factory, tmp_path, version_id)
+    st = disk.stat()
+    disk.write_bytes(CACHED.replace(b"G28", b"G29"))          # same size, mtime put back: only the hash can tell
+    os.utime(disk, (st.st_atime, st.st_mtime))
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed_allowing(session_factory)
+
+    await _run_to_printing(qe, session_factory, job_id)
+
+    qe._slicer.slice.assert_called_once()
+    job = await _job(session_factory, job_id)
+    assert job.slice_cache_info["reason"] == "file_damaged" and job.sliced_version_id is None
+    async with session_factory() as s:
+        assert (await s.get(UploadedFile, (await s.get(SlicedVersion, version_id)).file_id)).damaged is True

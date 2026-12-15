@@ -210,7 +210,7 @@ describe('ProjectBuilderScreen - Review and Queue project', () => {
     await userEvent.click(queueBtn());
     await screen.findByText('2 jobs added to queue');
     expect(api.to('POST', '/api/v1/projects/7/generate')[0]!.body).toEqual({   // eligibility comes from the groups
-      eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true, save_slice: false,
+      eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true,
     });
     expect(api.to('POST', '/api/v1/projects/7/items')).toHaveLength(1);       // the new row was saved once, not again
     expect(api.to('PUT', '/api/v1/projects/7/items/51')).toHaveLength(1);    // ...and updated from then on

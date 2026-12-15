@@ -26,9 +26,9 @@ describe('SliceCacheMarkers', () => {
   it.each([
     [job(), []],
     [job({ save_slice: true }), ['Saving gcode']],
-    [job({ save_slice: true, slice_cache_info: saved('saved') }), ['Gcode saved to library']],
-    [job({ save_slice: true, slice_cache_info: saved('duplicate') }), ['Gcode saved to library']],
-    [job({ save_slice: true, slice_cache_info: saved('failed', 'disk full') }), ['Gcode save failed']],
+    [job({ save_slice: true, slice_cache_info: saved('saved') }), ['Gcode saved to job history']],
+    [job({ save_slice: true, slice_cache_info: saved('duplicate') }), ['Gcode saved to job history']],
+    [job({ save_slice: true, slice_cache_info: saved('failed', 'disk full') }), ['Warning: gcode not saved']],
     [job({ sliced_version_id: asSlicedVersionId(2) }), ['Used cached gcode']],
     [job({ save_slice: true, sliced_version_id: asSlicedVersionId(2) }), ['Used cached gcode']],   // a hit never saves
     [job({ save_slice: true, status: 'cancelled' }), []],                       // ended before it was sliced
@@ -57,43 +57,41 @@ describe('SaveSliceControl', () => {
     expect(screen.queryByTestId('save-slice-control')).toBeNull();
   });
 
-  it('flags a queued job with its name', async () => {
-    const api = stubFetch({ 'PATCH /api/v1/jobs/9/save-slice': job({ save_slice: true, save_slice_name: 'Keep' }) });
-    const onChange = control(job());
+  it('says a queued job will be saved once sliced, with no checkbox and nothing to send', () => {
+    const api = stubFetch({});
+    control(job({ save_slice: true }));
+    expect(screen.getByText(/saved to the job history once it is sliced/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(api.calls).toEqual([]);
+  });
+
+  it('offers to save a sliced job that has no save yet, with its name', async () => {
+    const api = stubFetch({ 'PATCH /api/v1/jobs/9/save-slice': job({ status: 'printing', save_slice_name: 'Keep' }) });
+    const onChange = control(job({ status: 'printing' }));
     await userEvent.type(screen.getByLabelText('Saved gcode name'), ' Keep ');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Save sliced gcode to library' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save gcode now' }));
 
     expect(api.to('PATCH', '/api/v1/jobs/9/save-slice').map(c => c.body)).toEqual([{ save_slice: true, name: 'Keep' }]);
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ save_slice: true }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ save_slice_name: 'Keep' }));
   });
 
-  it('reads "Save now" once the job is sliced', () => {
-    control(job({ status: 'printing' }));
-    expect(screen.getByRole('checkbox', { name: 'Save sliced gcode now' })).toBeTruthy();
-  });
-
-  it('turning it off sends no name', async () => {
-    const api = stubFetch({ 'PATCH /api/v1/jobs/9/save-slice': job() });
-    control(job({ save_slice: true, save_slice_name: 'x' }));
-    await userEvent.click(screen.getByRole('checkbox'));
-    expect(api.to('PATCH', '/api/v1/jobs/9/save-slice').map(c => c.body)).toEqual([{ save_slice: false, name: null }]);
-  });
-
-  it('links to the library once saved, and offers a retry after a failure', async () => {
+  it('says where a saved slice went, and warns and offers a retry after a failure', async () => {
     control(job({ save_slice: true, status: 'printing', slice_cache_info: saved('saved') }));
-    expect(screen.getByRole('link', { name: 'open the library' }).getAttribute('href')).toBe('/files');
+    expect(screen.getByText('Sliced gcode saved to the job history.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
 
     const api = stubFetch({ 'PATCH /api/v1/jobs/8/save-slice': job({ id: asJobId(8) }) });
     control(job({ id: asJobId(8), save_slice: true, status: 'printing', slice_cache_info: saved('failed', 'disk full') }));
-    expect(screen.getByText(/Save failed: disk full/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/not saved \(disk full\).*print still goes ahead/);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry save' }));
     expect(api.to('PATCH', '/api/v1/jobs/8/save-slice').map(c => c.body)).toEqual([{ save_slice: true, name: null }]);
   });
 
   it('shows why the server refused', async () => {
     stubFetch({ 'PATCH /api/v1/jobs/9/save-slice': new Reply(409, { detail: 'Job is complete' }) });
-    const onChange = control(job());
-    await userEvent.click(screen.getByRole('checkbox'));
+    const onChange = control(job({ status: 'printing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save gcode now' }));
     expect(await screen.findByText(/409/)).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
   });

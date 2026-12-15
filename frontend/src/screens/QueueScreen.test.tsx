@@ -157,7 +157,7 @@ describe('QueueScreen', () => {
     expect(screen.getAllByText(/^Plate \d$/).map(e => e.textContent)).toEqual(['Plate 1']);
   });
 
-  it('marks jobs that save their gcode or print a cached, stale version (BIZ-194)', () => {
+  it('marks jobs whose gcode is being saved or that print a cached, stale version (BIZ-194)', () => {
     vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [
       { ...mockJobs[1]!, save_slice: true },
       { ...mockJobs[1]!, id: asJobId(3), plate_number: 3, sliced_version_id: asSlicedVersionId(4),

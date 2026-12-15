@@ -58,10 +58,6 @@ class LibraryStore(LocalDiskArtifactStore):
     def _wrap(info: ArtifactInfo) -> ArtifactInfo:
         return dataclasses.replace(info, key=history_key(info.key))
 
-    def _no_overwrite(self, key: str, overwrite: bool) -> None:
-        if overwrite:
-            raise ArtifactExists(f"job history files are written once: {key!r}")
-
     def local_path(self, key: str) -> Path:
         return self.history.local_path(self._strip(key)) if is_history_key(key) else super().local_path(key)
 
@@ -71,7 +67,7 @@ class LibraryStore(LocalDiskArtifactStore):
             with super().writer(key, overwrite=overwrite, expected_sha256=expected_sha256) as w:
                 yield w
             return
-        self._no_overwrite(key, overwrite)
+        # `overwrite` is never passed on: a history key is written once, so a second write raises `ArtifactExists`.
         with self.history.writer(self._strip(key), expected_sha256=expected_sha256) as w:
             yield w
         assert w.info is not None
@@ -114,7 +110,6 @@ class LibraryStore(LocalDiskArtifactStore):
             raise InvalidArtifactKey(f"cannot move between the library and the job history: {src!r} -> {dst!r}")
         if not is_history_key(src):
             return super().move(src, dst, overwrite=overwrite)
-        self._no_overwrite(dst, overwrite)
         return self._wrap(self.history.move(self._strip(src), self._strip(dst)))
 
 
