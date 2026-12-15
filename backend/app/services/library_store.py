@@ -85,9 +85,11 @@ class LibraryStore(LocalDiskArtifactStore):
         hist = self.history.root.resolve()
         # A library configured around the data dir must still never list the history folder as library files, and a
         # library folder literally named `job-history:` is unaddressable (its keys would route to the history store).
-        return iter([i for i in super().list(prefix)
+        # no zero-argument super() inside the comprehension: before Python 3.12 it is its own scope and super() fails
+        base_list, base_path = super().list, super().local_path
+        return iter([i for i in base_list(prefix)
                      if not is_history_key(i.key)
-                     and hist != (p := super().local_path(i.key).resolve()) and hist not in p.parents])
+                     and hist != (p := base_path(i.key).resolve()) and hist not in p.parents])
 
     @contextlib.contextmanager
     def materialize(self, key: str) -> Iterator[Path]:
