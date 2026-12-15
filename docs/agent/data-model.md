@@ -270,6 +270,8 @@ One row per mark-done: printer, item, done_at, note, and the printer's print hou
 Singleton id=1: scheduled full backups on/off, interval, archives to keep, folder (NULL = `<data>/backups`), include library files, last run time / error. (v097 dropped `include_credentials`: backups never hold credentials.) Read by `services/backup_schedule.py`.
 
 ### sliced_versions  (v033 — slicing cache, BIZ-189)
+> Moving out of the library into the job history store in BIZ-441 (always saved, write-once, hash-checked) — see `backend.md` § Job history storage. The library-file layout below is current until then.
+
 `nozzle_sizes_mm: JSON?` (v082) records the ordered per-tool sizes used to create the artifact. NULL means legacy/unknown, not a guessed model default. Explicit selection and claim reject unknown or mismatched vectors; source models must be resliced. Fleet backup/import preserves `printers.topology_config` while reacquiring current topology after restore.
 A cached slice: library file `file_id` (a `.gcode` / `.gcode.3mf`, UNIQUE, CASCADE) is what model `source_file_id`
 (SET NULL — the version then stands alone) sliced to. Key fields: `source_content_hash, plate_number, machine_preset,
