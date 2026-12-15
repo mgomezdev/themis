@@ -228,3 +228,14 @@ def test_moonraker_mmu_checks_pass_against_the_virtual_printer(monkeypatch):
     ran = _run_all("protocol_verification.test_moonraker_mmu", client=MoonrakerClient("192.0.2.31"))
 
     assert len(ran) == 4
+
+
+def test_moonraker_status_checks_pass_against_the_virtual_u1(monkeypatch):
+    """BIZ-433: every status/camera/tool-data assumption `test_moonraker_status` makes about a real U1 holds on the virtual one."""
+    server = moon_fake.VirtualMoonraker(objects=moon_fake.u1_objects(), api_key="u1-key")
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_status", client=moon_fake.make_client(api_key="u1-key"))
+
+    assert len(ran) == 5
+    assert ("GET", "/webcam/stream.mjpg") in server.requests
