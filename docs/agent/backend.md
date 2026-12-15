@@ -198,6 +198,25 @@ in the `main.py` lifespan; `configure(SessionLocal)` first):
 - **Guard:** `tests/test_no_provider_in_core.py` — core files may not name Spoolman (ratchet allowlist that only
   shrinks) or Local inventory (plugin package only).
 
+### Job history storage (rule; store built in BIZ-441)
+
+Anything Themis, or a plugin, creates **specifically for a job** is job history and is stored in the Themis-owned job history
+store (under the data dir, e.g. `<data>/job-history/`), never in the model library (`library_store`). Source material stays where
+it is: models, uploads and pre-sliced files the user provides live in the library and are linked, not copied.
+
+- **What counts:** sliced gcode (single model or pack), pack 3MFs, closeout failure snapshots, and any future per-job output
+  (timelapse, completion photo, BIZ-419). A new feature that writes a file for a job uses this store.
+- **Linking:** the job's own data/metadata (its row, print record — BIZ-423, `sliced_versions`) carries the links to its source
+  files and its history files. Nothing in the library points at history files.
+- **Integrity:** write once (no overwrite API; a redo, e.g. a second closeout, adds a new file), sha256 recorded at save and
+  checked on read/serve/cache reuse (mismatch ⇒ flagged damaged, never reused). Library scans, moves, deletes or a wiped library
+  never touch the store. Kept until a user deletes it. Included in full backups (BIZ-415).
+- **Plugins:** write per-job outputs through the job history accessor the host provides (via `PluginContext`), not their own
+  `data_dir` and not the library.
+- **Current state (until BIZ-441 lands):** pack 3MFs are still written to the library folder `Job Pack 3MFs`
+  (`pack_staging.py`, `pools.py`), saved slices next to their model (`slice_saver.py`), and closeout snapshots to
+  `<data>/closeout` with overwrite (`plate_closeout.py`). Don't add new per-job outputs to any of these.
+
 ### Plate closeout (`plate_closeout.py`, BIZ-404)
 
 Geometry: at slice/stage time `queue/slicing.py` asks the format provider (`parse_plate_objects`, in `asyncio.to_thread`) for the
