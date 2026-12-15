@@ -498,3 +498,43 @@ async def test_a_pinned_printers_slice_is_saved_as_pinned_with_its_release(sessi
         gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
     assert gcode.slice_inputs["slicer_version_pin"] == "2.2.0"
     assert version.cache_key == slice_cache.cache_key(inputs_from_dict(gcode.slice_inputs))
+
+
+@pytest.mark.asyncio
+async def test_a_slow_save_does_not_hold_up_the_print_and_still_finishes(session_factory, tmp_path, env):
+    import asyncio
+    qe, mgr = _engine(session_factory, tmp_path)
+    qe.SAVE_SEND_BOUND_SECONDS = 0.05
+    job_id = await _seed(session_factory)
+    release, real = asyncio.Event(), __import__("app.services.slice_saver", fromlist=["x"]).save_slice_version
+
+    async def slow(session, **kw):
+        await release.wait()            # e.g. a slow sidecar answering the fingerprint, or saves queued on the lock
+        return await real(session, **kw)
+
+    with patch("app.services.slice_saver.save_slice_version", side_effect=slow):
+        await qe._process_queue()
+
+        async def _printing():
+            async with session_factory() as s:
+                return (await s.get(Job, job_id)).status == "printing"
+        await wait_until(_printing, what="job to start printing while its save is still running")
+        mgr.get_client.return_value.start_print.assert_called_once()
+        assert await _versions(session_factory) == []
+        release.set()
+        await settle_background_tasks()
+    assert len(await _versions(session_factory)) == 1       # the save carried on in the background
+    async with session_factory() as s:
+        assert (await s.get(Job, job_id)).slice_cache_info["save"]["outcome"] == "saved"
+
+
+@pytest.mark.asyncio
+async def test_a_save_that_cannot_even_start_still_warns_on_the_job(session_factory, tmp_path, env):
+    qe, mgr = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory)
+    with patch("app.services.slice_saver.save_slice_version", side_effect=RuntimeError("db gone")):
+        await _run_to_printing(qe, session_factory, job_id)
+    mgr.get_client.return_value.start_print.assert_called_once()
+    async with session_factory() as s:
+        save = (await s.get(Job, job_id)).slice_cache_info["save"]
+    assert save["outcome"] == "failed" and "db gone" in save["error"]

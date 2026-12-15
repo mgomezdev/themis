@@ -115,8 +115,8 @@ def matches(store: ArtifactStore, key: str, expected: str) -> bool:
 
 
 async def check(session: AsyncSession, f: UploadedFile, store: ArtifactStore | None = None) -> bool:
-    """For a job history row: re-hash its file and flag it `damaged` (logged) when it no longer matches. Library rows and
-    rows with no recorded hash pass. The caller commits."""
+    """For a job history row: re-hash its file and flag it `damaged` (logged) when it no longer matches (a history row
+    with no recorded hash cannot be checked, so it fails too). Library rows pass. The caller commits."""
     if not is_history_key(f.relative_path):
         return True
     if f.damaged:
@@ -154,8 +154,10 @@ async def _move_row(session: AsyncSession, library: ArtifactStore, history: Loca
                     folder: str) -> bool:
     if not await asyncio.to_thread(library.exists, row.relative_path):
         return False   # gone from the library: the row (missing) keeps its old key, nothing to move
+    # a row indexed without a hash is hashed now, so the copy is verified and a re-run finds it instead of copying again
+    expected = row.content_hash or await asyncio.to_thread(library.sha256, row.relative_path)
     try:
-        info = await asyncio.to_thread(_copy_in, library, history, row.relative_path, folder, row.content_hash or None)
+        info = await asyncio.to_thread(_copy_in, library, history, row.relative_path, folder, expected)
     except ArtifactIntegrityError:
         logger.warning("job history migration: %s changed since it was indexed; left in the library", row.relative_path)
         return False
@@ -206,7 +208,6 @@ async def migrate_legacy(factory: async_sessionmaker) -> dict[str, int]:
 
 
 async def _migrate_closeouts(session: AsyncSession, history: LocalDiskArtifactStore) -> int:
-    from . import plate_closeout
     legacy_root = config.get_app_data_dir() / "closeout"
     if not legacy_root.is_dir():
         return 0
@@ -218,9 +219,7 @@ async def _migrate_closeouts(session: AsyncSession, history: LocalDiskArtifactSt
             continue
         job = await session.get(Job, int(m.group(1)))
         try:
-            with legacy.open(info.key) as fh:
-                data = fh.read()
-            stored = await asyncio.to_thread(plate_closeout.put_snapshot, int(m.group(1)), data)
+            stored = await asyncio.to_thread(_closeout_in, legacy, info.key, int(m.group(1)))
             if job is not None and job.plate_closeout:
                 job.plate_closeout = {**job.plate_closeout, "snapshot": True, "snapshot_key": stored.key,
                                       "snapshot_sha256": stored.sha256}
@@ -231,6 +230,20 @@ async def _migrate_closeouts(session: AsyncSession, history: LocalDiskArtifactSt
             await session.rollback()
             logger.exception("job history migration: could not move closeout snapshot %s", info.key)
     return moved
+
+
+def _closeout_in(legacy: ArtifactStore, key: str, job_id: int) -> "Stored":
+    """Copy a legacy closeout snapshot in, or find the copy an interrupted earlier run already made (same bytes in the
+    job's closeout folder), so a re-run never appends a second one. Blocking."""
+    from . import plate_closeout
+    with legacy.open(key) as fh:
+        data = fh.read()
+    digest = hashlib.sha256(data).hexdigest()
+    hist = plate_closeout.store()
+    for existing in hist.list(plate_closeout.snapshot_folder(job_id)):
+        if (existing.sha256 or hist.sha256(existing.key)) == digest:
+            return Stored(existing.key, digest, existing.size)
+    return plate_closeout.put_snapshot(job_id, data)
 
 
 def _drop_empty_pack_folder() -> None:

@@ -5128,7 +5128,7 @@
             "description": "File not found"
           },
           "409": {
-            "description": "File (or a cached version being deleted with it) is referenced by an active job or a project item, or the model has cached versions and `versions` wasn't given"
+            "description": "File (or a cached version being deleted with it) is referenced by an active job or a project item, the model has library-side cached versions and `versions` wasn't given, or the file is a job history file"
           },
           "422": {
             "description": "Validation Error",
@@ -5282,7 +5282,7 @@
           "files"
         ],
         "summary": "List a model's cached sliced versions",
-        "description": "The cached slices of this model, newest first, optionally filtered by plate and producing plugin. Versions whose file is\nmissing are left out. Each carries the settings it was sliced with and three flags: `source_changed` (the model\nchanged since), `stale` (`true`/`false`/`null` = unknown \u2014 presets or OrcaSlicer changed since, with\n`stale_reasons`), and `printable_now` (an enabled printer of that make/model can take the file).",
+        "description": "The cached slices of this model, newest first, optionally filtered by plate and producing plugin. Versions whose file is\nmissing or damaged (BIZ-441) are left out. Each carries the settings it was sliced with and three flags: `source_changed` (the model\nchanged since), `stale` (`true`/`false`/`null` = unknown \u2014 presets or OrcaSlicer changed since, with\n`stale_reasons`), and `printable_now` (an enabled printer of that make/model can take the file).",
         "operationId": "list_sliced_versions_api_v1_files__file_id__sliced_versions_get",
         "parameters": [
           {

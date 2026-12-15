@@ -91,6 +91,11 @@ async def _record(session: AsyncSession, job_id: int, outcome: str, **kw: Any) -
         logger.exception("could not record the slice save outcome on job %s", job_id)
 
 
+async def record_failure(session: AsyncSession, job_id: int, error: str) -> None:
+    """Record a save that failed before `save_slice_version` could (e.g. no DB session): the job's warning (BIZ-441)."""
+    await _record(session, job_id, "failed", cache_key=None, error=error)
+
+
 # One save at a time: the duplicate check, the copy and the insert must not interleave between the engine's background
 # save and a save-slice request, or two same-key versions (or a version over another's bytes) could result.
 _save_lock = asyncio.Lock()

@@ -83,9 +83,11 @@ class LibraryStore(LocalDiskArtifactStore):
         if is_history_key(prefix):
             return iter([self._wrap(i) for i in self.history.list(self._strip(prefix))])
         hist = self.history.root.resolve()
-        # A library configured around the data dir must still never list the history folder as library files.
+        # A library configured around the data dir must still never list the history folder as library files, and a
+        # library folder literally named `job-history:` is unaddressable (its keys would route to the history store).
         return iter([i for i in super().list(prefix)
-                     if hist != (p := super().local_path(i.key).resolve()) and hist not in p.parents])
+                     if not is_history_key(i.key)
+                     and hist != (p := super().local_path(i.key).resolve()) and hist not in p.parents])
 
     @contextlib.contextmanager
     def materialize(self, key: str) -> Iterator[Path]:

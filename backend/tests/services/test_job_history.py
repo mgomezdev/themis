@@ -247,3 +247,91 @@ async def test_migration_leaves_a_file_edited_since_it_was_indexed_where_it_is(s
     async with session_factory() as s:
         assert (await s.execute(select(UploadedFile.relative_path))).scalar_one() == "Job Pack 3MFs/4/pack.3mf"
     assert (library / "Job Pack 3MFs" / "4" / "pack.3mf").read_bytes() == b"edited"
+
+
+async def test_a_closeout_migration_interrupted_before_its_commit_does_not_append_twice(session_factory, tmp_path, library):
+    """A crash after the copy but before the commit/delete: the re-run finds the copy (same bytes) instead of adding 2.svg."""
+    from app.services import plate_closeout
+    closeout = tmp_path / "data" / "closeout" / "jobs" / "1" / "closeout.svg"
+    closeout.parent.mkdir(parents=True)
+    closeout.write_bytes(b"<svg/>")
+    plate_closeout.put_snapshot(1, b"<svg/>")                                   # the interrupted run's copy
+    with patch("app.config.get_app_data_dir", return_value=tmp_path / "data"):
+        assert (await job_history.migrate_legacy(session_factory))["closeouts"] == 1
+    assert sorted(p.name for p in (tmp_path / "job-history" / "jobs" / "1" / "closeout").iterdir()) == ["1.svg"]
+    assert not closeout.exists()
+
+
+async def test_a_migration_rerun_reuses_the_copy_of_a_row_indexed_without_a_hash(session_factory, tmp_path, library):
+    (library / "Job Pack 3MFs" / "4").mkdir(parents=True)
+    (library / "Job Pack 3MFs" / "4" / "pack.3mf").write_bytes(b"PK")
+    get_library_store().put(history_key("packs/4/pack.3mf"), io.BytesIO(b"PK"))   # an interrupted run's copy
+    async with session_factory() as s:
+        s.add(UploadedFile(original_filename="pack.3mf", relative_path="Job Pack 3MFs/4/pack.3mf", folder="/Job Pack 3MFs/4",
+                           content_hash=None, plates=[], uploaded_at=_now()))
+        await s.commit()
+    with patch("app.config.get_app_data_dir", return_value=tmp_path / "data"):
+        assert (await job_history.migrate_legacy(session_factory))["packs"] == 1
+    async with session_factory() as s:
+        row = (await s.execute(select(UploadedFile))).scalar_one()
+        assert (row.relative_path, row.content_hash) == ("job-history:/packs/4/pack.3mf", hashlib.sha256(b"PK").hexdigest())
+    assert [p.name for p in (tmp_path / "job-history" / "packs" / "4").iterdir()] == ["pack.3mf"]
+
+
+# ── library operations never reach the history ───────────────────────────────────────────────────────────────────
+
+async def test_a_history_file_cannot_be_deleted_from_the_library(client, session_factory, tmp_path, library):
+    hid = await _history_row(session_factory)
+    r = await client.delete(f"/api/v1/files/{hid}")
+    assert r.status_code == 409
+    async with session_factory() as s:
+        row = await s.get(UploadedFile, hid)
+        assert row is not None and row.missing is False
+    assert (tmp_path / "job-history" / "slices" / "1" / "saved.gcode").read_bytes() == b"G28\n"
+
+
+async def test_deleting_a_model_keeps_its_saved_slices_in_the_job_history(client, session_factory, tmp_path, library):
+    (library / "model.3mf").write_bytes(b"model")
+    hid = await _history_row(session_factory)
+    async with session_factory() as s:
+        model = UploadedFile(original_filename="model.3mf", relative_path="model.3mf", folder="/", content_hash="m",
+                             plates=[], uploaded_at=_now())
+        s.add(model)
+        await s.flush()
+        s.add(SlicedVersion(file_id=hid, source_file_id=model.id, source_content_hash="m", plate_number=1,
+                            machine_preset="M", process_preset="P", filament_presets=[], artifact_kind="gcode",
+                            cache_key="k", created_at=_now()))
+        await s.commit()
+        model_id = model.id
+    for versions in ("", "?versions=delete"):   # no 409 asking about them, and `delete` doesn't reach them either
+        r = await client.delete(f"/api/v1/files/{model_id}{versions}")
+        if r.status_code == 404:
+            break
+        assert r.status_code == 200, r.text
+        assert r.json()["deleted_versions"] == []
+    async with session_factory() as s:
+        assert (await s.get(UploadedFile, hid)) is not None
+        version = (await s.execute(select(SlicedVersion))).scalar_one()
+        assert version.file_id == hid and version.source_file_id is None
+    assert (tmp_path / "job-history" / "slices" / "1" / "saved.gcode").read_bytes() == b"G28\n"
+    assert not (library / "model.3mf").exists()
+
+
+@pytest.mark.parametrize("folder", ["/job-history:/slices/12", "job-history:"])
+async def test_the_reserved_history_prefix_is_never_a_library_folder(client, session_factory, tmp_path, library, folder):
+    r = await client.post("/api/v1/files/upload", files={"file": ("x.gcode", b"G28\n")}, data={"folder": folder})
+    assert r.status_code == 400
+    assert (await client.post("/api/v1/files/folders", json={"path": folder})).status_code == 400
+    assert not (tmp_path / "job-history" / "slices").exists()
+    async with session_factory() as s:
+        assert (await s.execute(select(UploadedFile))).scalars().all() == []
+
+
+async def test_a_library_folder_named_like_the_prefix_is_not_scanned_into_rows(session_factory, tmp_path, library):
+    (library / "job-history:").mkdir()
+    (library / "job-history:" / "x.gcode").write_bytes(b"G28\n")
+    for _ in range(2):
+        async with session_factory() as s:
+            await LibraryScanner(s, library, tmp_path / "filecache", library_store=get_library_store()).scan()
+    async with session_factory() as s:
+        assert (await s.execute(select(UploadedFile))).scalars().all() == []

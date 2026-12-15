@@ -298,7 +298,7 @@ Raw `.gcode` thumbnails come from the embedded `; thumbnail begin WxH` PNG (larg
 thumbnail (file dict only).
 
 Job columns (v033): `save_slice: bool`, `save_slice_name?` (save this job's production slice as a version — since BIZ-441
-always on for model jobs; `services/slice_saver.py` writes the artifact to the job history store
+every fresh model-job slice is saved whatever the flag; `services/slice_saver.py` writes the artifact to the job history store
 (`job-history:/slices/<source_id>/…`) + a `sliced_versions` row; a
 same-key version for that model is never duplicated; failures are logged/recorded, never fail the job),
 `allow_cached_slice: bool` (print a matching version instead of slicing when claimed — `queue_engine._use_cached_slice`

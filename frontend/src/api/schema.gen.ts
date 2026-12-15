@@ -1843,7 +1843,7 @@ export interface paths {
         /**
          * List a model's cached sliced versions
          * @description The cached slices of this model, newest first, optionally filtered by plate and producing plugin. Versions whose file is
-         *     missing are left out. Each carries the settings it was sliced with and three flags: `source_changed` (the model
+         *     missing or damaged (BIZ-441) are left out. Each carries the settings it was sliced with and three flags: `source_changed` (the model
          *     changed since), `stale` (`true`/`false`/`null` = unknown — presets or OrcaSlicer changed since, with
          *     `stale_reasons`), and `printable_now` (an enabled printer of that make/model can take the file).
          */
@@ -16337,7 +16337,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description File (or a cached version being deleted with it) is referenced by an active job or a project item, or the model has cached versions and `versions` wasn't given */
+            /** @description File (or a cached version being deleted with it) is referenced by an active job or a project item, the model has library-side cached versions and `versions` wasn't given, or the file is a job history file */
             409: {
                 headers: {
                     [name: string]: unknown;
