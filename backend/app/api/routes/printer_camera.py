@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...services import camera_hub
+from ...services.abstract_printer_client import CameraUnavailable
 
 from . import printers as _printers
 from .printers import (  # noqa: I001
@@ -25,10 +26,12 @@ from typing import Any
 
 
 async def _activate_camera(client: Any) -> None:
-    """Enable the camera stream; runs the blocking call off the event loop."""
-    if hasattr(client, "start_video_stream"):
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, client.start_video_stream)
+    """Ask the printer to serve its feed (a no-op for most plugins); runs the blocking call off the event loop. A camera the
+    plugin knows is unreachable is a 503 with its reason."""
+    try:
+        await asyncio.get_running_loop().run_in_executor(None, client.start_video_stream)
+    except CameraUnavailable as exc:
+        raise HTTPException(503, str(exc) or "The camera is unavailable")
 
 
 @router.get(
@@ -65,12 +68,15 @@ async def stream_camera(
         await _activate_camera(client)                 # before the response starts, so a failure is a real 5xx
 
     async def upstream() -> AsyncIterator[bytes]:
-        async for chunk in client.camera_stream():       # the client (its plugin) produces the feed; core fans it out
-            yield chunk
+        try:
+            async for chunk in client.camera_stream():   # the client (its plugin) produces the feed; core fans it out
+                yield chunk
+        finally:                                         # the shared stream ended (last viewer gone, or upstream lost)
+            asyncio.get_running_loop().run_in_executor(None, client.stop_video_stream)
 
     # One upstream connection / transcoder per printer however many viewers (camera wall, several browsers);
-    # Elegoo drops the MJPEG stream after 60 s of silence, so the hub pings it every 45 s.
-    ping = getattr(client, "ping_video_stream", None)
+    # a printer that drops its stream after a silence (Elegoo: 60 s) declares video_stream_keepalive, and the hub pings it every 45 s.
+    ping = client.ping_video_stream if client.video_stream_keepalive else None
     if camera_hub.hub.is_full_for(printer_id):
         raise HTTPException(429, "Too many camera streams open")
 

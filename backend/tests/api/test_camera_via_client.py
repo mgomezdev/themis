@@ -15,6 +15,8 @@ class _Caps:
 
 
 class FakeCamClient:
+    video_stream_keepalive = False
+
     def __init__(self, *, connected=True, camera=True, mjpeg=None, rtsp=None, reason=None,
                  snapshot=JPEG_S, snapshot_exc=None, configured=None):
         self.connected = connected
@@ -32,6 +34,12 @@ class FakeCamClient:
 
     def start_video_stream(self):
         self.calls.append("start_video_stream")
+
+    def ping_video_stream(self):
+        self.calls.append("ping_video_stream")
+
+    def stop_video_stream(self):
+        self.calls.append("stop_video_stream")
 
     def camera_unavailable_reason(self):
         self.calls.append("reason")

@@ -76,7 +76,11 @@ async def _direct_start(session: AsyncSession, client: AbstractPrinterClient, pr
                 if not await print_start.reserve_plate(session, manager, printer_id, queued=False):
                     raise HTTPException(409, plate_error)
                 options = StartPrintOptions(gcode_path=os.path.basename(file_id))
-                if not await print_start.send(client, file_id, options):
+                try:
+                    started = await print_start.send(client, file_id, options)
+                except ValueError as e:          # the plugin refused the file id itself (traversal, absolute path…)
+                    raise HTTPException(422, str(e))
+                if not started:                  # a plugin that knows why raises CommandRejected: 502 with its reason
                     raise HTTPException(502, failure)
                 power_budget.started(printer_id)
         finally:

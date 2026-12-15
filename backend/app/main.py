@@ -314,6 +314,15 @@ async def _cap_plugin_upload(request: Request, call_next: Callable[[Request], Aw
 async def _capability_unavailable(_: Request, exc: CapabilityUnavailable) -> JSONResponse:
     """A feature needs a plugin kind/capability that is not available: 409 with a machine-readable body."""
     return JSONResponse(status_code=409, content={"error": "capability_unavailable", "capability": exc.capability_id, "feature": exc.feature})
+
+
+from .services.abstract_printer_client import CommandRejected  # noqa: E402
+
+
+@app.exception_handler(CommandRejected)
+async def _command_rejected(_: Request, exc: CommandRejected) -> JSONResponse:
+    """A printer refused a command (or never answered it): 502 with the printer's reason, like `_ok_or_502` with a known cause."""
+    return JSONResponse(status_code=502, content={"detail": str(exc) or "Printer rejected the command"})
 app.include_router(tags_router)
 app.include_router(timeblocks_router)
 app.include_router(schedules_router)

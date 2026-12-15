@@ -568,3 +568,81 @@ def test_relative_jog_always_restores_absolute_mode_and_stops_if_it_cannot_enter
     c.send_gcode = lambda g: sent.append(g) or (g != "G91")       # type: ignore[method-assign]
     assert c.jog("X", 1) is False
     assert sent == ["G91"]                                        # no move was attempted
+
+
+# ── Refused commands (BIZ-427) ───────────────────────────────────────────────
+
+_CONTROLS = [
+    ("pause", None, "pause_print"), ("resume", None, "resume_print"), ("stop", None, "stop_print"),
+    ("light", {"on": True}, "set_chamber_light"), ("jog-z", {"distance_mm": 1.0}, "jog_z"),
+    ("fan", {"fan": "model", "speed_pct": 50}, "set_fan_speeds"), ("bed-temp", {"celsius": 60}, "set_bed_temp"),
+]
+
+
+@pytest.mark.parametrize("path,body,method", _CONTROLS)
+async def test_a_command_the_printer_refuses_is_a_502_not_ok(client, printer_id, path, body, method):
+    from app.services.abstract_printer_client import PrinterCapabilities
+    mock = _mock_connected_client()
+    mock.get_capabilities.return_value = PrinterCapabilities(chamber_light=True, fan_control=True)
+    getattr(mock, method).return_value = False
+    printer_manager._clients[printer_id] = mock
+    resp = await client.post(f"/api/v1/printers/{printer_id}/{path}", json=body)
+    assert (resp.status_code, resp.json()["detail"]) == (502, "Printer rejected the command")
+
+
+@pytest.mark.parametrize("path,body,method", _CONTROLS)
+async def test_a_refusal_with_a_reason_is_a_502_carrying_it(client, printer_id, path, body, method):
+    from app.services.abstract_printer_client import CommandRejected
+    from app.services.abstract_printer_client import PrinterCapabilities
+    mock = _mock_connected_client()
+    mock.get_capabilities.return_value = PrinterCapabilities(chamber_light=True, fan_control=True)
+    getattr(mock, method).side_effect = CommandRejected("The printer refused the pause command (code 1)")
+    printer_manager._clients[printer_id] = mock
+    resp = await client.post(f"/api/v1/printers/{printer_id}/{path}", json=body)
+    assert (resp.status_code, resp.json()["detail"]) == (502, "The printer refused the pause command (code 1)")
+
+
+async def test_a_refused_stop_leaves_the_running_job_alone(client, session_factory, printer_id):
+    from datetime import datetime, timezone
+    from app.models import Job, UploadedFile
+    from app.services.abstract_printer_client import CommandRejected
+    mock = _mock_connected_client()
+    mock.stop_print.side_effect = CommandRejected("The printer refused the stop command (code 1)")
+    printer_manager._clients[printer_id] = mock
+    async with session_factory() as session:
+        now = datetime.now(timezone.utc).isoformat()
+        uf = UploadedFile(original_filename="m.3mf", stored_path="/x/m.3mf", plates=[], uploaded_at=now)
+        session.add(uf)
+        await session.flush()
+        job = Job(uploaded_file_id=uf.id, plate_number=1, status="printing",
+                  assigned_printer_id=printer_id, queue_position=1.0, created_at=now, updated_at=now)
+        session.add(job)
+        await session.commit()
+        job_id = job.id
+
+    resp = await client.post(f"/api/v1/printers/{printer_id}/stop")
+
+    assert resp.status_code == 502
+    body = (await client.get(f"/api/v1/jobs/{job_id}")).json()
+    assert (body["status"], body["assigned_printer_id"]) == ("printing", printer_id)
+
+
+@pytest.mark.parametrize("path,body,cap", [("light", {"on": True}, "chamber_light"),
+                                           ("fan", {"fan": "box", "speed_pct": 10}, "fan_control")])
+async def test_light_and_fan_need_their_capability(client, printer_id, path, body, cap):
+    from app.services.abstract_printer_client import PrinterCapabilities
+    mock = _mock_connected_client()
+    mock.get_capabilities.return_value = PrinterCapabilities()
+    printer_manager._clients[printer_id] = mock
+    resp = await client.post(f"/api/v1/printers/{printer_id}/{path}", json=body)
+    assert resp.status_code == 409
+    mock.set_chamber_light.assert_not_called()
+    mock.set_fan_speeds.assert_not_called()
+
+
+async def test_the_real_elegoo_client_reports_a_refused_pause_through_the_api(client, printer_id, monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer_manager._clients[printer_id] = fake_sdcp.install(monkeypatch, printer)
+    resp = await client.post(f"/api/v1/printers/{printer_id}/pause")         # idle: the printer refuses
+    assert (resp.status_code, resp.json()["detail"]) == (502, "The printer refused the pause command (code 1)")

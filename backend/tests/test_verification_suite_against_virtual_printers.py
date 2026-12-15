@@ -1,8 +1,7 @@
 """The manual real-protocol checks (backend/protocol_verification) must themselves be correct, and our virtual
 printers must agree with them. So run those very checks against the virtual printers: if a virtual printer drifts
 from what the verification asserts about real hardware, this fails in CI long before anyone plugs in a printer.
-(Elegoo's SDCP websocket has a virtual device only for print history / timelapses, so its file checks still only run against real
-hardware.)"""
+"""
 import importlib
 import inspect
 
@@ -80,6 +79,18 @@ def test_elegoo_recording_checks_pass_against_the_virtual_printer(monkeypatch):
     ran = _run_all("protocol_verification.test_elegoo_recordings", client=fake_sdcp.install(monkeypatch, printer))
 
     assert len(ran) == 4
+
+
+def test_elegoo_file_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.files = {"/local/Benchy.gcode": {"data": b"G28\n" * 100, "CreateTime": 1_790_852_301, "TotalLayers": 794},
+                     "/local/parts/inner.gcode": {"data": b"G0\n"}}
+    client = fake_sdcp.install(monkeypatch, printer)
+
+    ran = _run_all("protocol_verification.test_elegoo_files", client=client, require_write=None, sacrificial_name=SACRIFICIAL)
+
+    assert len(ran) == 5 and set(printer.files) == {"/local/Benchy.gcode", "/local/parts/inner.gcode"}
 
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):
