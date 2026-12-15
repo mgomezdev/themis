@@ -59,7 +59,7 @@ def _safe_subpath(root: Path, relative: str) -> Path:
         raise HTTPException(400, "Path escapes the library root")
     # BIZ-441: `job-history:` is the reserved key prefix of job history files, and the history folder itself (when the
     # library holds the data dir) belongs to Themis: neither is ever a library folder.
-    first = relative.strip("/\\").replace("\\", "/").split("/", 1)[0]
+    first = target.relative_to(root_resolved).as_posix().split("/", 1)[0].lower()   # resolved: `./`, `a/../` can't hide it
     history = config.get_job_history_dir().resolve()
     if first == HISTORY_PREFIX.rstrip("/") or target == history or history in target.parents:
         raise HTTPException(400, "That folder is reserved for the job history")

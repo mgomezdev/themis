@@ -1,5 +1,5 @@
 from typing import Any, Optional
-from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
 from .enums import EstimateStatus, JobStatus
@@ -213,7 +213,8 @@ class UploadedFile(Base):
     @classmethod
     def in_history(cls) -> Any:
         """SQL: the row is a job history file (its key carries `library_store.HISTORY_PREFIX`), not a library file."""
-        return cls.relative_path.startswith("job-history:/")
+        # exact-case (SQLite's LIKE is case-insensitive): matches `library_store.is_history_key`
+        return func.substr(cls.relative_path, 1, len("job-history:/")) == "job-history:/"
 
 
 class SlicedVersion(Base):

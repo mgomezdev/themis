@@ -290,7 +290,7 @@ async def test_a_history_file_cannot_be_deleted_from_the_library(client, session
     assert (tmp_path / "job-history" / "slices" / "1" / "saved.gcode").read_bytes() == b"G28\n"
 
 
-async def test_deleting_a_model_keeps_its_saved_slices_in_the_job_history(client, session_factory, tmp_path, library):
+async def _model_with_history_version(session_factory, library, *, damaged=False) -> tuple[int, int]:
     (library / "model.3mf").write_bytes(b"model")
     hid = await _history_row(session_factory)
     async with session_factory() as s:
@@ -301,14 +301,18 @@ async def test_deleting_a_model_keeps_its_saved_slices_in_the_job_history(client
         s.add(SlicedVersion(file_id=hid, source_file_id=model.id, source_content_hash="m", plate_number=1,
                             machine_preset="M", process_preset="P", filament_presets=[], artifact_kind="gcode",
                             cache_key="k", created_at=_now()))
+        (await s.get(UploadedFile, hid)).damaged = damaged
         await s.commit()
-        model_id = model.id
-    for versions in ("", "?versions=delete"):   # no 409 asking about them, and `delete` doesn't reach them either
-        r = await client.delete(f"/api/v1/files/{model_id}{versions}")
-        if r.status_code == 404:
-            break
-        assert r.status_code == 200, r.text
-        assert r.json()["deleted_versions"] == []
+        return model.id, hid
+
+
+@pytest.mark.parametrize("versions", ["", "?versions=delete", "?versions=keep"])
+async def test_deleting_a_model_keeps_its_saved_slices_in_the_job_history(client, session_factory, tmp_path, library,
+                                                                          versions):
+    model_id, hid = await _model_with_history_version(session_factory, library)
+    r = await client.delete(f"/api/v1/files/{model_id}{versions}")   # no 409 asking about them, and `delete` skips them
+    assert r.status_code == 200, r.text
+    assert r.json()["deleted_versions"] == []
     async with session_factory() as s:
         assert (await s.get(UploadedFile, hid)) is not None
         version = (await s.execute(select(SlicedVersion))).scalar_one()
@@ -317,7 +321,18 @@ async def test_deleting_a_model_keeps_its_saved_slices_in_the_job_history(client
     assert not (library / "model.3mf").exists()
 
 
-@pytest.mark.parametrize("folder", ["/job-history:/slices/12", "job-history:"])
+async def test_a_damaged_saved_slice_is_not_offered_as_a_cached_version(client, session_factory, library):
+    model_id, _ = await _model_with_history_version(session_factory, library, damaged=True)
+    r = await client.get(f"/api/v1/files/{model_id}/sliced-versions")
+    assert r.status_code == 200 and r.json() == []
+    async with session_factory() as s:
+        (await s.execute(select(UploadedFile).where(UploadedFile.damaged.is_(True)))).scalar_one().damaged = False
+        await s.commit()
+    assert len((await client.get(f"/api/v1/files/{model_id}/sliced-versions")).json()) == 1
+
+
+@pytest.mark.parametrize("folder", ["/job-history:/slices/12", "job-history:", "./job-history:/slices/12",
+                                    "a/../job-history:", "/./job-history:", "Job-History:/x"])
 async def test_the_reserved_history_prefix_is_never_a_library_folder(client, session_factory, tmp_path, library, folder):
     r = await client.post("/api/v1/files/upload", files={"file": ("x.gcode", b"G28\n")}, data={"folder": folder})
     assert r.status_code == 400
