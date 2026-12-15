@@ -33,6 +33,24 @@ def require_write(allow_write):
 
 
 @pytest.fixture
+def require_motion():
+    if os.environ.get("THEMIS_VERIFY_ALLOW_MOTION") != "1":
+        pytest.skip("set THEMIS_VERIFY_ALLOW_MOTION=1 to run tests that move axes or heat the bed (printer idle, bed clear)")
+
+
+@pytest.fixture
+def require_print():
+    if os.environ.get("THEMIS_VERIFY_ALLOW_PRINT") != "1":
+        pytest.skip("set THEMIS_VERIFY_ALLOW_PRINT=1 to run tests that start, pause and stop prints (printer idle, plate clear)")
+
+
+@pytest.fixture
+def require_slow():
+    if os.environ.get("THEMIS_VERIFY_SLOW") != "1":
+        pytest.skip("set THEMIS_VERIFY_SLOW=1 to run the multi-minute observation tests")
+
+
+@pytest.fixture
 def sacrificial_name() -> str:
     return f"themis-verify-{int(time.time())}.gcode"
 

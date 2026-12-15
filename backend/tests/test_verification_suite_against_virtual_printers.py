@@ -2,8 +2,11 @@
 printers must agree with them. So run those very checks against the virtual printers: if a virtual printer drifts
 from what the verification asserts about real hardware, this fails in CI long before anyone plugs in a printer.
 """
+import asyncio
 import importlib
 import inspect
+
+import httpx
 
 
 from tests.virtual_printers import fake_bambu_ftps as bambu_fake
@@ -94,15 +97,75 @@ def test_elegoo_file_checks_pass_against_the_virtual_printer(monkeypatch):
 
 
 
-def test_elegoo_protocol_checks_pass_against_the_virtual_printer(monkeypatch):
+def _run_skip_aware(module_name: str, skip: frozenset[str] = frozenset(), **fixtures) -> tuple[list[str], list[str]]:
+    """Like `_run_all`, but a check that calls pytest.skip (or is named in `skip`) counts as skipped: returns (ran, skipped)."""
+    import pytest
+    mod = importlib.import_module(module_name)
+    ran, skipped = [], []
+    for name, fn in sorted(vars(mod).items()):
+        if not name.startswith("test_") or not callable(fn):
+            continue
+        if name in skip:
+            skipped.append(name)
+            continue
+        try:
+            fn(**{p: fixtures[p] for p in inspect.signature(fn).parameters})
+        except KeyError as e:
+            raise AssertionError(f"{module_name}.{name} needs an unknown fixture {e}") from e
+        except pytest.skip.Exception:
+            skipped.append(name)
+            continue
+        ran.append(name)
+    return ran, skipped
+
+
+SLOW_ONLY = frozenset({"test_c40_an_idle_link_stays_open_and_status_cadence"})   # only waits 130 s; nothing to fake
+
+
+def test_elegoo_contract_suite_passes_against_the_virtual_printer(monkeypatch):
+    """The whole SDCP contract suite, every tier, over a real WebSocket against the virtual printer (prints move on by
+    themselves; every wait is scaled down). If the virtual printer and the suite disagree, one of them is wrong."""
+    from app.plugins.elegoo_centauri.client import ElegooCentauriClient
+    from protocol_verification.sdcp_probe import SdcpProbe
     from tests.virtual_printers import fake_sdcp
-    printer = fake_sdcp.VirtualSdcp()
-    printer.rgb = [255, 255, 255]
-    client = fake_sdcp.install(monkeypatch, printer)
+    from tests.waiting import wait_until
 
-    ran = _run_all("protocol_verification.test_elegoo_protocol", client=client, require_write=None)
+    printer = fake_sdcp.VirtualSdcp(ip="127.0.0.1")
+    printer.autoplay_tick = 0.01
+    printer.leveling_ticks, printer.print_ticks, printer.cancel_ticks = 100, 200, 5      # 1 s, 2 s, 0.05 s
+    monkeypatch.setattr(httpx, "post", printer.http_post)
+    monkeypatch.setattr(httpx, "stream", printer.http_stream)
+    monkeypatch.delenv("THEMIS_VERIFY_ELEGOO_PRINT_FILE", raising=False)
+    with printer.serve() as port:
+        printer.port = port
+        probe = SdcpProbe("127.0.0.1", port, scale=0.02).connect()
+        probe.request(1, {})
+        client = ElegooCentauriClient(ip_address="127.0.0.1", port=port)
+        client.connect()
+        try:
+            asyncio.run(wait_until(lambda: client.connected and bool(client.state.mainboard_id), timeout=10,
+                                   what="the client connected"))
+            ran, skipped = _run_skip_aware(
+                "protocol_verification.test_elegoo_contract", skip=SLOW_ONLY, probe=probe, elegoo_client=client,
+                require_write=None, require_motion=None, require_print=None, require_slow=None)
+            asyncio.run(wait_until(lambda: printer.print_status == fake_sdcp.IDLE, timeout=5,
+                                   what="the last cancelled print dropped back to standby"))
+        finally:
+            client.disconnect()
+            probe.close()
 
-    assert len(ran) == 4 and printer.print_status == fake_sdcp.IDLE
+    assert skipped == sorted(SLOW_ONLY), f"skipped against the virtual printer: {skipped}"
+    assert len(ran) == 25
+    assert {"test_c30_a_print_runs_to_completion", "test_c31_pause_resume_stop_and_busy",
+            "test_c32_a_stop_during_bed_calibration_is_acked_and_deferred"} <= set(ran)
+    assert not [p for p in printer.files if "themis-contract" in p], "the suite left files on the printer"
+    assert printer.print_status == fake_sdcp.IDLE and not printer.deferred_stop
+    # everything the suite changed, it put back
+    assert printer.fans == {"ModelFan": 0, "AuxiliaryFan": 0, "BoxFan": 0}
+    assert (printer.second_light, printer.rgb) == (0, [255, 255, 255])
+    assert all(printer.temps[k] == 0 for k in ("TempTargetHotbed", "TempTargetNozzle", "TempTargetBox"))
+    assert not printer.video_enabled
+
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):
     from tests.virtual_printers.virtual_network import VirtualNetwork

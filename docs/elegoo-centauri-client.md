@@ -4,10 +4,12 @@ Source: `backend/app/plugins/elegoo_centauri/client.py`
 Virtual printer: `backend/tests/virtual_printers/fake_sdcp.py`
 Tests: `backend/tests/services/test_elegoo_virtual_printer.py` (behaviour, via the virtual printer),
 `backend/tests/services/test_elegoo_centauri.py` (state mapping, capabilities, serializer, discovery, recordings)
-Hardware checks: `backend/protocol_verification/test_elegoo_*.py`
+Hardware checks: `backend/protocol_verification/test_elegoo_*.py`; the contract suite (`test_elegoo_contract.py`, assumptions
+C-01…C-41) runs on your network with `python protocol_verification/run_elegoo.py <ip> [--write --motion --print --slow]`
 
 Everything below is what the code does. Where it rests on the SDCP V3 spec rather than a capture from a real
-Centauri, it says **unconfirmed**. BIZ-425 covers the hardware capture that settles those points.
+Centauri, it says **unconfirmed**. BIZ-425 covers the hardware capture that settles those points: run the contract suite
+and attach its `captures/` files.
 
 ---
 
