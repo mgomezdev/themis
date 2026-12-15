@@ -565,10 +565,10 @@ from tests.virtual_printers.fake_sdcp import VirtualSdcp, install
 
 printer = VirtualSdcp()
 client = install(monkeypatch, printer)   # wires client._ws + httpx to the virtual printer
-assert client.pause_print() is True
-printer.reject[129] = 1
+assert client.home() is True
+printer.reject[402] = 1                  # the printer refuses homing with ack 1
 with pytest.raises(CommandRejected):
-    client.pause_print()
+    client.home()
 ```
 
 ### Integration tests — API routes

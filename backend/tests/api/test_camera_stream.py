@@ -141,9 +141,12 @@ async def test_camera_429_when_the_stream_cap_is_reached_for_another_printer(cli
     camera_hub.hub._streams[999] = camera_hub._Stream(999)          # some other printer already holds the only slot
     printer_manager._clients[printer_id] = _camera_client(mjpeg="http://192.168.1.20:3031/video")
 
+    fake = printer_manager._clients[printer_id]
+
     resp = await client.get(f"/api/v1/printers/{printer_id}/camera")
 
     assert resp.status_code == 429
+    fake.start_video_stream.assert_not_called()                     # a refused viewer never wakes the printer's feed
 
 
 async def test_camera_pings_an_elegoo_style_stream_through_the_hub(client, printer_id, monkeypatch):

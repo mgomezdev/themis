@@ -105,6 +105,38 @@ def test_no_answer_is_reported_as_a_timeout(client, printer, monkeypatch):
     assert client._pending == {}                              # the waiter was cleaned up
 
 
+async def test_a_link_that_drops_mid_command_is_not_reported_as_a_timeout(client, printer, monkeypatch):
+    import threading
+    printer.silent.add(129)
+    result: list = []
+    t = threading.Thread(target=lambda: result.append(client.pause_print()))
+    t.start()
+    await wait_until(lambda: bool(client._pending))        # the command is waiting for its answer
+    client._on_ws_close(client._ws, 1006, "gone")          # the link drops (websocket-client's close callback)
+    await asyncio.to_thread(t.join, 5)
+    assert result == [False]                               # not connected, not "did not answer within 10 s"
+
+
+def test_a_send_that_fails_is_not_reported_as_a_timeout(client, printer, monkeypatch):
+    monkeypatch.setattr(client._ws, "send", lambda *_: (_ for _ in ()).throw(OSError("broken pipe")))
+    assert client.pause_print() is False
+
+
+async def test_disconnect_on_the_event_loop_does_not_wait_for_stuck_threads():
+    import threading
+    import time
+    release = threading.Event()
+    stuck = threading.Thread(target=release.wait, daemon=True)   # e.g. a TCP connect to an offline printer
+    stuck.start()
+    client = ElegooCentauriClient(ip_address="192.0.2.1")
+    client._threads = [stuck]
+    started = time.monotonic()
+    client.disconnect()
+    elapsed = time.monotonic() - started
+    release.set()
+    assert elapsed < 1.0
+
+
 def test_commands_return_false_when_not_connected():
     client = ElegooCentauriClient(ip_address="192.0.2.1")
     assert (client.pause_print(), client.set_bed_temp(60), client.set_fan_speeds(1, 2, 3), client.home()) == (False,) * 4
@@ -228,7 +260,9 @@ def test_delete_removes_the_file_on_the_printer(client, printer):
 
 
 def test_delete_refuses_unsafe_ids_and_reports_a_refusal(client, printer):
-    assert client.delete_file("../x") is False and client.delete_file("/etc/passwd") is False
+    for bad in ("../x", "/etc/passwd", ""):
+        with pytest.raises(ValueError):
+            client.delete_file(bad)
     assert not [c for c, _ in printer.requests if c == 259]
     with pytest.raises(CommandRejected, match="refused the delete command"):
         client.delete_file("Gone.gcode")
@@ -248,6 +282,21 @@ def test_an_upload_failing_midway_deletes_the_partial_file(client, printer):
     assert client.upload_file(b"A" * (3 << 20), "Big.gcode") is False
     assert "/local/Big.gcode" not in printer.files
     assert _last(printer, 259) == {"FileList": ["/local/Big.gcode"], "FolderList": []}
+
+
+@pytest.mark.parametrize("failure", ["unreachable", "garbage"])
+def test_an_upload_whose_printer_vanishes_or_answers_garbage_fails_and_cleans_up(client, printer, failure):
+    printer.fail_upload_at = 1 << 20
+    printer.upload_failure = failure
+    assert client.upload_file(b"A" * (3 << 20), "Big.gcode") is False
+    assert "/local/Big.gcode" not in printer.files
+    assert _last(printer, 259) == {"FileList": ["/local/Big.gcode"], "FolderList": []}
+
+
+def test_the_mainboard_id_from_the_attributes_is_sent_with_every_command(client, printer):
+    assert client.state.mainboard_id == fake_sdcp.MAINBOARD
+    client.home()
+    assert printer.request_mainboards[-1] == fake_sdcp.MAINBOARD
 
 
 def test_an_upload_refused_at_the_first_chunk_deletes_nothing(client, printer):

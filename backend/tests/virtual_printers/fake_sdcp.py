@@ -70,11 +70,13 @@ class VirtualSdcp:
         self.error_topic: set[int] = set()             # Cmds answered on sdcp/error/ instead of sdcp/response/
         self.silent: set[int] = set()                  # Cmds never answered (the client times out)
         self.fail_upload_at: int | None = None         # reject the upload chunk at this offset
+        self.upload_failure = "rejected"               # how fail_upload_at fails: "rejected" (JSON), "unreachable", "garbage"
         self.muted = False                             # socket mode: stop sending anything (keeps the socket open)
         # --- records ---
         self.history: list[dict[str, Any]] = []        # Cmd 321 entries, in Cmd 320 order
         self.http_files: dict[str, bytes] = {}         # URL path on the mainboard's HTTP server -> bytes
         self.requests: list[tuple[int, dict]] = []     # (Cmd, Data) as received
+        self.request_mainboards: list[str] = []        # the MainboardID each request carried
         self.fetched: list[str] = []                   # every URL the HTTP side was asked for
         self.uploads: list[dict[str, str]] = []        # form fields of every upload POST
         self.honour_ranges = True
@@ -130,6 +132,7 @@ class VirtualSdcp:
         msg = json.loads(text)["Data"]
         cmd, data, rid = msg["Cmd"], msg.get("Data") or {}, msg["RequestID"]
         self.requests.append((cmd, data))
+        self.request_mainboards.append(msg.get("MainboardID", ""))
         if cmd in self.silent:
             return
         if cmd in self.reject:
@@ -309,6 +312,10 @@ class VirtualSdcp:
         chunk = stream.read()
         offset, total, uid = int(form["Offset"]), int(form["TotalSize"]), form["Uuid"]
         if self.fail_upload_at is not None and offset == self.fail_upload_at:
+            if self.upload_failure == "unreachable":
+                raise httpx.ConnectError("connection refused", request=req)
+            if self.upload_failure == "garbage":
+                return httpx.Response(502, text="<html>Bad Gateway</html>", request=req)
             return httpx.Response(200, json={"code": "111111", "messages": [{"field": "common_field", "message": "error"}],
                                              "data": {}, "success": False}, request=req)
         buf = self._partial.setdefault(uid, bytearray())

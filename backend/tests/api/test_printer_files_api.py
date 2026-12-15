@@ -189,6 +189,8 @@ async def test_print_answers_422_when_the_plugin_refuses_the_file_id(client, pid
     resp = await _print(client, pid, "sub/b.gcode")
 
     assert resp.status_code == 422 and resp.json()["detail"] == "File id must be relative"
+    assert not printer_manager.is_awaiting_plate_clear(pid)
+    assert (await client.get(f"/api/v1/printers/{pid}")).json()["awaiting_plate_clear"] is False
 
 async def test_print_rejects_non_printable_names_and_needs_the_capability(client, pid):
     printer_manager._clients[pid] = mock = _client(**FULL)
@@ -378,3 +380,10 @@ async def test_concurrent_direct_starts_on_one_printer_start_exactly_one_print(c
 
     assert sorted([r1.status_code, r2.status_code]) == [200, 409]
     assert mock.start_print.call_count == 1
+
+
+async def test_delete_answers_422_when_the_plugin_refuses_the_id(client, pid):
+    printer_manager._clients[pid] = mock = _client(**FULL)
+    mock.delete_file.side_effect = ValueError("File id must be relative")
+    resp = await _delete(client, pid, "/etc/x")
+    assert resp.status_code == 422 and resp.json()["detail"] == "File id must be relative"

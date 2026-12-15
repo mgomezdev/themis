@@ -78,7 +78,8 @@ async def _direct_start(session: AsyncSession, client: AbstractPrinterClient, pr
                 options = StartPrintOptions(gcode_path=os.path.basename(file_id))
                 try:
                     started = await print_start.send(client, file_id, options)
-                except ValueError as e:          # the plugin refused the file id itself (traversal, absolute path…)
+                except ValueError as e:          # the plugin refused the file id before sending anything: nothing
+                    await print_start.release_plate(session, manager, printer_id)   # reached the printer, so free the gate
                     raise HTTPException(422, str(e))
                 if not started:                  # a plugin that knows why raises CommandRejected: 502 with its reason
                     raise HTTPException(502, failure)
@@ -214,7 +215,11 @@ async def delete_stored_file(printer_id: PrinterId, file_id: str, session: Async
         current = _printers.printer_manager.get_normalized_state(printer_id).get("current_print") or ""
         if not current or _stem(current) == _stem(file_id):
             raise HTTPException(409, "That file is (or may be) being printed right now")
-    return _ok_or_502(await asyncio.to_thread(client.delete_file, file_id))
+    try:
+        deleted = await asyncio.to_thread(client.delete_file, file_id)
+    except ValueError as e:                      # the plugin refused the id itself
+        raise HTTPException(422, str(e))
+    return _ok_or_502(deleted)
 
 
 @router.post(

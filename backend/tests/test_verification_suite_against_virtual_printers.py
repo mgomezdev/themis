@@ -93,6 +93,17 @@ def test_elegoo_file_checks_pass_against_the_virtual_printer(monkeypatch):
     assert len(ran) == 5 and set(printer.files) == {"/local/Benchy.gcode", "/local/parts/inner.gcode"}
 
 
+
+def test_elegoo_protocol_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.rgb = [255, 255, 255]
+    client = fake_sdcp.install(monkeypatch, printer)
+
+    ran = _run_all("protocol_verification.test_elegoo_protocol", client=client, require_write=None)
+
+    assert len(ran) == 4 and printer.print_status == fake_sdcp.IDLE
+
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):
     from tests.virtual_printers.virtual_network import VirtualNetwork
     lan = VirtualNetwork()

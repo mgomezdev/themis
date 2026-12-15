@@ -64,6 +64,8 @@ async def stream_camera(
     if reason:
         raise HTTPException(503, reason)
 
+    if camera_hub.hub.is_full_for(printer_id):         # before activation, so a refused viewer never starts the feed
+        raise HTTPException(429, "Too many camera streams open")
     if not camera_hub.hub.has_stream(printer_id):
         await _activate_camera(client)                 # before the response starts, so a failure is a real 5xx
 
@@ -76,9 +78,8 @@ async def stream_camera(
 
     # One upstream connection / transcoder per printer however many viewers (camera wall, several browsers);
     # a printer that drops its stream after a silence (Elegoo: 60 s) declares video_stream_keepalive, and the hub pings it every 45 s.
+    # (A late stop from the previous stream can land after this start; the keepalive ping re-enables the feed.)
     ping = client.ping_video_stream if client.video_stream_keepalive else None
-    if camera_hub.hub.is_full_for(printer_id):
-        raise HTTPException(429, "Too many camera streams open")
 
     async def _stream() -> AsyncIterator[bytes]:
         frames = camera_hub.hub.subscribe(printer_id, upstream, ping)
@@ -119,7 +120,9 @@ async def snapshot_camera(
         raise HTTPException(404, "This printer has no camera")
 
     async def grab() -> bytes | None:
-        await _activate_camera(client)           # only when a real grab happens, not on a cache/live-frame hit
+        # Only when a real grab happens, not on a cache/live-frame hit. CameraUnavailable propagates as-is: the handler below
+        # words it (an HTTPException here would be wrapped as "503: ...").
+        await asyncio.get_running_loop().run_in_executor(None, client.start_video_stream)
         return await client.camera_snapshot()
 
     try:

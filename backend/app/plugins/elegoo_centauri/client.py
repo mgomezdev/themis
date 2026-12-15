@@ -151,7 +151,9 @@ def derive_print_state(codes: list, pi_status: object, prev: str | None) -> str:
     * An unknown sub-state seen while a print is under way (`CurrentStatus [1]`, or the previous frame was a print state) is
       still printing: reading it as idle would let the queue send another job onto a busy printer.
     * A cancel is latched: the printer may drop from cancelled back to standby within seconds, and the queue's reconcile
-      would then record the cancelled job as complete. It stays cancelled until the next print starts (or the session restarts).
+      would then record the cancelled job as complete. It stays cancelled until the next print starts (a print sub-state, or
+      `CurrentStatus [1]`), or the session restarts.
+    * Standby with `CurrentStatus [1]` is a print starting, so it reads as printing (not idle, which reconcile would close).
     """
     top = codes[0] if codes else 0
     if isinstance(pi_status, int) and not isinstance(pi_status, bool) and pi_status in _PRINT_INFO_STATE:
@@ -162,6 +164,8 @@ def derive_print_state(codes: list, pi_status: object, prev: str | None) -> str:
         state = "printing"
     else:
         state = "standby"
+    if state == "standby" and top == 1:
+        state = "printing"                                # a print starting: CurrentStatus [1] before its sub-state moves
     if state == "standby" and prev == "cancelled":
         state = "cancelled"
     return state
@@ -275,6 +279,7 @@ class _Reply:
 class _Waiter:
     event: threading.Event = field(default_factory=threading.Event)
     reply: _Reply | None = None
+    dropped: bool = False                # released because the link closed, not answered
 
 
 def _close_ws(ws: websocket.WebSocketApp, *, polite: bool) -> None:
@@ -595,9 +600,14 @@ class ElegooCentauriClient(AbstractPrinterClient):
         self._mark_disconnected()
         self._release_waiters()
         me = threading.current_thread()
+        try:
+            asyncio.get_running_loop()
+            join_timeout = 0.1                            # called on the event loop: never stall it; the threads exit on their own
+        except RuntimeError:
+            join_timeout = timeout or _JOIN_TIMEOUT
         for t in threads:
             if t is not me and t.is_alive():
-                t.join(timeout=timeout or _JOIN_TIMEOUT)
+                t.join(timeout=join_timeout)
 
     def _mark_disconnected(self) -> None:
         """connected -> False, publishing the change once (also from disconnect(), so the UI never shows a removed link as live)."""
@@ -612,6 +622,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
         with self._lock:
             waiters = list(self._pending.values())
         for w in waiters:
+            w.dropped = True
             w.event.set()
 
     def _dispatch(self, callback: Callable | None, state: ElegooState) -> None:
@@ -844,15 +855,21 @@ class ElegooCentauriClient(AbstractPrinterClient):
 
     def _call(self, cmd: int, data: dict) -> _Reply | None:
         """Send and wait for the matching response. None = not connected, the send failed, or no answer within _ACK_TIMEOUT."""
+        return self._exchange(cmd, data).reply
+
+    def _exchange(self, cmd: int, data: dict) -> _Waiter:
+        """Send and wait; the returned waiter says whether it was answered, dropped with the link, or (neither) timed out.
+        A failed send counts as dropped."""
         request_id = uuid.uuid4().hex
         waiter = _Waiter()
         with self._lock:
             self._pending[request_id] = waiter
         try:
             if not self._post(cmd, data, request_id):
-                return None
+                waiter.dropped = True
+                return waiter
             waiter.event.wait(timeout=_ACK_TIMEOUT)
-            return waiter.reply
+            return waiter
         finally:
             with self._lock:
                 self._pending.pop(request_id, None)
@@ -875,11 +892,12 @@ class ElegooCentauriClient(AbstractPrinterClient):
         reason when it refused (or never answered), so the caller can say why."""
         if self._ws is None:
             return False
-        reply = self._call(cmd, data)
+        waiter = self._exchange(cmd, data)
+        reply = waiter.reply
         what = _CMD_NAMES.get(cmd, f"Cmd {cmd}")
         if reply is None:
-            if self._ws is None:
-                return False                              # the link dropped while waiting
+            if waiter.dropped:
+                return False                              # not sent, or the link closed while waiting
             raise CommandRejected(f"The printer did not answer the {what} command within {_ACK_TIMEOUT:.0f} s")
         if reply.ack == 0:
             return True
@@ -968,8 +986,9 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # ------------------------------------------------------------------
 
     def set_chamber_light(self, on: bool) -> bool:
-        """Cmd 403 takes the whole LightStatus: SecondLight alone resets the RGB accent. Echo the accent the printer reported;
-        if it has not reported one this session, ask for a status frame first rather than sending a guessed [0, 0, 0]."""
+        """Cmd 403 takes the whole LightStatus; per the SDCP docs SecondLight alone resets the RGB accent (unconfirmed, BIZ-425).
+        Echo the accent the printer reported; if it has not reported one this session, ask for a status frame first. A printer
+        that still reports none gets SecondLight alone: there is no colour to preserve, and a guessed value would be invented."""
         with self._lock:
             reported = self.state.rgb_reported
         if not reported:
@@ -1198,8 +1217,6 @@ class ElegooCentauriClient(AbstractPrinterClient):
         return open_http_media(url, timeout=20, filename=name or None, default_type=guess_type(name, "image/png"))
 
     def delete_file(self, file_id: str) -> bool:
-        try:
-            path = self._local_path(file_id)
-        except ValueError:
-            return False
+        """Raises ValueError for an invalid id (the route answers 422)."""
+        path = self._local_path(file_id)
         return self._command(_Cmd.DELETE_FILE, {"FileList": [path], "FolderList": []})

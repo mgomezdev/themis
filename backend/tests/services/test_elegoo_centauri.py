@@ -404,6 +404,8 @@ def test_a_cancel_is_latched_until_a_new_print_starts():
     assert derive_print_state([0], 0, "cancelled") == "cancelled"
     assert derive_print_state([0], 1, "cancelled") == "warming_up"
     assert derive_print_state([0], 0, None) == "standby"               # a new session does not inherit it
+    assert derive_print_state([1], 0, "cancelled") == "printing"       # a new print starting releases it
+    assert derive_print_state([1], 0, "standby") == "printing"         # ...and is never idle (reconcile would close the job)
 
 
 def test_serializer_exposes_the_light_and_identity_keys():

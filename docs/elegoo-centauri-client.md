@@ -59,7 +59,7 @@ Cmd 403 payloads:
 
 | Purpose | Payload |
 |---|---|
-| Chamber light | `{LightStatus: {SecondLight: bool, RgbLight: [r,g,b]}}`. `RgbLight` is sent only if the printer reported it this session (waits up to 2 s for a status frame), so the accent colour is never reset to black |
+| Chamber light | `{LightStatus: {SecondLight: bool, RgbLight: [r,g,b]}}`. `RgbLight` echoes the accent the printer reported this session (waits up to 2 s for a status frame). The SDCP docs say `SecondLight` alone resets the accent (unconfirmed, BIZ-425); a printer that never reports one gets `SecondLight` alone, as there is no colour to preserve |
 | Fans | `{TargetFanSpeed: {...}}` with only the fans that change, or all three if none does |
 | Bed | `{TempTargetHotbed: <int>}` (0 = off) |
 
@@ -73,7 +73,7 @@ Nozzle and chamber setpoints (`TempTargetNozzle`, `TempTargetBox`) are not imple
 
 | Outcome | Result |
 |---|---|
-| not connected | `False`. The route answers 502 "Printer rejected the command" |
+| not connected, the send failed, or the link dropped while waiting | `False`. Routes answer 503 first when the printer is not connected, so 502 "Printer rejected the command" only in a race |
 | ack 0 | `True` |
 | non-zero ack, or an `sdcp/error` frame | raises `CommandRejected("The printer refused the <name> command (<reason>)")` |
 | no answer within 10 s | raises `CommandRejected("The printer did not answer the <name> command within 10 s")` |
@@ -85,7 +85,9 @@ Nozzle and chamber setpoints (`TempTargetNozzle`, `TempTargetBox`) are not imple
 Start-print reasons (`_START_ACK_REASONS`) map codes 1–7 per the SDCP spec, such as "the printer is busy" and
 "the file was not found". They are **unconfirmed**. Other codes show as `code N`.
 
-Routes that wrap the result in `_ok_or_502`: pause, resume, stop, light, Z jog, fans, bed, direct start, delete.
+Routes that wrap the result in `_ok_or_502`: pause, resume, stop, light, Z jog, fans, bed, delete. Direct start has its own 502 path.
+An invalid file id (`ValueError` from the plugin) is 422 on direct start and delete; on direct start the plate gate is
+released, since nothing reached the printer.
 A refused stop leaves the job untouched. The stop route checks the result before reconciling.
 
 **Stop during calibration:** while `print_state == "leveling"` the firmware acks Cmd 130 and acts on it once
@@ -113,10 +115,12 @@ bed-flatness calibration ends. The client treats that as an accepted stop and lo
 Rules, in order:
 1. A known `PrintInfo.Status` wins. A real finish frame is `CurrentStatus [0]` + `Status 9`.
 2. `CurrentStatus` 8 means complete only when `Status` is unusable (older docs; **unconfirmed**).
-3. An unknown `Status` while a print is under way reads as `printing`. "Under way" means `CurrentStatus [1]` or a
+3. Standby with `CurrentStatus [1]` is a print starting and reads as `printing`.
+   An unknown `Status` while a print is under way reads as `printing`. "Under way" means `CurrentStatus [1]` or a
    previous active state. Reading it as idle would let the queue dispatch onto a busy printer.
 4. **Cancel latch.** After `cancelled`, a later `standby` stays `cancelled` until the next print starts or the session
-   reconnects. The printer drops back to standby within seconds. Without the latch, core's reconcile
+   reconnects (also released by `CurrentStatus [1]`). An idle printer after a cancel therefore shows as failed
+   (Fleet: error) until the next print, as Moonraker does. The printer drops back to standby within seconds. Without the latch, core's reconcile
    (`_reconcile_printing_jobs`) could not tell a cancel from a completion. This latched FAILED state is how a
    cancel or failure reaches core: the contract has no failure event.
 
@@ -139,7 +143,7 @@ derived from ticks.
 
 ### Events
 
-- `on_state_change`: fires when the normalized state changes, and on connect and disconnect.
+- `on_state_change`: fires when a status frame changes `ElegooState` (any field, not only the normalized state), and once on disconnect.
 - `on_print_complete`: fires once, on a transition into `complete` from another state seen this session. A frame
   that already says complete on connect does not fire it.
 
@@ -228,7 +232,8 @@ are confirmed on hardware. `jog_z(force)` ignores `force`, which has no SDCP cou
 `get_loaded_filaments()` keeps the contract default `[]`. Elegoo reports no loaded material, so the filament
 position is set by hand in the topology.
 
-`get_alarms()` returns `[]`. Mapping `PrintInfo.ErrorNumber` and `sdcp/error` frames to `Alarm`s needs real codes and severity (BIZ-425).
+`get_alarms()` maps `PrintInfo.ErrorNumber` through `alarms.sdcp_alarms` (spec codes 1–5). `sdcp/error` frames are not turned into
+alarms, and severity and help links need real codes (BIZ-425).
 
 ---
 
@@ -241,14 +246,15 @@ from tests.virtual_printers.fake_sdcp import VirtualSdcp, install
 
 printer = VirtualSdcp()
 client = install(monkeypatch, printer)        # wires client._ws + httpx, pushes the initial status/attributes
-printer.reject[129] = 1                       # refuse pause with ack 1
-with pytest.raises(CommandRejected, match="pause"):
-    client.pause_print()
+printer.reject[402] = 1                       # refuse homing with ack 1
+with pytest.raises(CommandRejected, match="home"):
+    client.home()
 ```
 
-- **Error injection**: `reject{cmd: ack}`, `error_topic`, `silent` (no response, so a timeout), `fail_upload_at`, `muted`.
+- **Error injection**: `reject{cmd: ack}`, `error_topic`, `silent` (no response, so a timeout), `fail_upload_at` + `upload_failure`
+  (`rejected`, `unreachable`, `garbage`), `muted`.
 - **Lifecycle**: `finish_calibration()`, `finish_print()`, `go_idle()`.
-- **Real socket**: `with printer.serve() as url:` runs a real `websockets` server on 127.0.0.1. `drop()` and
+- **Real socket**: `with printer.serve() as port:` runs a real `websockets` server on 127.0.0.1. `drop()` and
   `open_connections` cover reconnect and staleness.
 - **Verification suite**: `tests/test_verification_suite_against_virtual_printers.py` runs the hardware checks in
   `protocol_verification/test_elegoo_*.py` against this virtual printer, so the two cannot drift.
