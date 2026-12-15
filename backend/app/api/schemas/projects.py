@@ -5,6 +5,8 @@ The project dict is built by `projects._project_dict`, its children by `_item_di
 generate group entry that did not pack) default to `None` and their routes use `response_model_exclude_unset=True`."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import JsonValue
 
 from ...enums import JobStatus
@@ -103,6 +105,11 @@ class ProjectOut(ApiModel):
     actual_filament_grams: Number | None
     actual_seconds: Number | None
     filament_cost_total: Number | None
+    items_total: int          # BIZ-423: every copy counts (quantity 5 = 5 items)
+    items_complete: int       # copies a finished print recorded; still-printing ones don't count
+    items_failed: int
+    items_held: int
+    items_percent: int | None  # items_complete / items_total, whole percent rounded down; null with no items
 
 
 class ProjectJobOut(ApiModel):
@@ -220,5 +227,49 @@ class FailureOut(ApiModel):
     snapshot: bool              # BIZ-404: the job's closeout saved a plate snapshot (GET /jobs/{job_id}/closeout/snapshot)
 
 
+class HeldPartOut(ApiModel):
+    """One project item with parts held for review (`GET /projects/held-parts`)."""
+    project_id: ProjectId
+    project_name: str
+    customer: str | None
+    item_id: ProjectItemId
+    file_id: FileId
+    file_name: str
+    quantity_held: int
+    group_name: str | None
+
+
 class HeldResolvedOut(ApiModel):
     requeued_job_ids: list[JobId]
+
+
+class ReprintFilamentOut(ApiModel):
+    manufacturer: str | None
+    type: str | None
+    subtype: str | None
+    color: str | None
+
+
+class ReprintItemOut(ApiModel):
+    """One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:
+    `snapshot` = what was loaded when it last printed; `no_match` = it has a print record that does not single out its filament
+    (the item's own ask); `item` = no print record (the item's own ask)."""
+    item_id: ProjectItemId
+    file_id: FileId
+    file_name: str
+    quantity: int
+    group_id: GroupId | None
+    group_name: str | None
+    filament: ReprintFilamentOut
+    source: Literal["snapshot", "no_match", "item"]
+    job_id: JobId | None
+    printer_name: str | None
+    model_uuid: str | None
+    model_label: str | None
+    process_profile: str | None
+    settings_as_printed: bool       # the group's printer model, profile, overrides and colour map come back as printed
+
+
+class ReprintPreviewOut(ApiModel):
+    project_id: ProjectId
+    items: list[ReprintItemOut]

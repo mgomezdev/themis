@@ -61,6 +61,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     dormantReason: p.dormant ? (DORMANT_TEXT[p.dormant_reason ?? ''] ?? 'Plugin unavailable') : undefined,
     badge: typeBadge(p.printer_type),
     buildVolume: '',
+    canSkipObjects: !!(p.capabilities as Record<string, unknown> | null | undefined)?.skip_objects,
     capabilities: Object.entries(p.capabilities ?? {})
       .filter(([, v]) => v)
       .map(([k]) => k.replace(/_/g, ' ')),
@@ -92,6 +93,8 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     bedTempTarget: p.temperatures?.bed_target ?? 0,
     queueOn: p.queue_on ?? true,
     queuePausedReason: p.queue_paused_reason ?? null,
+    holds: p.holds ?? [],
+    holdKind: p.hold_kind ?? null,
     scheduleId: p.schedule_id ?? null,
     schedulePaused: p.schedule_paused ?? false,
     configured: p.configured ?? true,

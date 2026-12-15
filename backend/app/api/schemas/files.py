@@ -6,7 +6,9 @@ indexed by an older build may lack a plate's estimate keys), so a plate's keys b
 `GET /files/{id}/plates` uses `response_model_exclude_unset=True`."""
 from __future__ import annotations
 
-from pydantic import JsonValue
+from typing import Literal
+
+from pydantic import Field, JsonValue
 
 from .common import ApiModel, JsonObject, Number
 from .literals import EligibilitySource, LibraryFileKind, SlicedKind, StaleReason
@@ -161,3 +163,27 @@ class EmbeddedSettingOut(ApiModel):
     label: str
     value: str
     carried: bool
+
+
+class FileLinkOut(ApiModel):
+    file_id: int
+    filename: str
+    target_kind: Literal["file", "3mf_plate", "3mf_object"] = Field(description="file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object")
+    target_ref: str | None = Field(description="Plate number or object id; null for a whole file")
+    target_label: str | None = Field(description="The part as shown: 'Plate 2' or the object's name; null for a whole file")
+    completed_jobs: int
+
+
+class FileLinksOut(ApiModel):
+    """BIZ-392. A pre-sliced file: the library models it `prints`, and its own `completed_jobs`. A model file: the pre-sliced
+    files `printed_by` it, each with its completed jobs, and `completed_jobs` = its own plus theirs."""
+    prints: list[FileLinkOut]
+    printed_by: list[FileLinkOut]
+    completed_jobs: int
+
+
+class FileLinkSuggestionOut(ApiModel):
+    file_id: int
+    filename: str
+    reason: str      # object: a plate object label starts with the model's name | filename: the file's own name does
+    needs_part: bool = Field(description="A 3MF: linking it names the plate or object this file prints")

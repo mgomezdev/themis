@@ -28,6 +28,15 @@ describe('FilamentAskEditor', () => {
     expect(onChange).toHaveBeenLastCalledWith(ask({ filament_type: 'PETG', filament_subtype: 'standard' }));
   });
 
+  it('offers matte and metal as subtypes', () => {
+    const onChange = vi.fn();
+    render(<FilamentAskEditor value={ask({ filament_type: 'PLA', filament_subtype: 'any' })} onChange={onChange} />);
+    const sub = screen.getByTestId<HTMLSelectElement>('ask-subtype');
+    expect([...sub.options].map(o => o.value)).toEqual(expect.arrayContaining(['matte', 'metal']));
+    fireEvent.change(sub, { target: { value: 'metal' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_type: 'PLA', filament_subtype: 'metal' }));
+  });
+
   it('types a manufacturer by hand and blank means any maker', () => {
     const onChange = vi.fn();
     render(<FilamentAskEditor value={NO_ASK} onChange={onChange} />);
@@ -45,6 +54,28 @@ describe('FilamentAskEditor', () => {
     rerender(<FilamentAskEditor value={ask({ filament_color: '#ff0000' })} onChange={onChange} />);
     fireEvent.click(screen.getByLabelText('Any color'));
     expect(onChange).toHaveBeenLastCalledWith(NO_ASK);
+  });
+
+  it('edits a multi-color, gradient or named color as text and stays in text through a single hex', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<FilamentAskEditor value={ask({ filament_color: '#FF0000,#0000FF' })} onChange={onChange} />);
+    expect(screen.queryByLabelText('Filament color')).toBeNull();                  // no picker: one hex can't show two colors
+    const input = screen.getByTestId<HTMLInputElement>('ask-color-text');
+    expect(input.value).toBe('#FF0000,#0000FF');
+    fireEvent.change(input, { target: { value: '#FF0000' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#FF0000' }));
+    rerender(<FilamentAskEditor value={ask({ filament_color: '#FF0000' })} onChange={onChange} />);
+    expect(screen.getByTestId('ask-color-text')).toBeTruthy();                        // mid-edit, a single hex doesn't swap the input away
+    fireEvent.change(screen.getByTestId('ask-color-text'), { target: { value: '#FF0000>#0000FF' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#FF0000>#0000FF' }));
+  });
+
+  it('switches a single hex to text to enter a multi-color', () => {
+    const onChange = vi.fn();
+    render(<FilamentAskEditor value={ask({ filament_color: '#ff0000' })} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('ask-color-as-text'));
+    fireEvent.change(screen.getByTestId('ask-color-text'), { target: { value: 'Rainbow' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: 'Rainbow' }));
   });
 
   it('fills all four parts from an inventory material and keeps no reference to it', () => {

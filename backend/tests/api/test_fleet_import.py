@@ -9,6 +9,8 @@ import pytest
 from app.services.printer_manager import printer_manager
 from tests.catalog_helpers import patch_cached_catalog
 
+pytestmark = pytest.mark.admin_session        # fleet import is a restore: signed-in admin only
+
 CATALOG = {"machine": [{"name": "Known Machine"}], "process": [], "filament": [{"name": "Known Filament"}]}
 
 
@@ -137,7 +139,7 @@ async def test_backup_then_import_round_trips_the_operator_facing_fields(client)
         "orca_printer_profiles": ["Known Machine"], "machine_profile_override": "Known Machine",
         "loaded_filaments": filaments, "build_plate_type": "Textured PEI"})).json()
     await client.patch(f"/api/v1/printers/{created['id']}", json={"enabled": False, "queue_on": False})
-    backup = (await client.get("/api/v1/settings/fleet-backup", params={"include_credentials": "true"})).json()
+    backup = (await client.get("/api/v1/settings/fleet-backup")).json()
     await client.delete(f"/api/v1/printers/{created['id']}")
     assert await _fleet(client) == []
 

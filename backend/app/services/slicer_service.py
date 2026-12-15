@@ -13,7 +13,7 @@ from .print_artifacts import SUFFIXES, model_input
 from .providers.contract import (
     ArtifactKind, CancelToken, ErrorCode, FilamentChoice, ProduceRequest, ProviderError, SliceSettings, TargetPrinter,
 )
-from .providers.slicing import SlicingProvider, default_provider_id, gcode_producer_for
+from .providers.slicing import SlicingProvider, default_provider_id, gcode_producer_for, slicing_provider_for
 from .three_mf_parser import plate_thumbnail_bytes
 from .abstract_printer_client import AbstractPrinterClient
 from typing import Any
@@ -70,6 +70,8 @@ class SliceRequest:
     artifact_basename: str | None = None
     model_uuid: str | None = None
     nozzle_sizes_mm: tuple[float, ...] = ()
+    # The printer's pinned slicer engine release (BIZ-416); None = the provider's default engine.
+    slicer_version: str | None = None
 
 
 def slice_side_mapping(client: AbstractPrinterClient, tool_index: int | None, filament_map: list[dict[str, Any]] | None) -> "tuple[int | None, list | None]":
@@ -179,6 +181,14 @@ class SlicerService:
             label = plugin.name
             raise SliceError(f"{label} is not configured — set its URL in Settings -> {label}; it is required for slicing")
 
+        if req.slicer_version:
+            # A pin the provider can't honour would slice on its default engine and be recorded as pinned: refuse it
+            # (the job blocks with this message) instead (BIZ-416).
+            sp = slicing_provider_for(pid)
+            if sp is None or not getattr(sp, "ENGINE_VERSIONS", False):
+                raise SliceError(f"This printer is pinned to slicer version {req.slicer_version}, but {pid} can't slice "
+                                 "with a pinned version; clear the pin on the printer's edit form")
+
         if req.source_key is not None:
             # The provider reads a local path: hold a materialized copy of the library artifact for the whole slice.
             with contextlib.ExitStack() as held:
@@ -201,7 +211,7 @@ class SlicerService:
             source=source, input_kind=model_input(source.name), plate=req.plate_number,
             target=TargetPrinter(req.bed_mm, model_uuid=req.model_uuid, machine_profile=req.machine_preset or None,
                                  toolheads=len(req.nozzle_sizes_mm) or 1, nozzle_sizes_mm=req.nozzle_sizes_mm),
-            settings=_settings_of(req), want=kind,
+            settings=_settings_of(req), want=kind, pin_engine_version=req.slicer_version or None,
         )
         if request.input_kind not in producer.accepted_inputs or kind not in producer.output_kinds:
             raise SliceError(f"{pid} cannot convert {request.input_kind.value} to {SUFFIXES[kind]}")

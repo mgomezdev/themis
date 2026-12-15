@@ -1,7 +1,7 @@
 """The manual real-protocol checks (backend/protocol_verification) must themselves be correct, and our virtual
 printers must agree with them. So run those very checks against the virtual printers: if a virtual printer drifts
 from what the verification asserts about real hardware, this fails in CI long before anyone plugs in a printer.
-(Elegoo's SDCP websocket has no virtual device yet, so its checks only run against real hardware.)"""
+"""
 import importlib
 import inspect
 
@@ -55,6 +55,54 @@ def test_moonraker_verification_checks_pass_against_the_virtual_printer(monkeypa
 
     assert len(ran) == 6 and SACRIFICIAL not in server.files
 
+
+def test_moonraker_recording_checks_pass_against_the_virtual_printer(monkeypatch):
+    server = moon_fake.VirtualMoonraker()
+    server.timelapse = {
+        "timelapse_part_20261201_0930.mp4": {"data": b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64, "modified": 1_764_581_400.0},
+        "timelapse_part_20261201_0930.jpg": {"data": b"\xff\xd8", "modified": 1_764_581_400.0},
+    }
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_recordings", client=moon_fake.make_client())
+
+    assert len(ran) == 3
+
+
+def test_elegoo_recording_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.history = [fake_sdcp.task("a1b2c3", "Cube.gcode", video="/local/aic_tlp/Cube.mp4", thumb="/local/aic_tlp/Cube.png")]
+    printer.http_files = {"/local/aic_tlp/Cube.mp4": b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64,
+                          "/local/aic_tlp/Cube.png": b"\x89PNG\r\n"}
+
+    ran = _run_all("protocol_verification.test_elegoo_recordings", client=fake_sdcp.install(monkeypatch, printer))
+
+    assert len(ran) == 4
+
+
+def test_elegoo_file_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.files = {"/local/Benchy.gcode": {"data": b"G28\n" * 100, "CreateTime": 1_790_852_301, "TotalLayers": 794},
+                     "/local/parts/inner.gcode": {"data": b"G0\n"}}
+    client = fake_sdcp.install(monkeypatch, printer)
+
+    ran = _run_all("protocol_verification.test_elegoo_files", client=client, require_write=None, sacrificial_name=SACRIFICIAL)
+
+    assert len(ran) == 5 and set(printer.files) == {"/local/Benchy.gcode", "/local/parts/inner.gcode"}
+
+
+
+def test_elegoo_protocol_checks_pass_against_the_virtual_printer(monkeypatch):
+    from tests.virtual_printers import fake_sdcp
+    printer = fake_sdcp.VirtualSdcp()
+    printer.rgb = [255, 255, 255]
+    client = fake_sdcp.install(monkeypatch, printer)
+
+    ran = _run_all("protocol_verification.test_elegoo_protocol", client=client, require_write=None)
+
+    assert len(ran) == 4 and printer.print_status == fake_sdcp.IDLE
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):
     from tests.virtual_printers.virtual_network import VirtualNetwork
@@ -156,3 +204,27 @@ def test_topology_verification_against_virtual_moonraker(monkeypatch):
     assert [t.nozzle_mm for t in topology.tools] == [.4, .6, .4, .4]
     assert [p.filament is None for p in topology.positions] == [False, True, False, True]
     assert all(method == 'GET' for method, _ in server.requests)
+
+
+def test_moonraker_exclude_object_checks_pass_against_the_virtual_printer(monkeypatch):
+    server = moon_fake.VirtualMoonraker()
+    server.exclude_objects = ["BRACKET.STL_ID_0_COPY_0", "CLIP_ID_1_COPY_0"]
+    server.excluded_objects = ["CLIP_ID_1_COPY_0"]
+    server.objects = {"exclude_object": server.exclude_object_status()}     # what /printer/objects/query answers
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_exclude_object", client=moon_fake.make_client())
+
+    assert len(ran) == 3
+
+
+def test_moonraker_mmu_checks_pass_against_the_virtual_printer(monkeypatch):
+    from app.plugins.moonraker.client import MoonrakerClient
+    server = moon_fake.VirtualMoonraker()
+    server.objects = {"mmu": moon_fake.happy_hare_mmu(
+        [{"material": "PLA", "vendor": "Acme", "color": "ff0000"}, None, {"material": "PETG", "color": "teal"}], ttg_map=[2, 0, 1, -1])}
+    moon_fake.install(monkeypatch, server)
+
+    ran = _run_all("protocol_verification.test_moonraker_mmu", client=MoonrakerClient("192.0.2.31"))
+
+    assert len(ran) == 4

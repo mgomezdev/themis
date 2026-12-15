@@ -42,6 +42,8 @@ export async function mockApi(page: Page, over: Partial<{
   platesByFile: Record<number, any[]>;
   /** GET /queue body (a function so a test can make it change as the journey progresses). */
   queue: () => any[];
+  /** GET /customers body (default: none, so New Job shows no customer select). */
+  customers: any[];
   /** GET /plugins body (default: no plugin active). */
   plugins: any;
   /** Answer a mutating request (already recorded in `captured`); return undefined for the default `{id, status}` reply. */
@@ -106,6 +108,8 @@ export async function mockApi(page: Page, over: Partial<{
     }
     if ((m = path.match(/^\/files\/(\d+)\/model-filaments$/))) return ok(route, modelFilaments);
     if ((m = path.match(/^\/files\/(\d+)\/sliced-versions$/))) return ok(route, over.slicedVersions?.[+m[1]] ?? []);
+    if (/^\/files\/\d+\/links$/.test(path)) return ok(route, { prints: [], printed_by: [], completed_jobs: 0 });   // BIZ-392
+    if (/^\/files\/\d+\/link-suggestions$/.test(path)) return ok(route, []);
     // Inventory: no provider is active by default (so no spool pickers, scan button or status chip)
     if (path === '/plugins') return ok(route, over.plugins ?? { plugins: [], selections: {} });
     if (path === '/capabilities') return ok(route, { capabilities: [] });
@@ -118,7 +122,8 @@ export async function mockApi(page: Page, over: Partial<{
     if (path === '/queue/config' || path === '/settings/queue') return ok(route, { check_interval_minutes: 5, slice_cache_use_latest_settings: true });
     if (path === '/queue') return ok(route, over.queue ? over.queue() : []);
     if (path === '/jobs') return ok(route, []);
-    if (path === '/orders' || path === '/projects') return ok(route, []);
+    if (path === '/orders' || path === '/projects' || path === '/projects/held-parts') return ok(route, []);
+    if (path === '/customers') return ok(route, over.customers ?? []);                       // BIZ-423 New Job customer select
     if (path === '/machine-catalog') return ok(route, []);
     // A model's slicer profiles (BIZ-294): none mapped, and the provider offers no suggestions
     if (/^\/printer-models\/[^/]+\/slicer-profiles$/.test(path)) return ok(route, []);

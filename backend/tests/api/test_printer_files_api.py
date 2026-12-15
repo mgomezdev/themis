@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 
 from app.models import Job, UploadedFile
-from app.services.abstract_printer_client import PrinterCapabilities, PrinterFile
+from app.services.abstract_printer_client import CommandRejected, PrinterCapabilities, PrinterFile
 from app.services.printer_manager import printer_manager
 from tests.conftest import make_3mf_bytes
 
@@ -168,6 +168,29 @@ async def test_print_keeps_the_plate_reserved_when_start_is_unconfirmed(client, 
     assert printer_manager.is_awaiting_plate_clear(pid)
     assert (await client.get(f"/api/v1/printers/{pid}")).json()["awaiting_plate_clear"] is True
 
+
+
+async def test_print_reports_the_printers_refusal_reason_as_502(client, pid):
+    mock = _client(**FULL)
+    mock.start_print.side_effect = CommandRejected("The printer refused the start command (the printer is busy)")
+    printer_manager._clients[pid] = mock
+
+    resp = await _print(client, pid)
+
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == "The printer refused the start command (the printer is busy)"
+
+
+async def test_print_answers_422_when_the_plugin_refuses_the_file_id(client, pid):
+    mock = _client(**FULL)
+    mock.start_print.side_effect = ValueError("File id must be relative")
+    printer_manager._clients[pid] = mock
+
+    resp = await _print(client, pid, "sub/b.gcode")
+
+    assert resp.status_code == 422 and resp.json()["detail"] == "File id must be relative"
+    assert not printer_manager.is_awaiting_plate_clear(pid)
+    assert (await client.get(f"/api/v1/printers/{pid}")).json()["awaiting_plate_clear"] is False
 
 async def test_print_rejects_non_printable_names_and_needs_the_capability(client, pid):
     printer_manager._clients[pid] = mock = _client(**FULL)
@@ -357,3 +380,10 @@ async def test_concurrent_direct_starts_on_one_printer_start_exactly_one_print(c
 
     assert sorted([r1.status_code, r2.status_code]) == [200, 409]
     assert mock.start_print.call_count == 1
+
+
+async def test_delete_answers_422_when_the_plugin_refuses_the_id(client, pid):
+    printer_manager._clients[pid] = mock = _client(**FULL)
+    mock.delete_file.side_effect = ValueError("File id must be relative")
+    resp = await _delete(client, pid, "/etc/x")
+    assert resp.status_code == 422 and resp.json()["detail"] == "File id must be relative"

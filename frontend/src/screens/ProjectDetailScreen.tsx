@@ -2,10 +2,11 @@ import { describeAsk } from '../lib/filamentAsk';
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
-import { Progress } from '../components/ui';
+import { ItemProgress } from '../components/ItemProgress';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { FailureLogCard } from '../components/FailureLogCard';
+import { ReprintDialog } from '../components/ReprintDialog';
 import { PackBedNote, PrinterTargetPicker, coveredPrinterIds, splitTargets, toggleKey, useEnabledPrinters } from '../components/PrinterTargetPicker';
 import { ProcessPresetPicker } from '../components/ProcessPresetPicker';
 import { fmtDate, fmtDuration, fmtMoney } from '../data/helpers';
@@ -19,7 +20,7 @@ import { PaymentsCard } from '../components/PaymentsCard';
 import { LinkJobsModal } from '../components/LinkJobsModal';
 import { CostsCard } from '../components/CostsCard';
 import { FileDropZone } from '../components/FileDropZone';
-import { listCustomers, promoteProject, NEXT_STAGE, type Customer } from '../api/customers';
+import { customerName, listCustomers, promoteProject, NEXT_STAGE, type Customer } from '../api/customers';
 import type { LibraryFile } from '../data/types';
 import { asCustomerId, asProjectId } from '../api/ids';
 
@@ -50,6 +51,7 @@ export function ProjectDetailScreen() {
   const [allowCached, setAllowCached] = useState(true);
   const [saveSlice, setSaveSlice] = useState(false);
   const [showPrinterPicker, setShowPrinterPicker] = useState(false);
+  const [showReprint, setShowReprint] = useState(false);
   const [eligibleKeys, setEligibleKeys] = useState<string[]>([]);       // PrinterTargetPicker selection keys (BIZ-357)
   const targetPrinters = useEnabledPrinters();
   const [processPreset, setProcessPreset] = useState<string | null>(null);
@@ -283,7 +285,7 @@ export function ProjectDetailScreen() {
                     {project.customer_id != null && !customers?.some(c => c.id === project.customer_id) && (
                       <option value={project.customer_id}>{project.customer_name ?? `Customer #${project.customer_id}`}</option>
                     )}
-                    {customers?.map(c => <option key={c.id} value={c.id}>{c.name} ({c.email})</option>)}
+                    {customers?.map(c => <option key={c.id} value={c.id}>{customerName(c)}{c.email ? ` (${c.email})` : ''}</option>)}
                   </select>
                 </label>
                 {project.source_layout_id != null && (
@@ -308,6 +310,10 @@ export function ProjectDetailScreen() {
               <button className="btn sm" onClick={() => navigate(`/projects/${project.id}/edit`)}>
                 Edit
               </button>
+              <button className="btn sm" onClick={() => setShowReprint(true)} disabled={project.items.length === 0}
+                      title="A new project with the same parts, settings and filament">
+                Reprint…
+              </button>
               <button
                 className="btn primary sm"
                 onClick={() => { setShowPrinterPicker(v => !v); setGenerateError(''); setGenerateResult(null); }}
@@ -323,12 +329,12 @@ export function ProjectDetailScreen() {
             <div style={{ marginTop: 8, fontSize: 13, color: 'var(--err)' }}>{stageError}</div>
           )}
 
-          {/* Job progress bar */}
-          {project.jobs_total > 0 && (
+          {/* Progress: items done (every copy counts); estimates and actuals from the jobs */}
+          {(project.items_total > 0 || project.jobs_total > 0) && (
             <div style={{ marginTop: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4,
-                            fontSize: 12, color: 'var(--text-3)' }}>
-                <span>{project.jobs_complete} / {project.jobs_total} jobs complete</span>
+                            fontSize: 12, color: 'var(--text-3)', gap: 12 }}>
+                <span style={{ flex: '1 1 200px' }}><ItemProgress p={project} large /></span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-end', fontSize: 11 }}>
                   <span style={{ color: 'var(--text-3)' }}>
                     Est. total:{' '}
@@ -362,10 +368,6 @@ export function ProjectDetailScreen() {
                   </span>
                 </span>
               </div>
-              <Progress
-                value={project.jobs_total > 0 ? (project.jobs_complete / project.jobs_total) * 100 : 0}
-                tone={project.jobs_complete === project.jobs_total ? 'ok' : undefined}
-              />
             </div>
           )}
 
@@ -738,6 +740,9 @@ export function ProjectDetailScreen() {
             onClose={() => setLinking(false)}
             onLinked={reload}
           />
+        )}
+        {showReprint && (
+          <ReprintDialog projectId={project.id} projectName={project.name} onClose={() => setShowReprint(false)} />
         )}
       </div>
     </FileDropZone>

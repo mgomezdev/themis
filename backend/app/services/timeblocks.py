@@ -7,7 +7,7 @@ so the weekday is the day the block STARTS. While a block is active, a job whose
 A long job that runs past the block's end is fine (it was started while nobody was there to clear the bed)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from collections.abc import Iterable
 
 from sqlalchemy import select
@@ -31,6 +31,18 @@ def is_active(block: Timeblock, now_local: datetime) -> bool:
     # Wraps midnight (or end == start: a full 24h from start): the late part belongs to today's block, the early part to
     # yesterday's.
     return (today in days and minutes >= s) or ((today - 1) % 7 in days and minutes < e)
+
+
+def window(block: Timeblock, now_local: datetime) -> tuple[datetime, datetime]:
+    """The start and end (in `now_local`'s timezone) of the occurrence of `block` that is active at `now_local`."""
+    s, e = parse_hhmm(block.start_time), parse_hhmm(block.end_time)
+    minutes = now_local.hour * 60 + now_local.minute
+    day = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if s >= e and minutes < e:                  # the early part of yesterday's wrapping block
+        day -= timedelta(days=1)
+    start = day + timedelta(minutes=s)
+    end = day + timedelta(minutes=e) + (timedelta(days=1) if s >= e else timedelta())
+    return start, end
 
 
 def active_block(blocks: Iterable[Timeblock], now_local: datetime) -> Timeblock | None:

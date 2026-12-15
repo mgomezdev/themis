@@ -40,12 +40,21 @@ def _hex(value: object) -> str | None:
     return f"#{str(value).lstrip('#').upper()}" if value else None
 
 
+def _color(raw: dict) -> str | None:
+    """Spoolman's colour as one text (BIZ-311): `multi_color_hexes` joined by `>` when the direction is longitudinal (a gradient
+    along the strand), else by `,` (coaxial, side by side); `color_hex` when it has no multi-colour."""
+    hexes = [_hex(h.strip()) for h in str(raw.get("multi_color_hexes") or "").split(",") if h.strip()]
+    if len(hexes) > 1:
+        return (">" if raw.get("multi_color_direction") == "longitudinal" else ",").join(h for h in hexes if h)
+    return _hex(raw.get("color_hex"))
+
+
 def to_material(raw: dict) -> InvMaterial:
     vendor = raw.get("vendor") or {}
     base, subtype = split_type(raw.get("material"))      # Spoolman has one free-text "material" ("PLA+", "PLA-CF"): split it here
     return InvMaterial(
         ref=str(raw["id"]), name=raw.get("name") or "",
-        material=base, subtype=subtype, color_hex=_hex(raw.get("color_hex")),
+        material=base, subtype=subtype, color_hex=_color(raw),
         vendor=vendor.get("name") if isinstance(vendor, dict) else None,
         density=raw.get("density"), diameter=raw.get("diameter"),
         profile_links=decode_links((raw.get("extra") or {}).get("orca_profiles")), raw=raw,
@@ -61,7 +70,8 @@ def to_spool(raw: dict) -> InvSpool:
         ref=ref, material_ref=material.ref if material else None, material=material,
         remaining_g=raw.get("remaining_weight"), location=raw.get("location"),
         initial_g=raw.get("initial_weight") or fil.get("weight"),
-        label=label or f"spool {ref}", archived=bool(raw.get("archived")), raw=raw,
+        label=label or f"spool {ref}", archived=bool(raw.get("archived")), lot=(str(raw["lot_nr"]).strip() or None) if raw.get("lot_nr") else None,
+        raw=raw,
     )
 
 

@@ -9,7 +9,7 @@ from app.services.providers import contract as c
 from app.services.providers.laminus.adapter import LaminusSlicingProvider, catalog_from_legacy
 from app.services.providers.laminus.connection import PLUGIN_VERSION, LaminusConnection, LaminusSettings
 from app.services.providers.laminus.producer import ENGINE_ID, PROVIDER_ID, LaminusGcodeProducer
-from tests.services.test_slicing_provider_contract import _RAW_CATALOG, URL, sidecar  # noqa: F401  (fixture)
+from tests.services.test_slicing_provider_contract import _RAW_CATALOG, URL, _orca_catalog, sidecar  # noqa: F401  (fixture)
 
 BED = (256.0, 256.0, 256.0)
 TARGET = c.TargetPrinter(BED, "uuid-x1c")
@@ -113,8 +113,17 @@ def test_profiles_fall_back_to_the_catalog_filter_when_laminus_cannot_answer(sid
     monkeypatch.setattr(catalog_service, "_catalog", catalog_from_legacy(_RAW_CATALOG))
     sidecar.handler = lambda request: httpx.Response(404, json={"catalog_version": "v", "error": "unknown_machine_ref"})
     target = c.TargetPrinter(BED, "uuid-x1c", machine_profile="Printer A")
-    assert [x.name for x in producer().profiles("filament", target)] == ["PLA @A"]       # PETG names no machine
+    assert [x.name for x in producer().profiles("filament", target)] == ["PLA @A"]       # PETG names another machine
     assert [x.name for x in producer().profiles("process", target)] == ["0.20mm Standard"]
+
+
+def test_profiles_fallback_keeps_orcas_universal_presets(sidecar, monkeypatch):  # noqa: F811
+    """The catalog fallback offers universal presets (empty compatible_printers) too, as the sidecar itself does."""
+    monkeypatch.setattr(catalog_service, "_catalog", _orca_catalog())
+    sidecar.handler = lambda request: httpx.Response(404, json={"catalog_version": "v", "error": "unknown_machine_ref"})
+    target = c.TargetPrinter(BED, "uuid-x1c", machine_profile="Elegoo Centauri Carbon 0.4 nozzle")
+    assert {x.name for x in producer().profiles("filament", target)} == {
+        "Elegoo PLA @ECC", "Generic PLA @System", "Elegoo Generic PETG", "My PLA"}
 
 
 def test_produce_rejects_gcode_inputs_and_honours_cancel(tmp_path):
@@ -336,3 +345,19 @@ def test_live_nozzle_sizes_are_applied_by_slicing_plugin(sidecar, primed, tmp_pa
     target = replace(MAPPED, nozzle_sizes_mm=(.4, .6))
     producer().produce(c.ProduceRequest(src, c.InputKind.MODEL_3MF, 1, target, SETTINGS), out)
     assert _sent_extra_config(sidecar)['nozzle_diameter'] == ['0.4', '0.6']
+
+
+def test_produce_passes_a_pinned_engine_version_to_laminus(sidecar, primed, tmp_path):  # noqa: F811
+    src = tmp_path / "m.3mf"
+    src.write_bytes(b"PK")
+    out = tmp_path / "out"
+    out.mkdir()
+    producer().produce(c.ProduceRequest(src, c.InputKind.MODEL_3MF, 2, MAPPED, SETTINGS, pin_engine_version="2.2.0"), out)
+    body = next(r for r in sidecar.requests if r.url.path == "/api/v1/jobs").content.decode(errors="ignore")
+    assert 'name="slicer_version"\r\n\r\n2.2.0' in body
+
+
+def test_produce_unpinned_names_no_engine_version(sidecar, primed, tmp_path):  # noqa: F811
+    _produce(tmp_path)
+    body = next(r for r in sidecar.requests if r.url.path == "/api/v1/jobs").content.decode(errors="ignore")
+    assert "slicer_version" not in body

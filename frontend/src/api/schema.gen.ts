@@ -1064,6 +1064,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/{printer_id}/resume-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a printer Themis put on hold
+         * @description BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer
+         *     takes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves
+         *     the plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended.
+         */
+        post: operations["resume_hold_api_v1_printers__printer_id__resume_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why a printer is or isn't taking queue work
+         * @description BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a
+         *     verdict for each queued job targeting it (first 50 in queue order) — from the same rules the queue dispatches by.
+         */
+        get: operations["get_printer_dispatch_api_v1_printers__printer_id__dispatch_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printers/{printer_id}/upload": {
         parameters: {
             query?: never;
@@ -1196,6 +1239,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printers/recordings/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recordings stored on every printer
+         * @description Every printer whose plugin serves recordings, listed concurrently. A printer that is offline, times out or has no
+         *     recording storage reports `error` / `unavailable` instead of failing the request.
+         */
+        get: operations["list_all_printer_recordings_api_v1_printers_recordings_all_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a printer's recordings
+         * @description The recordings (timelapses) a printer holds, newest first.
+         */
+        get: operations["list_printer_recordings_api_v1_printers__printer_id__recordings_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a recording from the printer
+         * @description Permanently remove a recording from the printer's storage (only where its plugin supports it).
+         */
+        delete: operations["delete_recording_api_v1_printers__printer_id__recordings_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/recordings/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream or download a recording
+         * @description The recording's video, streamed from the printer as it arrives. A single `Range: bytes=…` is passed to the printer so a
+         *     browser can seek (206 + Content-Range when the printer honours it, the whole file otherwise).
+         */
+        get: operations["recording_content_api_v1_printers__printer_id__recordings_content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/recordings/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A recording's thumbnail image
+         * @description A still for the recording (404 when the printer has none).
+         */
+        get: operations["recording_thumbnail_api_v1_printers__printer_id__recordings_thumbnail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printers/{printer_id}/image": {
         parameters: {
             query?: never;
@@ -1224,6 +1353,44 @@ export interface paths {
         put?: never;
         /** Refresh Topology */
         post: operations["refresh_topology_api_v1_printers__printer_id__topology_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/print-objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Objects of the active print and their live state (BIZ-396) */
+        get: operations["print_objects_api_v1_printers__printer_id__print_objects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/skip-objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip objects on the active print; the rest keeps printing (BIZ-396)
+         * @description Validate every label against the active job's plate and the printer's live states, then send one command. Recorded on the
+         *     job (`skipped_objects`) only once the printer accepted it, so plate closeout starts them as failed.
+         */
+        post: operations["skip_objects_api_v1_printers__printer_id__skip_objects_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1500,6 +1667,52 @@ export interface paths {
          * @description Replace the file's eligibility with exactly these registry models. Queued jobs are re-checked at their next queue pull.
          */
         put: operations["put_eligibility_api_v1_files__file_id__eligibility_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models a pre-sliced file prints, or pre-sliced files that print a model
+         * @description BIZ-392. Either side of a link: a .gcode / .gcode.3mf lists the models it `prints`; a model lists the pre-sliced files
+         *     `printed_by` it. `completed_jobs` counts completed jobs (one per plate printed), a model's including its linked files'.
+         */
+        get: operations["get_links_api_v1_files__file_id__links_get"];
+        /**
+         * Set the library models a pre-sliced file prints
+         * @description Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this
+         *     file prints (a whole-file 3MF link made before that was required is kept while sent back unchanged).
+         */
+        put: operations["put_links_api_v1_files__file_id__links_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/link-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library models a pre-sliced file seems to print
+         * @description Unlinked library models whose name starts a plate object label (`object`) or the file's own name (`filename`).
+         */
+        get: operations["get_link_suggestions_api_v1_files__file_id__link_suggestions_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1984,6 +2197,27 @@ export interface paths {
         };
         /** Get job */
         get: operations["get_job_api_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why each printer was or wasn't picked for a job
+         * @description BIZ-411: every printer with a pass, or the first rule that excludes it — from the same rules the queue dispatches by.
+         *     `job_reason` is set when no printer looks at the job at all (not queued, project not queued, scheduled for later).
+         */
+        get: operations["get_job_dispatch_api_v1_jobs__job_id__dispatch_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2738,6 +2972,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snooze a maintenance hold on a printer
+         * @description BIZ-413: lifts the item's hold for `hours`; the hold comes back when the snooze ends if the item is still not done.
+         *     Marking the item done ends the snooze too.
+         */
+        post: operations["snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/printers/{printer_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A printer's maintenance done history
+         * @description BIZ-413: every mark-done for the printer (newest first), optionally for one item.
+         */
+        get: operations["printer_history_api_v1_maintenance_printers__printer_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/groups": {
         parameters: {
             query?: never;
@@ -2816,6 +3091,26 @@ export interface paths {
          *     `Idempotent-Replay: true`).
          */
         post: operations["create_project_api_v1_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/held-parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Held parts across all projects (BIZ-353)
+         * @description Every project item with parts held for review (failed on too many printers), from every project, oldest project first. Pick any mix and send them to `POST /projects/from-held`. Reads only. Declared before `/{project_id}` so the literal path wins.
+         */
+        get: operations["list_held_parts_api_v1_projects_held_parts_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3135,6 +3430,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/reprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a reprint of a project
+         * @description For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when a snapshot exists but does not single out its filament (`source: no_match`) or there is none (`source: item`). `settings_as_printed`: the item's group gets back the printer model, profile, overrides and colour map it printed with (every item of the group has a snapshot and they agree); false = the group's own current settings are copied. Reads only.
+         */
+        get: operations["preview_reprint_api_v1_projects__project_id__reprint_get"];
+        put?: never;
+        /**
+         * Reprint a project
+         * @description Creates a new `planning` project with the picked items and quantities, their print groups copied, and each item's filament and printer prefilled from what it printed with (see the preview). The source project is not changed. Edit anything in the Builder, then queue it as usual.
+         */
+        post: operations["create_reprint_api_v1_projects__project_id__reprint_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/payments": {
         parameters: {
             query?: never;
@@ -3391,12 +3710,10 @@ export interface paths {
          * Download fleet backup
          * @description Export all printer configs as a downloadable JSON file.
          *
-         *     By default, credential fields in each printer's `connection_config` (access codes,
-         *     API keys — whatever that printer's client marks as `field_type: "password"`) are
-         *     blanked out. The file is a plaintext download that ends up in ~/Downloads and
-         *     whatever syncs it; printer LAN credentials shouldn't ride along by default. Pass
-         *     `include_credentials=true` to export them anyway (e.g. for a personal encrypted
-         *     backup you control end to end).
+         *     Credential fields in each printer's `connection_config` (access codes, API keys —
+         *     whatever that printer's client marks as `field_type: "password"`) are always blanked
+         *     out: the file is a plaintext download that ends up in ~/Downloads and whatever syncs
+         *     it, and a backup never holds a credential in plain text.
          *
          *     The response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`
          *     so browsers will prompt to save it. Import with `POST /settings/fleet-import`.
@@ -3423,14 +3740,142 @@ export interface paths {
          * Import fleet backup
          * @description Import printer configs from a backup file. Profile resolution failures are non-fatal.
          *
-         *     Backups exported without `include_credentials=true` (the default) have blank
-         *     credential fields — imported printers will need those re-entered before they can
-         *     connect; the report's `warnings` flags which ones.
+         *     Backups have blank credential fields — imported printers will need those re-entered
+         *     before they can connect; the report's `warnings` flags which ones. (A file from an
+         *     older Themis that still carries credentials imports them.)
          *
          *     Returns a report with counts of imported and skipped printers plus any warnings
          *     about unrecognised OrcaSlicer profile names.
          */
         post: operations["fleet_import_api_v1_settings_fleet_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup settings, stored backups and any pending restore */
+        get: operations["list_backups_api_v1_backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update scheduled backups
+         * @description Omitted fields are left unchanged. A folder must be an absolute path; "" goes back to `<data dir>/backups`.
+         *     Signed-in admin only.
+         */
+        put: operations["update_backup_config_api_v1_backups_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a scheduled-style backup now
+         * @description A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.
+         *     Signed-in admin only.
+         */
+        post: operations["run_backup_now_api_v1_backups_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a full backup
+         * @description The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library
+         *     files, leaving out any over `max_file_mb` (0 = none). Credentials are always left out: a backup never holds one in plain
+         *     text. Signed-in admin only.
+         */
+        get: operations["download_backup_api_v1_backups_archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stage a backup to restore on the next start
+         * @description Checks the archive (format, a schema no newer than this Themis, a sound database) and unpacks it. Nothing changes until
+         *     Themis restarts: the current database is then moved to `<data dir>/pre-restore-<time>/`, the backup's goes in its place
+         *     and is migrated to this version. Signed-in admin only.
+         */
+        post: operations["stage_restore_api_v1_backups_restore_post"];
+        /**
+         * Cancel a staged restore
+         * @description Idempotent: succeeds whether or not a restore was staged.
+         */
+        delete: operations["cancel_restore_api_v1_backups_restore_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/slicer/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Slicer Versions
+         * @description Each slicing provider's default engine release and installed releases, and every printer pinned to a release —
+         *     `behind` when the pin is older than its provider's default (e.g. after the default was upgraded).
+         */
+        get: operations["get_slicer_versions_api_v1_slicer_versions_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4472,7 +4917,8 @@ export interface paths {
         };
         /**
          * The timeblock the queue applies now
-         * @description The active block with the lowest long-job threshold, or null (the queue view shows it).
+         * @description The active block with the lowest long-job threshold, or null (the queue view shows it), with this occurrence's start and
+         *     end and how many waiting jobs it puts first (long) or behind (short).
          */
         get: operations["active_timeblock_api_v1_timeblocks_active_get"];
         put?: never;
@@ -4678,6 +5124,11 @@ export interface components {
             /** Printers */
             printers: components["schemas"]["PrinterFilesEntry"][];
         };
+        /** AllPrinterRecordingsOut */
+        AllPrinterRecordingsOut: {
+            /** Printers */
+            printers: components["schemas"]["PrinterRecordingsEntry"][];
+        };
         /** AnalyticsMaterial */
         AnalyticsMaterial: {
             /** Material */
@@ -4841,6 +5292,96 @@ export interface components {
             /** Requeue Errors */
             requeue_errors?: string[] | null;
         };
+        /** BackupConfigIn */
+        BackupConfigIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Interval Hours */
+            interval_hours?: number | null;
+            /** Keep */
+            keep?: number | null;
+            /** Folder */
+            folder?: string | null;
+            /** Include Library */
+            include_library?: boolean | null;
+            /** Max File Mb */
+            max_file_mb?: number | null;
+        };
+        /** BackupConfigOut */
+        BackupConfigOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Hours */
+            interval_hours: number;
+            /** Keep */
+            keep: number;
+            /** Folder */
+            folder: string | null;
+            /** Effective Folder */
+            effective_folder: string;
+            /** Include Library */
+            include_library: boolean;
+            /** Max File Mb */
+            max_file_mb: number;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+        };
+        /** BackupFileOut */
+        BackupFileOut: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Created At */
+            created_at: string;
+            /** Holds Credentials */
+            holds_credentials: boolean;
+        };
+        /** BackupManifestOut */
+        BackupManifestOut: {
+            /** Format */
+            format: number;
+            /** Schema Version */
+            schema_version: number;
+            /** Created At */
+            created_at: string;
+            /** Include Library */
+            include_library: boolean;
+            /** Include Credentials */
+            include_credentials: boolean;
+            /** Max File Mb */
+            max_file_mb: number;
+            /** Files */
+            files: number;
+            /** Skipped */
+            skipped: string[];
+        };
+        /** BackupsOut */
+        BackupsOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Hours */
+            interval_hours: number;
+            /** Keep */
+            keep: number;
+            /** Folder */
+            folder: string | null;
+            /** Effective Folder */
+            effective_folder: string;
+            /** Include Library */
+            include_library: boolean;
+            /** Max File Mb */
+            max_file_mb: number;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Backups */
+            backups: components["schemas"]["BackupFileOut"][];
+            pending_restore: components["schemas"]["BackupManifestOut"] | null;
+        };
         /**
          * BedOut
          * @description Printable bed in mm; `origin`: where the slicer's (0,0) sits, in mm from the bed's front-left corner.
@@ -4867,6 +5408,14 @@ export interface components {
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_stage_restore_api_v1_backups_restore_post */
+        Body_stage_restore_api_v1_backups_restore_post: {
             /**
              * File
              * Format: binary
@@ -5104,6 +5653,11 @@ export interface components {
             /** Celsius */
             celsius: number;
         };
+        /** CompleteIn */
+        CompleteIn: {
+            /** Note */
+            note?: string | null;
+        };
         /** CompleteManuallyBody */
         CompleteManuallyBody: {
             /** Printer Id */
@@ -5182,9 +5736,9 @@ export interface components {
         /** CustomerCreate */
         CustomerCreate: {
             /** Name */
-            name: string;
+            name?: string | null;
             /** Email */
-            email: string;
+            email?: string | null;
             /** Password */
             password?: string | null;
             /** Phone */
@@ -5208,7 +5762,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
             /** Enabled */
             enabled: boolean;
             /** Created At */
@@ -5223,7 +5777,34 @@ export interface components {
             has_password: boolean;
             /** Projects */
             projects: components["schemas"]["CustomerProjectOut"][];
+            /** Jobs */
+            jobs: components["schemas"]["CustomerJobOut"][];
             financials: components["schemas"]["FinancialsOut"];
+        };
+        /**
+         * CustomerJobOut
+         * @description One of the customer's jobs (BIZ-423), current or past: project jobs and standalone jobs linked to the customer.
+         */
+        CustomerJobOut: {
+            /** Id */
+            id: JobId;
+            status: components["schemas"]["JobStatus"];
+            /** File Name */
+            file_name: string | null;
+            /** Plate Number */
+            plate_number: number;
+            /** Project Id */
+            project_id: ProjectId | null;
+            /** Project Name */
+            project_name: string | null;
+            /** Printer Name */
+            printer_name: string | null;
+            /** Created At */
+            created_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Outcome */
+            outcome: string | null;
         };
         /** CustomerListItemOut */
         CustomerListItemOut: {
@@ -5232,7 +5813,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
             /** Enabled */
             enabled: boolean;
             /** Created At */
@@ -5261,7 +5842,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
             /** Enabled */
             enabled: boolean;
             /** Created At */
@@ -5315,6 +5896,16 @@ export interface components {
             jobs_total: number;
             /** Jobs Complete */
             jobs_complete: number;
+            /** Items Total */
+            items_total: number;
+            /** Items Complete */
+            items_complete: number;
+            /** Items Failed */
+            items_failed: number;
+            /** Items Held */
+            items_held: number;
+            /** Items Percent */
+            items_percent: number | null;
             /**
              * Status
              * @enum {string}
@@ -5495,6 +6086,16 @@ export interface components {
             due: boolean;
             /** Last Done At */
             last_done_at: string;
+            /** Can Hold */
+            can_hold: boolean;
+            /** Overdue */
+            overdue: string | null;
+            /** Held */
+            held: boolean;
+            /** Hold Reason */
+            hold_reason: string | null;
+            /** Snoozed Until */
+            snoozed_until: string | null;
         };
         /** EligibilityBody */
         EligibilityBody: {
@@ -5703,6 +6304,80 @@ export interface components {
             /** Model Uuids */
             model_uuids: string[];
         };
+        /** FileLinkOut */
+        FileLinkOut: {
+            /** File Id */
+            file_id: number;
+            /** Filename */
+            filename: string;
+            /**
+             * Target Kind
+             * @description file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id; null for a whole file
+             */
+            target_ref: string | null;
+            /**
+             * Target Label
+             * @description The part as shown: 'Plate 2' or the object's name; null for a whole file
+             */
+            target_label: string | null;
+            /** Completed Jobs */
+            completed_jobs: number;
+        };
+        /** FileLinkSuggestionOut */
+        FileLinkSuggestionOut: {
+            /** File Id */
+            file_id: number;
+            /** Filename */
+            filename: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Needs Part
+             * @description A 3MF: linking it names the plate or object this file prints
+             */
+            needs_part: boolean;
+        };
+        /** FileLinkTargetIn */
+        FileLinkTargetIn: {
+            /** Model File Id */
+            model_file_id: number;
+            /**
+             * Target Kind
+             * @description file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)
+             * @default file
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id (GET /files/{id}/objects)
+             */
+            target_ref?: string | null;
+        };
+        /** FileLinksBody */
+        FileLinksBody: {
+            /** Links */
+            links: components["schemas"]["FileLinkTargetIn"][];
+        };
+        /**
+         * FileLinksOut
+         * @description BIZ-392. A pre-sliced file: the library models it `prints`, and its own `completed_jobs`. A model file: the pre-sliced
+         *     files `printed_by` it, each with its completed jobs, and `completed_jobs` = its own plus theirs.
+         */
+        FileLinksOut: {
+            /** Prints */
+            prints: components["schemas"]["FileLinkOut"][];
+            /** Printed By */
+            printed_by: components["schemas"]["FileLinkOut"][];
+            /** Completed Jobs */
+            completed_jobs: number;
+        };
         /** FilePatch */
         FilePatch: {
             /** Name */
@@ -5832,6 +6507,13 @@ export interface components {
             queue_on: boolean;
             /** Queue Paused Reason */
             queue_paused_reason: string | null;
+            /**
+             * Holds
+             * @default []
+             */
+            holds: string[];
+            /** Hold Kind */
+            hold_kind?: ("external" | "alarm" | "halt" | "offline") | null;
             /** Configured */
             configured: boolean;
             /** Config Error */
@@ -6261,6 +6943,28 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /**
+         * HeldPartOut
+         * @description One project item with parts held for review (`GET /projects/held-parts`).
+         */
+        HeldPartOut: {
+            /** Project Id */
+            project_id: ProjectId;
+            /** Project Name */
+            project_name: string;
+            /** Customer */
+            customer: string | null;
+            /** Item Id */
+            item_id: ProjectItemId;
+            /** File Id */
+            file_id: FileId;
+            /** File Name */
+            file_name: string;
+            /** Quantity Held */
+            quantity_held: number;
+            /** Group Name */
+            group_name: string | null;
+        };
         /** HeldPick */
         HeldPick: {
             /** Project Id */
@@ -6417,6 +7121,8 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /** Lot */
+            lot?: string | null;
             /** Url */
             url?: string | null;
             /**
@@ -6447,6 +7153,8 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /** Lot */
+            lot?: string | null;
             /** Url */
             url?: string | null;
         } & {
@@ -6508,6 +7216,8 @@ export interface components {
             order_id?: OrderId | null;
             /** Project Id */
             project_id?: ProjectId | null;
+            /** Customer Id */
+            customer_id?: CustomerId | null;
             /**
              * Printer Configs
              * @default []
@@ -6561,6 +7271,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -6637,6 +7349,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** Block Reason */
             block_reason: string | null;
             /** Unmatched Filaments */
@@ -6654,6 +7367,31 @@ export interface components {
             filament_grams_live: number | null;
             /** Estimated Seconds Live */
             estimated_seconds_live: number | null;
+        };
+        /** JobDispatchOut */
+        JobDispatchOut: {
+            /** Job Id */
+            job_id: JobId;
+            status: components["schemas"]["JobStatus"];
+            /** Job Reason */
+            job_reason: string | null;
+            /** Printers */
+            printers: components["schemas"]["JobDispatchPrinterOut"][];
+        };
+        /** JobDispatchPrinterOut */
+        JobDispatchPrinterOut: {
+            /** Eligible */
+            eligible: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Rule */
+            rule: string | null;
+            /** Level */
+            level: ("printer" | "job") | null;
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Printer Name */
+            printer_name: string;
         };
         /** JobFieldOut */
         JobFieldOut: {
@@ -6695,6 +7433,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -6771,6 +7511,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** File Name */
             file_name: string | null;
             /** Printer Name */
@@ -6793,6 +7534,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -6869,6 +7612,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** Materials */
             materials: string[];
             /** Eligible Printers */
@@ -6891,6 +7635,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -6967,6 +7713,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
         };
         /** JobOutcomeOut */
         JobOutcomeOut: {
@@ -6980,6 +7727,8 @@ export interface components {
             order_id: OrderId | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /** Customer Id */
+            customer_id: CustomerId | null;
             /** Assigned Printer Id */
             assigned_printer_id: PrinterId | null;
             /** Queue Position */
@@ -7056,6 +7805,7 @@ export interface components {
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            print_record: components["schemas"]["PrintRecordOut"] | null;
             /** Failures */
             failures: components["schemas"]["OutcomeFailureOut"][];
         };
@@ -7365,6 +8115,25 @@ export interface components {
             /** Last Done At */
             last_done_at: string;
         };
+        /** MaintenanceHistoryOut */
+        MaintenanceHistoryOut: {
+            /** Id */
+            id: number;
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Item Id */
+            item_id: number;
+            /** Item Name */
+            item_name: string;
+            /** Done At */
+            done_at: string;
+            /** Note */
+            note: string | null;
+            /** Print Hours */
+            print_hours: number;
+            /** Job Count */
+            job_count: number;
+        };
         /** MaintenanceItemCreate */
         MaintenanceItemCreate: {
             /** Name */
@@ -7380,6 +8149,11 @@ export interface components {
             machine_model?: string | null;
             /** Notes */
             notes?: string | null;
+            /**
+             * Can Hold
+             * @default false
+             */
+            can_hold: boolean;
             /**
              * Triggers
              * @default []
@@ -7405,6 +8179,8 @@ export interface components {
             enabled: boolean;
             /** Notes */
             notes: string | null;
+            /** Can Hold */
+            can_hold: boolean;
             /** Triggers */
             triggers: components["schemas"]["TriggerOut"][];
         };
@@ -7422,6 +8198,17 @@ export interface components {
             enabled?: boolean | null;
             /** Notes */
             notes?: string | null;
+            /** Can Hold */
+            can_hold?: boolean | null;
+        };
+        /** MaintenanceSnoozeOut */
+        MaintenanceSnoozeOut: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Item Id */
+            item_id: number;
+            /** Snoozed Until */
+            snoozed_until: string | null;
         };
         /** MaintenanceTemplateOut */
         MaintenanceTemplateOut: {
@@ -8058,6 +8845,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["PendingWriteOut"][];
         };
+        /** PinnedPrinterOut */
+        PinnedPrinterOut: {
+            /** Printer Id */
+            printer_id: number;
+            /** Printer Name */
+            printer_name: string;
+            /** Provider Id */
+            provider_id: string | null;
+            /** Pinned Version */
+            pinned_version: string;
+            /** Default Version */
+            default_version: string | null;
+            /** Behind */
+            behind: boolean;
+            /** Installed */
+            installed: boolean | null;
+        };
         /**
          * PlateClearedOut
          * @description Serve with `response_model_exclude_unset=True`: each outcome key is present only when that step produced it.
@@ -8566,6 +9370,147 @@ export interface components {
             /** Brands */
             brands: components["schemas"]["ConversionBrandOut"][];
         };
+        /** PrintObjectOut */
+        PrintObjectOut: {
+            /** Label */
+            label: string;
+            footprint: components["schemas"]["FootprintOut"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "printing" | "skipped" | "done" | "unknown";
+        };
+        /**
+         * PrintObjectsOut
+         * @description The printer's current print. `job_id` null = no Themis job with an object map is printing here (nothing to skip).
+         */
+        PrintObjectsOut: {
+            /** Job Id */
+            job_id: JobId | null;
+            bed: components["schemas"]["BedOut"] | null;
+            /** Objects */
+            objects: components["schemas"]["PrintObjectOut"][];
+        };
+        /** PrintRecordFilamentOut */
+        PrintRecordFilamentOut: {
+            /** Model Filament */
+            model_filament: number | null;
+            /** Slot */
+            slot: number;
+            reported: components["schemas"]["PrintRecordReportedOut"];
+            /** Filament Profile */
+            filament_profile: string | null;
+            inventory: components["schemas"]["PrintRecordInventoryOut"] | null;
+            spool: components["schemas"]["PrintRecordSpoolOut"] | null;
+        };
+        /** PrintRecordFileOut */
+        PrintRecordFileOut: {
+            /** Id */
+            id: FileId | null;
+            /** Name */
+            name: string | null;
+            /** Folder */
+            folder: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+        };
+        /** PrintRecordInventoryOut */
+        PrintRecordInventoryOut: {
+            /** Provider */
+            provider: string | null;
+            /** Spool Ref */
+            spool_ref: string;
+        };
+        /**
+         * PrintRecordOut
+         * @description BIZ-423: what the job printed, frozen when it was sent (services/print_record.py). Inside a section that applies, null means
+         *     unknown; `slicing` is null for a pre-sliced gcode file (`presliced`), `inventory`/`spool` null for a slot not linked to inventory.
+         */
+        PrintRecordOut: {
+            /** Record Version */
+            record_version: number;
+            /** Sent At */
+            sent_at: string;
+            /** Attempt Id */
+            attempt_id: string | null;
+            model_file: components["schemas"]["PrintRecordFileOut"];
+            /** Presliced */
+            presliced: boolean;
+            slicing: components["schemas"]["PrintRecordSlicingOut"] | null;
+            printer: components["schemas"]["PrintRecordPrinterOut"];
+            /** Filaments */
+            filaments: components["schemas"]["PrintRecordFilamentOut"][];
+        };
+        /** PrintRecordPrinterOut */
+        PrintRecordPrinterOut: {
+            /** Id */
+            id: PrinterId | null;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * PrintRecordReportedOut
+         * @description What the printer reported for the slot (any part it doesn't report is null).
+         */
+        PrintRecordReportedOut: {
+            /** Type */
+            type: string | null;
+            /** Subtype */
+            subtype: string | null;
+            /** Color */
+            color: string | null;
+            /** Filament Id */
+            filament_id: string | null;
+            /** Name */
+            name: string | null;
+        };
+        /** PrintRecordSlicerOut */
+        PrintRecordSlicerOut: {
+            /** Provider */
+            provider: string | null;
+            /** Name */
+            name: string | null;
+            /** Version */
+            version: string | null;
+        };
+        /** PrintRecordSlicingOut */
+        PrintRecordSlicingOut: {
+            /** Printer Profile */
+            printer_profile: string | null;
+            /** Process Profile */
+            process_profile: string | null;
+            /** Filament Profiles */
+            filament_profiles: string[] | null;
+            slicer: components["schemas"]["PrintRecordSlicerOut"];
+            /** Saved Slice Id */
+            saved_slice_id: SlicedVersionId | null;
+        };
+        /**
+         * PrintRecordSpoolOut
+         * @description `pending` until read after the start commit, then `recorded`, or `unknown` when the provider couldn't return the spool.
+         */
+        PrintRecordSpoolOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "recorded" | "unknown";
+            /** Name */
+            name?: string | null;
+            /** Brand */
+            brand?: string | null;
+            /** Material */
+            material?: string | null;
+            /** Subtype */
+            subtype?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Lot */
+            lot?: string | null;
+            /** Weight Before G */
+            weight_before_g?: number | null;
+        };
         /** PrinterConfigInput */
         PrinterConfigInput: {
             /** Overrides */
@@ -8658,6 +9603,38 @@ export interface components {
             slice_overrides?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** PrinterDispatchJobOut */
+        PrinterDispatchJobOut: {
+            /** Eligible */
+            eligible: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Rule */
+            rule: string | null;
+            /** Level */
+            level: ("printer" | "job") | null;
+            /** Job Id */
+            job_id: JobId;
+            /** Name */
+            name: string;
+        };
+        /** PrinterDispatchOut */
+        PrinterDispatchOut: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Printer Name */
+            printer_name: string;
+            /** Eligible */
+            eligible: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Rule */
+            rule: string | null;
+            /** Next Job Id */
+            next_job_id: JobId | null;
+            /** Jobs */
+            jobs: components["schemas"]["PrinterDispatchJobOut"][];
         };
         /** PrinterFileListOut */
         PrinterFileListOut: {
@@ -8864,6 +9841,12 @@ export interface components {
             waiver_stop_at: number;
             /** Test Print Job Id */
             test_print_job_id: JobId | null;
+            /** Heat Watts */
+            heat_watts?: number | null;
+            /** Power Circuit */
+            power_circuit?: string | null;
+            /** Pinned Slicer Version */
+            pinned_slicer_version?: string | null;
             /** Connected */
             connected: boolean;
         };
@@ -8883,6 +9866,47 @@ export interface components {
             print_profiles: string[];
             /** Filament Profiles */
             filament_profiles: string[];
+        };
+        /** PrinterRecordingOut */
+        PrinterRecordingOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number | null;
+            /** Created At */
+            created_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "processing" | "failed";
+            /** Has Thumbnail */
+            has_thumbnail: boolean;
+            /** Print Name */
+            print_name: string | null;
+            /** Print Seconds */
+            print_seconds: number | null;
+        };
+        /**
+         * PrinterRecordingsEntry
+         * @description One printer's recordings. `error` = couldn't look (offline, timed out, protocol error); `unavailable` = the printer
+         *     answered but has nothing to serve in its current setup (e.g. no timelapse storage) — a note, not a failure.
+         */
+        PrinterRecordingsEntry: {
+            /** Printer Id */
+            printer_id: PrinterId;
+            /** Printer Name */
+            printer_name: string;
+            /** Recordings */
+            recordings: components["schemas"]["PrinterRecordingOut"][];
+            /** Error */
+            error: string | null;
+            /** Unavailable */
+            unavailable: string | null;
+            /** Can Delete */
+            can_delete: boolean;
         };
         /**
          * PrinterTypeOut
@@ -8972,6 +9996,12 @@ export interface components {
             waiver_flag_at?: number | null;
             /** Waiver Stop At */
             waiver_stop_at?: number | null;
+            /** Heat Watts */
+            heat_watts?: number | null;
+            /** Power Circuit */
+            power_circuit?: string | null;
+            /** Pinned Slicer Version */
+            pinned_slicer_version?: string | null;
         };
         /** PrinterUploadOut */
         PrinterUploadOut: {
@@ -9306,6 +10336,16 @@ export interface components {
             actual_seconds: number | null;
             /** Filament Cost Total */
             filament_cost_total: number | null;
+            /** Items Total */
+            items_total: number;
+            /** Items Complete */
+            items_complete: number;
+            /** Items Failed */
+            items_failed: number;
+            /** Items Held */
+            items_held: number;
+            /** Items Percent */
+            items_percent: number | null;
         };
         /** ProjectPartCreate */
         ProjectPartCreate: {
@@ -9414,6 +10454,19 @@ export interface components {
             /** Explicit */
             explicit: boolean;
         };
+        /** ProviderVersionsOut */
+        ProviderVersionsOut: {
+            /** Provider Id */
+            provider_id: string;
+            /** Supported */
+            supported: boolean;
+            /** Default */
+            default: string | null;
+            /** Versions */
+            versions: string[];
+            /** Error */
+            error: string | null;
+        };
         /** PublicItemOut */
         PublicItemOut: {
             /** Name */
@@ -9482,6 +10535,20 @@ export interface components {
             plate_clear_failed?: ("assume_failed" | "ask") | null;
             /** Pause After Failed Prints */
             pause_after_failed_prints?: number | null;
+            /** Hold Alarm Severity */
+            hold_alarm_severity?: ("info" | "warning" | "error" | "fatal") | "off" | null;
+            /** Hold On Print Halt */
+            hold_on_print_halt?: boolean | null;
+            /** Hold Offline Minutes */
+            hold_offline_minutes?: number | null;
+            /** Hold On External Use */
+            hold_on_external_use?: boolean | null;
+            /** Max Heating Printers */
+            max_heating_printers?: number | null;
+            /** Max Heating Watts */
+            max_heating_watts?: number | null;
+            /** Heating Timeout Minutes */
+            heating_timeout_minutes?: number | null;
             /** Operator Name */
             operator_name?: string | null;
             /** Snapshot Interval Seconds */
@@ -9524,6 +10591,38 @@ export interface components {
             plate_clear_failed: "assume_failed" | "ask";
             /** Pause After Failed Prints */
             pause_after_failed_prints: number;
+            /** Hold Alarm Severity */
+            hold_alarm_severity?: ("info" | "warning" | "error" | "fatal") | null;
+            /**
+             * Hold On Print Halt
+             * @default false
+             */
+            hold_on_print_halt: boolean;
+            /**
+             * Hold Offline Minutes
+             * @default 0
+             */
+            hold_offline_minutes: number;
+            /**
+             * Hold On External Use
+             * @default true
+             */
+            hold_on_external_use: boolean;
+            /**
+             * Max Heating Printers
+             * @default 0
+             */
+            max_heating_printers: number;
+            /**
+             * Max Heating Watts
+             * @default 0
+             */
+            max_heating_watts: number;
+            /**
+             * Heating Timeout Minutes
+             * @default 15
+             */
+            heating_timeout_minutes: number;
             /** Operator Name */
             operator_name: string | null;
             /** Snapshot Interval Seconds */
@@ -9582,6 +10681,8 @@ export interface components {
             } | null;
             /** Pool Group Id */
             pool_group_id: GroupId | null;
+            /** Waiting Reason */
+            waiting_reason?: string | null;
             /** Materials */
             materials: string[];
             /** Eligible Printers */
@@ -9703,6 +10804,76 @@ export interface components {
             /** Positions */
             positions: components["schemas"]["PositionUpdate"][];
         };
+        /** ReprintFilamentOut */
+        ReprintFilamentOut: {
+            /** Manufacturer */
+            manufacturer: string | null;
+            /** Type */
+            type: string | null;
+            /** Subtype */
+            subtype: string | null;
+            /** Color */
+            color: string | null;
+        };
+        /**
+         * ReprintItemOut
+         * @description One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:
+         *     `snapshot` = what was loaded when it last printed; `no_match` = it has a print record that does not single out its filament
+         *     (the item's own ask); `item` = no print record (the item's own ask).
+         */
+        ReprintItemOut: {
+            /** Item Id */
+            item_id: ProjectItemId;
+            /** File Id */
+            file_id: FileId;
+            /** File Name */
+            file_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Group Id */
+            group_id: GroupId | null;
+            /** Group Name */
+            group_name: string | null;
+            filament: components["schemas"]["ReprintFilamentOut"];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "snapshot" | "no_match" | "item";
+            /** Job Id */
+            job_id: JobId | null;
+            /** Printer Name */
+            printer_name: string | null;
+            /** Model Uuid */
+            model_uuid: string | null;
+            /** Model Label */
+            model_label: string | null;
+            /** Process Profile */
+            process_profile: string | null;
+            /** Settings As Printed */
+            settings_as_printed: boolean;
+        };
+        /** ReprintPick */
+        ReprintPick: {
+            /** Item Id */
+            item_id: ProjectItemId;
+            /** Quantity */
+            quantity: number;
+        };
+        /** ReprintPreviewOut */
+        ReprintPreviewOut: {
+            /** Project Id */
+            project_id: ProjectId;
+            /** Items */
+            items: components["schemas"]["ReprintItemOut"][];
+        };
+        /** ReprintRequest */
+        ReprintRequest: {
+            /** Items */
+            items: components["schemas"]["ReprintPick"][];
+            /** Name */
+            name?: string | null;
+        };
         /** ResolveBody */
         ResolveBody: {
             /** Target G */
@@ -9741,6 +10912,12 @@ export interface components {
         RestartingOut: {
             /** Restarting */
             restarting: boolean;
+        };
+        /** RestoreStagedOut */
+        RestoreStagedOut: {
+            manifest: components["schemas"]["BackupManifestOut"];
+            /** Restart Required */
+            restart_required: boolean;
         };
         /** ResumeBody */
         ResumeBody: {
@@ -9892,7 +11069,7 @@ export interface components {
             /** Name */
             name: string;
             /** Email */
-            email: string;
+            email: string | null;
         };
         /**
          * SessionOut
@@ -9944,6 +11121,14 @@ export interface components {
             /** Deduct On Complete */
             deduct_on_complete?: boolean | null;
             low_stock?: components["schemas"]["LowStock"] | null;
+        };
+        /**
+         * SkipObjectsBody
+         * @description The objects to stop printing, by the labels `GET /printers/{id}/print-objects` returned.
+         */
+        SkipObjectsBody: {
+            /** Labels */
+            labels: string[];
         };
         /** SliceFailureOut */
         SliceFailureOut: {
@@ -10127,6 +11312,13 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** SlicerVersionsOut */
+        SlicerVersionsOut: {
+            /** Providers */
+            providers: components["schemas"]["ProviderVersionsOut"][];
+            /** Pinned */
+            pinned: components["schemas"]["PinnedPrinterOut"][];
+        };
         /** SlotConflictsOut */
         SlotConflictsOut: {
             /** Conflicts */
@@ -10138,6 +11330,11 @@ export interface components {
             used_slots: number;
             /** Printer Slots */
             printer_slots: number;
+        };
+        /** SnoozeIn */
+        SnoozeIn: {
+            /** Hours */
+            hours: number;
         };
         /** SourceOut */
         SourceOut: {
@@ -10466,10 +11663,26 @@ export interface components {
         };
         /**
          * TimeblockStatusOut
-         * @description The block the queue applies now (the active one with the lowest threshold), or null.
+         * @description The block the queue applies now (the active one with the lowest threshold), or null; while one is active, when this
+         *     occurrence started and ends, and the waiting jobs it sorts: `long_waiting` start first, `short_waiting` wait behind them
+         *     (jobs with no estimate count as short).
          */
         TimeblockStatusOut: {
             active: components["schemas"]["TimeblockOut"] | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /**
+             * Long Waiting
+             * @default 0
+             */
+            long_waiting: number;
+            /**
+             * Short Waiting
+             * @default 0
+             */
+            short_waiting: number;
         };
         /** TopologyRefreshOut */
         TopologyRefreshOut: {
@@ -10526,6 +11739,8 @@ export interface components {
             amount: number;
             /** Unit */
             unit?: ("hours" | "days" | "weeks" | "months") | null;
+            /** Hold After */
+            hold_after?: number | null;
         };
         /** TriggerOut */
         TriggerOut: {
@@ -10540,6 +11755,8 @@ export interface components {
             amount: number;
             /** Unit */
             unit: ("hours" | "days" | "weeks" | "months") | null;
+            /** Hold After */
+            hold_after?: number | null;
         };
         /** TriggersReplace */
         TriggersReplace: {
@@ -12797,6 +14014,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Printer not connected */
             503: {
                 headers: {
@@ -12841,6 +14065,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Printer not connected */
             503: {
@@ -12887,6 +14118,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Printer not connected */
             503: {
                 headers: {
@@ -12927,6 +14165,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This printer has no chamber light */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -12935,6 +14180,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Printer not connected */
             503: {
@@ -12985,6 +14237,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Printer not connected */
             503: {
                 headers: {
@@ -13025,8 +14284,22 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This printer has no fan control */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Invalid fan name */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13080,6 +14353,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Printer not connected */
             503: {
@@ -13339,6 +14619,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    resume_hold_api_v1_printers__printer_id__resume_hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_printer_dispatch_api_v1_printers__printer_id__dispatch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterDispatchOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -13753,6 +15109,277 @@ export interface operations {
             };
         };
     };
+    list_all_printer_recordings_api_v1_printers_recordings_all_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllPrinterRecordingsOut"];
+                };
+            };
+        };
+    };
+    list_printer_recordings_api_v1_printers__printer_id__recordings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterRecordingsEntry"];
+                };
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_recording_api_v1_printers__printer_id__recordings_delete: {
+        parameters: {
+            query: {
+                /** @description A recording `id` from the listing, verbatim */
+                recording_id: string;
+            };
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recording_content_api_v1_printers__printer_id__recordings_content_get: {
+        parameters: {
+            query: {
+                /** @description A recording `id` from the listing, verbatim */
+                recording_id: string;
+                /** @description Serve as an attachment (save) instead of inline (play) */
+                download?: boolean;
+            };
+            header?: {
+                Range?: string | null;
+            };
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requested range not satisfiable */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recording_thumbnail_api_v1_printers__printer_id__recordings_thumbnail_get: {
+        parameters: {
+            query: {
+                /** @description A recording `id` from the listing, verbatim */
+                recording_id: string;
+            };
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer or recording not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not supported by this printer, or the recording isn't ready (still being generated / failed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recording id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The printer could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     printer_image_api_v1_printers__printer_id__image_get: {
         parameters: {
             query?: never;
@@ -13823,6 +15450,119 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    print_objects_api_v1_printers__printer_id__print_objects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintObjectsOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This printer can't skip objects */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    skip_objects_api_v1_printers__printer_id__skip_objects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipObjectsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintObjectsOut"];
+                };
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Can't skip: unsupported, or no active print */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An object is not on this plate, or can't be skipped now */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer rejected the command */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -14368,6 +16108,122 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_links_api_v1_files__file_id__links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLinksOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_links_api_v1_files__file_id__links_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileLinksBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLinksOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_link_suggestions_api_v1_files__file_id__link_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileLinkSuggestionOut"][];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -15312,6 +17168,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_dispatch_api_v1_jobs__job_id__dispatch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: JobId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDispatchOut"];
                 };
             };
             /** @description Job not found */
@@ -16804,7 +18698,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompleteIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16816,6 +18714,89 @@ export interface operations {
                 };
             };
             /** @description Printer or maintenance item not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnoozeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSnoozeOut"];
+                };
+            };
+            /** @description Printer or maintenance item not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    printer_history_api_v1_maintenance_printers__printer_id__history_get: {
+        parameters: {
+            query?: {
+                item_id?: number | null;
+            };
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceHistoryOut"][];
+                };
+            };
+            /** @description Printer not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17086,6 +19067,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_held_parts_api_v1_projects_held_parts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldPartOut"][];
+                };
             };
         };
     };
@@ -18155,6 +20156,86 @@ export interface operations {
             };
         };
     };
+    preview_reprint_api_v1_projects__project_id__reprint_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: ProjectId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReprintPreviewOut"];
+                };
+            };
+            /** @description Unknown project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reprint_api_v1_projects__project_id__reprint_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: ProjectId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReprintRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Unknown project or item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_payments_api_v1_projects__project_id__payments_get: {
         parameters: {
             query?: never;
@@ -18676,9 +20757,7 @@ export interface operations {
     };
     fleet_backup_api_v1_settings_fleet_backup_get: {
         parameters: {
-            query?: {
-                include_credentials?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -18692,15 +20771,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -18741,6 +20811,180 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backups_api_v1_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupsOut"];
+                };
+            };
+        };
+    };
+    update_backup_config_api_v1_backups_config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_backup_now_api_v1_backups_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupManifestOut"];
+                };
+            };
+        };
+    };
+    download_backup_api_v1_backups_archive_get: {
+        parameters: {
+            query?: {
+                include_library?: boolean;
+                max_file_mb?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backup archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_restore_api_v1_backups_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_stage_restore_api_v1_backups_restore_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStagedOut"];
+                };
+            };
+            /** @description Not a Themis backup, a newer schema, or a damaged database */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_restore_api_v1_backups_restore_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_slicer_versions_api_v1_slicer_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlicerVersionsOut"];
                 };
             };
         };

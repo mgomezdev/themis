@@ -173,3 +173,18 @@ async def test_overlapping_blocks_use_the_lowest_threshold(engine, world, sessio
     await cycle(engine)
 
     assert (await job_state(session_factory, medium)).status == "printing"
+
+
+@pytest.mark.parametrize("now, start, end, expect", [
+    ("2026-12-01T23:30", "22:00", "06:00", ("2026-12-01T22:00", "2026-12-02T06:00")),   # late part of a wrapping block
+    ("2026-12-02T03:00", "22:00", "06:00", ("2026-12-01T22:00", "2026-12-02T06:00")),   # early part: started yesterday
+    ("2026-12-01T10:00", "09:00", "17:00", ("2026-12-01T09:00", "2026-12-01T17:00")),
+    ("2026-12-01T10:00", "08:00", "08:00", ("2026-12-01T08:00", "2026-12-02T08:00")),   # end == start: a full day
+])
+def test_window_is_the_occurrence_active_now(now, start, end, expect):
+    from datetime import datetime
+    from app.models import Timeblock
+    from app.services.timeblocks import window
+    block = Timeblock(name="b", days=list(range(7)), start_time=start, end_time=end, long_job_minutes=60, enabled=True)
+    got = window(block, datetime.fromisoformat(now))
+    assert tuple(d.isoformat(timespec="minutes") for d in got) == expect

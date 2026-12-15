@@ -23,7 +23,7 @@ from ..library_scanner import (
 from .. import gcode_eligibility, model_targets, part_waivers
 from .. import completion_events, job_details
 from ...eventing.hub import hub as event_hub
-from .. import filament_matching, filament_tuple
+from .. import filament_matching, filament_tuple, printer_holds
 
 import app.services.queue_engine as _qe
 from ._engine_api import EngineContract
@@ -34,6 +34,56 @@ from ...ids import JobId, PrinterId
 
 
 class LivenessMixin(EngineContract):
+    # --- BIZ-414: holds Themis places itself (a print it didn't send, a long connection loss) -------------------------
+
+    async def _hold_pass(self, printer_ids: list[PrinterId]) -> None:
+        """Place stored holds from live state: a print Themis didn't send (`hold_on_external_use`) and a printer offline at least
+        `hold_offline_minutes`. Alarm and print-halt holds are placed where those are reported. Each printer is isolated."""
+        try:
+            async with self._factory() as session:
+                cfg = await printer_holds.config(session)
+                external_on = cfg.hold_on_external_use if cfg is not None else True
+                offline_minutes = cfg.hold_offline_minutes if cfg is not None else 0
+        except Exception:
+            _qe.logger.exception("Could not read the printer hold settings")
+            return
+        for pid in printer_ids:
+            try:
+                await self._hold_check(pid, external_on, offline_minutes)
+            except Exception:
+                _qe.logger.exception("Hold check failed for printer %s", pid)
+
+    async def _hold_check(self, pid: PrinterId, external_on: bool, offline_minutes: int) -> None:
+        client = self._mgr._clients.get(pid)
+        if client is None:
+            return
+        reason: tuple[str, str] | None = None
+        offline = self._mgr.offline_seconds(pid)
+        if offline_minutes > 0 and offline is not None and offline >= offline_minutes * 60:
+            reason = ("offline", f"Lost connection for {int(offline // 60)} min")
+        elif external_on and getattr(client, "connected", False) and not client.is_idle \
+                and not self._mgr.is_awaiting_plate_clear(pid) \
+                and printer_holds.is_printing_state(self._mgr.get_normalized_state(pid).get("state")):
+            reason = ("external", printer_holds.EXTERNAL_REASON)
+        if reason is None:
+            return
+        async with self._factory() as session:
+            printer = await session.get(Printer, pid)
+            if printer is None or printer.hold_kind is not None:
+                return
+            # The plate gate is set before every start Themis sends (queued or direct), and a queued job stays `uploading`
+            # until the print is reported: a print with neither is not Themis's.
+            if reason[0] == "external" and (printer.awaiting_plate_clear or await printer_holds.has_themis_print(session, pid)):
+                return
+            if not await printer_holds.place(session, pid, *reason):
+                return
+            name = printer.name
+            await session.commit()
+        if reason[0] == "external":
+            self._mgr.set_awaiting_plate_clear(pid, True)
+        _qe.logger.warning("Printer %s on hold: %s", pid, reason[1])
+        await printer_holds.announce(name, pid, reason[1])
+
     # --- printer liveness: a printer offline past the user's cutoff is dead -------------------------------------------
 
     async def _dead_after_minutes(self) -> int:
@@ -50,6 +100,9 @@ class LivenessMixin(EngineContract):
         """A printer that was offline is back. Nothing happens for a blip that healed before the cutoff, unless work is waiting for
         it: a job sliced for it while it was away (undead) is picked up by waking the queue, and the normal ready path uploads and
         starts it only if the printer is idle with a clear plate. A dead printer returning reopens what its absence blocked."""
+        if edge == "busy":                                   # BIZ-414: it started printing — maybe not a print Themis sent
+            await self._hold_pass([printer_id])
+            return
         if edge in ("slots", "configured"):                  # what is loaded changed / setup just confirmed (BIZ-369): re-match
             self.wake()
             return

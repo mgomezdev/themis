@@ -111,6 +111,29 @@ async def deliver(session: AsyncSession, printer: Printer | None, row: PrinterAl
         return False
 
 
+async def hold_for_alarms(session: AsyncSession, printer: Printer, announced: list[PrinterAlarm]) -> bool:
+    """BIZ-414: a newly raised (or escalated) alarm at or above `queue_config.hold_alarm_severity` puts the printer on hold
+    (NULL setting = alarms never hold). True = newly held. Never raises."""
+    try:
+        cfg = await session.get(QueueConfig, 1)
+        floor = getattr(cfg, "hold_alarm_severity", None) if cfg else None
+        if floor not in SEVERITIES:
+            return False
+        worst = max((r for r in announced if rank(r.severity) >= rank(floor)), key=lambda r: rank(r.severity), default=None)
+        if worst is None:
+            return False
+        from . import printer_holds
+        reason = f"{worst.severity.capitalize()}: {worst.message or worst.code}"
+        if not await printer_holds.place(session, printer.id, "alarm", reason):
+            return False
+        await session.commit()
+        await printer_holds.announce(printer.name, printer.id, reason)
+        return True
+    except Exception:
+        logger.exception("Could not hold printer %s for an alarm", printer.id)
+        return False
+
+
 async def purge_old(session: AsyncSession, days: int = KEEP_RESOLVED_DAYS) -> int:
     """Delete resolved alarms older than `days` (history is bounded)."""
     from datetime import timedelta
@@ -163,6 +186,7 @@ class AlarmTracker:
                 pending = reconcile.last_pending                      # type: ignore[attr-defined]
                 for row in announce:
                     await deliver(session, printer, row)
+                await hold_for_alarms(session, printer, announce)
                 await self._maybe_purge(session)
             if pending:
                 self._last.pop(printer_id, None)                      # not settled: the next frame must look again

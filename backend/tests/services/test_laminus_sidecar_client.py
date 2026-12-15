@@ -290,3 +290,41 @@ def test_errors_surface_the_v1_envelope_code_and_message():
 
     with pytest.raises(SidecarError, match="catalog_not_ready: Retry shortly."):
         _client(httpx.MockTransport(handler)).get_catalog()
+
+
+# ── BIZ-416: slicer version pinning ────────────────────────────────────────────
+
+def test_slice_start_and_prepared_send_the_pinned_version_only_when_set(tmp_path):
+    src = tmp_path / "m.3mf"
+    src.write_bytes(b"PK")
+    bodies = []
+
+    def handler(req):
+        bodies.append(req.content)
+        if req.url.path == "/api/v1/jobs":
+            return httpx.Response(202, json={"id": "j1", "status": "pending"})
+        return httpx.Response(200, json={"job_id": "j2", "status": "pending"})
+
+    c = _client(httpx.MockTransport(handler))
+    c.slice_start(src, "m", "p", ["f"], 1, slicer_version="2.2.0")
+    c.slice_start(src, "m", "p", ["f"], 1)
+    c.slice_prepared(src, 1, slicer_version="2.2.0")
+    c.slice_prepared(src, 1)
+    assert [b'name="slicer_version"' in b for b in bodies] == [True, False, True, False]
+    assert b"2.2.0" in bodies[0] and b"2.2.0" in bodies[2]
+
+
+def test_slicer_versions_reads_the_list():
+    c = _client(httpx.MockTransport(lambda req: httpx.Response(
+        200, json={"default": "2.5.1", "versions": ["2.5.1", "2.2.0"]})))
+    assert c.slicer_versions() == {"default": "2.5.1", "versions": ["2.5.1", "2.2.0"]}
+
+
+def test_slicer_versions_on_an_older_sidecar_reports_its_one_install():
+    def handler(req):
+        if req.url.path == "/api/v1/slicer/versions":
+            return httpx.Response(404, json={"detail": "Not Found"})
+        return httpx.Response(200, json={"status": "healthy", "orca_version": "2.4.0"})
+
+    c = _client(httpx.MockTransport(handler))
+    assert c.slicer_versions() == {"default": "2.4.0", "versions": ["2.4.0"]}

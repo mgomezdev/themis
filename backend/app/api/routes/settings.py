@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...services import printer_ownership
 from ..schemas.settings import ConversionChoiceOut, PrintConversionOut
-from ...auth import require_scope
+from ..schemas.literals import Severity
+from ...auth import require_admin_session, require_scope
 from ...database import get_session
 from ...models import AvailabilitySchedule, BrandConversionPreference, CostConfig, PrintConversionDefault, Printer, PrinterModelRecord, PrinterModelSlicerProfile, QueueConfig, WebhookDestination
 from ...services import printer_setup, schedules, slicer_profiles, webhook_service
@@ -22,6 +23,7 @@ from ...services import printer_model_registry as model_registry
 from ...services import catalog_service
 from ...services.inventory import refs as inventory_refs
 from ...services.printer_client_factory import client_class
+from ...services.credential_redaction import redact_connection_config
 from ...services.printer_identity import IdentityError, LEGACY_IDENTITY, resolve_legacy
 from ...services.printer_manager import printer_manager
 from ...services.scheduling import parse_hhmm
@@ -133,6 +135,17 @@ class QueueConfigOut(BaseModel):
     plate_clear_failed: Literal["assume_failed", "ask"]
     # Switch a printer's queue off after this many failed prints in a row (0 = never).
     pause_after_failed_prints: int
+    # BIZ-414 printer holds: alarm severity that holds a printer (None = never), a halted print (runout ...) holds it,
+    # offline this many minutes holds it (0 = never), a print Themis didn't send holds it.
+    hold_alarm_severity: Severity | None = None
+    hold_on_print_halt: bool = False
+    hold_offline_minutes: int = 0
+    hold_on_external_use: bool = True
+    # BIZ-412 staggered starts: at most this many printers / watts heating at once per circuit (0 = no limit); a printer
+    # leaves the heat-up phase at bed target, first progress, or after heating_timeout_minutes.
+    max_heating_printers: int = 0
+    max_heating_watts: int = 0
+    heating_timeout_minutes: int = 15
     operator_name: str | None
     snapshot_interval_seconds: int
     estimates_enabled: bool
@@ -153,6 +166,14 @@ class QueueConfigIn(BaseModel):
     plate_clear_complete: Literal["assume_good", "ask"] | None = None
     plate_clear_failed: Literal["assume_failed", "ask"] | None = None
     pause_after_failed_prints: int | None = Field(default=None, ge=0, le=20)
+    # "off" switches alarm holds off (null means "leave unchanged", like every other field here)
+    hold_alarm_severity: Severity | Literal["off"] | None = None
+    hold_on_print_halt: bool | None = None
+    hold_offline_minutes: int | None = Field(default=None, ge=0, le=7 * 24 * 60)
+    hold_on_external_use: bool | None = None
+    max_heating_printers: int | None = Field(default=None, ge=0, le=1000)
+    max_heating_watts: int | None = Field(default=None, ge=0, le=1_000_000)
+    heating_timeout_minutes: int | None = Field(default=None, ge=1, le=240)
     operator_name: str | None = None
     snapshot_interval_seconds: int | None = None
     estimates_enabled: bool | None = None
@@ -244,6 +265,20 @@ async def update_queue_config(
         row.plate_clear_failed = body.plate_clear_failed
     if body.pause_after_failed_prints is not None:
         row.pause_after_failed_prints = body.pause_after_failed_prints
+    if body.hold_alarm_severity is not None:
+        row.hold_alarm_severity = None if body.hold_alarm_severity == "off" else body.hold_alarm_severity
+    if body.hold_on_print_halt is not None:
+        row.hold_on_print_halt = body.hold_on_print_halt
+    if body.hold_offline_minutes is not None:
+        row.hold_offline_minutes = body.hold_offline_minutes
+    if body.hold_on_external_use is not None:
+        row.hold_on_external_use = body.hold_on_external_use
+    power_changed = False
+    for field in ("max_heating_printers", "max_heating_watts", "heating_timeout_minutes"):
+        value = getattr(body, field)
+        if value is not None and value != getattr(row, field):
+            setattr(row, field, value)
+            power_changed = True
     if body.operator_name is not None:
         row.operator_name = body.operator_name or None
     if body.snapshot_interval_seconds is not None:
@@ -265,8 +300,8 @@ async def update_queue_config(
                               .values(schedule_last_event_at=schedules.utcnow().isoformat()))
     await session.commit()
     await session.refresh(row)
-    if zone_changed:
-        queue_engine.wake()
+    if zone_changed or power_changed:
+        queue_engine.wake()                                  # a raised power budget lets waiting starts go now
     return row
 
 
@@ -331,19 +366,6 @@ async def update_webhook_config(
 # Fleet backup / restore
 # ---------------------------------------------------------------------------
 
-def _redact_connection_config(printer_type: str, cfg: dict) -> dict:
-    """Blank out credential fields (access codes, API keys, passwords) before a
-    connection_config is written to a downloadable file. Which fields are secret is
-    driven by each printer client's own `connection_fields()` declaration
-    (`field_type == "password"`), not a hardcoded key list, so a new vendor client is
-    covered automatically as long as it marks its own secret fields correctly."""
-    cls = client_class(printer_type)
-    if cls is None:
-        return dict(cfg)
-    secret_names = {f.name for f in cls.connection_fields() if f.field_type == "password"}
-    return {k: ("" if k in secret_names else v) for k, v in cfg.items()}
-
-
 @router.get(
     "/fleet-backup",
     summary="Download fleet backup",
@@ -351,17 +373,14 @@ def _redact_connection_config(printer_type: str, cfg: dict) -> dict:
     dependencies=[Depends(require_scope("settings:read"))],
 )
 async def fleet_backup(
-    include_credentials: bool = False,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """Export all printer configs as a downloadable JSON file.
 
-    By default, credential fields in each printer's `connection_config` (access codes,
-    API keys — whatever that printer's client marks as `field_type: "password"`) are
-    blanked out. The file is a plaintext download that ends up in ~/Downloads and
-    whatever syncs it; printer LAN credentials shouldn't ride along by default. Pass
-    `include_credentials=true` to export them anyway (e.g. for a personal encrypted
-    backup you control end to end).
+    Credential fields in each printer's `connection_config` (access codes, API keys —
+    whatever that printer's client marks as `field_type: "password"`) are always blanked
+    out: the file is a plaintext download that ends up in ~/Downloads and whatever syncs
+    it, and a backup never holds a credential in plain text.
 
     The response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`
     so browsers will prompt to save it. Import with `POST /settings/fleet-import`."""
@@ -383,7 +402,7 @@ async def fleet_backup(
     data = {
         "themis_backup_version": _BACKUP_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "credentials_redacted": not include_credentials,
+        "credentials_redacted": True,
         "printers": [
             {
                 "name": p.name,
@@ -391,10 +410,7 @@ async def fleet_backup(
                 "plugin_id": p.plugin_id,
                 "manufacturer_id": p.manufacturer_id,
                 "model_id": p.model_id,
-                "connection_config": (
-                    (p.connection_config or {}) if include_credentials
-                    else _redact_connection_config(p.printer_type, p.connection_config or {})
-                ),
+                "connection_config": redact_connection_config(p.connection_config or {}, p.plugin_id, p.printer_type),
                 "orca_printer_profiles": p.orca_printer_profiles or [],
                 "machine_profile_override": p.machine_profile_override,
                 "preferred_slicer_plugin_id": p.preferred_slicer_plugin_id,
@@ -441,7 +457,7 @@ class FleetImportReport(BaseModel):
     responses={
         400: {"description": "Invalid or unsupported backup file"},
     },
-    dependencies=[Depends(require_scope("settings:write"))],
+    dependencies=[Depends(require_admin_session("settings:write"))],
 )
 async def fleet_import(
     file: UploadFile = File(...),
@@ -449,9 +465,9 @@ async def fleet_import(
 ) -> FleetImportReport:
     """Import printer configs from a backup file. Profile resolution failures are non-fatal.
 
-    Backups exported without `include_credentials=true` (the default) have blank
-    credential fields — imported printers will need those re-entered before they can
-    connect; the report's `warnings` flags which ones.
+    Backups have blank credential fields — imported printers will need those re-entered
+    before they can connect; the report's `warnings` flags which ones. (A file from an
+    older Themis that still carries credentials imports them.)
 
     Returns a report with counts of imported and skipped printers plus any warnings
     about unrecognised OrcaSlicer profile names."""

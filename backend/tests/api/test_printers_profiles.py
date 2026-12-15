@@ -95,3 +95,27 @@ async def test_rescan_profiles_with_warm_catalog_succeeds(client):
         response = await client.post("/api/v1/printers/rescan-profiles")
     assert response.status_code == 200, response.text
     assert response.json() == {"machine_presets": 1}
+
+
+async def test_get_profiles_uses_the_providers_resolved_answer(client):
+    """The editor's lists come from the provider's own answer (the sidecar, for Laminus), run off the event loop."""
+    from app.services.providers.slicing import Preset
+    create = await client.post("/api/v1/printers", json={
+        "name": "P1S", "printer_type": "bambu", "connection_config": ip_config(),
+        "orca_printer_profiles": ["Bambu Lab P1S 0.4 nozzle"], "machine_profile_override": "Bambu Lab P1S 0.4 nozzle",
+    })
+    pid = create.json()["id"]
+    calls = []
+
+    class Provider:
+        def resolved_compatible_presets(self, catalog, machine, kind):
+            import threading
+            assert threading.current_thread() is not threading.main_thread()   # network I/O: never on the event loop
+            calls.append((machine, kind))
+            return [Preset(ref="x", name=f"Live {kind}"), Preset(ref="y", name=f"Live {kind}")]   # duplicate names collapse
+
+    with patch("app.api.routes.printers._fetch_sidecar_catalog", return_value=_FAKE_CAT), \
+         patch("app.api.routes.printers.get_slicing_provider", return_value=Provider()):
+        data = (await client.get(f"/api/v1/printers/{pid}/profiles")).json()
+    assert data == {"print_profiles": ["Live process"], "filament_profiles": ["Live filament"]}
+    assert sorted(calls) == [("Bambu Lab P1S 0.4 nozzle", "filament"), ("Bambu Lab P1S 0.4 nozzle", "process")]

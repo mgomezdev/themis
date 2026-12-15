@@ -97,6 +97,7 @@ export function QueueScreen() {
         plateName: `Plate ${j.plate_number}`,
         status: j.status,
         blockReason: j.block_reason ?? null,
+        waitingReason: j.waiting_reason ?? null,
         notBefore: j.not_before,
         materials: j.materials ?? [],
         eligiblePrinters: j.eligible_printers ?? [],
@@ -279,6 +280,7 @@ export function QueueScreen() {
               selected={selectedJobId === job.rawId}
               showStatus={showStatusPill(job)}
               onClick={() => setSelectedJobId(selectedJobId === job.rawId ? null : job.rawId)}
+              onRemove={() => void handleCancel(job.rawId)}
             />
           ))}
           {filtered.length === 0 && (

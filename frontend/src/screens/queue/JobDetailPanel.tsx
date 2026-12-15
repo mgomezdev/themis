@@ -13,6 +13,7 @@ import {
   type ApiJobPrinterConfig,
 } from '../../api/queue';
 import { JobProjectControl } from '../../components/JobProjectControl';
+import { JobDispatchExplainer } from '../../components/DispatchExplainer';
 import type { StatusKey } from '../../data/types';
 import { DisplayJob } from './model';
 import type { JobId, PrinterId } from '../../api/ids';
@@ -51,6 +52,7 @@ export function JobDetailPanel({
     return () => { alive = false; };
   }, [job.rawId, isFailed]);
 
+  const [whyOpen, setWhyOpen] = React.useState(false);
   const [verifyOpen, setVerifyOpen] = React.useState(false);
   const [verifyConfigs, setVerifyConfigs] = React.useState<ApiJobPrinterConfig[] | null>(null);
   const [verifyPrinterId, setVerifyPrinterId] = React.useState<PrinterId | null>(null);
@@ -234,6 +236,18 @@ export function JobDetailPanel({
                 </div>
               ))}
             </div>
+          </>
+        )}
+
+        {/* BIZ-411: why each printer is or isn't picking this job */}
+        {(job.status === 'queued' || isBlocked) && (
+          <>
+            <div className="divider" />
+            <button className="btn ghost sm" style={{ width: '100%', marginBottom: whyOpen ? 8 : 0, textAlign: 'left' }}
+                    aria-expanded={whyOpen} onClick={() => setWhyOpen(o => !o)}>
+              {Icons.search} Why isn&apos;t this printing?
+            </button>
+            {whyOpen && <JobDispatchExplainer jobId={job.rawId} />}
           </>
         )}
 

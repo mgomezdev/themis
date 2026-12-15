@@ -241,6 +241,17 @@ describe('QueueScreen', () => {
     expect(screen.getByText('filament mismatch: PLA color #ff0000 not found')).toBeTruthy();
   });
 
+  it('shows a sliced job waiting for a power slot (BIZ-412)', () => {
+    const job = (id: number, waiting: string | null): ApiJob => ({
+      id: asJobId(id), uploaded_file_id: asFileId(10), plate_number: 1, order_id: null, assigned_printer_id: null,
+      queue_position: id, status: 'sliced', overrides: null, block_reason: null, waiting_reason: waiting,
+      created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z', ...nullEstimate,
+    });
+    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [job(5, 'Waiting for power slot'), job(6, null)], refetch: vi.fn() });
+    render(<QueueScreen />, { wrapper });
+    expect(screen.getAllByTestId('waiting-reason').map(e => e.textContent)).toEqual(['waiting for power slot']);
+  });
+
   it('renders correct remaining print time for active jobs', () => {
     const activeJob: ApiJob = {
       id: asJobId(9),

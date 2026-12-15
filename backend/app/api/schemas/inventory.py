@@ -37,6 +37,7 @@ class InvSpoolOut(OpenModel):
     location: str | None = None
     label: str | None = None
     archived: bool = False
+    lot: str | None = None     # manufacturer lot / batch number, when the provider keeps one (BIZ-423)
     url: str | None = None
 
 

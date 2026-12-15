@@ -153,6 +153,8 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
             pause_resume=True, gcode=True, camera=True, temp_control=True,
             axis_jog=True, home_axes=True, nozzle_temp=True, direct_upload=True,
             file_browser=True, file_delete=True, file_download=True,
+            recordings=True, recording_delete=True,      # Moonraker `timelapse` root, from the shared base
+            skip_objects=self._exclude_supported(),       # Klipper `exclude_object`, from the shared base (BIZ-396)
         )
 
     @property

@@ -1,4 +1,5 @@
 """An imported printer joins the dormancy gate: one whose plugin is not installed is never queue-ready (BIZ-251 review)."""
+import pytest
 import io
 import json
 
@@ -8,6 +9,8 @@ from unittest.mock import MagicMock
 from app.plugins.host import plugin_host
 from app.services.printer_manager import printer_manager
 from tests.catalog_helpers import patch_cached_catalog
+
+pytestmark = pytest.mark.admin_session        # fleet import is a restore: signed-in admin only
 
 
 @pytest_asyncio.fixture(autouse=True)

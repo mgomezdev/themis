@@ -107,6 +107,7 @@ class SliceSpec:
     export_3mf: bool = False
     extra_config: dict[str, Any] = field(default_factory=dict[str, Any])
     prepared: bool = False   # source_file is a ready-to-slice project (needs PREPARED_PROJECT)
+    engine_version: str | None = None   # a pinned engine release (BIZ-416); None = the provider's default
 
 
 def default_compatible_presets(catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
@@ -119,6 +120,12 @@ class SlicingProvider(ABC):
     PREPARED_PROJECT: ClassVar[bool] = False
     TOOL_MAPPING: ClassVar[bool] = False       # can route a 3MF's filaments to physical tool heads (apply_tool_mapping)
     SUGGEST_PROFILES: ClassVar[bool] = False   # can suggest machine profiles / nozzle variants for a printer model (BIZ-294)
+    ENGINE_VERSIONS: ClassVar[bool] = False    # can slice with a pinned engine release (BIZ-416, `engine_versions`)
+
+    def engine_versions(self, timeout: float | None = None) -> dict[str, Any]:
+        """`{"default": "2.5.1", "versions": ["2.5.1", "2.2.0"]}`: the engine release a slice uses unless pinned, and every
+        release a printer may be pinned to (newest first). Optional: a provider without it never honours a pin."""
+        raise SlicingProviderError(f"{type(self).__name__} cannot slice with a pinned engine version")
 
     def suggest_machines(self, manufacturer: str, model: str, model_key: str | None = None) -> list[MachineCandidate]:
         """Machine profiles that probably belong to this printer model, best first. Optional: manual mapping entry never needs it."""
@@ -170,6 +177,11 @@ class SlicingProvider(ABC):
         """Presets of `kind` ("process" | "filament") usable with `machine_preset`. Default: the preset names the
         machine in its `compatible_printers`; a provider with richer rules overrides this."""
         return default_compatible_presets(catalog, machine_preset, kind)
+
+    def resolved_compatible_presets(self, catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
+        """`compatible_presets` as the provider itself answers it when it can (may do network I/O: call it off the event loop,
+        e.g. `asyncio.to_thread`). Default: the catalog rule."""
+        return self.compatible_presets(catalog, machine_preset, kind)
 
 
 # The slicing provider is whichever plugin the host resolves for the `gcode.produce` capability (BIZ-290): core names none. The plugin

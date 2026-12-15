@@ -28,7 +28,7 @@ const interval = () => screen.getAllByRole('spinbutton')[0] as HTMLInputElement;
 const snapshot = () => screen.getAllByRole('spinbutton')[1] as HTMLInputElement;
 const deadAfter = () => screen.getAllByRole('spinbutton')[2] as HTMLInputElement;
 const nameBox = () => screen.getByPlaceholderText<HTMLInputElement>('e.g. Workshop Lead');
-const estimates = () => screen.getByRole<HTMLButtonElement>('switch');
+const estimates = () => screen.getByRole<HTMLButtonElement>('switch', { name: 'Enable estimate generation' });
 const alertText = () => screen.queryByRole('alert')?.textContent ?? null;
 
 afterEach(() => vi.unstubAllGlobals());

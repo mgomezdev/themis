@@ -6,12 +6,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_scope
 from ...database import get_session
-from ...models import Timeblock
+from ...enums import JobStatus
+from ...models import Job, Project, Timeblock
 from ...services import schedules, scheduling, timeblocks
 from ...services.queue_engine import queue_engine
 from ..schemas.common import DeletedOut
@@ -74,9 +75,21 @@ async def list_timeblocks(session: AsyncSession = Depends(get_session)) -> list[
 @router.get("/active", summary="The timeblock the queue applies now", response_model=TimeblockStatusOut,
             dependencies=[Depends(require_scope("queue:read"))])
 async def active_timeblock(session: AsyncSession = Depends(get_session)) -> dict:
-    """The active block with the lowest long-job threshold, or null (the queue view shows it)."""
-    active = timeblocks.active_block(await _all(session), schedules.local_now(await schedules.themis_zone(session)))
-    return {"active": _out(active, active) if active else None}
+    """The active block with the lowest long-job threshold, or null (the queue view shows it), with this occurrence's start and
+    end and how many waiting jobs it puts first (long) or behind (short)."""
+    now_local = schedules.local_now(await schedules.themis_zone(session))
+    active = timeblocks.active_block(await _all(session), now_local)
+    if active is None:
+        return {"active": None}
+    starts, ends = timeblocks.window(active, now_local)
+    waiting = (await session.execute(
+        select(Job).outerjoin(Project, Project.id == Job.project_id)
+        .where(Job.status == JobStatus.QUEUED, Job.queue_position.is_not(None))
+        .where(or_(Job.not_before.is_(None), Job.not_before <= schedules.utcnow().isoformat()))      # as the claim: due jobs only
+        .where(or_(Job.project_id.is_(None), Project.stage == "queued")))).scalars().all()
+    long_count = sum([await timeblocks.is_long(session, j, active) for j in waiting])
+    return {"active": _out(active, active), "starts_at": starts.isoformat(), "ends_at": ends.isoformat(),
+            "long_waiting": long_count, "short_waiting": len(waiting) - long_count}
 
 
 @router.post("", summary="Create a priority timeblock", response_model=TimeblockOut, status_code=201,

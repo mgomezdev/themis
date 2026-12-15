@@ -20,7 +20,8 @@ from sqlalchemy.pool import ConnectionPoolEntry
 _default_data_dir = Path(__file__).resolve().parent.parent.parent / "data"
 _data_dir = os.environ.get("THEMIS_DATA_DIR", str(_default_data_dir))
 Path(_data_dir).mkdir(parents=True, exist_ok=True)
-DATABASE_URL = f"sqlite+aiosqlite:///{_data_dir}/themis.db"
+DB_PATH = Path(_data_dir) / "themis.db"
+DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
 
 engine = create_async_engine(DATABASE_URL, echo=False)
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

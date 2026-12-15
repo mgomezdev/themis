@@ -144,7 +144,8 @@ These are core routes, not routes a provider implements. The active `inventory.f
 | `merged_config(machine_ref, process_ref, filament_refs, timeout=None)` | Slice-cache fingerprint uses `timeout=10`. |
 | `slice(SliceSpec, output_dir) -> artifact path` | Start → poll (≤ ~620 s) → download. `SliceSpec.prepared` = a ready-to-slice project (`PREPARED_PROJECT`). |
 | `catalog_health(timeout)` / `request_catalog_rebuild(timeout)` | Catalog readiness (200 → body, 503 → "building" marker) and "rebuild now"; used by `catalog_service` status/rescan. |
-| `compatible_presets(catalog, machine_preset, kind)` | Default: presets naming the machine in `compatible_printers` (needs a catalog, so it stays here; `default_compatible_presets` is the pure rule). |
+| `compatible_presets(catalog, machine_preset, kind)` | Default: presets naming the machine in `compatible_printers` (needs a catalog, so it stays here; `default_compatible_presets` is the pure rule). Laminus overrides it with OrcaSlicer's rule (`laminus_compatible_presets`): an empty `compatible_printers` is universal — shared `OrcaFilamentLibrary`, user presets and the machine's own vendor bundle — and abstract bases (`instantiation: "false"`) are skipped, mirroring the sidecar's `machine_presets`; a user machine also matches presets naming its direct parent (`inherits`, Orca's parent-printer rule, one level). |
+| `resolved_compatible_presets(catalog, machine_preset, kind)` | The provider's own answer when it can give one (may do network I/O: call off the event loop). Default: `compatible_presets`. Laminus asks the sidecar's `machine_presets` and falls back to its local rule. The printer profile lists (`GET /printers/{id}/profiles`) use it. |
 
 Offline **`FormatProvider`** (`providers/format_provider.py`; Laminus: `providers/laminus/format.py`) — local file work, no network, no URL:
 
@@ -246,7 +247,7 @@ suites. Those remain the owners of behaviour; the shared suite only checks what 
 | Capability | Mode | Required operations (a provider without one is rejected) | Optional: feature flags (each gates specific operations; claim only what works) |
 |---|---|---|---|
 | `inventory.filament` | exclusive | `get_spool`, `list_materials`, `list_spools`, `test_connection` | `LABEL_SCAN`, `MANAGE_MATERIALS`, `MANAGE_SPOOLS`, `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `REMOTE`, `TRACKS_WEIGHT`, `WRITE_WEIGHT` |
-| `printer.client` | routed | `connect`, `connected`, `delete_file`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `pause_print`, `refresh_topology`, `request_status_update`, `resume_print`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
+| `printer.client` | routed | `connect`, `connected`, `delete_file`, `delete_recording`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `list_recordings`, `open_recording`, `open_recording_thumbnail`, `pause_print`, `refresh_topology`, `request_status_update`, `resume_print`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
 | `notify.channel` | fan_out | `deliver`, `test_connection` | none defined |
 | `gcode.produce` | choose_one | `gcode_producer` | none defined |
 | `3mf.construct` | exclusive | `project_constructor` | none defined |

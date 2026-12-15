@@ -7,6 +7,8 @@ import urllib.parse
 
 import httpx
 
+from . import http_range
+
 
 class VirtualMoonraker:
     def __init__(self, files: dict[str, dict] | None = None, api_key: str | None = None) -> None:
@@ -18,7 +20,13 @@ class VirtualMoonraker:
         self.requests: list[tuple[str, str]] = []
         self.print_state = "standby"          # Klipper print_stats.state, driven by start/pause/resume/cancel
         self.gcode_scripts: list[str] = []
+        # Klipper `exclude_object` ([exclude_object] configured): object names as Klipper holds them — upper-cased when the
+        # G-code's EXCLUDE_OBJECT_DEFINE ran — and the ones excluded so far. None = the section is not configured.
+        self.exclude_objects: list[str] | None = None
+        self.excluded_objects: list[str] = []
         self.fail_paths: dict[str, int] = {}  # path -> HTTP status to answer with (error injection)
+        # The `timelapse` root moonraker-timelapse registers: path -> {"data": bytes, "modified": float}. None = no such root.
+        self.timelapse: dict[str, dict] | None = None
 
     def _resp(self, req: httpx.Request, status: int, body) -> httpx.Response:
         return httpx.Response(status, json=body, request=req) if isinstance(body, (dict, list)) \
@@ -63,6 +71,24 @@ class VirtualMoonraker:
                                                     "disk_usage": {"total": 1, "used": 1, "free": 1},
                                                     "root_info": {"name": "gcodes", "permissions": "rw"}}})
 
+        if method == "GET" and path == "/server/files/list":
+            root = (params or {}).get("root", "gcodes")
+            store = self.files if root == "gcodes" else self.timelapse if root == "timelapse" else None
+            if store is None:                    # Moonraker: `Invalid root request: <root>`
+                return self._resp(req, 400, {"error": {"code": 400, "message": f"Invalid root request: {root}"}})
+            return self._resp(req, 200, {"result": [
+                {"path": p, "modified": f["modified"], "size": len(f["data"]), "permissions": "rw"} for p, f in sorted(store.items())]})
+        if path.startswith("/server/files/timelapse/"):
+            rel = path[len("/server/files/timelapse/"):]
+            if self.timelapse is None or rel not in self.timelapse:
+                return self._resp(req, 404, {"error": {"code": 404, "message": "File not found"}})
+            if method == "GET":
+                kind = "video/mp4" if rel.endswith(".mp4") else "image/jpeg" if rel.endswith(".jpg") else "application/octet-stream"
+                return http_range.serve(req, self.timelapse[rel]["data"], kind, headers)
+            if method == "DELETE":
+                del self.timelapse[rel]
+                return self._resp(req, 200, {"result": {"item": {"path": rel, "root": "timelapse"}, "action": "delete_file"}})
+
         if path.startswith("/server/files/gcodes/"):
             rel = path[len("/server/files/gcodes/"):]
             if rel not in self.files:
@@ -94,9 +120,29 @@ class VirtualMoonraker:
             self.print_state = to
             return self._resp(req, 200, {"result": "ok"})
         if method == "POST" and path == "/printer/gcode/script":
-            self.gcode_scripts.append((params or {}).get("script", ""))
+            script = (params or {}).get("script", "")
+            self.gcode_scripts.append(script)
+            if script.startswith("EXCLUDE_OBJECT "):
+                return self._exclude(req, script)
             return self._resp(req, 200, {"result": "ok"})
         return self._resp(req, 404, {"error": {"code": 404, "message": f"Not found: {method} {path}"}})
+
+
+    def _exclude(self, req: httpx.Request, script: str) -> httpx.Response:
+        """Klipper's `EXCLUDE_OBJECT NAME=<name>`: names are matched upper-cased; an unknown one is a gcode error."""
+        if self.exclude_objects is None:
+            return self._resp(req, 400, {"error": {"code": 400, "message": "Unknown command:\"EXCLUDE_OBJECT\""}})
+        name = script.split("NAME=", 1)[1].strip().upper() if "NAME=" in script else ""
+        if name not in self.exclude_objects:
+            return self._resp(req, 400, {"error": {"code": 400, "message": f"Unknown object name: {name}"}})
+        if name not in self.excluded_objects:
+            self.excluded_objects.append(name)
+        return self._resp(req, 200, {"result": "ok"})
+
+    def exclude_object_status(self) -> dict:
+        """The `exclude_object` status Moonraker pushes (`objects` with name/center/polygon, `excluded_objects`)."""
+        return {"objects": [{"name": n, "center": [0.0, 0.0], "polygon": [[0, 0], [1, 0], [1, 1]]} for n in self.exclude_objects or []],
+                "excluded_objects": list(self.excluded_objects), "current_object": None}
 
 
 class _StreamCtx:
@@ -143,3 +189,22 @@ class FakeWebSocket:
 def make_client(api_key: str | None = None):
     from app.plugins.snapmaker.client import SnapmakerExtendedClient
     return SnapmakerExtendedClient(ip_address="192.0.2.20", api_key=api_key)
+
+
+def happy_hare_mmu(gates: list[dict | None], ttg_map: list[int] | None = None, **extra) -> dict:
+    """A Happy Hare `mmu` printer object (BIZ-277), shaped as its `get_status` (`extras/mmu/mmu_gate_maps.py`): per-gate parallel
+    lists and the tool-to-gate map. A gate is `{"material", "vendor", "color", "name", "status"}` (status default 1 = available);
+    None = an empty gate (status 0). `ttg_map` defaults to tool n -> gate n. `extra` adds non-filament fields (`action`…)."""
+    g = [x or {} for x in gates]
+    return {
+        "num_gates": len(gates),
+        "ttg_map": list(range(len(gates))) if ttg_map is None else ttg_map,
+        "gate_status": [(x.get("status", 1) if gates[i] else 0) for i, x in enumerate(g)],
+        "gate_material": [x.get("material", "") for x in g],
+        "gate_vendor": [x.get("vendor", "") for x in g],
+        "gate_color": [x.get("color", "") for x in g],
+        "gate_filament_name": [x.get("name", "") for x in g],
+        "gate_spool_id": [-1] * len(gates),
+        "action": "Idle", "tool": -1, "gate": -1, "filament_pos": 0,
+        **extra,
+    }

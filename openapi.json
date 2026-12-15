@@ -2316,6 +2316,9 @@
           "404": {
             "description": "Printer not found"
           },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
+          },
           "503": {
             "description": "Printer not connected"
           },
@@ -2364,6 +2367,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2414,6 +2420,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2474,6 +2483,12 @@
           "404": {
             "description": "Printer not found"
           },
+          "409": {
+            "description": "This printer has no chamber light"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
+          },
           "503": {
             "description": "Printer not connected"
           },
@@ -2532,6 +2547,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2593,8 +2611,14 @@
           "404": {
             "description": "Printer not found"
           },
+          "409": {
+            "description": "This printer has no fan control"
+          },
           "422": {
             "description": "Invalid fan name"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2644,6 +2668,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2909,6 +2936,100 @@
           },
           "503": {
             "description": "Printer not connected"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/resume-hold": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Resume a printer Themis put on hold",
+        "description": "BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer\ntakes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves\nthe plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended.",
+        "operationId": "resume_hold_api_v1_printers__printer_id__resume_hold_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/dispatch": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Why a printer is or isn't taking queue work",
+        "description": "BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a\nverdict for each queued job targeting it (first 50 in queue order) \u2014 from the same rules the queue dispatches by.",
+        "operationId": "get_printer_dispatch_api_v1_printers__printer_id__dispatch_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrinterDispatchOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
           },
           "422": {
             "description": "Validation Error",
@@ -3338,6 +3459,281 @@
         }
       }
     },
+    "/api/v1/printers/recordings/all": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Recordings stored on every printer",
+        "description": "Every printer whose plugin serves recordings, listed concurrently. A printer that is offline, times out or has no\nrecording storage reports `error` / `unavailable` instead of failing the request.",
+        "operationId": "list_all_printer_recordings_api_v1_printers_recordings_all_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllPrinterRecordingsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/recordings": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "List a printer's recordings",
+        "description": "The recordings (timelapses) a printer holds, newest first.",
+        "operationId": "list_printer_recordings_api_v1_printers__printer_id__recordings_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrinterRecordingsEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Delete a recording from the printer",
+        "description": "Permanently remove a recording from the printer's storage (only where its plugin supports it).",
+        "operationId": "delete_recording_api_v1_printers__printer_id__recordings_delete",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "A recording `id` from the listing, verbatim",
+              "title": "Recording Id"
+            },
+            "description": "A recording `id` from the listing, verbatim"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/recordings/content": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Stream or download a recording",
+        "description": "The recording's video, streamed from the printer as it arrives. A single `Range: bytes=\u2026` is passed to the printer so a\nbrowser can seek (206 + Content-Range when the printer honours it, the whole file otherwise).",
+        "operationId": "recording_content_api_v1_printers__printer_id__recordings_content_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "A recording `id` from the listing, verbatim",
+              "title": "Recording Id"
+            },
+            "description": "A recording `id` from the listing, verbatim"
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Serve as an attachment (save) instead of inline (play)",
+              "default": false,
+              "title": "Download"
+            },
+            "description": "Serve as an attachment (save) instead of inline (play)"
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          },
+          "206": {
+            "description": "The requested byte range"
+          },
+          "416": {
+            "description": "Requested range not satisfiable"
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/recordings/thumbnail": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "A recording's thumbnail image",
+        "description": "A still for the recording (404 when the printer has none).",
+        "operationId": "recording_thumbnail_api_v1_printers__printer_id__recordings_thumbnail_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "A recording `id` from the listing, verbatim",
+              "title": "Recording Id"
+            },
+            "description": "A recording `id` from the listing, verbatim"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Printer or recording not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the recording isn't ready (still being generated / failed)"
+          },
+          "422": {
+            "description": "Invalid recording id"
+          },
+          "502": {
+            "description": "The printer could not be read"
+          },
+          "503": {
+            "description": "Printer not connected"
+          }
+        }
+      }
+    },
     "/api/v1/printers/{printer_id}/image": {
       "get": {
         "tags": [
@@ -3431,6 +3827,117 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/print-objects": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Objects of the active print and their live state (BIZ-396)",
+        "operationId": "print_objects_api_v1_printers__printer_id__print_objects_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintObjectsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "This printer can't skip objects"
+          },
+          "503": {
+            "description": "Printer not connected"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/skip-objects": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Skip objects on the active print; the rest keeps printing (BIZ-396)",
+        "description": "Validate every label against the active job's plate and the printer's live states, then send one command. Recorded on the\njob (`skipped_objects`) only once the printer accepted it, so plate closeout starts them as failed.",
+        "operationId": "skip_objects_api_v1_printers__printer_id__skip_objects_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipObjectsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintObjectsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "Can't skip: unsupported, or no active print"
+          },
+          "422": {
+            "description": "An object is not on this plate, or can't be skipped now"
+          },
+          "502": {
+            "description": "Printer rejected the command"
+          },
+          "503": {
+            "description": "Printer not connected"
           }
         }
       }
@@ -4263,6 +4770,152 @@
           },
           "422": {
             "description": "Not a pre-sliced file, or an unknown model"
+          }
+        }
+      }
+    },
+    "/api/v1/files/{file_id}/links": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Models a pre-sliced file prints, or pre-sliced files that print a model",
+        "description": "BIZ-392. Either side of a link: a .gcode / .gcode.3mf lists the models it `prints`; a model lists the pre-sliced files\n`printed_by` it. `completed_jobs` counts completed jobs (one per plate printed), a model's including its linked files'.",
+        "operationId": "get_links_api_v1_files__file_id__links_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileLinksOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Set the library models a pre-sliced file prints",
+        "description": "Replace the whole set; an empty list unlinks every model. An STL links whole; a 3MF names the plate or object this\nfile prints (a whole-file 3MF link made before that was required is kept while sent back unchanged).",
+        "operationId": "put_links_api_v1_files__file_id__links_put",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileLinksBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileLinksOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Not a pre-sliced file, a listed file is missing or not a model, or a 3MF part is missing or unknown"
+          }
+        }
+      }
+    },
+    "/api/v1/files/{file_id}/link-suggestions": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Library models a pre-sliced file seems to print",
+        "description": "Unlinked library models whose name starts a plate object label (`object`) or the file's own name (`filename`).",
+        "operationId": "get_link_suggestions_api_v1_files__file_id__link_suggestions_get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileLinkSuggestionOut"
+                  },
+                  "title": "Response Get Link Suggestions Api V1 Files  File Id  Link Suggestions Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -5547,6 +6200,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/dispatch": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Why each printer was or wasn't picked for a job",
+        "description": "BIZ-411: every printer with a pass, or the first rule that excludes it \u2014 from the same rules the queue dispatches by.\n`job_reason` is set when no printer looks at the job at all (not queued, project not queued, scheduled for later).",
+        "operationId": "get_job_dispatch_api_v1_jobs__job_id__dispatch_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDispatchOut"
                 }
               }
             }
@@ -7406,6 +8106,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CompleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7419,6 +8136,139 @@
           },
           "404": {
             "description": "Printer or maintenance item not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Snooze a maintenance hold on a printer",
+        "description": "BIZ-413: lifts the item's hold for `hours`; the hold comes back when the snooze ends if the item is still not done.\nMarking the item done ends the snooze too.",
+        "operationId": "snooze_item_api_v1_maintenance_printers__printer_id__items__item_id__snooze_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSnoozeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or maintenance item not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/printers/{printer_id}/history": {
+      "get": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "A printer's maintenance done history",
+        "description": "BIZ-413: every mark-done for the printer (newest first), optionally for one item.",
+        "operationId": "printer_history_api_v1_maintenance_printers__printer_id__history_get",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceHistoryOut"
+                  },
+                  "title": "Response Printer History Api V1 Maintenance Printers  Printer Id  History Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
           },
           "422": {
             "description": "Validation Error",
@@ -7828,6 +8678,32 @@
           },
           "422": {
             "description": "external_ref without source_app, or an Idempotency-Key reused for a different request"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/held-parts": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Held parts across all projects (BIZ-353)",
+        "description": "Every project item with parts held for review (failed on too many printers), from every project, oldest project first. Pick any mix and send them to `POST /projects/from-held`. Reads only. Declared before `/{project_id}` so the literal path wins.",
+        "operationId": "list_held_parts_api_v1_projects_held_parts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HeldPartOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Held Parts Api V1 Projects Held Parts Get"
+                }
+              }
+            }
           }
         }
       }
@@ -9227,6 +10103,108 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/reprint": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Preview a reprint of a project",
+        "description": "For each item: the file, quantity, and the filament, printer model and process profile a reprint would carry, taken from the snapshot saved when it last printed (`source: snapshot`); the item's own ask when a snapshot exists but does not single out its filament (`source: no_match`) or there is none (`source: item`). `settings_as_printed`: the item's group gets back the printer model, profile, overrides and colour map it printed with (every item of the group has a snapshot and they agree); false = the group's own current settings are copied. Reads only.",
+        "operationId": "preview_reprint_api_v1_projects__project_id__reprint_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "project",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReprintPreviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Reprint a project",
+        "description": "Creates a new `planning` project with the picked items and quantities, their print groups copied, and each item's filament and printer prefilled from what it printed with (see the preview). The source project is not changed. Edit anything in the Builder, then queue it as usual.",
+        "operationId": "create_reprint_api_v1_projects__project_id__reprint_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "project",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReprintRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project or item"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/payments": {
       "get": {
         "tags": [
@@ -9905,36 +10883,14 @@
           "settings"
         ],
         "summary": "Download fleet backup",
-        "description": "Export all printer configs as a downloadable JSON file.\n\nBy default, credential fields in each printer's `connection_config` (access codes,\nAPI keys \u2014 whatever that printer's client marks as `field_type: \"password\"`) are\nblanked out. The file is a plaintext download that ends up in ~/Downloads and\nwhatever syncs it; printer LAN credentials shouldn't ride along by default. Pass\n`include_credentials=true` to export them anyway (e.g. for a personal encrypted\nbackup you control end to end).\n\nThe response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`\nso browsers will prompt to save it. Import with `POST /settings/fleet-import`.",
+        "description": "Export all printer configs as a downloadable JSON file.\n\nCredential fields in each printer's `connection_config` (access codes, API keys \u2014\nwhatever that printer's client marks as `field_type: \"password\"`) are always blanked\nout: the file is a plaintext download that ends up in ~/Downloads and whatever syncs\nit, and a backup never holds a credential in plain text.\n\nThe response has `Content-Disposition: attachment; filename=themis-fleet-backup.json`\nso browsers will prompt to save it. Import with `POST /settings/fleet-import`.",
         "operationId": "fleet_backup_api_v1_settings_fleet_backup_get",
-        "parameters": [
-          {
-            "name": "include_credentials",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Include Credentials"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
               }
             }
           }
@@ -9947,7 +10903,7 @@
           "settings"
         ],
         "summary": "Import fleet backup",
-        "description": "Import printer configs from a backup file. Profile resolution failures are non-fatal.\n\nBackups exported without `include_credentials=true` (the default) have blank\ncredential fields \u2014 imported printers will need those re-entered before they can\nconnect; the report's `warnings` flags which ones.\n\nReturns a report with counts of imported and skipped printers plus any warnings\nabout unrecognised OrcaSlicer profile names.",
+        "description": "Import printer configs from a backup file. Profile resolution failures are non-fatal.\n\nBackups have blank credential fields \u2014 imported printers will need those re-entered\nbefore they can connect; the report's `warnings` flags which ones. (A file from an\nolder Themis that still carries credentials imports them.)\n\nReturns a report with counts of imported and skipped printers plus any warnings\nabout unrecognised OrcaSlicer profile names.",
         "operationId": "fleet_import_api_v1_settings_fleet_import_post",
         "requestBody": {
           "content": {
@@ -9979,6 +10935,213 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Backup settings, stored backups and any pending restore",
+        "operationId": "list_backups_api_v1_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/config": {
+      "put": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Update scheduled backups",
+        "description": "Omitted fields are left unchanged. A folder must be an absolute path; \"\" goes back to `<data dir>/backups`.\nSigned-in admin only.",
+        "operationId": "update_backup_config_api_v1_backups_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/run": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Run a scheduled-style backup now",
+        "description": "A backup into the configured folder with the configured options, then the oldest beyond `keep` are deleted.\nSigned-in admin only.",
+        "operationId": "run_backup_now_api_v1_backups_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupManifestOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/archive": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Download a full backup",
+        "description": "The whole install as one .zip: database, plugin settings and data, and (unless `include_library=false`) the library\nfiles, leaving out any over `max_file_mb` (0 = none). Credentials are always left out: a backup never holds one in plain\ntext. Signed-in admin only.",
+        "operationId": "download_backup_api_v1_backups_archive_get",
+        "parameters": [
+          {
+            "name": "include_library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Library"
+            }
+          },
+          {
+            "name": "max_file_mb",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Max File Mb"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backup archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/restore": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Stage a backup to restore on the next start",
+        "description": "Checks the archive (format, a schema no newer than this Themis, a sound database) and unpacks it. Nothing changes until\nThemis restarts: the current database is then moved to `<data dir>/pre-restore-<time>/`, the backup's goes in its place\nand is migrated to this version. Signed-in admin only.",
+        "operationId": "stage_restore_api_v1_backups_restore_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_stage_restore_api_v1_backups_restore_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStagedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a Themis backup, a newer schema, or a damaged database"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Cancel a staged restore",
+        "description": "Idempotent: succeeds whether or not a restore was staged.",
+        "operationId": "cancel_restore_api_v1_backups_restore_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/slicer/versions": {
+      "get": {
+        "tags": [
+          "slicing"
+        ],
+        "summary": "Get Slicer Versions",
+        "description": "Each slicing provider's default engine release and installed releases, and every printer pinned to a release \u2014\n`behind` when the pin is older than its provider's default (e.g. after the default was upgraded).",
+        "operationId": "get_slicer_versions_api_v1_slicer_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlicerVersionsOut"
                 }
               }
             }
@@ -12902,7 +14065,7 @@
           "timeblocks"
         ],
         "summary": "The timeblock the queue applies now",
-        "description": "The active block with the lowest long-job threshold, or null (the queue view shows it).",
+        "description": "The active block with the lowest long-job threshold, or null (the queue view shows it), with this occurrence's start and\nend and how many waiting jobs it puts first (long) or behind (short).",
         "operationId": "active_timeblock_api_v1_timeblocks_active_get",
         "responses": {
           "200": {
@@ -13552,6 +14715,22 @@
         ],
         "title": "AllPrinterFilesOut"
       },
+      "AllPrinterRecordingsOut": {
+        "properties": {
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterRecordingsEntry"
+            },
+            "type": "array",
+            "title": "Printers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printers"
+        ],
+        "title": "AllPrinterRecordingsOut"
+      },
       "AnalyticsMaterial": {
         "properties": {
           "material": {
@@ -14058,6 +15237,332 @@
         "title": "AssumedPlate",
         "description": "A plate cleared without a report; `requeued_job_ids`/`held`/`requeue_errors` appear only when the repack produced them."
       },
+      "BackupConfigIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 720.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "include_library": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Library"
+          },
+          "max_file_mb": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max File Mb"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BackupConfigIn"
+      },
+      "BackupConfigOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "effective_folder": {
+            "type": "string",
+            "title": "Effective Folder"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "interval_hours",
+          "keep",
+          "folder",
+          "effective_folder",
+          "include_library",
+          "max_file_mb",
+          "last_run_at",
+          "last_error"
+        ],
+        "title": "BackupConfigOut"
+      },
+      "BackupFileOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "holds_credentials": {
+            "type": "boolean",
+            "title": "Holds Credentials"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "created_at",
+          "holds_credentials"
+        ],
+        "title": "BackupFileOut"
+      },
+      "BackupManifestOut": {
+        "properties": {
+          "format": {
+            "type": "integer",
+            "title": "Format"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "include_credentials": {
+            "type": "boolean",
+            "title": "Include Credentials"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "schema_version",
+          "created_at",
+          "include_library",
+          "include_credentials",
+          "max_file_mb",
+          "files",
+          "skipped"
+        ],
+        "title": "BackupManifestOut"
+      },
+      "BackupsOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "title": "Interval Hours"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "effective_folder": {
+            "type": "string",
+            "title": "Effective Folder"
+          },
+          "include_library": {
+            "type": "boolean",
+            "title": "Include Library"
+          },
+          "max_file_mb": {
+            "type": "integer",
+            "title": "Max File Mb"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/BackupFileOut"
+            },
+            "type": "array",
+            "title": "Backups"
+          },
+          "pending_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupManifestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "interval_hours",
+          "keep",
+          "folder",
+          "effective_folder",
+          "include_library",
+          "max_file_mb",
+          "last_run_at",
+          "last_error",
+          "backups",
+          "pending_restore"
+        ],
+        "title": "BackupsOut"
+      },
       "BedOut": {
         "properties": {
           "width": {
@@ -14123,6 +15628,21 @@
           "file"
         ],
         "title": "Body_install_upload_api_v1_plugins_install_post"
+      },
+      "Body_stage_restore_api_v1_backups_restore_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_stage_restore_api_v1_backups_restore_post"
       },
       "Body_upload_file_api_v1_files_upload_post": {
         "properties": {
@@ -14766,6 +16286,23 @@
         ],
         "title": "ChamberTempBody"
       },
+      "CompleteIn": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "CompleteIn"
+      },
       "CompleteManuallyBody": {
         "properties": {
           "printer_id": {
@@ -14974,11 +16511,25 @@
       "CustomerCreate": {
         "properties": {
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "password": {
@@ -15027,10 +16578,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "name",
-          "email"
-        ],
         "title": "CustomerCreate"
       },
       "CustomerDeletedOut": {
@@ -15063,7 +16610,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "enabled": {
@@ -15118,6 +16672,13 @@
             "type": "array",
             "title": "Projects"
           },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
           "financials": {
             "$ref": "#/components/schemas/FinancialsOut"
           }
@@ -15134,9 +16695,112 @@
           "notes",
           "has_password",
           "projects",
+          "jobs",
           "financials"
         ],
         "title": "CustomerDetailOut"
+      },
+      "CustomerJobOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "plate_number": {
+            "type": "integer",
+            "title": "Plate Number"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "project"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "file_name",
+          "plate_number",
+          "project_id",
+          "project_name",
+          "printer_name",
+          "created_at",
+          "completed_at",
+          "outcome"
+        ],
+        "title": "CustomerJobOut",
+        "description": "One of the customer's jobs (BIZ-423), current or past: project jobs and standalone jobs linked to the customer."
       },
       "CustomerListItemOut": {
         "properties": {
@@ -15150,7 +16814,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "enabled": {
@@ -15259,7 +16930,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "enabled": {
@@ -15456,6 +17134,33 @@
             "type": "integer",
             "title": "Jobs Complete"
           },
+          "items_total": {
+            "type": "integer",
+            "title": "Items Total"
+          },
+          "items_complete": {
+            "type": "integer",
+            "title": "Items Complete"
+          },
+          "items_failed": {
+            "type": "integer",
+            "title": "Items Failed"
+          },
+          "items_held": {
+            "type": "integer",
+            "title": "Items Held"
+          },
+          "items_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Percent"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -15542,6 +17247,11 @@
           "updated_at",
           "jobs_total",
           "jobs_complete",
+          "items_total",
+          "items_complete",
+          "items_failed",
+          "items_held",
+          "items_percent",
           "status",
           "price",
           "amount_paid",
@@ -16091,6 +17801,47 @@
           "last_done_at": {
             "type": "string",
             "title": "Last Done At"
+          },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
           }
         },
         "type": "object",
@@ -16100,7 +17851,12 @@
           "item_id",
           "item_name",
           "due",
-          "last_done_at"
+          "last_done_at",
+          "can_hold",
+          "overdue",
+          "held",
+          "hold_reason",
+          "snoozed_until"
         ],
         "title": "DueStatusOut"
       },
@@ -16795,6 +18551,179 @@
         ],
         "title": "FileEligibilitySummaryOut"
       },
+      "FileLinkOut": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
+            "title": "Target Kind",
+            "description": "file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref",
+            "description": "Plate number or object id; null for a whole file"
+          },
+          "target_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Label",
+            "description": "The part as shown: 'Plate 2' or the object's name; null for a whole file"
+          },
+          "completed_jobs": {
+            "type": "integer",
+            "title": "Completed Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "filename",
+          "target_kind",
+          "target_ref",
+          "target_label",
+          "completed_jobs"
+        ],
+        "title": "FileLinkOut"
+      },
+      "FileLinkSuggestionOut": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "needs_part": {
+            "type": "boolean",
+            "title": "Needs Part",
+            "description": "A 3MF: linking it names the plate or object this file prints"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "filename",
+          "reason",
+          "needs_part"
+        ],
+        "title": "FileLinkSuggestionOut"
+      },
+      "FileLinkTargetIn": {
+        "properties": {
+          "model_file_id": {
+            "type": "integer",
+            "title": "Model File Id"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "3mf_plate",
+              "3mf_object"
+            ],
+            "title": "Target Kind",
+            "description": "file for an STL; a 3MF names a plate (3mf_plate) or an object (3mf_object)",
+            "default": "file"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref",
+            "description": "Plate number or object id (GET /files/{id}/objects)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_file_id"
+        ],
+        "title": "FileLinkTargetIn"
+      },
+      "FileLinksBody": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkTargetIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "links"
+        ],
+        "title": "FileLinksBody"
+      },
+      "FileLinksOut": {
+        "properties": {
+          "prints": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkOut"
+            },
+            "type": "array",
+            "title": "Prints"
+          },
+          "printed_by": {
+            "items": {
+              "$ref": "#/components/schemas/FileLinkOut"
+            },
+            "type": "array",
+            "title": "Printed By"
+          },
+          "completed_jobs": {
+            "type": "integer",
+            "title": "Completed Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prints",
+          "printed_by",
+          "completed_jobs"
+        ],
+        "title": "FileLinksOut",
+        "description": "BIZ-392. A pre-sliced file: the library models it `prints`, and its own `completed_jobs`. A model file: the pre-sliced\nfiles `printed_by` it, each with its completed jobs, and `completed_jobs` = its own plus theirs."
+      },
       "FilePatch": {
         "properties": {
           "name": {
@@ -17184,6 +19113,31 @@
               }
             ],
             "title": "Queue Paused Reason"
+          },
+          "holds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Holds",
+            "default": []
+          },
+          "hold_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "alarm",
+                  "halt",
+                  "offline"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Kind"
           },
           "configured": {
             "type": "boolean",
@@ -18678,6 +20632,72 @@
         ],
         "title": "HeldPart"
       },
+      "HeldPartOut": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id",
+            "x-id-kind": "project"
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id",
+            "x-id-kind": "project-item"
+          },
+          "file_id": {
+            "type": "integer",
+            "title": "File Id",
+            "x-id-kind": "file"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "quantity_held": {
+            "type": "integer",
+            "title": "Quantity Held"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "customer",
+          "item_id",
+          "file_id",
+          "file_name",
+          "quantity_held",
+          "group_name"
+        ],
+        "title": "HeldPartOut",
+        "description": "One project item with parts held for review (`GET /projects/held-parts`)."
+      },
       "HeldPick": {
         "properties": {
           "project_id": {
@@ -19177,6 +21197,17 @@
             "title": "Archived",
             "default": false
           },
+          "lot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot"
+          },
           "url": {
             "anyOf": [
               {
@@ -19283,6 +21314,17 @@
             "type": "boolean",
             "title": "Archived",
             "default": false
+          },
+          "lot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot"
           },
           "url": {
             "anyOf": [
@@ -19479,6 +21521,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "printer_configs": {
             "items": {
               "$ref": "#/components/schemas/PrinterConfigInput"
@@ -19609,6 +21663,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -19972,6 +22038,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "block_reason": {
             "anyOf": [
               {
@@ -20070,6 +22146,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -20101,6 +22178,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "block_reason",
           "unmatched_filaments",
           "file",
@@ -20113,6 +22191,108 @@
         ],
         "title": "JobDetailsOut",
         "description": "`GET /jobs/{id}/details`: the job screen's shape. Serve with `response_model_exclude_unset=True` (nested `overrides`)."
+      },
+      "JobDispatchOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "job_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Reason"
+          },
+          "printers": {
+            "items": {
+              "$ref": "#/components/schemas/JobDispatchPrinterOut"
+            },
+            "type": "array",
+            "title": "Printers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "job_reason",
+          "printers"
+        ],
+        "title": "JobDispatchOut"
+      },
+      "JobDispatchPrinterOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "printer",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "rule",
+          "level",
+          "printer_id",
+          "printer_name"
+        ],
+        "title": "JobDispatchPrinterOut"
       },
       "JobFieldOut": {
         "properties": {
@@ -20222,6 +22402,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -20585,6 +22777,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "file_name": {
             "anyOf": [
               {
@@ -20626,6 +22828,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -20657,6 +22860,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "file_name",
           "printer_name",
           "project_name"
@@ -20704,6 +22908,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -21067,6 +23283,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "materials": {
             "items": {
               "type": "string"
@@ -21096,6 +23322,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -21127,6 +23354,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "materials",
           "eligible_printers",
           "model_targets"
@@ -21174,6 +23402,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -21536,6 +23776,16 @@
               }
             ],
             "title": "Plate Closeout"
+          },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -21545,6 +23795,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -21575,7 +23826,8 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
-          "plate_closeout"
+          "plate_closeout",
+          "print_record"
         ],
         "title": "JobOut",
         "description": "A job as `jobs._to_dict` returns it: every key is always present, a value may be null."
@@ -21620,6 +23872,18 @@
             ],
             "title": "Project Id"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "assigned_printer_id": {
             "anyOf": [
               {
@@ -21983,6 +24247,16 @@
             ],
             "title": "Plate Closeout"
           },
+          "print_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failures": {
             "items": {
               "$ref": "#/components/schemas/OutcomeFailureOut"
@@ -21998,6 +24272,7 @@
           "plate_number",
           "order_id",
           "project_id",
+          "customer_id",
           "assigned_printer_id",
           "queue_position",
           "status",
@@ -22029,6 +24304,7 @@
           "sliced_version_id",
           "slice_cache_info",
           "plate_closeout",
+          "print_record",
           "failures"
         ],
         "title": "JobOutcomeOut"
@@ -22984,6 +25260,69 @@
         ],
         "title": "MaintenanceDoneOut"
       },
+      "MaintenanceHistoryOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name"
+          },
+          "done_at": {
+            "type": "string",
+            "title": "Done At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "print_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Print Hours"
+          },
+          "job_count": {
+            "type": "integer",
+            "title": "Job Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "printer_id",
+          "item_id",
+          "item_name",
+          "done_at",
+          "note",
+          "print_hours",
+          "job_count"
+        ],
+        "title": "MaintenanceHistoryOut"
+      },
       "MaintenanceItemCreate": {
         "properties": {
           "name": {
@@ -23027,6 +25366,11 @@
               }
             ],
             "title": "Notes"
+          },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold",
+            "default": false
           },
           "triggers": {
             "items": {
@@ -23098,6 +25442,10 @@
             ],
             "title": "Notes"
           },
+          "can_hold": {
+            "type": "boolean",
+            "title": "Can Hold"
+          },
           "triggers": {
             "items": {
               "$ref": "#/components/schemas/TriggerOut"
@@ -23115,6 +25463,7 @@
           "machine_model",
           "enabled",
           "notes",
+          "can_hold",
           "triggers"
         ],
         "title": "MaintenanceItemOut"
@@ -23186,10 +25535,52 @@
               }
             ],
             "title": "Notes"
+          },
+          "can_hold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Hold"
           }
         },
         "type": "object",
         "title": "MaintenanceItemPatch"
+      },
+      "MaintenanceSnoozeOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "item_id",
+          "snoozed_until"
+        ],
+        "title": "MaintenanceSnoozeOut"
       },
       "MaintenanceTemplateOut": {
         "properties": {
@@ -23319,7 +25710,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^#?[0-9A-Fa-f]{6}$"
+                "maxLength": 100
               },
               {
                 "type": "null"
@@ -23415,7 +25806,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^#?[0-9A-Fa-f]{6}$"
+                "maxLength": 100
               },
               {
                 "type": "null"
@@ -25323,6 +27714,70 @@
         ],
         "title": "PendingWritesOut"
       },
+      "PinnedPrinterOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "pinned_version": {
+            "type": "string",
+            "title": "Pinned Version"
+          },
+          "default_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Version"
+          },
+          "behind": {
+            "type": "boolean",
+            "title": "Behind"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "provider_id",
+          "pinned_version",
+          "default_version",
+          "behind",
+          "installed"
+        ],
+        "title": "PinnedPrinterOut"
+      },
       "PlateClearedOut": {
         "properties": {
           "ok": {
@@ -26953,6 +29408,599 @@
         ],
         "title": "PrintConversionOut"
       },
+      "PrintObjectOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootprintOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "printing",
+              "skipped",
+              "done",
+              "unknown"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "footprint",
+          "state"
+        ],
+        "title": "PrintObjectOut"
+      },
+      "PrintObjectsOut": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "bed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/PrintObjectOut"
+            },
+            "type": "array",
+            "title": "Objects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "bed",
+          "objects"
+        ],
+        "title": "PrintObjectsOut",
+        "description": "The printer's current print. `job_id` null = no Themis job with an object map is printing here (nothing to skip)."
+      },
+      "PrintRecordFilamentOut": {
+        "properties": {
+          "model_filament": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Filament"
+          },
+          "slot": {
+            "type": "integer",
+            "title": "Slot"
+          },
+          "reported": {
+            "$ref": "#/components/schemas/PrintRecordReportedOut"
+          },
+          "filament_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profile"
+          },
+          "inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordInventoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordSpoolOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_filament",
+          "slot",
+          "reported",
+          "filament_profile",
+          "inventory",
+          "spool"
+        ],
+        "title": "PrintRecordFilamentOut"
+      },
+      "PrintRecordFileOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "file"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "folder",
+          "content_hash"
+        ],
+        "title": "PrintRecordFileOut"
+      },
+      "PrintRecordInventoryOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "spool_ref": {
+            "type": "string",
+            "title": "Spool Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "spool_ref"
+        ],
+        "title": "PrintRecordInventoryOut"
+      },
+      "PrintRecordOut": {
+        "properties": {
+          "record_version": {
+            "type": "integer",
+            "title": "Record Version"
+          },
+          "sent_at": {
+            "type": "string",
+            "title": "Sent At"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "model_file": {
+            "$ref": "#/components/schemas/PrintRecordFileOut"
+          },
+          "presliced": {
+            "type": "boolean",
+            "title": "Presliced"
+          },
+          "slicing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintRecordSlicingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "printer": {
+            "$ref": "#/components/schemas/PrintRecordPrinterOut"
+          },
+          "filaments": {
+            "items": {
+              "$ref": "#/components/schemas/PrintRecordFilamentOut"
+            },
+            "type": "array",
+            "title": "Filaments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record_version",
+          "sent_at",
+          "attempt_id",
+          "model_file",
+          "presliced",
+          "slicing",
+          "printer",
+          "filaments"
+        ],
+        "title": "PrintRecordOut",
+        "description": "BIZ-423: what the job printed, frozen when it was sent (services/print_record.py). Inside a section that applies, null means\nunknown; `slicing` is null for a pre-sliced gcode file (`presliced`), `inventory`/`spool` null for a slot not linked to inventory."
+      },
+      "PrintRecordPrinterOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PrintRecordPrinterOut"
+      },
+      "PrintRecordReportedOut": {
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "filament_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "subtype",
+          "color",
+          "filament_id",
+          "name"
+        ],
+        "title": "PrintRecordReportedOut",
+        "description": "What the printer reported for the slot (any part it doesn't report is null)."
+      },
+      "PrintRecordSlicerOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "version"
+        ],
+        "title": "PrintRecordSlicerOut"
+      },
+      "PrintRecordSlicingOut": {
+        "properties": {
+          "printer_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Profile"
+          },
+          "process_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Profile"
+          },
+          "filament_profiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filament Profiles"
+          },
+          "slicer": {
+            "$ref": "#/components/schemas/PrintRecordSlicerOut"
+          },
+          "saved_slice_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "sliced-version"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Slice Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_profile",
+          "process_profile",
+          "filament_profiles",
+          "slicer",
+          "saved_slice_id"
+        ],
+        "title": "PrintRecordSlicingOut"
+      },
+      "PrintRecordSpoolOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "recorded",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "lot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot"
+          },
+          "weight_before_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Before G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "PrintRecordSpoolOut",
+        "description": "`pending` until read after the start commit, then `recorded`, or `unknown` when the provider couldn't return the spool."
+      },
       "PrinterConfigInput": {
         "properties": {
           "overrides": {
@@ -27278,6 +30326,139 @@
           "connection_config"
         ],
         "title": "PrinterCreate"
+      },
+      "PrinterDispatchJobOut": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "printer",
+                  "job"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id",
+            "x-id-kind": "job"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "rule",
+          "level",
+          "job_id",
+          "name"
+        ],
+        "title": "PrinterDispatchJobOut"
+      },
+      "PrinterDispatchOut": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "next_job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Job Id"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterDispatchJobOut"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "eligible",
+          "reason",
+          "rule",
+          "next_job_id",
+          "jobs"
+        ],
+        "title": "PrinterDispatchOut"
       },
       "PrinterFileListOut": {
         "properties": {
@@ -28009,6 +31190,39 @@
             ],
             "title": "Test Print Job Id"
           },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
+          },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
+          },
           "connected": {
             "type": "boolean",
             "title": "Connected"
@@ -28117,6 +31331,144 @@
           "filament_profiles"
         ],
         "title": "PrinterProfilesOut"
+      },
+      "PrinterRecordingOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "processing",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "has_thumbnail": {
+            "type": "boolean",
+            "title": "Has Thumbnail"
+          },
+          "print_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Name"
+          },
+          "print_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "size",
+          "created_at",
+          "status",
+          "has_thumbnail",
+          "print_name",
+          "print_seconds"
+        ],
+        "title": "PrinterRecordingOut"
+      },
+      "PrinterRecordingsEntry": {
+        "properties": {
+          "printer_id": {
+            "type": "integer",
+            "title": "Printer Id",
+            "x-id-kind": "printer"
+          },
+          "printer_name": {
+            "type": "string",
+            "title": "Printer Name"
+          },
+          "recordings": {
+            "items": {
+              "$ref": "#/components/schemas/PrinterRecordingOut"
+            },
+            "type": "array",
+            "title": "Recordings"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "printer_id",
+          "printer_name",
+          "recordings",
+          "error",
+          "unavailable",
+          "can_delete"
+        ],
+        "title": "PrinterRecordingsEntry",
+        "description": "One printer's recordings. `error` = couldn't look (offline, timed out, protocol error); `unavailable` = the printer\nanswered but has nothing to serve in its current setup (e.g. no timelapse storage) \u2014 a note, not a failure."
       },
       "PrinterTypeOut": {
         "properties": {
@@ -28484,6 +31836,43 @@
               }
             ],
             "title": "Waiver Stop At"
+          },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
+          },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
           }
         },
         "type": "object",
@@ -29767,6 +33156,33 @@
               }
             ],
             "title": "Filament Cost Total"
+          },
+          "items_total": {
+            "type": "integer",
+            "title": "Items Total"
+          },
+          "items_complete": {
+            "type": "integer",
+            "title": "Items Complete"
+          },
+          "items_failed": {
+            "type": "integer",
+            "title": "Items Failed"
+          },
+          "items_held": {
+            "type": "integer",
+            "title": "Items Held"
+          },
+          "items_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Percent"
           }
         },
         "type": "object",
@@ -29805,7 +33221,12 @@
           "estimate_seconds_remaining",
           "actual_filament_grams",
           "actual_seconds",
-          "filament_cost_total"
+          "filament_cost_total",
+          "items_total",
+          "items_complete",
+          "items_failed",
+          "items_held",
+          "items_percent"
         ],
         "title": "ProjectOut",
         "description": "A project as `projects._project_dict` returns it: every key is always present, a value may be null."
@@ -30200,6 +33621,56 @@
         ],
         "title": "ProviderChoiceOut"
       },
+      "ProviderVersionsOut": {
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "versions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_id",
+          "supported",
+          "default",
+          "versions",
+          "error"
+        ],
+        "title": "ProviderVersionsOut"
+      },
       "PublicItemOut": {
         "properties": {
           "name": {
@@ -30486,6 +33957,101 @@
             ],
             "title": "Pause After Failed Prints"
           },
+          "hold_alarm_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "off"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Alarm Severity"
+          },
+          "hold_on_print_halt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Print Halt"
+          },
+          "hold_offline_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10080.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Offline Minutes"
+          },
+          "hold_on_external_use": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On External Use"
+          },
+          "max_heating_printers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Heating Printers"
+          },
+          "max_heating_watts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Heating Watts"
+          },
+          "heating_timeout_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heating Timeout Minutes"
+          },
           "operator_name": {
             "anyOf": [
               {
@@ -30600,6 +34166,53 @@
           "pause_after_failed_prints": {
             "type": "integer",
             "title": "Pause After Failed Prints"
+          },
+          "hold_alarm_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "fatal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Alarm Severity"
+          },
+          "hold_on_print_halt": {
+            "type": "boolean",
+            "title": "Hold On Print Halt",
+            "default": false
+          },
+          "hold_offline_minutes": {
+            "type": "integer",
+            "title": "Hold Offline Minutes",
+            "default": 0
+          },
+          "hold_on_external_use": {
+            "type": "boolean",
+            "title": "Hold On External Use",
+            "default": true
+          },
+          "max_heating_printers": {
+            "type": "integer",
+            "title": "Max Heating Printers",
+            "default": 0
+          },
+          "max_heating_watts": {
+            "type": "integer",
+            "title": "Max Heating Watts",
+            "default": 0
+          },
+          "heating_timeout_minutes": {
+            "type": "integer",
+            "title": "Heating Timeout Minutes",
+            "default": 15
           },
           "operator_name": {
             "anyOf": [
@@ -30842,6 +34455,17 @@
               }
             ],
             "title": "Pool Group Id"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Reason"
           },
           "materials": {
             "items": {
@@ -31245,6 +34869,271 @@
         ],
         "title": "ReorderRequest"
       },
+      "ReprintFilamentOut": {
+        "properties": {
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manufacturer",
+          "type",
+          "subtype",
+          "color"
+        ],
+        "title": "ReprintFilamentOut"
+      },
+      "ReprintItemOut": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id",
+            "x-id-kind": "project-item"
+          },
+          "file_id": {
+            "type": "integer",
+            "title": "File Id",
+            "x-id-kind": "file"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "group"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "filament": {
+            "$ref": "#/components/schemas/ReprintFilamentOut"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "no_match",
+              "item"
+            ],
+            "title": "Source"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "printer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Name"
+          },
+          "model_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Uuid"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "process_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Profile"
+          },
+          "settings_as_printed": {
+            "type": "boolean",
+            "title": "Settings As Printed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "file_id",
+          "file_name",
+          "quantity",
+          "group_id",
+          "group_name",
+          "filament",
+          "source",
+          "job_id",
+          "printer_name",
+          "model_uuid",
+          "model_label",
+          "process_profile",
+          "settings_as_printed"
+        ],
+        "title": "ReprintItemOut",
+        "description": "One item of `GET /projects/{id}/reprint`: what a reprint of it would carry. `source` says where the filament came from:\n`snapshot` = what was loaded when it last printed; `no_match` = it has a print record that does not single out its filament\n(the item's own ask); `item` = no print record (the item's own ask)."
+      },
+      "ReprintPick": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id",
+            "x-id-kind": "project-item"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "quantity"
+        ],
+        "title": "ReprintPick"
+      },
+      "ReprintPreviewOut": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id",
+            "x-id-kind": "project"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReprintItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "items"
+        ],
+        "title": "ReprintPreviewOut"
+      },
+      "ReprintRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReprintPick"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReprintRequest"
+      },
       "ResolveBody": {
         "properties": {
           "target_g": {
@@ -31354,6 +35243,23 @@
           "restarting"
         ],
         "title": "RestartingOut"
+      },
+      "RestoreStagedOut": {
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/BackupManifestOut"
+          },
+          "restart_required": {
+            "type": "boolean",
+            "title": "Restart Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manifest",
+          "restart_required"
+        ],
+        "title": "RestoreStagedOut"
       },
       "ResumeBody": {
         "properties": {
@@ -31743,7 +35649,14 @@
             "title": "Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           }
         },
@@ -31914,6 +35827,25 @@
         },
         "type": "object",
         "title": "SettingsIn"
+      },
+      "SkipObjectsBody": {
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "labels"
+        ],
+        "title": "SkipObjectsBody",
+        "description": "The objects to stop printing, by the labels `GET /printers/{id}/print-objects` returned."
       },
       "SliceFailureOut": {
         "properties": {
@@ -32533,6 +36465,30 @@
         ],
         "title": "SlicerSuggestionsOut"
       },
+      "SlicerVersionsOut": {
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderVersionsOut"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "pinned": {
+            "items": {
+              "$ref": "#/components/schemas/PinnedPrinterOut"
+            },
+            "type": "array",
+            "title": "Pinned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "providers",
+          "pinned"
+        ],
+        "title": "SlicerVersionsOut"
+      },
       "SlotConflictsOut": {
         "properties": {
           "conflicts": {
@@ -32566,6 +36522,21 @@
           "printer_slots"
         ],
         "title": "SlotWarningOut"
+      },
+      "SnoozeIn": {
+        "properties": {
+          "hours": {
+            "type": "number",
+            "maximum": 8760.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hours"
+        ],
+        "title": "SnoozeIn"
       },
       "SourceOut": {
         "properties": {
@@ -33638,6 +37609,38 @@
                 "type": "null"
               }
             ]
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "long_waiting": {
+            "type": "integer",
+            "title": "Long Waiting",
+            "default": 0
+          },
+          "short_waiting": {
+            "type": "integer",
+            "title": "Short Waiting",
+            "default": 0
           }
         },
         "type": "object",
@@ -33645,7 +37648,7 @@
           "active"
         ],
         "title": "TimeblockStatusOut",
-        "description": "The block the queue applies now (the active one with the lowest threshold), or null."
+        "description": "The block the queue applies now (the active one with the lowest threshold), or null; while one is active, when this\noccurrence started and ends, and the waiting jobs it sorts: `long_waiting` start first, `short_waiting` wait behind them\n(jobs with no estimate count as short)."
       },
       "TopologyRefreshOut": {
         "properties": {
@@ -33837,6 +37840,18 @@
               }
             ],
             "title": "Unit"
+          },
+          "hold_after": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold After"
           }
         },
         "type": "object",
@@ -33888,6 +37903,20 @@
               }
             ],
             "title": "Unit"
+          },
+          "hold_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold After"
           }
         },
         "type": "object",

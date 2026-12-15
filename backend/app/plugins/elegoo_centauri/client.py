@@ -5,6 +5,9 @@ import io
 import json
 import logging
 import os
+import posixpath
+import random
+import socket
 import threading
 import time
 import uuid
@@ -20,13 +23,19 @@ from .._protocols.payload import PayloadWarnings, decode_payload, present
 from .status import AttributesMessage, Envelope, FanSpeedBlock, LightBlock, PrintInfoBlock, StatusMessage
 from ...services.abstract_printer_client import (
     AbstractPrinterClient,
+    CameraUnavailable,
+    CommandRejected,
     ConnectionField,
     Alarm,
     DiscoveredPrinter,
     PrinterCapabilities,
     PrinterFile,
+    PrinterRecording,
+    RecordingStream,
+    RecordingUnavailable,
     StartPrintOptions,
 )
+from .._protocols.http_media import guess_type, open_http_media, pin_to_host
 import asyncio
 from ...services.discovery_net import Network
 from ..printer_topology import PrinterTopology
@@ -44,8 +53,23 @@ def _as_bool(v: object) -> bool:
 DEFAULT_PORT = 3030
 _CAMERA_PORT = 3031
 _ACK_TIMEOUT = 10.0
-_KEEPALIVE_INTERVAL = 50  # seconds between GET_STATUS keepalives
-_RECONNECT_DELAY = 5.0    # seconds to wait before reconnecting after a drop
+_KEEPALIVE_INTERVAL = 50.0   # seconds between GET_STATUS keepalives
+_TICK = 5.0                  # how often the keepalive thread wakes to check staleness
+# App-level staleness: the printer pushes status frames and answers the 50 s keepalive, so no message for this long means the
+# link is dead even when the TCP socket (and the WebSocket ping) has not noticed yet (a pulled plug, a sleeping access point).
+STALE_TIMEOUT = 2.5 * _KEEPALIVE_INTERVAL
+_RECONNECT_MIN = 1.0         # first retry after a drop; doubles per failed attempt ...
+_RECONNECT_MAX = 60.0        # ... up to this, with ±25 % jitter so a fleet does not reconnect in lockstep
+_RGB_WAIT = 2.0              # how long set_chamber_light waits for a status frame that reports the accent colour
+_JOIN_TIMEOUT = 2.0
+_HISTORY_BATCH = 20          # task ids per Cmd 321 request
+_LOCAL = "/local/"           # the printer's internal storage; PrinterFile ids are paths relative to it
+
+# SDCP TimeLapseVideoStatus: 0 not shot, 1 file exists, 2 deleted, 3 generating, 4 generation failed. 0 and 2 are not recordings.
+_TIMELAPSE_STATUS = {1: "ready", 3: "processing", 4: "failed"}
+_TIMELAPSE_UNREADY = {3: "This timelapse is still being generated", 4: "The printer failed to generate this timelapse",
+                      2: "This timelapse was deleted on the printer", 0: "No timelapse was recorded for this print"}
+_TASK_ID_FORBIDDEN = set("/\\\x00\r\n?#%&")
 
 
 class _Cmd:
@@ -57,11 +81,29 @@ class _Cmd:
     RESTORE_PRINT = 131
     GET_FILE_LIST = 258
     DELETE_FILE = 259
+    GET_HISTORY = 320          # SDCP V3 "Retrieve Historical Tasks": Data.HistoryData = [task id, ...]
+    GET_HISTORY_DETAIL = 321   # SDCP V3 "Retrieve Task Details": Data.Id = [task id, ...] -> Data.HistoryDetailList
     EDIT_VIDEO_STREAMING = 386
     EDIT_AXIS_NUMBER = 401
     EDIT_AXIS_ZERO = 402
     EDIT_STATUS_DATA = 403
 
+
+_CMD_NAMES = {
+    _Cmd.START_PRINT: "start", _Cmd.SUSPEND_PRINT: "pause", _Cmd.STOP_PRINT: "stop", _Cmd.RESTORE_PRINT: "resume",
+    _Cmd.DELETE_FILE: "delete", _Cmd.EDIT_AXIS_NUMBER: "jog", _Cmd.EDIT_AXIS_ZERO: "home", _Cmd.EDIT_STATUS_DATA: "settings",
+}
+
+# SDCP V3 Cmd 128 (start print) Ack codes. From the spec; not yet confirmed on a Centauri Carbon (BIZ-425).
+_START_ACK_REASONS = {
+    1: "the printer is busy",
+    2: "the file was not found on the printer",
+    3: "the file failed its MD5 check",
+    4: "the printer could not read the file",
+    5: "the file's resolution does not match the printer",
+    6: "the printer does not recognise the file format",
+    7: "the file was sliced for a different printer model",
+}
 
 # PrintInfo.Status sub-state codes reported by the printer
 _PRINT_INFO_STATE: dict[int, str] = {
@@ -75,6 +117,7 @@ _PRINT_INFO_STATE: dict[int, str] = {
     14: "cancelled",
     20: "leveling",
 }
+_ACTIVE = frozenset({"printing", "warming_up", "leveling", "pausing", "paused"})
 
 # Normalized state strings used by the rest of the app (matches Bambu convention)
 _NORM_STATE: dict[str, str] = {
@@ -97,6 +140,42 @@ _TEMP_MAP = {
     "TempTargetBox":   "chamber_target",
 }
 
+_FAN_KEYS = (("fan_model", "ModelFan"), ("fan_aux", "AuxiliaryFan"), ("fan_box", "BoxFan"))
+
+
+def derive_print_state(codes: list, pi_status: object, prev: str | None) -> str:
+    """The client's print state from one status frame. `prev` is the state before it (None for the first frame of a session).
+
+    * A known `PrintInfo.Status` wins. (A real FINISH frame is `CurrentStatus [0]`, `PrintInfo.Status 9`.)
+    * `CurrentStatus` 8 means complete only when `PrintInfo.Status` gives nothing usable (older documentation; unconfirmed).
+    * An unknown sub-state seen while a print is under way (`CurrentStatus [1]`, or the previous frame was a print state) is
+      still printing: reading it as idle would let the queue send another job onto a busy printer.
+    * A cancel is latched: the printer may drop from cancelled back to standby within seconds, and the queue's reconcile
+      would then record the cancelled job as complete. It stays cancelled until the next print starts (a print sub-state, or
+      `CurrentStatus [1]`), or the session restarts.
+    * Standby with `CurrentStatus [1]` is a print starting, so it reads as printing (not idle, which reconcile would close).
+    """
+    top = codes[0] if codes else 0
+    if isinstance(pi_status, int) and not isinstance(pi_status, bool) and pi_status in _PRINT_INFO_STATE:
+        state = _PRINT_INFO_STATE[pi_status]
+    elif 8 in codes:
+        state = "complete"
+    elif top == 1 or (pi_status is not None and prev in _ACTIVE):
+        state = "printing"
+    else:
+        state = "standby"
+    if state == "standby" and top == 1:
+        state = "printing"                                # a print starting: CurrentStatus [1] before its sub-state moves
+    if state == "standby" and prev == "cancelled":
+        state = "cancelled"
+    return state
+
+
+def reconnect_delay(attempt: int, rand: Callable[[], float] = random.random) -> float:
+    """Seconds to wait before reconnect attempt `attempt` (0 = the first retry after a drop): exponential, capped, ±25 % jitter."""
+    base = min(_RECONNECT_MAX, _RECONNECT_MIN * (2 ** min(attempt, 16)))
+    return base * (0.75 + 0.5 * rand())
+
 
 @dataclass
 class ElegooState:
@@ -118,6 +197,7 @@ class ElegooState:
     fan_box: int = 0
     chamber_light: bool = False
     rgb_light: list = field(default_factory=lambda: [0, 0, 0])
+    rgb_reported: bool = False          # the printer has reported LightStatus.RgbLight this session
     video_url: str | None = None
     firmware_version: str | None = None
     machine_name: str | None = None
@@ -179,12 +259,80 @@ def serialize_elegoo(state: ElegooState, printer_id: int) -> dict:
         "speed_factor": getattr(state, "print_speed_pct", 100) / 100.0,
         "klippy_state": "ready" if state.connected else "disconnected",
         "cover_url": None,
+        # Vendor keys (pass through the open state models):
+        "chamber_light": bool(getattr(state, "chamber_light", False)),
+        "firmware_version": getattr(state, "firmware_version", None),
+        "machine_name": getattr(state, "machine_name", None),
+        "task_id": getattr(state, "task_id", None),
+        "error_number": getattr(state, "error_number", 0),
     }
+
+
+@dataclass
+class _Reply:
+    ack: int
+    data: dict
+    error: bool                          # arrived on sdcp/error/ rather than sdcp/response/
+
+
+@dataclass
+class _Waiter:
+    event: threading.Event = field(default_factory=threading.Event)
+    reply: _Reply | None = None
+    dropped: bool = False                # released because the link closed, not answered
+
+
+def _close_ws(ws: websocket.WebSocketApp, *, polite: bool) -> None:
+    """End `run_forever` on another thread. `WebSocketApp.close()` alone does not reliably wake a thread blocked in its select
+    loop, so the raw socket is also shut down (which always does). `polite` sends the close frame first (bounded wait)."""
+    ws.keep_running = False
+    conn = getattr(ws, "sock", None)
+    raw = getattr(conn, "sock", None)
+    if polite and conn is not None:
+        try:
+            conn.close(timeout=1)
+        except Exception:
+            logger.debug("Elegoo close handshake failed", exc_info=True)
+    if raw is not None:
+        try:
+            raw.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+
+def _rejection_reason(cmd: int, reply: _Reply) -> str:
+    """User-facing text for a refused command, from the SDCP ack code."""
+    what = _CMD_NAMES.get(cmd, f"Cmd {cmd}")
+    if cmd == _Cmd.START_PRINT and reply.ack in _START_ACK_REASONS:
+        return f"The printer refused to start the print: {_START_ACK_REASONS[reply.ack]} (code {reply.ack})"
+    if reply.ack < 0:
+        return f"The printer reported an error for the {what} command"
+    return f"The printer refused the {what} command (code {reply.ack})"
+
+
+def _relative_id(name: str, rel_dir: str) -> str:
+    """A file-list entry's `name` as an id relative to /local/. Entries come back absolute (`/local/Benchy.gcode`, sometimes
+    `/local//Benchy.gcode`) or bare (`Benchy.gcode`, relative to the listed directory); a name outside /local/ is dropped."""
+    if name.startswith("/"):
+        norm = posixpath.normpath(name)
+        if norm != _LOCAL.rstrip("/") and not norm.startswith(_LOCAL):
+            return ""
+        rel = norm[len(_LOCAL):]
+    else:
+        rel = posixpath.normpath(posixpath.join(rel_dir, name)) if name else ""
+    rel = rel.strip("/")
+    if not rel or rel == "." or rel.startswith(".."):
+        return ""
+    return rel
 
 
 class ElegooCentauriClient(AbstractPrinterClient):
     print_artifact_kind = "gcode"
+    # Plain .gcode is what the Centauri prints (OrcaSlicer's ElegooLink uploads .gcode); a pre-sliced .gcode starts like a
+    # sliced one. `.gcode.3mf` acceptance is unconfirmed, so sliced archives stay off (BIZ-425).
     raw_gcode_supported = True
+    sliced_archive_supported = False
+    video_stream_keepalive = True        # Cmd 386 streams stop after 60 s without a renewal
     printer_type: ClassVar[str] = "elegoo_centauri"
 
     def __init__(
@@ -210,16 +358,20 @@ class ElegooCentauriClient(AbstractPrinterClient):
         self.state = ElegooState()
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
+        self._threads: list[threading.Thread] = []
         self._ws: websocket.WebSocketApp | None = None
 
-        self._pending_acks: dict[str, threading.Event] = {}
-        self._ack_results: dict[str, int] = {}
-        self._response_data: dict[str, dict] = {}
+        self._pending: dict[str, _Waiter] = {}          # RequestID -> waiter, guarded by _lock
 
         self._video_url_event = threading.Event()
         self._pending_video_url: str | None = None
-        self._prev_print_state: str = "standby"
-        self._loop = None
+        self._status_event = threading.Event()          # set on every parsed status frame
+        # None until the first status frame of a session: that frame only seeds it, so connecting to a printer resting in
+        # FINISH does not report a completion (and re-arm the plate gate) for a print that ended long ago.
+        self._prev_print_state: str | None = None
+        self._last_message_at: float | None = None      # monotonic; None = nothing received this session
+        self._messages_received = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     # ------------------------------------------------------------------
     # ABC metadata
@@ -304,24 +456,31 @@ class ElegooCentauriClient(AbstractPrinterClient):
         return serialize_elegoo(self.state, printer_id)
 
     def get_capabilities(self) -> PrinterCapabilities:
+        """What this client actually does; pinned key by key in tests (test_capability_snapshot)."""
         return PrinterCapabilities(
             camera=True,
             pause_resume=True,
             chamber_light=True,
+            # Per-print options start_print sends (Calibration_switch / Tlp_Switch), as Bambu flags its own.
             bed_levelling=True,
+            timelapse=True,
             file_upload=True,
-            file_models=True,
-            file_history=True,
             gcode=False,
             fan_control=True,
+            # The bed setpoint (the console baseline). Nozzle/chamber setpoints have their own flags, off below.
             temp_control=True,
-            # X/Y jog, single-axis homing and nozzle/chamber setpoints stay off until their SDCP
-            # commands are verified on hardware (only Z jog, home-all and the bed setpoint are known).
+            # X/Y jog, single-axis homing and nozzle/chamber setpoints stay off until their SDCP payloads are confirmed on
+            # hardware (BIZ-425): jog()/home_axes() implement the documented Cmd 401/402 forms but nothing routes to them yet.
             direct_upload=True,
             # SDCP file list + delete are implemented; download is not (no documented read command).
             file_browser=True,
             file_delete=True,
+            # Timelapses from the SDCP print history. No delete: SDCP only deletes whole history records (Cmd 322).
+            recordings=True,
         )
+
+    def control_endpoint(self) -> tuple[str, int] | None:
+        return (self._ip, self._port)        # the SDCP WebSocket; test-connection probes it on failure
 
     # ------------------------------------------------------------------
     # State properties
@@ -366,22 +525,25 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # ------------------------------------------------------------------
 
     def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
-        self._loop = loop
-        self._stop_event.clear()
-        threading.Thread(
-            target=self._run_ws,
-            name=f"elegoo-{self._ip}",
-            daemon=True,
-        ).start()
-        threading.Thread(
-            target=self._run_sdcp_keepalive,
-            name=f"elegoo-ka-{self._ip}",
-            daemon=True,
-        ).start()
+        """Start the WebSocket and keepalive threads. Idempotent: a second call while they run only updates the loop."""
+        with self._lock:
+            self._loop = loop
+            if any(t.is_alive() for t in self._threads):
+                return
+            self._stop_event = threading.Event()       # a fresh one per session: an old thread still exiting keeps its own
+            stop = self._stop_event
+            self._threads = [
+                threading.Thread(target=self._run_ws, args=(stop,), name=f"elegoo-{self._ip}", daemon=True),
+                threading.Thread(target=self._run_sdcp_keepalive, args=(stop,), name=f"elegoo-ka-{self._ip}", daemon=True),
+            ]
+            threads = list(self._threads)
+        for t in threads:
+            t.start()
 
-    def _run_ws(self) -> None:
+    def _run_ws(self, stop: threading.Event) -> None:
         url = f"ws://{self._ip}:{self._port}/websocket"
-        while not self._stop_event.is_set():
+        attempt = 0
+        while not stop.is_set():
             ws = websocket.WebSocketApp(
                 url,
                 on_open=self._on_ws_open,
@@ -389,51 +551,113 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 on_close=self._on_ws_close,
                 on_error=self._on_ws_error,
             )
+            received_before = self._messages_received
+            self._last_message_at = None
             self._ws = ws
             ws.run_forever(ping_interval=30, ping_timeout=10)
             self._ws = None
-            if not self._stop_event.is_set():
-                self._stop_event.wait(_RECONNECT_DELAY)
+            self._mark_disconnected()                    # a session that ended without a close frame (refused, reset)
+            self._release_waiters()
+            if stop.is_set():
+                break
+            if self._messages_received != received_before:
+                attempt = 0                              # that session worked: start the backoff over
+            stop.wait(reconnect_delay(attempt))
+            attempt += 1
 
-    def _run_sdcp_keepalive(self) -> None:
-        while not self._stop_event.wait(_KEEPALIVE_INTERVAL):
-            if self._ws is not None:
+    def _run_sdcp_keepalive(self, stop: threading.Event) -> None:
+        last_keepalive = time.monotonic()
+        while not stop.wait(_TICK):
+            now = time.monotonic()
+            self.check_staleness(now)
+            if self._ws is not None and now - last_keepalive >= _KEEPALIVE_INTERVAL:
                 self._send(_Cmd.GET_STATUS, {}, wait_ack=False)
+                last_keepalive = now
+
+    def check_staleness(self, now: float | None = None) -> bool:
+        """Mark the printer disconnected and drop the socket (the WebSocket thread then reconnects) when nothing has arrived
+        for STALE_TIMEOUT. Returns True when it did."""
+        last = self._last_message_at
+        now = time.monotonic() if now is None else now
+        if last is None or now - last < STALE_TIMEOUT:
+            return False
+        logger.warning("Elegoo %s: no message for %.0f s, reconnecting", self._ip, now - last)
+        self._last_message_at = None
+        self._mark_disconnected()
+        ws = self._ws
+        if ws is not None:
+            _close_ws(ws, polite=False)        # a dead link would block a close handshake
+        return True
 
     def disconnect(self, timeout: int = 0) -> None:
-        self._stop_event.set()
+        with self._lock:
+            stop = self._stop_event
+            threads, self._threads = self._threads, []
+        stop.set()
         ws = self._ws
         if ws:
-            ws.close()
+            _close_ws(ws, polite=True)
+        self._mark_disconnected()
+        self._release_waiters()
+        me = threading.current_thread()
+        try:
+            asyncio.get_running_loop()
+            join_timeout = 0.1                            # called on the event loop: never stall it; the threads exit on their own
+        except RuntimeError:
+            join_timeout = timeout or _JOIN_TIMEOUT
+        for t in threads:
+            if t is not me and t.is_alive():
+                t.join(timeout=join_timeout)
+
+    def _mark_disconnected(self) -> None:
+        """connected -> False, publishing the change once (also from disconnect(), so the UI never shows a removed link as live)."""
         with self._lock:
+            was_connected = self.state.connected
             self.state.connected = False
-        # Unblock any threads waiting on ACKs
-        for event in list(self._pending_acks.values()):
-            event.set()
+            state = self.state
+        if was_connected:
+            self._dispatch(self._on_state_change, state)
+
+    def _release_waiters(self) -> None:
+        with self._lock:
+            waiters = list(self._pending.values())
+        for w in waiters:
+            w.dropped = True
+            w.event.set()
+
+    def _dispatch(self, callback: Callable | None, state: ElegooState) -> None:
+        loop = self._loop
+        if callback is None or loop is None or loop.is_closed():
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(callback(state), loop)
+        except RuntimeError:                       # the loop shut down between the check and the call
+            logger.debug("Elegoo %s: event loop gone, dropped a callback", self._ip)
 
     # ------------------------------------------------------------------
     # WebSocket event handlers
     # ------------------------------------------------------------------
 
     def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
+        self._prev_print_state = None              # a new session seeds from its first frame (no stale completion)
+        with self._lock:
+            self.state.rgb_reported = False
         # Request current state and static attributes immediately on connect
         self._send(_Cmd.GET_STATUS, {}, wait_ack=False)
         self._send(_Cmd.GET_ATTR, {}, wait_ack=False)
 
     def _on_ws_close(self, ws: websocket.WebSocketApp, close_status_code: int | None, close_msg: str | None) -> None:
-        with self._lock:
-            was_connected = self.state.connected
-            self.state.connected = False
-        if was_connected and self._on_state_change and self._loop:
-            import asyncio
-            asyncio.run_coroutine_threadsafe(
-                self._on_state_change(self.state), self._loop
-            )
+        self._mark_disconnected()
+        self._release_waiters()
 
     def _on_ws_error(self, ws: websocket.WebSocketApp, error: object) -> None:
-        pass  # run_forever handles reconnect via _on_ws_close
+        # run_forever returns after an error and _run_ws reconnects with backoff. SDCP on the Centauri has no LAN
+        # authentication that Themis knows of, so every failure here is "unreachable" (an auth mode is open in BIZ-425).
+        logger.debug("Elegoo %s websocket error: %s", self._ip, error)
 
     def _on_ws_message(self, ws: websocket.WebSocketApp, message: str) -> None:
+        self._last_message_at = time.monotonic()
+        self._messages_received += 1
         try:
             data = json.loads(message)
         except Exception:
@@ -446,8 +670,10 @@ class ElegooCentauriClient(AbstractPrinterClient):
             self._parse_status_msg(data)
         elif "sdcp/attributes/" in topic:
             self._parse_attr_msg(data)
-        elif "sdcp/response/" in topic or "sdcp/error/" in topic:
-            self._parse_response_msg(data)
+        elif "sdcp/response/" in topic:
+            self._parse_response_msg(data, error=False)
+        elif "sdcp/error/" in topic:
+            self._parse_response_msg(data, error=True)
         elif "Status" in data:
             # Topic present but doesn't match known prefixes — still a status push
             self._parse_status_msg(data)
@@ -472,31 +698,22 @@ class ElegooCentauriClient(AbstractPrinterClient):
             new.machine_name = self.state.machine_name
             new.mainboard_id = self.state.mainboard_id
             new.rgb_light = list(self.state.rgb_light)
+            new.rgb_reported = self.state.rgb_reported
             new.video_url = self.state.video_url
 
         new.connected = True
         new.raw = data
 
-        # CurrentStatus is a list of active state codes; 8 = print complete
         codes = status.CurrentStatus if present(status, "CurrentStatus") else []
         if not isinstance(codes, list):
             codes = [codes]
         new.current_status = codes
-        top = codes[0] if codes else 0
 
         pi = status.PrintInfo or PrintInfoBlock()
-        pi_status = pi.Status
+        prev_state = self._prev_print_state
+        new.print_state = derive_print_state(codes, pi.Status, prev_state)
 
-        if 8 in codes:
-            new.print_state = "complete"
-        elif pi_status is not None and pi_status in _PRINT_INFO_STATE:
-            new.print_state = _PRINT_INFO_STATE[pi_status]
-        elif top == 1:
-            new.print_state = "printing"
-        else:
-            new.print_state = "standby"
-
-        # PrintInfo fields (present during and after prints)
+        # PrintInfo fields (present during and after prints). Malformed values were already dropped by decode_payload.
         try:
             new.error_number = int(pi.ErrorNumber or 0)
         except (TypeError, ValueError):
@@ -505,10 +722,8 @@ class ElegooCentauriClient(AbstractPrinterClient):
         new.task_id = pi.TaskId or None
         new.total_ticks = pi.TotalTicks
         new.current_ticks = pi.CurrentTicks
-        total_layers = pi.TotalLayer
-        current_layer = pi.CurrentLayer
-        new.total_layers = total_layers or None
-        new.layer_num = current_layer or None
+        new.total_layers = pi.TotalLayer or None
+        new.layer_num = pi.CurrentLayer or None
         if new.total_ticks > 0:
             new.progress = min(new.current_ticks / new.total_ticks * 100.0, 100.0)
         else:
@@ -536,6 +751,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
         new.chamber_light = bool(lights.SecondLight)
         if lights.RgbLight is not None:
             new.rgb_light = list(lights.RgbLight)
+            new.rgb_reported = True
 
         # Mainboard ID embedded in envelope
         if msg.Data and msg.Data.MainboardID:
@@ -544,22 +760,13 @@ class ElegooCentauriClient(AbstractPrinterClient):
         with self._lock:
             prev = self.state
             self.state = new
-
-        if self._loop:
-            import asyncio
-            if new != prev and self._on_state_change:
-                asyncio.run_coroutine_threadsafe(
-                    self._on_state_change(new), self._loop
-                )
-            if (
-                new.print_state == "complete"
-                and self._prev_print_state != "complete"
-                and self._on_print_complete
-            ):
-                asyncio.run_coroutine_threadsafe(
-                    self._on_print_complete(new), self._loop
-                )
         self._prev_print_state = new.print_state
+        self._status_event.set()
+
+        if new != prev:
+            self._dispatch(self._on_state_change, new)
+        if new.print_state == "complete" and prev_state is not None and prev_state != "complete":
+            self._dispatch(self._on_print_complete, new)
 
     def _parse_attr_msg(self, raw_data: dict) -> None:
         msg, _ = decode_payload(AttributesMessage, raw_data, printer=f"Elegoo {self._ip}", warnings=self._payload_warnings)
@@ -577,25 +784,33 @@ class ElegooCentauriClient(AbstractPrinterClient):
             if attrs.MachineName:
                 self.state.machine_name = attrs.MachineName
 
-    def _parse_response_msg(self, data: dict) -> None:
-        d = data.get("Data", {})
+    def _parse_response_msg(self, data: dict, error: bool = False) -> None:
+        d = data.get("Data")
+        if not isinstance(d, dict):
+            return
         # Printer appends \x01 to RequestID in responses
         raw_rid = d.get("RequestID", "")
-        request_id = raw_rid.rstrip("\x01")
+        request_id = raw_rid.rstrip("\x01") if isinstance(raw_rid, str) else ""
 
-        if d.get("MainboardID"):
+        if isinstance(d.get("MainboardID"), str) and d["MainboardID"]:
             with self._lock:
                 self.state.mainboard_id = d["MainboardID"]
 
-        inner = d.get("Data", {})
+        inner = d.get("Data")
+        inner = inner if isinstance(inner, dict) else {}
         # Result code lives at the envelope top level for most commands, but
         # print-control acks (start/stop/pause) nest it as Data.Data.Ack.
-        inner_ack = inner.get("Ack", -1) if isinstance(inner, dict) else -1
-        ack = d.get("Result", d.get("Ack", inner_ack))
+        ack = d.get("Result", d.get("Ack", inner.get("Ack", -1)))
+        try:
+            ack = int(ack)
+        except (TypeError, ValueError):
+            ack = -1
+        if error and ack == 0:
+            ack = -1                                   # an error frame is never a success, whatever code it carries
 
         # Cmd 386 (EDIT_VIDEO_STREAMING) response carries the live stream URL
-        if d.get("Cmd") == _Cmd.EDIT_VIDEO_STREAMING:
-            video_url = (inner.get("VideoUrl") or "").strip()
+        if d.get("Cmd") == _Cmd.EDIT_VIDEO_STREAMING and not error:
+            video_url = str(inner.get("VideoUrl") or "").strip()
             if not video_url.startswith("http"):
                 video_url = f"http://{self._ip}:{_CAMERA_PORT}/video"
             with self._lock:
@@ -603,20 +818,21 @@ class ElegooCentauriClient(AbstractPrinterClient):
             self._pending_video_url = video_url
             self._video_url_event.set()
 
-        if request_id in self._pending_acks:
-            self._ack_results[request_id] = ack
-            self._response_data[request_id] = inner
-            self._pending_acks[request_id].set()
+        with self._lock:
+            waiter = self._pending.get(request_id)
+            if waiter is not None:
+                waiter.reply = _Reply(ack=ack, data=inner, error=error)
+        if waiter is not None:
+            waiter.event.set()
 
     # ------------------------------------------------------------------
     # Send helpers
     # ------------------------------------------------------------------
 
-    def _send(self, cmd: int, data: dict, wait_ack: bool = True) -> bool:
+    def _post(self, cmd: int, data: dict, request_id: str) -> bool:
         ws = self._ws
         if not ws:
             return False
-        request_id = uuid.uuid4().hex
         with self._lock:
             mainboard_id = self.state.mainboard_id
         payload = {
@@ -630,53 +846,62 @@ class ElegooCentauriClient(AbstractPrinterClient):
                 "From": 1,
             },
         }
-        event = threading.Event() if wait_ack else None
-        if event is not None:
-            self._pending_acks[request_id] = event
         try:
             ws.send(json.dumps(payload))
         except Exception:
-            self._pending_acks.pop(request_id, None)
+            logger.debug("Elegoo %s: send of Cmd %s failed", self._ip, cmd, exc_info=True)
             return False
-        if event is None:
-            return True
-        fired = event.wait(timeout=_ACK_TIMEOUT)
-        result = self._ack_results.pop(request_id, -1)
-        self._pending_acks.pop(request_id, None)
-        self._response_data.pop(request_id, None)
-        return fired and result == 0
+        return True
+
+    def _call(self, cmd: int, data: dict) -> _Reply | None:
+        """Send and wait for the matching response. None = not connected, the send failed, or no answer within _ACK_TIMEOUT."""
+        return self._exchange(cmd, data).reply
+
+    def _exchange(self, cmd: int, data: dict) -> _Waiter:
+        """Send and wait; the returned waiter says whether it was answered, dropped with the link, or (neither) timed out.
+        A failed send counts as dropped."""
+        request_id = uuid.uuid4().hex
+        waiter = _Waiter()
+        with self._lock:
+            self._pending[request_id] = waiter
+        try:
+            if not self._post(cmd, data, request_id):
+                waiter.dropped = True
+                return waiter
+            waiter.event.wait(timeout=_ACK_TIMEOUT)
+            return waiter
+        finally:
+            with self._lock:
+                self._pending.pop(request_id, None)
+
+    def _send(self, cmd: int, data: dict, wait_ack: bool = True) -> bool:
+        if not wait_ack:
+            return self._post(cmd, data, uuid.uuid4().hex)
+        reply = self._call(cmd, data)
+        return reply is not None and reply.ack == 0
 
     def _send_with_response(self, cmd: int, data: dict) -> tuple[bool, dict]:
-        """Send a command and return (success, response_data_dict)."""
-        ws = self._ws
-        if not ws:
+        """Send a command and return (accepted, response Data.Data)."""
+        reply = self._call(cmd, data)
+        if reply is None:
             return False, {}
-        request_id = uuid.uuid4().hex
-        with self._lock:
-            mainboard_id = self.state.mainboard_id
-        payload = {
-            "Id": "",
-            "Data": {
-                "Cmd": cmd,
-                "Data": data,
-                "RequestID": request_id,
-                "MainboardID": mainboard_id,
-                "TimeStamp": int(time.time()),
-                "From": 1,
-            },
-        }
-        event = threading.Event()
-        self._pending_acks[request_id] = event
-        try:
-            ws.send(json.dumps(payload))
-        except Exception:
-            self._pending_acks.pop(request_id, None)
-            return False, {}
-        fired = event.wait(timeout=_ACK_TIMEOUT)
-        result = self._ack_results.pop(request_id, -1)
-        resp = self._response_data.pop(request_id, {})
-        self._pending_acks.pop(request_id, None)
-        return fired and result == 0, resp
+        return reply.ack == 0, reply.data
+
+    def _command(self, cmd: int, data: dict) -> bool:
+        """A user- or queue-facing command. True = accepted; False = not connected; raises CommandRejected with the printer's
+        reason when it refused (or never answered), so the caller can say why."""
+        if self._ws is None:
+            return False
+        waiter = self._exchange(cmd, data)
+        reply = waiter.reply
+        what = _CMD_NAMES.get(cmd, f"Cmd {cmd}")
+        if reply is None:
+            if waiter.dropped:
+                return False                              # not sent, or the link closed while waiting
+            raise CommandRejected(f"The printer did not answer the {what} command within {_ACK_TIMEOUT:.0f} s")
+        if reply.ack == 0:
+            return True
+        raise CommandRejected(_rejection_reason(cmd, reply))
 
     # ------------------------------------------------------------------
     # Print control
@@ -688,15 +913,22 @@ class ElegooCentauriClient(AbstractPrinterClient):
     def send_gcode(self, gcode: str) -> bool:
         return False  # SDCP has no raw G-code channel
 
+    def _local_path(self, file_id: str) -> str:
+        """A file id (relative to /local/, as list_files returns them) as the printer's absolute path. Raises ValueError for an
+        id that is not a plain relative path (the shared validator). A legacy absolute `/local/...` id is accepted."""
+        rel = file_id[len(_LOCAL):].lstrip("/") if file_id.startswith(_LOCAL) else file_id
+        self._validate_file_id(rel)
+        if not rel or rel.endswith("/"):
+            raise ValueError(f"Invalid file_id: {file_id!r}")
+        return _LOCAL + rel
+
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
-        # The Centauri SDCP START_PRINT needs the on-printer "/local/" path plus the
-        # print parameters; a bare filename is acked but the print never starts.
-        # (Matches OrcaSlicer's ElegooLink: Filename, StartLayer, Calibration_switch,
-        # PrintPlatformType, Tlp_Switch.) Bed leveling / type / timelapse are
-        # per-printer config (see connection_fields).
-        filename = file_name if file_name.startswith("/") else f"/local/{file_name}"
-        return self._send(_Cmd.START_PRINT, {
-            "Filename": filename,
+        # The Centauri SDCP START_PRINT needs the on-printer "/local/" path plus the print parameters; a bare filename is
+        # acked but the print never starts. (Matches OrcaSlicer's ElegooLink: Filename, StartLayer, Calibration_switch,
+        # PrintPlatformType, Tlp_Switch.) Bed leveling / type / timelapse are per-printer settings (connection_fields):
+        # StartPrintOptions carries nothing SDCP takes (one plate, one tool, no AMS mapping), so it is not read.
+        return self._command(_Cmd.START_PRINT, {
+            "Filename": self._local_path(file_name),
             "StartLayer": 0,
             "Calibration_switch": 1 if self._bed_leveling else 0,
             "PrintPlatformType": self._bed_type,
@@ -704,13 +936,20 @@ class ElegooCentauriClient(AbstractPrinterClient):
         })
 
     def stop_print(self) -> bool:
-        return self._send(_Cmd.STOP_PRINT, {})
+        """Cmd 130. During bed-flatness calibration the firmware acks the stop and acts on it once calibration ends (documented
+        behaviour, timing unconfirmed): that is still an accepted stop, so it returns True and core cancels the job now."""
+        with self._lock:
+            levelling = self.state.print_state == "leveling"
+        accepted = self._command(_Cmd.STOP_PRINT, {})
+        if accepted and levelling:
+            logger.info("Elegoo %s: stop accepted during bed calibration; the printer stops when calibration ends", self._ip)
+        return accepted
 
     def pause_print(self) -> bool:
-        return self._send(_Cmd.SUSPEND_PRINT, {})
+        return self._command(_Cmd.SUSPEND_PRINT, {})
 
     def resume_print(self) -> bool:
-        return self._send(_Cmd.RESTORE_PRINT, {})
+        return self._command(_Cmd.RESTORE_PRINT, {})
 
     # ------------------------------------------------------------------
     # Axis control (native SDCP, not G-code)
@@ -722,48 +961,86 @@ class ElegooCentauriClient(AbstractPrinterClient):
             return sdcp_alarms(self.state.error_number)
 
     def home(self) -> bool:
-        return self._send(_Cmd.EDIT_AXIS_ZERO, {"Axis": "XYZ"})
+        return self._command(_Cmd.EDIT_AXIS_ZERO, {"Axis": "XYZ"})
+
+    def home_axes(self, axes: str) -> bool:
+        """Cmd 402 with one axis. Implemented to the documented form; `home_axes` stays off until confirmed (BIZ-425)."""
+        axis = axes.strip().upper()
+        if axis not in ("X", "Y", "Z"):
+            return False
+        return self._command(_Cmd.EDIT_AXIS_ZERO, {"Axis": axis})
+
+    def jog(self, axis: str, distance_mm: float) -> bool:
+        """Cmd 401 on X or Y. Implemented to the documented form; `axis_jog` stays off until confirmed (BIZ-425)."""
+        axis = axis.strip().upper()
+        if axis not in ("X", "Y", "Z"):
+            return False
+        return self._command(_Cmd.EDIT_AXIS_NUMBER, {"Axis": axis, "Step": distance_mm})
 
     def jog_z(self, distance_mm: float, force: bool = False) -> bool:
-        return self._send(_Cmd.EDIT_AXIS_NUMBER, {"Axis": "Z", "Step": distance_mm})
+        # `force` (skip a vendor's own safety check) has no SDCP counterpart: the firmware applies its own limits either way.
+        return self._command(_Cmd.EDIT_AXIS_NUMBER, {"Axis": "Z", "Step": distance_mm})
 
     # ------------------------------------------------------------------
-    # Chamber light
+    # Chamber light, fans, bed
     # ------------------------------------------------------------------
 
     def set_chamber_light(self, on: bool) -> bool:
+        """Cmd 403 takes the whole LightStatus; per the SDCP docs SecondLight alone resets the RGB accent (unconfirmed, BIZ-425).
+        Echo the accent the printer reported; if it has not reported one this session, ask for a status frame first. A printer
+        that still reports none gets SecondLight alone: there is no colour to preserve, and a guessed value would be invented."""
         with self._lock:
+            reported = self.state.rgb_reported
+        if not reported:
+            self._status_event.clear()
+            self.request_status_update()
+            self._status_event.wait(_RGB_WAIT)
+        with self._lock:
+            reported = self.state.rgb_reported
             rgb = list(self.state.rgb_light)
-        success = self._send(
-            _Cmd.EDIT_STATUS_DATA,
-            {"LightStatus": {"SecondLight": on, "RgbLight": rgb}},
-        )
+        light: dict[str, Any] = {"SecondLight": on}
+        if reported:
+            light["RgbLight"] = rgb
+        success = self._command(_Cmd.EDIT_STATUS_DATA, {"LightStatus": light})
         if success:
             with self._lock:
                 self.state.chamber_light = on
         return success
 
     def set_fan_speeds(self, model_pct: int, aux_pct: int, box_pct: int) -> bool:
-        return self._send(
-            _Cmd.EDIT_STATUS_DATA,
-            {"TargetFanSpeed": {"ModelFan": model_pct, "AuxiliaryFan": aux_pct, "BoxFan": box_pct}},
-        )
+        """Send only the fans that differ from what the printer last reported, so a stale value for one fan never overwrites
+        a change made on the printer. When none differ, all three are sent (re-asserting the request)."""
+        wanted = {"fan_model": int(model_pct), "fan_aux": int(aux_pct), "fan_box": int(box_pct)}
+        with self._lock:
+            current = {k: getattr(self.state, k) for k, _ in _FAN_KEYS}
+        changed = {wire: wanted[k] for k, wire in _FAN_KEYS if wanted[k] != current[k]}
+        if not changed:
+            changed = {wire: wanted[k] for k, wire in _FAN_KEYS}
+        return self._command(_Cmd.EDIT_STATUS_DATA, {"TargetFanSpeed": changed})
 
     def set_bed_temp(self, celsius: int) -> bool:
-        return self._send(_Cmd.EDIT_STATUS_DATA, {"TempTargetHotbed": celsius})
+        return self._command(_Cmd.EDIT_STATUS_DATA, {"TempTargetHotbed": int(celsius)})
 
     # ------------------------------------------------------------------
     # Video streaming (Cmd 386)
     # ------------------------------------------------------------------
 
     def start_video_stream(self, timeout: float = 5.0) -> str:
-        """Enable the MJPEG stream and return its URL."""
+        """Enable the MJPEG stream (Cmd 386) and return its URL. When the printer does not answer, the camera port is probed
+        before falling back to the known URL: a port that refuses raises CameraUnavailable (the API answers 503 with it)
+        instead of handing viewers a stream that never opens."""
         self._video_url_event.clear()
         self._pending_video_url = None
         self._send(_Cmd.EDIT_VIDEO_STREAMING, {"Enable": 1}, wait_ack=False)
         self._video_url_event.wait(timeout=timeout)
-        fallback = f"http://{self._ip}:{_CAMERA_PORT}/video"
-        url = self._pending_video_url or fallback
+        url = self._pending_video_url
+        if url is None:
+            try:
+                with socket.create_connection((self._ip, _CAMERA_PORT), timeout=2.0):
+                    pass
+            except OSError as exc:
+                raise CameraUnavailable(f"The printer's camera (port {_CAMERA_PORT}) is not answering") from exc
+            url = f"http://{self._ip}:{_CAMERA_PORT}/video"
         return f"{url}?t={int(time.time())}"
 
     def ping_video_stream(self) -> None:
@@ -778,6 +1055,8 @@ class ElegooCentauriClient(AbstractPrinterClient):
     # ------------------------------------------------------------------
 
     def upload_file(self, data: bytes, filename: str) -> bool:
+        """SDCP chunked upload: 1 MiB multipart POSTs to /uploadFile/upload sharing one Uuid, each with its Offset and the whole
+        file's MD5. A failure after the printer accepted part of the file deletes that partial file (best effort)."""
         url = f"http://{self._ip}:{self._port}/uploadFile/upload"
         md5 = hashlib.md5(data).hexdigest()
         chunk_size = 1024 * 1024  # 1MB per packet maximum as per SDCP spec
@@ -787,6 +1066,7 @@ class ElegooCentauriClient(AbstractPrinterClient):
         offset = 0
         while offset < total_size:
             chunk = data[offset:offset + chunk_size]
+            failure: str | None = None
             try:
                 resp = httpx.post(
                     url,
@@ -803,46 +1083,140 @@ class ElegooCentauriClient(AbstractPrinterClient):
             except Exception:
                 logger.exception("Upload POST to %s failed at offset %d (%s, %d bytes) — printer HTTP "
                                  "endpoint unreachable/refused", url, offset, filename, total_size)
-                return False
-            try:
-                result = resp.json()
-            except Exception:
-                logger.warning("Upload of %s at offset %d: non-JSON response (HTTP %s): %s",
-                               filename, offset, resp.status_code, resp.text[:300])
-                return False
-            if result.get("success") is not True and result.get("code") != "000000":
-                logger.warning("Upload of %s at offset %d rejected by printer (HTTP %s): %s",
-                               filename, offset, resp.status_code, result)
+                failure = "unreachable"
+            else:
+                try:
+                    result = resp.json()
+                except Exception:
+                    logger.warning("Upload of %s at offset %d: non-JSON response (HTTP %s): %s",
+                                   filename, offset, resp.status_code, resp.text[:300])
+                    failure = "non-JSON response"
+                else:
+                    if not isinstance(result, dict) or (result.get("success") is not True and result.get("code") != "000000"):
+                        logger.warning("Upload of %s at offset %d rejected by printer (HTTP %s): %s",
+                                       filename, offset, resp.status_code, result)
+                        failure = "rejected"
+            if failure is not None:
+                if offset > 0:
+                    self._discard_partial(filename)
                 return False
             offset += len(chunk)
         return True
 
+    def _discard_partial(self, filename: str) -> None:
+        try:
+            path = self._local_path(filename)
+        except ValueError:
+            return
+        if not self._send(_Cmd.DELETE_FILE, {"FileList": [path], "FolderList": []}):
+            logger.warning("Elegoo %s: could not delete the partial upload %s", self._ip, path)
+
     def list_files(self, directory: str = "/") -> list[PrinterFile]:
-        if directory == "/":
-            directory = "/local/"
-        ok, resp = self._send_with_response(_Cmd.GET_FILE_LIST, {"Url": directory})
+        """One directory of /local/. `directory` is "/" or a directory id from a previous listing; ids are paths relative to
+        /local/ (so the shared file-id validator applies and start_print/delete_file map them back)."""
+        if directory in ("", "/"):
+            rel_dir = ""
+        else:
+            rel_dir = directory.strip("/")
+            self._validate_file_id(rel_dir)
+        ok, resp = self._send_with_response(_Cmd.GET_FILE_LIST, {"Url": _LOCAL + (f"{rel_dir}/" if rel_dir else "")})
         if not ok:
             return []
         # Real Centauri entries (verified against hardware): {name, type, CreateTime (epoch s), FileSize,
-        # LayerHeight, TotalLayers, EstFilamentLength}. There is no lowercase `size` key.
-        return [
-            PrinterFile(
-                id=f.get("name", ""),
-                name=os.path.basename(f.get("name", "").rstrip("/")) or f.get("name", ""),
-                size=int(f.get("FileSize", 0) or 0),
+        # LayerHeight, TotalLayers, EstFilamentLength}. There is no lowercase `size` key. `type` 0 = folder, 1 = file per
+        # the SDCP V3 spec (the folder value is unconfirmed on a Centauri, BIZ-425).
+        out: list[PrinterFile] = []
+        for f in resp.get("FileList") or []:
+            if not isinstance(f, dict):
+                continue
+            file_id = _relative_id(str(f.get("name") or ""), rel_dir)
+            if not file_id:
+                continue
+            metadata: dict[str, Any] = {}
+            length = f.get("EstFilamentLength")
+            if isinstance(length, (int, float)) and not isinstance(length, bool) and length > 0:
+                metadata["filament_mm"] = float(length)
+            try:
+                size = int(f.get("FileSize", 0) or 0)
+            except (TypeError, ValueError):
+                size = 0
+            out.append(PrinterFile(
+                id=file_id,
+                name=posixpath.basename(file_id),
+                size=size,
                 modified_at=_epoch_to_iso(f.get("CreateTime")),
-            )
-            for f in resp.get("FileList", [])
-        ]
+                is_dir=f.get("type") == 0,
+                metadata=metadata or None,
+            ))
+        return out
+
+    # ------------------------------------------------------------------
+    # Recordings (timelapses): SDCP print history (Cmd 320 ids -> Cmd 321 details) carries each task's
+    # TimeLapseVideoStatus/Url and Thumbnail; the files themselves come from the mainboard's HTTP server.
+    # A recording's id is its TaskId; open re-reads the task, so the URL is always the printer's own.
+    # ------------------------------------------------------------------
+
+    def _history_details(self, task_ids: list[str]) -> list[dict]:
+        out: list[dict] = []
+        for i in range(0, len(task_ids), _HISTORY_BATCH):
+            ok, resp = self._send_with_response(_Cmd.GET_HISTORY_DETAIL, {"Id": task_ids[i:i + _HISTORY_BATCH]})
+            if not ok:
+                raise RuntimeError("the printer did not answer the print-history detail request")
+            out += [d for d in resp.get("HistoryDetailList") or [] if isinstance(d, dict)]
+        return out
+
+    def _task(self, recording_id: str) -> dict | None:
+        if not recording_id or len(recording_id) > 128 or any(c in _TASK_ID_FORBIDDEN for c in recording_id):
+            raise ValueError(f"Invalid recording id: {recording_id!r}")
+        return next((d for d in self._history_details([recording_id]) if d.get("TaskId") == recording_id), None)
+
+    def list_recordings(self) -> list[PrinterRecording]:
+        ok, resp = self._send_with_response(_Cmd.GET_HISTORY, {})
+        if not ok:
+            raise RuntimeError("the printer did not answer the print-history request")
+        ids = [i for i in resp.get("HistoryData") or [] if isinstance(i, str) and i]
+        out: list[tuple[float, PrinterRecording]] = []
+        for d in self._history_details(ids):
+            status = _TIMELAPSE_STATUS.get(d.get("TimeLapseVideoStatus"))     # type: ignore[arg-type]
+            task_id = d.get("TaskId")
+            if status is None or not isinstance(task_id, str) or not task_id:
+                continue
+            task = str(d.get("TaskName") or "").strip()
+            url = str(d.get("TimeLapseVideoUrl") or "")
+            video = os.path.basename(url.split("?", 1)[0]) if url else ""
+            stem = os.path.splitext(os.path.basename(task))[0] if task else task_id
+            begin, end = d.get("BeginTime"), d.get("EndTime")
+            seconds = int(end - begin) if isinstance(begin, (int, float)) and isinstance(end, (int, float)) and end > begin else None
+            when = end if isinstance(end, (int, float)) and end else begin
+            out.append((float(when) if isinstance(when, (int, float)) else 0.0, PrinterRecording(
+                id=task_id, name=video or f"{stem}.mp4", status=status,
+                created_at=_epoch_to_iso(when), has_thumbnail=bool(d.get("Thumbnail")),
+                print_name=task or None, print_seconds=seconds)))
+        out.sort(key=lambda t: t[0], reverse=True)
+        return [r for _, r in out]
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        task = self._task(recording_id)
+        if task is None:
+            return None
+        status = task.get("TimeLapseVideoStatus")
+        if status != 1:
+            raise RecordingUnavailable(_TIMELAPSE_UNREADY.get(status, "This timelapse is not available"))  # type: ignore[arg-type]
+        url = pin_to_host(str(task.get("TimeLapseVideoUrl") or ""), self._ip, self._port)
+        if url is None:
+            raise RecordingUnavailable("The printer reported no address for this timelapse")
+        name = os.path.basename(url.split("?", 1)[0]) or f"{recording_id}.mp4"
+        return open_http_media(url, byte_range=byte_range, filename=name, default_type=guess_type(name, "video/mp4"))
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        task = self._task(recording_id)
+        url = pin_to_host(str(task.get("Thumbnail") or ""), self._ip, self._port) if task else None
+        if url is None:
+            return None
+        name = os.path.basename(url.split("?", 1)[0])
+        return open_http_media(url, timeout=20, filename=name or None, default_type=guess_type(name, "image/png"))
 
     def delete_file(self, file_id: str) -> bool:
-        if ".." in file_id or any(c in file_id for c in "\x00\r\n"):
-            return False           # ids are absolute /local/... paths, so only traversal and control chars are refused
-        return self._send(_Cmd.DELETE_FILE, {"FileList": [file_id], "FolderList": []})
-
-    def get_loaded_filaments(self) -> list:
-        return [{
-            "manufacturer": None, "type": "", "subtype": None, "color": "#808080",
-            "tray_info_idx": "", "tray_sub_brands": "",
-            "extruder_id": None, "is_external": True,
-        }]
+        """Raises ValueError for an invalid id (the route answers 422)."""
+        path = self._local_path(file_id)
+        return self._command(_Cmd.DELETE_FILE, {"FileList": [path], "FolderList": []})

@@ -244,6 +244,11 @@ export function reconnectPrinter(id: string): Promise<void> {
   return request(api.POST('/api/v1/printers/{printer_id}/reconnect', { params: { path: { printer_id: asPrinterId(Number(id)) } } }));
 }
 
+/** BIZ-414: end the hold Themis placed itself (a print it didn't send, an alarm, a halted print, a lost connection). */
+export function resumeHold(id: string): Promise<void> {
+  return request(api.POST('/api/v1/printers/{printer_id}/resume-hold', { params: { path: { printer_id: asPrinterId(Number(id)) } } }));
+}
+
 /** Mark the printer ready for new work (plate cleared) so it can claim the next job.
  *  Same endpoint a QR code / home-automation trigger would hit. */
 export function markPlateCleared(id: string | number, results?: PlateResultsIn): Promise<PlateClearedOut> {
@@ -299,4 +304,18 @@ export type DiscoveryResult = Refine<Schemas['DiscoverOut'], { found: Discovered
 /** Sweep the given IP ranges (empty = the server's own /24) for printers answering a vendor's discovery signature. */
 export function discoverPrinters(ranges: string[], pluginId?: string): Promise<DiscoveryResult> {
   return request(api.POST('/api/v1/printers/discover', { body: { ranges, ...(pluginId ? { plugin_id: pluginId } : {}) } }));
+}
+
+/** The active print's objects and their live state, for skipping (BIZ-396). `job_id` null = nothing to skip. */
+export type PrintObjects = Refine<Schemas['PrintObjectsOut'], {
+  objects: (Omit<Schemas['PrintObjectOut'], 'footprint'> & { footprint: { polygon: [number, number][] } | null })[];
+}>;
+
+export function getPrintObjects(id: PrinterId): Promise<PrintObjects> {
+  return request(api.GET('/api/v1/printers/{printer_id}/print-objects', { params: { path: { printer_id: id } } }));
+}
+
+/** Stop printing these objects; the rest of the plate keeps printing. Returns the updated states. */
+export function skipObjects(id: PrinterId, labels: string[]): Promise<PrintObjects> {
+  return request(api.POST('/api/v1/printers/{printer_id}/skip-objects', { params: { path: { printer_id: id } }, body: { labels } }));
 }

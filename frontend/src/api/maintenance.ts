@@ -17,6 +17,8 @@ export type MaintenanceTemplate = Refine<Schemas['MaintenanceTemplateOut'], { tr
 
 export type MaintenanceStatusRow = Schemas['DueStatusOut'];
 
+export type MaintenanceHistoryRow = Schemas['MaintenanceHistoryOut'];
+
 export interface FleetVendorModel {
   vendor: string;
   printer_model: string;
@@ -67,11 +69,11 @@ export const getMaintenanceItems = () => request<MaintenanceItem[]>(api.GET('/ap
 
 export const createMaintenanceItem = (b: {
   name: string; scope: 'general' | 'model'; machine_vendor?: string | null;
-  machine_model?: string | null; notes?: string | null; triggers: MaintenanceTrigger[];
+  machine_model?: string | null; notes?: string | null; can_hold?: boolean; triggers: MaintenanceTrigger[];
 }) => request<MaintenanceItem>(api.POST('/api/v1/maintenance/items', { body: b }));
 
 export const updateMaintenanceItem = (id: number, b: Partial<Pick<MaintenanceItem,
-  'name' | 'scope' | 'machine_vendor' | 'machine_model' | 'enabled' | 'notes'>>) =>
+  'name' | 'scope' | 'machine_vendor' | 'machine_model' | 'enabled' | 'notes' | 'can_hold'>>) =>
   request<MaintenanceItem>(api.PATCH('/api/v1/maintenance/items/{item_id}', { params: { path: { item_id: id } }, body: b }));
 
 export const setMaintenanceTriggers = (id: number, triggers: MaintenanceTrigger[]) =>
@@ -84,8 +86,17 @@ export const getMaintenanceTemplates = () => request<MaintenanceTemplate[]>(api.
 
 export const getMaintenanceStatus = () => request<MaintenanceStatusRow[]>(api.GET('/api/v1/maintenance/status'));
 
-export const completeMaintenanceItem = (printerId: PrinterId, itemId: number) =>
-  request<Schemas['MaintenanceDoneOut']>(api.POST('/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete', { params: { path: { printer_id: printerId, item_id: itemId } } }));
+export const completeMaintenanceItem = (printerId: PrinterId, itemId: number, note?: string) =>
+  request<Schemas['MaintenanceDoneOut']>(api.POST('/api/v1/maintenance/printers/{printer_id}/items/{item_id}/complete', {
+    params: { path: { printer_id: printerId, item_id: itemId } }, body: note ? { note } : undefined }));
+
+// BIZ-413: lift an overdue item's hold on the printer for `hours`; it comes back if the item is still not done.
+export const snoozeMaintenanceItem = (printerId: PrinterId, itemId: number, hours: number) =>
+  request<Schemas['MaintenanceSnoozeOut']>(api.POST('/api/v1/maintenance/printers/{printer_id}/items/{item_id}/snooze', {
+    params: { path: { printer_id: printerId, item_id: itemId } }, body: { hours } }));
+
+export const getMaintenanceHistory = (printerId: PrinterId) =>
+  request<MaintenanceHistoryRow[]>(api.GET('/api/v1/maintenance/printers/{printer_id}/history', { params: { path: { printer_id: printerId } } }));
 
 export function useMaintenanceItems(): { items: MaintenanceItem[]; refetch: () => void } {
   const [items, setItems] = useState<MaintenanceItem[]>([]);

@@ -110,6 +110,7 @@ async def client(session_factory, request) -> AsyncGenerator[AsyncClient, None]:
             _seed.add(ApiKey(
                 name="test-fixture", key_prefix=prefix, key_hash=hash_key(raw),
                 scopes=sorted(SCOPES), enabled=True, created_at="2026-01-01T00:00:00",
+                admin_session=request.node.get_closest_marker("admin_session") is not None,
             ))
             await _seed.commit()
 
@@ -166,6 +167,15 @@ async def _settle_queue_engines(monkeypatch):
                 await asyncio.wait_for(engine.cancel_job_tasks(), timeout=10)
             except asyncio.TimeoutError:                 # a task that swallows cancellation would otherwise hang the run, unnamed
                 pytest.fail(f"queue engine tasks did not stop when cancelled: {names}")
+
+
+@pytest.fixture(autouse=True)
+def _reset_power_budget():
+    """BIZ-412: the heating slots are process-global; a slot one test took must not block another test's start."""
+    from app.services import power_budget
+    power_budget.reset()
+    yield
+    power_budget.reset()
 
 
 @pytest_asyncio.fixture(autouse=True)

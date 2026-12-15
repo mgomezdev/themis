@@ -705,12 +705,13 @@ async def set_job_project(
         current = await session.get(Project, job.project_id) if job.project_id is not None else None
         if current is not None and job.order_id is not None and job.order_id == current.order_id:
             job.order_id = None
-        job.project_id = None
+        job.project_id = None   # the customer stays: the job was that customer's work (BIZ-423)
     else:
         project = await _linkable_project(session, body.project_id)
         if job.project_id is not None and job.project_id != project.id:
             raise HTTPException(409, f"Job {job_id} already belongs to project {job.project_id}; unlink it first")
         job.project_id = project.id
+        job.customer_id = project.customer_id
         if project.order_id is not None:       # the project's grouping wins; a project without one keeps the job's own
             job.order_id = project.order_id
     job.updated_at = datetime.now(timezone.utc).isoformat()

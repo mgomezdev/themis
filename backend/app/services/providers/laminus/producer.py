@@ -4,7 +4,6 @@ through `produce()` (via core's `SlicerService`): profile names -> catalog refs,
 tool mapping on a job-scoped copy, `SlicingProvider.slice` with a cancel check between polls (docs/architecture/laminus-contract.md §8)."""
 from __future__ import annotations
 
-import re
 import shutil
 from collections.abc import Sequence
 from pathlib import Path
@@ -13,20 +12,14 @@ from ..contract import (
     Artifact, ArtifactKind, CancelToken, CuratedSetting, DEFAULT_HEALTH_TIMEOUT_S, DEFAULT_PRODUCE_TIMEOUT_S, ErrorCode, GcodeProducer,
     InputKind, ProduceRequest, Profile, ProviderError, ProviderIdentity, ProviderStatus, Readiness, TargetPrinter,
 )
-from ..slicing import SliceSpec, SlicingProviderNotReady, SlicingProviderError, default_compatible_presets
+from ..slicing import SliceSpec, SlicingProviderNotReady, SlicingProviderError
 from . import overrides
-from .adapter import LaminusSlicingProvider
+from .adapter import LaminusSlicingProvider, laminus_compatible_presets, machine_ref
 from .sidecar_client import SidecarCancelled, SidecarTimeout, SidecarUnreachable
 from .translation import TranslationRule
 
 PROVIDER_ID = "laminus"
 ENGINE_ID = "orcaslicer"
-
-
-def machine_ref(name: str) -> str:
-    """Laminus's neutral profile ref, `<kind>:<slug(name)>` (its documented contract, `app/neutral_profiles.make_ref`). The
-    profile list carries no `ref`, so Themis derives it from the machine profile name it stores."""
-    return "machine:" + re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-")
 
 
 class LaminusGcodeProducer(GcodeProducer):
@@ -79,7 +72,7 @@ class LaminusGcodeProducer(GcodeProducer):
                     if x.get("name")]
         except SlicingProviderError:
             pass
-        return [Profile(p.name, kind) for p in default_compatible_presets(catalog, target.machine_profile, kind) if p.name]
+        return [Profile(p.name, kind) for p in laminus_compatible_presets(catalog, target.machine_profile, kind) if p.name]
 
     def curated_settings(self) -> tuple[CuratedSetting, ...]:
         return overrides.CURATED_SETTINGS
@@ -130,7 +123,8 @@ class LaminusGcodeProducer(GcodeProducer):
         if request.target.nozzle_sizes_mm:
             extra['nozzle_diameter'] = [str(size) for size in request.target.nozzle_sizes_mm]
         spec = SliceSpec(source_file=source, plate=request.plate, machine_ref=machine_ref, process_ref=process_ref,
-                         filament_refs=filament_refs, export_3mf=request.want is ArtifactKind.GCODE_3MF, extra_config=extra)
+                         filament_refs=filament_refs, export_3mf=request.want is ArtifactKind.GCODE_3MF, extra_config=extra,
+                         engine_version=request.pin_engine_version)
         try:
             path = Path(self._slicing.slice(spec, Path(output_dir),
                                             should_stop=(lambda: cancel.cancelled) if cancel is not None else None))

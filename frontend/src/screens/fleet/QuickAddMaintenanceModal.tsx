@@ -48,7 +48,7 @@ export function QuickAddMaintenanceModal({ printer, fleetModels, onClose, onSave
         name: draft.name, scope: draft.scope,
         machine_vendor: draft.scope === 'model' ? draft.machine_vendor : null,
         machine_model: draft.scope === 'model' ? draft.machine_model : null,
-        triggers: draft.triggers,
+        can_hold: draft.can_hold, triggers: draft.triggers,
       });
       onSaved();
     } catch (e) {

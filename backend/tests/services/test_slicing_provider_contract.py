@@ -20,7 +20,7 @@ _RAW_CATALOG = {
     "machine": [{"name": "Printer A", "uuid": "m-1"}],
     "process": [{"name": "0.20mm Standard", "uuid": "p-1", "compatible_printers": ["Printer A"]}],
     "filament": [{"name": "PLA @A", "uuid": "f-1", "compatible_printers": ["Printer A"]},
-                 {"name": "PETG @A", "uuid": "f-2", "compatible_printers": []}],
+                 {"name": "PETG @A", "uuid": "f-2", "compatible_printers": ["Printer B"]}],
 }
 
 
@@ -78,7 +78,7 @@ def provider(request, sidecar):
     if request.param == "fake":
         return FakeSlicingProvider(make_catalog(
             machines=(("Printer A", "m-1"),), processes=(("0.20mm Standard", "p-1"),),
-            filaments=(("PLA @A", "f-1"), ("PETG @A", "f-2", []))))
+            filaments=(("PLA @A", "f-1"), ("PETG @A", "f-2", ["Printer B"]))))
     return LaminusSlicingProvider(URL)
 
 
@@ -108,7 +108,7 @@ def test_catalog_maps_presets_and_name_to_ref_lookup(provider):
     assert cat.refs("machine") == {"m-1"}
     pla = next(p for p in cat.filaments if p.ref == "f-1")
     assert pla.compatible_printers == ["Printer A"]
-    assert next(p for p in cat.filaments if p.ref == "f-2").compatible_printers == []
+    assert next(p for p in cat.filaments if p.ref == "f-2").compatible_printers == ["Printer B"]
 
 
 def test_catalog_raw_is_the_legacy_shape(provider):
@@ -309,6 +309,135 @@ def test_compatible_presets_filters_a_catalog_by_the_machines_compatible_printer
     assert [p.name for p in provider.compatible_presets(cat, "Printer A", "filament")] == ["PLA @A"]
     assert [p.name for p in provider.compatible_presets(cat, "Printer A", "process")] == ["0.20mm Standard"]
     assert provider.compatible_presets(cat, "Some Other Printer", "filament") == []
+
+
+def _orca_catalog():
+    """A catalog shaped like Laminus' over a real OrcaSlicer tree: vendor bundles under rel_path, universal presets with []."""
+    from app.services.providers.laminus.adapter import catalog_from_legacy
+
+    def f(name, rel, compat, source="system", **kw):
+        return {"name": name, "uuid": rel, "rel_path": rel, "source": source, "compatible_printers": compat, **kw}
+    return catalog_from_legacy({
+        "machine": [f("Elegoo Centauri Carbon 0.4 nozzle", "Elegoo/machine/ECC/cc.json", [])],
+        "process": [],
+        "filament": [
+            f("Elegoo PLA @ECC", "Elegoo/filament/ECC/pla.json", ["Elegoo Centauri Carbon 0.4 nozzle"]),
+            f("Bambu PLA @X1C", "BBL/filament/pla.json", ["Bambu Lab X1 Carbon 0.4 nozzle"]),
+            f("Generic PLA @System", "OrcaFilamentLibrary/filament/pla.json", []),          # Orca's universal library
+            f("Elegoo Generic PETG", "Elegoo/filament/petg.json", []),                    # universal within its own bundle
+            f("Creality Generic PLA", "Creality/filament/pla.json", []),                  # another vendor's universal
+            f("My PLA", "default/filament/my.json", [], source="user"),                   # a user preset
+            f("My PLA", "other/filament/my.json", [], source="user"),                     # same name twice: offered once
+            f("fdm_filament_pla", "OrcaFilamentLibrary/filament/base.json", [], instantiation="false"),   # abstract base
+        ]})
+
+
+def test_laminus_compatible_presets_follow_orcas_universal_rule():
+    """An empty compatible_printers means every printer (OrcaSlicer's rule): the shared library, the machine's own vendor bundle
+    and user presets are offered; another vendor's universals and abstract bases are not."""
+    names = sorted(p.name for p in LaminusSlicingProvider(URL).compatible_presets(
+        _orca_catalog(), "Elegoo Centauri Carbon 0.4 nozzle", "filament"))
+    assert names == ["Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"]
+
+
+def _with_user_machines():
+    from app.services.providers.laminus.adapter import catalog_from_legacy
+    cat = _orca_catalog()
+    raw = dict(cat.raw)
+    raw["machine"] = raw["machine"] + [
+        {"name": "My Centauri", "uuid": "u-1", "rel_path": "default/machine/my.json", "source": "user",
+         "inherits": "Elegoo Centauri Carbon 0.4 nozzle"},
+        {"name": "My Centauri Fork", "uuid": "u-2", "rel_path": "default/machine/fork.json", "source": "user",
+         "inherits": "My Centauri"},
+        {"name": "Elegoo Centauri Clone 0.4 nozzle", "uuid": "s-2", "rel_path": "Elegoo/machine/clone.json",
+         "source": "system", "inherits": "Elegoo Centauri Carbon 0.4 nozzle"},
+    ]
+    return catalog_from_legacy(raw)
+
+
+def test_laminus_compatible_presets_follow_a_user_machines_direct_parent():
+    """Orca offers a user printer the presets naming its direct parent, and its parent's vendor universals."""
+    names = sorted(p.name for p in LaminusSlicingProvider(URL).compatible_presets(_with_user_machines(), "My Centauri", "filament"))
+    assert names == ["Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"]
+
+
+def test_laminus_parent_rule_is_one_level_and_user_machines_only():
+    cat = _with_user_machines()
+    fork = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(cat, "My Centauri Fork", "filament")}
+    assert fork == {"Generic PLA @System", "My PLA"}                   # built on a user machine: no grandparent matching
+    clone = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(cat, "Elegoo Centauri Clone 0.4 nozzle", "filament")}
+    assert "Elegoo PLA @ECC" not in clone and "Elegoo Generic PETG" in clone   # a system machine: own name + own bundle only
+
+
+def test_laminus_compatible_presets_use_the_last_same_named_machine():
+    """A user machine shadowing a system one of the same name is the one compatibility is judged for (the sidecar's lookup)."""
+    from app.services.providers.laminus.adapter import catalog_from_legacy
+    cat = _orca_catalog()
+    raw = dict(cat.raw)
+    raw["machine"] = raw["machine"] + [{"name": "Elegoo Centauri Carbon 0.4 nozzle", "uuid": "u-9",
+                                        "rel_path": "default/machine/cc.json", "source": "user"}]
+    names = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(catalog_from_legacy(raw),
+                                                                           "Elegoo Centauri Carbon 0.4 nozzle", "filament")}
+    assert "Elegoo Generic PETG" not in names and "Elegoo PLA @ECC" in names
+
+
+def test_resolved_compatible_presets_take_laminus_answer_mapped_to_the_catalog(sidecar):
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        return httpx.Response(200, json={"catalog_version": "v", "machine_ref": "machine:my-centauri", "presets": [
+            {"ref": "filament:elegoo-pla-ecc", "uuid": "Elegoo/filament/ECC/pla.json", "name": "Elegoo PLA @ECC", "kind": "filament"},
+            {"ref": "filament:my-pla", "uuid": "default/filament/my.json", "name": "My PLA", "kind": "filament"},  # by ref: the 1st of two
+            {"ref": "filament:new", "uuid": "n-1", "name": "Not In Cache Yet", "kind": "filament"}]})
+    sidecar.handler = handler
+    got = LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")
+    assert seen["path"] == "/api/v1/profiles/machines/machine:my-centauri/presets"
+    assert [p.name for p in got] == ["Elegoo PLA @ECC", "My PLA", "Not In Cache Yet"]
+    assert got[0].raw.get("rel_path") == "Elegoo/filament/ECC/pla.json"     # the catalog's own preset, not a stub
+    assert got[1].raw.get("rel_path") == "default/filament/my.json"          # matched by uuid, not the last same-named one
+
+
+def test_resolved_compatible_presets_fall_back_when_laminus_is_unreachable_and_use_a_short_timeout(sidecar):
+    timeouts = []
+
+    def handler(request):
+        timeouts.append(request.extensions.get("timeout", {}).get("read"))
+        raise httpx.ConnectError("refused", request=request)
+    sidecar.handler = handler
+    got = {p.name for p in LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")}
+    assert got == {"Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"}
+    assert timeouts and all(t is not None and t <= 3.0 for t in timeouts)
+
+
+def test_resolved_compatible_presets_fall_back_to_the_local_rule(sidecar):
+    sidecar.handler = lambda request: httpx.Response(404, json={"catalog_version": "v", "error": "unknown_machine_ref"})
+    got = {p.name for p in LaminusSlicingProvider(URL).resolved_compatible_presets(_with_user_machines(), "My Centauri", "filament")}
+    assert got == {"Elegoo Generic PETG", "Elegoo PLA @ECC", "Generic PLA @System", "My PLA"}
+
+
+def test_laminus_compatible_presets_without_a_machine_is_empty():
+    assert LaminusSlicingProvider(URL).compatible_presets(_orca_catalog(), None, "filament") == []
+
+
+def test_laminus_compatible_presets_for_a_machine_missing_from_the_catalog_skip_vendor_universals():
+    """A renamed/removed machine profile must not leak every vendor's generics: only shared-library and user presets."""
+    names = sorted(p.name for p in LaminusSlicingProvider(URL).compatible_presets(_orca_catalog(), "Gone Printer", "filament"))
+    assert names == ["Generic PLA @System", "My PLA"]
+
+
+def test_laminus_compatible_presets_scope_vendor_universals_by_exact_vendor_dir():
+    """A machine with no rel_path matches no vendor bundle's universals."""
+    cat = _orca_catalog()
+    cat.machines[0].raw.pop("rel_path")
+    names = {p.name for p in LaminusSlicingProvider(URL).compatible_presets(cat, "Elegoo Centauri Carbon 0.4 nozzle", "filament")}
+    assert "Elegoo Generic PETG" not in names and "Generic PLA @System" in names
+
+
+def test_default_compatible_presets_treats_an_empty_list_as_no_match():
+    from app.services.providers.slicing import default_compatible_presets
+    names = {p.name for p in default_compatible_presets(_orca_catalog(), "Elegoo Centauri Carbon 0.4 nozzle", "filament")}
+    assert names == {"Elegoo PLA @ECC"}
 
 
 def test_slicing_provider_resolves_through_the_gcode_produce_capability(monkeypatch):

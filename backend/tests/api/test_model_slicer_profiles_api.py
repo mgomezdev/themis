@@ -500,6 +500,7 @@ async def test_the_last_default_can_go_when_every_printer_has_its_own_override_o
     assert (await client.delete(url(model, only["id"]))).status_code == 204
 
 
+@pytest.mark.admin_session            # fleet import: signed-in admin only
 async def test_a_backup_row_missing_its_provider_is_skipped_with_a_warning_and_a_model_never_ends_up_without_a_default(client, p1s):
     import io
     import json

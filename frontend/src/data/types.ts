@@ -17,6 +17,8 @@ export interface Printer {
   badge: string;
   buildVolume: string;
   capabilities: string[];
+  /** The printer can skip objects on its active print (capability `skip_objects`, BIZ-396). */
+  canSkipObjects?: boolean;
   chamber: boolean;
   status: 'printing' | 'idle' | 'paused' | 'error' | 'offline' | 'claiming';
   progress: number;
@@ -41,6 +43,8 @@ export interface Printer {
   queueOn: boolean;
   /** Why Themis switched the queue off by itself (e.g. failed prints in a row); null when a person did or it is on. */
   queuePausedReason?: string | null;
+  holds?: string[];               // BIZ-413/414: why it claims no queue work although its queue is on
+  holdKind?: 'external' | 'alarm' | 'halt' | 'offline' | null;   // BIZ-414: a hold Themis placed (Resume ends it)
   scheduleId?: number | null;           // BIZ-403: availability schedule (Settings → Schedules)
   schedulePaused?: boolean;             // queue switched off by hand: the schedule waits for Resume
   /** BIZ-369: false until a connection confirms its setup; such a printer takes no work. Absent = configured. */

@@ -32,6 +32,7 @@ import { stripBlank } from '../components/quickAdd';
 import { NEW_SLOT_COLOR } from '../data/helpers';
 import { scalarText } from '../lib/scalarText';
 import type { PrinterId } from '../api/ids';
+import { swatchBackground } from '../lib/filamentColor';
 
 // ---------------------------------------------------------------------------
 // Constants + small components
@@ -45,7 +46,7 @@ function SlotSwatch({ color, name, type }: { color: string; name: string; type: 
         width: 16,
         height: 16,
         borderRadius: '50%',
-        background: color,
+        background: swatchBackground(color) ?? color,
         border: '1px solid var(--border-2)',
         flexShrink: 0,
         display: 'inline-block',

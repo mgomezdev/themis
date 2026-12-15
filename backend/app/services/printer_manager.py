@@ -43,6 +43,7 @@ class PrinterManager:
         self._offline_since: dict[PrinterId, float] = {}
         self._dead: set[PrinterId] = set()
         self._on_connectivity: Callable | None = None
+        self._busy: set[PrinterId] = set()          # BIZ-414: printers last seen running something (for the "busy" edge)
         # BIZ-369: printers whose setup no connection has confirmed yet (`printers.configured` False); never ready for work.
         self._unconfigured: set[PrinterId] = set()
 
@@ -315,6 +316,16 @@ class PrinterManager:
             except Exception:
                 logger.exception("Connectivity handler failed for printer %s", printer_id)
         client = self._clients.get(printer_id)
+        if client is not None:
+            busy = bool(getattr(client, "connected", False)) and not client.is_idle
+            if busy and printer_id not in self._busy and self._on_connectivity is not None:
+                self._busy.add(printer_id)
+                try:
+                    await self._on_connectivity(printer_id, "busy", False)   # BIZ-414: was that print sent by Themis?
+                except Exception:
+                    logger.exception("Connectivity handler failed for printer %s", printer_id)
+            elif not busy:
+                self._busy.discard(printer_id)
         from . import printer_setup
         # The first live connection confirms setup — but not while a test is pending or running: after a connection change the
         # old client may still report until the test replaces it, and that must not vouch for the new, untested config.

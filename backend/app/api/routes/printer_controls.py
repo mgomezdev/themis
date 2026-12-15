@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Printer
-from ...services import printer_setup
+from ...services import printer_holds, printer_setup
 
 from . import printers as _printers
 from .printers import (  # noqa: I001
@@ -31,6 +31,7 @@ from .printers import (  # noqa: I001
     router,
 )
 from ...enums import JobStatus
+from ..schemas.jobs import PrinterDispatchOut
 from ..schemas.printer_controls import OkOut
 from ...ids import PrinterId
 from ...services.abstract_printer_client import AbstractPrinterClient
@@ -71,6 +72,7 @@ async def reconnect_printer(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -81,8 +83,7 @@ async def pause_printer(
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    await asyncio.to_thread(client.pause_print)
-    return {"ok": True}
+    return _ok_or_502(await asyncio.to_thread(client.pause_print))
 
 
 @router.post(
@@ -91,6 +92,7 @@ async def pause_printer(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -101,8 +103,7 @@ async def resume_printer(
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    await asyncio.to_thread(client.resume_print)
-    return {"ok": True}
+    return _ok_or_502(await asyncio.to_thread(client.resume_print))
 
 
 @router.post(
@@ -111,6 +112,7 @@ async def resume_printer(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -122,7 +124,8 @@ async def stop_printer(
     """Stop the active print and cancel any Themis job the printer was physically running."""
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    await asyncio.to_thread(client.stop_print)
+    # A refused stop (False, or CommandRejected -> 502 with the printer's reason) leaves the job as it is: the print is still running.
+    _ok_or_502(await asyncio.to_thread(client.stop_print))
     # Reconcile any Themis job this printer was physically running so it doesn't
     # stay stuck "printing" after the machine is stopped.
     from datetime import datetime, timezone
@@ -156,6 +159,8 @@ async def stop_printer(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        409: {"description": "This printer has no chamber light"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -167,8 +172,8 @@ async def set_light(
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    client.set_chamber_light(body.on)
-    return {"ok": True}
+    _require_capability(client, "chamber_light", "a chamber light")
+    return _ok_or_502(await asyncio.to_thread(client.set_chamber_light, body.on))
 
 
 @router.post(
@@ -177,6 +182,7 @@ async def set_light(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -188,8 +194,7 @@ async def jog_z(
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    client.jog_z(body.distance_mm)
-    return {"ok": True}
+    return _ok_or_502(await asyncio.to_thread(client.jog_z, body.distance_mm))
 
 
 @router.post(
@@ -198,7 +203,9 @@ async def jog_z(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        409: {"description": "This printer has no fan control"},
         422: {"description": "Invalid fan name"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -211,6 +218,7 @@ async def set_fan(
     """Set fan speed (0–100 %) for `model`, `auxiliary`, or `box` fan."""
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
+    _require_capability(client, "fan_control", "fan control")
     state = _printers.printer_manager.get_normalized_state(printer_id)
     model = int(state.get("fan_model", 0))
     aux = int(state.get("fan_aux", 0))
@@ -223,8 +231,7 @@ async def set_fan(
         box = body.speed_pct
     else:
         raise HTTPException(422, f"Invalid fan name: {body.fan!r}. Valid: model, auxiliary, box")
-    client.set_fan_speeds(model, aux, box)
-    return {"ok": True}
+    return _ok_or_502(await asyncio.to_thread(client.set_fan_speeds, model, aux, box))
 
 
 @router.post(
@@ -233,6 +240,7 @@ async def set_fan(
     response_model=OkOut,
     responses={
         404: {"description": "Printer not found"},
+        502: {"description": "Printer rejected the command (the detail gives its reason when known)"},
         503: {"description": "Printer not connected"},
     },
     dependencies=[Depends(require_scope("printers:control"))],
@@ -244,8 +252,7 @@ async def set_bed_temp(
 ) -> dict:
     await _get_or_404(printer_id, session)
     client = _printers._get_connected_client(printer_id)
-    client.set_bed_temp(body.celsius)
-    return {"ok": True}
+    return _ok_or_502(await asyncio.to_thread(client.set_bed_temp, body.celsius))
 
 
 def _require_capability(client: AbstractPrinterClient, name: str, what: str) -> None:
@@ -261,7 +268,7 @@ def _require_not_printing(client: AbstractPrinterClient) -> None:
 
 
 def _ok_or_502(result: object) -> dict:
-    if not result:
+    if not result:      # a plugin that knows why raises CommandRejected instead (502 with its reason, see main.py)
         raise HTTPException(502, "Printer rejected the command")
     return {"ok": True}
 
@@ -339,3 +346,35 @@ async def set_chamber_temp(printer_id: PrinterId, body: ChamberTempBody, session
     client = _printers._get_connected_client(printer_id)
     _require_capability(client, "chamber_temp", "a chamber setpoint")
     return _ok_or_502(await asyncio.to_thread(client.set_chamber_temp, body.celsius))
+
+
+@router.post(
+    "/{printer_id}/resume-hold",
+    summary="Resume a printer Themis put on hold",
+    response_model=OkOut,
+    responses={404: {"description": "Printer not found"}},
+    dependencies=[Depends(require_scope("printers:control"))],
+)
+async def resume_hold(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-414: end the hold Themis placed (a print it didn't send, an alarm, a halted print, a lost connection) so the printer
+    takes queue work again. A maintenance hold is not ended here: mark the item done or snooze it. An external-use hold leaves
+    the plate gate as it is (still confirm the plate is clear). Idempotent: `ok` is true whether or not a hold was ended."""
+    await _get_or_404(printer_id, session)
+    if await printer_holds.release(session, printer_id):
+        await session.commit()
+        _printers.queue_engine.wake()
+    return {"ok": True}
+
+
+@router.get(
+    "/{printer_id}/dispatch",
+    summary="Why a printer is or isn't taking queue work",
+    response_model=PrinterDispatchOut,
+    responses={404: {"description": "Printer not found"}},
+    dependencies=[Depends(require_scope("printers:read"))],
+)
+async def get_printer_dispatch(printer_id: PrinterId, session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-411: whether the printer takes queue work now (or the first reason it doesn't), the job it would claim next, and a
+    verdict for each queued job targeting it (first 50 in queue order) — from the same rules the queue dispatches by."""
+    from ...services import dispatch_explainer
+    return await dispatch_explainer.explain_printer(_printers.queue_engine, session, await _get_or_404(printer_id, session))

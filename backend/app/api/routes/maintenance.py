@@ -2,7 +2,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,11 +11,12 @@ from ...database import get_session
 from ...models import MaintenanceItem, MaintenanceTrigger, Printer, PrinterMaintenanceState
 from ...services import maintenance_service
 from ...services.maintenance_service import COMMON_MAINTENANCE_TEMPLATES
+from ...services.queue_engine import queue_engine
 from ...ids import PrinterId
 from ..schemas.common import DeletedOut
 from ..schemas.literals import CalendarUnit
 from ..schemas.maintenance import (
-    DueStatusOut, MaintenanceDoneOut, MaintenanceItemOut, MaintenanceTemplateOut,
+    DueStatusOut, MaintenanceDoneOut, MaintenanceHistoryOut, MaintenanceItemOut, MaintenanceSnoozeOut, MaintenanceTemplateOut,
 )
 from .printers import orca_machine_catalog
 
@@ -28,6 +29,8 @@ class TriggerIn(BaseModel):
     trigger_type: str
     amount: float
     unit: CalendarUnit | None = None
+    # BIZ-413: how far past due (in this trigger's unit) a `can_hold` item may run before it holds the printer; null = at once
+    hold_after: float | None = Field(default=None, ge=0)
 
 
 class MaintenanceItemCreate(BaseModel):
@@ -36,6 +39,7 @@ class MaintenanceItemCreate(BaseModel):
     machine_vendor: str | None = None
     machine_model: str | None = None
     notes: str | None = None
+    can_hold: bool = False
     triggers: list[TriggerIn] = []
 
 
@@ -50,6 +54,15 @@ class MaintenanceItemPatch(BaseModel):
     machine_model: str | None = None
     enabled: bool | None = None
     notes: str | None = None
+    can_hold: bool | None = None
+
+
+class CompleteIn(BaseModel):
+    note: str | None = None
+
+
+class SnoozeIn(BaseModel):
+    hours: float = Field(gt=0, le=24 * 365)
 
 
 def _now() -> str:
@@ -71,7 +84,7 @@ def _validate_trigger_types(triggers: list[TriggerIn]) -> None:
 
 
 def _trigger_dict(t: MaintenanceTrigger) -> dict:
-    return {"id": t.id, "trigger_type": t.trigger_type, "amount": t.amount, "unit": t.unit}
+    return {"id": t.id, "trigger_type": t.trigger_type, "amount": t.amount, "unit": t.unit, "hold_after": t.hold_after}
 
 
 async def _item_dict(session: AsyncSession, item: MaintenanceItem) -> dict:
@@ -79,7 +92,7 @@ async def _item_dict(session: AsyncSession, item: MaintenanceItem) -> dict:
     return {
         "id": item.id, "name": item.name, "scope": item.scope,
         "machine_vendor": item.machine_vendor, "machine_model": item.machine_model,
-        "enabled": item.enabled, "notes": item.notes,
+        "enabled": item.enabled, "notes": item.notes, "can_hold": bool(item.can_hold),
         "triggers": [_trigger_dict(t) for t in triggers],
     }
 
@@ -107,13 +120,13 @@ async def create_item(body: MaintenanceItemCreate, session: AsyncSession = Depen
         name=body.name, scope=body.scope,
         machine_vendor=body.machine_vendor if body.scope == "model" else None,
         machine_model=body.machine_model if body.scope == "model" else None,
-        notes=body.notes, created_at=now, updated_at=now,
+        notes=body.notes, can_hold=body.can_hold, created_at=now, updated_at=now,
     )
     session.add(item)
     await session.flush()
     for t in body.triggers:
         session.add(MaintenanceTrigger(
-            maintenance_item_id=item.id, trigger_type=t.trigger_type, amount=t.amount, unit=t.unit,
+            maintenance_item_id=item.id, trigger_type=t.trigger_type, amount=t.amount, unit=t.unit, hold_after=t.hold_after,
         ))
     await session.commit()
     await session.refresh(item)
@@ -161,6 +174,8 @@ async def update_item(item_id: int, body: MaintenanceItemPatch, session: AsyncSe
         item.enabled = body.enabled
     if body.notes is not None:
         item.notes = body.notes
+    if body.can_hold is not None:
+        item.can_hold = body.can_hold
     item.updated_at = _now()
     await session.commit()
     return await _item_dict(session, item)
@@ -202,7 +217,7 @@ async def replace_triggers(item_id: int, body: TriggersReplace, session: AsyncSe
     await session.flush()
     for t in body.triggers:
         session.add(MaintenanceTrigger(
-            maintenance_item_id=item_id, trigger_type=t.trigger_type, amount=t.amount, unit=t.unit,
+            maintenance_item_id=item_id, trigger_type=t.trigger_type, amount=t.amount, unit=t.unit, hold_after=t.hold_after,
         ))
     item.updated_at = _now()
     await session.commit()
@@ -238,12 +253,57 @@ async def maintenance_status(session: AsyncSession = Depends(get_session)) -> li
     responses={404: {"description": "Printer or maintenance item not found"}},
     dependencies=[Depends(require_scope("maintenance:write"))],
 )
-async def complete_item(printer_id: PrinterId, item_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+async def complete_item(printer_id: PrinterId, item_id: int, body: CompleteIn | None = None,
+                        session: AsyncSession = Depends(get_session)) -> dict:
+    printer, item = await _printer_and_item(session, printer_id, item_id)
+    state = await maintenance_service.mark_done(session, printer, item, note=body.note if body else None)
+    _wake_queue()                                        # BIZ-413: marking done ends a hold
+    return {"printer_id": printer_id, "item_id": item_id, "last_done_at": state.last_done_at}
+
+
+@router.post(
+    "/printers/{printer_id}/items/{item_id}/snooze",
+    summary="Snooze a maintenance hold on a printer", response_model=MaintenanceSnoozeOut,
+    responses={404: {"description": "Printer or maintenance item not found"}},
+    dependencies=[Depends(require_scope("maintenance:write"))],
+)
+async def snooze_item(printer_id: PrinterId, item_id: int, body: SnoozeIn,
+                      session: AsyncSession = Depends(get_session)) -> dict:
+    """BIZ-413: lifts the item's hold for `hours`; the hold comes back when the snooze ends if the item is still not done.
+    Marking the item done ends the snooze too."""
+    printer, item = await _printer_and_item(session, printer_id, item_id)
+    state = await maintenance_service.snooze(session, printer, item, body.hours)
+    _wake_queue()
+    return {"printer_id": printer_id, "item_id": item_id, "snoozed_until": state.snoozed_until}
+
+
+@router.get(
+    "/printers/{printer_id}/history", summary="A printer's maintenance done history",
+    response_model=list[MaintenanceHistoryOut],
+    responses={404: {"description": "Printer not found"}},
+    dependencies=[Depends(require_scope("maintenance:read"))],
+)
+async def printer_history(printer_id: PrinterId, item_id: int | None = None,
+                          session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """BIZ-413: every mark-done for the printer (newest first), optionally for one item."""
+    if await session.get(Printer, printer_id) is None:
+        raise HTTPException(404, f"Printer {printer_id} not found")
+    rows = await maintenance_service.history(session, printer_id, item_id)
+    names = {i.id: i.name for i in (await session.execute(select(MaintenanceItem))).scalars().all()}
+    return [{"id": r.id, "printer_id": r.printer_id, "item_id": r.maintenance_item_id,
+             "item_name": names.get(r.maintenance_item_id, ""), "done_at": r.done_at, "note": r.note,
+             "print_hours": round(r.print_seconds / 3600, 1), "job_count": r.job_count} for r in rows]
+
+
+async def _printer_and_item(session: AsyncSession, printer_id: PrinterId, item_id: int) -> tuple[Printer, MaintenanceItem]:
     printer = await session.get(Printer, printer_id)
     if printer is None:
         raise HTTPException(404, f"Printer {printer_id} not found")
     item = await session.get(MaintenanceItem, item_id)
     if item is None:
         raise HTTPException(404, f"Maintenance item {item_id} not found")
-    state = await maintenance_service.mark_done(session, printer, item)
-    return {"printer_id": printer_id, "item_id": item_id, "last_done_at": state.last_done_at}
+    return printer, item
+
+
+def _wake_queue() -> None:
+    queue_engine.wake()

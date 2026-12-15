@@ -6,6 +6,7 @@ import { fetchFileOrigin, type FileSourceOrigin } from '../../api/library';
 import { getSlicedVersions } from '../../api/files';
 import type { SlicedVersion } from '../../api/files';
 import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
+import { FileLinksCard } from '../../components/FileLinksCard';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
 import { asTagId, type FileId, type TagId } from '../../api/ids';
@@ -157,6 +158,7 @@ export function FileDetailPanel({
       )}
       {file.sliced_version_count > 0 && <SlicedVersionsList fileId={file.id} />}
       {file.eligibility && <FileEligibilityEditor key={file.id} fileId={file.id} onSaved={onEligibilitySaved} />}
+      <FileLinksCard key={`links-${file.id}`} file={file} />
 
       <div className="col gap-2" style={{ marginTop: 12 }}>
         <div className="row between"><span className="tiny muted">Folder</span>

@@ -5,7 +5,7 @@ import { StatusPill, Progress, VideoTile, PrinterImage, Swatch } from '../../com
 import { Icons } from '../../components/icons';
 import { SEVERITY_COLOR } from '../../lib/severity';
 import type { Printer } from '../../data/types';
-import { markPlateCleared, getPlateResults, type PlateResults } from '../../api/printers';
+import { markPlateCleared, getPlateResults, resumeHold, type PlateResults } from '../../api/printers';
 import { PrintResultsModal } from '../../components/PrintResultsModal';
 import { type MaintenanceStatusRow } from '../../api/maintenance';
 import { DueMaintenanceHat } from '../../components/DueMaintenanceHat';
@@ -17,6 +17,22 @@ import { cardCueStyle } from './cardCue';
 export function DormantBadge({ reason }: { reason: string }) {
   return (
     <span className="tiny tone-idle tint-bg" title={reason} style={{ padding: '1px 6px', borderRadius: 4, whiteSpace: 'nowrap', color: 'var(--text-3)', fontWeight: 600 }}>DORMANT</span>
+  );
+}
+
+/** BIZ-414: one-click resume of a hold Themis placed itself. An external-use hold also ends at "Ready for new work". */
+export function ResumeHoldButton({ printer: p, refetchFleet }: { printer: Printer; refetchFleet: () => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!p.holdKind) return null;
+  return (
+    <button className="btn sm" disabled={busy} title={(p.holds ?? []).join('\n')}
+            onClick={e => {
+              e.stopPropagation();
+              setBusy(true);
+              resumeHold(p.id).then(refetchFleet).catch(console.error).finally(() => setBusy(false));
+            }}>
+      {Icons.play} Resume
+    </button>
   );
 }
 
@@ -140,6 +156,12 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
           </div>
         </div>
       )}
+      {p.holdKind && !p.awaitingPlateClear && (
+        <div className="row gap-2" style={{ padding: '0 14px 14px', alignItems: 'center' }}>
+          <span className="tiny muted grow">{(p.holds ?? [])[0]}</span>
+          <ResumeHoldButton printer={p} refetchFleet={refetchFleet} />
+        </div>
+      )}
       {p.awaitingPlateClear && (
         <div style={{ padding: '0 14px 14px' }}>
           <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} block />
@@ -209,6 +231,10 @@ export function PrinterRow({ printer: p, expanded, onClick, refetchFleet, dueRow
       {p.awaitingPlateClear ? (
         <div style={{ justifySelf: 'end' }} onClick={e => e.stopPropagation()}>
           <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} />
+        </div>
+      ) : p.holdKind ? (
+        <div style={{ justifySelf: 'end' }} onClick={e => e.stopPropagation()}>
+          <ResumeHoldButton printer={p} refetchFleet={refetchFleet} />
         </div>
       ) : isPrinting ? (
         <div className="col" style={{ alignItems: 'flex-end', whiteSpace: 'nowrap', minWidth: 80 }}>

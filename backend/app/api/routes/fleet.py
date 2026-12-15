@@ -42,6 +42,7 @@ def _fleet_dict(p: Printer) -> dict:
         "enabled": p.enabled,
         "queue_on": p.queue_on,
         "queue_paused_reason": p.queue_paused_reason,
+        "hold_kind": p.hold_kind,                 # BIZ-414: a hold Themis placed (resume via POST /printers/{id}/resume-hold)
         "configured": p.configured,
         "config_error": p.config_error,
         "awaiting_plate_clear": p.awaiting_plate_clear,
@@ -87,13 +88,17 @@ async def list_fleet(session: AsyncSession = Depends(get_session)) -> list[dict]
     from ...services import part_waivers
     waived = await part_waivers.counts(session)
     fleet = await part_waivers.fleet_limits(session)
+    printers = list(result.scalars().all())
+    from ...services import printer_holds
+    holds = await printer_holds.reasons(session, printers)
     out = []
-    for p in result.scalars().all():
+    for p in printers:
         count, worst = badge.get(p.id, (0, None))
         n = waived.get(p.id, 0)
         out.append({**_fleet_dict(p), "alarm_count": count, "alarm_severity": worst,
                     # BIZ-365: waived parts, and whether that reached the printer's flag (wash/maintain) or stop threshold
-                    "waived_parts": n, "waiver_flag": part_waivers.flagged(p, n, fleet), "waiver_stopped": part_waivers.stopped(p, n, fleet)})
+                    "waived_parts": n, "waiver_flag": part_waivers.flagged(p, n, fleet), "waiver_stopped": part_waivers.stopped(p, n, fleet),
+                    "holds": holds.get(p.id, [])})        # BIZ-413/414: why it claims no queue work with its queue on
     return out
 
 

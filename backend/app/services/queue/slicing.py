@@ -77,7 +77,8 @@ class SlicingMixin(EngineContract):
             use_latest = True if cfg is None else bool(cfg.slice_cache_use_latest_settings)
             current = await asyncio.to_thread(
                 slice_cache.cached_fingerprint, inputs.machine_preset, inputs.process_preset,
-                list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider)
+                list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider,
+                pinned_version=inputs.slicer_version_pin or None)
             stale, _ = slice_cache.staleness(version.preset_content_hash, version.slicer_version, current)
             if stale and use_latest:
                 return None
@@ -254,6 +255,12 @@ class SlicingMixin(EngineContract):
 
             slice_presets = req.filament_presets
 
+        # BIZ-423: record what sliced it on every slice, not only on the saved-slice path (one memo-free health read, off the loop).
+        slicer_identity = None
+        if req is not None and not cache_hit and not is_gcode:
+            slicer_identity = await asyncio.to_thread(
+                slice_cache.slicer_identity, _qe.slicing_provider_for(req.provider_id), req.provider_id,
+                slice_inputs.slicer_version_pin if slice_inputs is not None else None)
         # BIZ-404: the plate's object labels + footprints, for closeout's plate map (file I/O: off the event loop).
         try:
             plate_objects = await asyncio.to_thread(
@@ -280,6 +287,7 @@ class SlicingMixin(EngineContract):
                 filament_grams=grams, estimated_seconds=secs,
                 slice_inputs=slice_inputs.as_dict() if slice_inputs else None,
                 plate_objects=plate_objects.to_json() if plate_objects is not None else None,
+                slicer=slicer_identity,
             )
             want_save = bool(job.save_slice) and not is_gcode and not cache_hit
             session.add(gcode_rec)
@@ -370,7 +378,8 @@ class SlicingMixin(EngineContract):
         version, cached_file = found
         current = await asyncio.to_thread(
             slice_cache.cached_fingerprint, inputs.machine_preset, inputs.process_preset,
-            list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider)
+            list(inputs.filament_presets), _qe.slicing_provider_for(inputs.provider), provider_id=inputs.provider,
+            pinned_version=inputs.slicer_version_pin or None)
         stale, reasons = slice_cache.staleness(version.preset_content_hash, version.slicer_version, current)
         policy = slice_cache.policy_name(use_latest)
         detail: dict[str, Any] = {"sliced_version_id": version.id, "cached_file_id": cached_file.id,

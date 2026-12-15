@@ -16,3 +16,16 @@ def test_spoolman_material_string_is_split_into_type_and_subtype(text, expected)
     m = to_material(raw(text))
     assert (m.material, m.subtype) == expected
     assert (m.vendor, m.color_hex) == ("Acme", "#FF0000")
+
+
+@pytest.mark.parametrize("extra,expected", [
+    ({"multi_color_hexes": "ff0000,0000ff", "multi_color_direction": "coaxial"}, "#FF0000,#0000FF"),
+    ({"multi_color_hexes": "FF0000, ffff00 ,0000FF", "multi_color_direction": "longitudinal"}, "#FF0000>#FFFF00>#0000FF"),
+    ({"multi_color_hexes": "ff0000,0000ff"}, "#FF0000,#0000FF"),                 # no direction: side by side
+    ({"multi_color_hexes": "00ff00", "multi_color_direction": "coaxial"}, "#FF0000"),   # one hex is not a multi-colour
+    ({"multi_color_hexes": "", "multi_color_direction": "longitudinal"}, "#FF0000"),
+    ({}, "#FF0000"),
+])
+def test_spoolman_multi_color_becomes_one_color_text(extra, expected):
+    """BIZ-311: coaxial multi-colours join with `,`, longitudinal (gradient) with `>`; otherwise `color_hex` as before."""
+    assert to_material({**raw("PLA"), **extra}).color_hex == expected

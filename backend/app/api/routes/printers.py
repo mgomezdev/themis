@@ -74,9 +74,11 @@ async def _compatible_profiles(printer: Printer, resolution: slicer_profiles.Mac
     source = resolution.preferred_provider_id(printer) or resolution.conversion_default_id
     catalog, adapter = await _profile_catalog(source)
     if catalog is not None:
-        compatible = adapter.compatible_presets if adapter else default_compatible_presets
-        return {"print_profiles": sorted(p.name for p in compatible(catalog, resolution.profile, "process")),
-                "filament_profiles": sorted(p.name for p in compatible(catalog, resolution.profile, "filament"))}
+        compatible = adapter.resolved_compatible_presets if adapter else default_compatible_presets
+        processes, filaments = await asyncio.gather(asyncio.to_thread(compatible, catalog, resolution.profile, "process"),
+                                                    asyncio.to_thread(compatible, catalog, resolution.profile, "filament"))
+        return {"print_profiles": sorted({p.name for p in processes if p.name}),
+                "filament_profiles": sorted({p.name for p in filaments if p.name})}
     producer = gcode_producer_for(resolution.provider_id)
     if producer is None or adapter is not None:
         return None
@@ -149,6 +151,10 @@ class PrinterUpdate(BaseModel):
     # BIZ-365: flag / stop the printer at this many waived parts (0 = off)
     waiver_flag_at: int | None = Field(default=None, ge=0, le=1000)
     waiver_stop_at: int | None = Field(default=None, ge=0, le=1000)
+    # BIZ-412: heat-up draw estimate (null clears = the default estimate) and power circuit label (null / "" = default circuit)
+    heat_watts: int | None = Field(default=None, ge=1, le=20_000)
+    power_circuit: str | None = Field(default=None, max_length=40)
+    pinned_slicer_version: str | None = Field(default=None, max_length=64)
 
 
 class PartResult(BaseModel):
@@ -278,6 +284,9 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
         "waiver_flag_at": p.waiver_flag_at or 0,
         "waiver_stop_at": p.waiver_stop_at or 0,
         "test_print_job_id": p.test_print_job_id,
+        "heat_watts": p.heat_watts,
+        "power_circuit": p.power_circuit,
+        "pinned_slicer_version": p.pinned_slicer_version,
         "connected": live_client.connected if live_client else False,
     }
 
@@ -876,6 +885,12 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
         printer.waiver_flag_at = body.waiver_flag_at
     if body.waiver_stop_at is not None:
         printer.waiver_stop_at = body.waiver_stop_at
+    if "heat_watts" in body.model_fields_set:
+        printer.heat_watts = body.heat_watts
+    if "power_circuit" in body.model_fields_set:
+        printer.power_circuit = (body.power_circuit or "").strip() or None
+    if "pinned_slicer_version" in body.model_fields_set:
+        printer.pinned_slicer_version = (body.pinned_slicer_version or "").strip() or None
     if topology_contents_changed:
         printer.topology_error = 'Filament contents changed; topology refresh required'
     variant_touched = "nozzle_variant" in body.model_fields_set or old_model_uuid != printer.model_uuid
@@ -1034,5 +1049,14 @@ from .printer_camera import (  # noqa: E402,F401,I001
     stream_camera,  # noqa: F401
 )
 
+from .printer_recordings import (  # noqa: E402,F401,I001
+    delete_recording,  # noqa: F401
+    list_all_printer_recordings,  # noqa: F401
+    list_printer_recordings,  # noqa: F401
+    recording_content,  # noqa: F401
+    recording_thumbnail,  # noqa: F401
+)
+
 from . import printer_image  # noqa: E402,F401
 from . import printer_topology  # noqa: E402,F401
+from .printer_skip import print_objects, skip_objects  # noqa: E402,F401,I001

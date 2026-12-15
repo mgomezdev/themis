@@ -34,6 +34,22 @@ _GROUP_SKIP = {"id", "project_id", "name", "sort_order", "is_default", "queue_po
 _TARGET_SKIP = {"id", "group_id"}
 
 
+async def list_held(session: AsyncSession) -> list[dict[str, Any]]:
+    """Every project item with parts held for review, across all projects (oldest project first, then item order), with what a
+    picker needs to tell them apart. Reads only."""
+    from ..models import UploadedFile
+    rows = (await session.execute(
+        select(ProjectItem, Project, UploadedFile.original_filename, ProjectGroup.name)
+        .join(Project, Project.id == ProjectItem.project_id)
+        .outerjoin(UploadedFile, UploadedFile.id == ProjectItem.file_id)
+        .outerjoin(ProjectGroup, ProjectGroup.id == ProjectItem.group_id)
+        .where(ProjectItem.quantity_held > 0)
+        .order_by(Project.created_at, Project.id, ProjectItem.sort_order, ProjectItem.id))).all()
+    return [{"project_id": p.id, "project_name": p.name, "customer": p.customer or None, "item_id": i.id, "file_id": i.file_id,
+             "file_name": fname or f"file #{i.file_id}", "quantity_held": i.quantity_held, "group_name": gname}
+            for i, p, fname, gname in rows]
+
+
 def _columns(model: type) -> list[str]:
     return [c.key for c in sa_inspect(model).mapper.column_attrs]
 

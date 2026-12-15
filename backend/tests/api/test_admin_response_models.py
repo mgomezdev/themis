@@ -123,14 +123,14 @@ def test_alarm_settings_and_acknowledge_all():
 
 def test_a_general_item_without_triggers_keeps_null_vendor_model_and_notes():
     body = {"id": 1, "name": "n", "scope": "general", "machine_vendor": None, "machine_model": None, "enabled": True, "notes": None,
-            "triggers": []}
+            "can_hold": False, "triggers": []}
     assert _round_trip(MaintenanceItemOut, body) == body
 
 
 def test_trigger_amount_keeps_int_versus_float():
     item = {"id": 1, "name": "n", "scope": "general", "machine_vendor": None, "machine_model": None, "enabled": True, "notes": None,
-            "triggers": [{"id": 1, "trigger_type": "calendar", "amount": 2, "unit": "months"},
-                         {"id": 2, "trigger_type": "job_count", "amount": 2.5, "unit": None}]}
+            "can_hold": True, "triggers": [{"id": 1, "trigger_type": "calendar", "amount": 2, "unit": "months", "hold_after": None},
+                                           {"id": 2, "trigger_type": "job_count", "amount": 2.5, "unit": None, "hold_after": 1}]}
     out = _round_trip(MaintenanceItemOut, item)
     assert out == item
     assert type(out["triggers"][0]["amount"]) is int and type(out["triggers"][1]["amount"]) is float
@@ -142,7 +142,8 @@ def test_every_shipped_template_fits_the_model():
 
 
 def test_due_status_and_done_rows():
-    row = {"printer_id": 1, "printer_name": "p", "item_id": 2, "item_name": "i", "due": False, "last_done_at": "t"}
+    row = {"printer_id": 1, "printer_name": "p", "item_id": 2, "item_name": "i", "due": False, "last_done_at": "t",
+           "can_hold": True, "overdue": None, "held": False, "hold_reason": None, "snoozed_until": None}
     assert _round_trip(DueStatusOut, row) == row
     done = {"printer_id": 1, "item_id": 2, "last_done_at": "t"}
     assert _round_trip(MaintenanceDoneOut, done) == done

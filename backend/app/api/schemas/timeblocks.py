@@ -16,5 +16,11 @@ class TimeblockOut(ApiModel):
 
 
 class TimeblockStatusOut(ApiModel):
-    """The block the queue applies now (the active one with the lowest threshold), or null."""
+    """The block the queue applies now (the active one with the lowest threshold), or null; while one is active, when this
+    occurrence started and ends, and the waiting jobs it sorts: `long_waiting` start first, `short_waiting` wait behind them
+    (jobs with no estimate count as short)."""
     active: TimeblockOut | None
+    starts_at: str | None = None     # ISO-8601 with the Themis timezone's offset
+    ends_at: str | None = None
+    long_waiting: int = 0
+    short_waiting: int = 0

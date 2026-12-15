@@ -48,6 +48,7 @@ async def test_disabled_binding_still_owns_device_until_deleted(client):
     assert (await add(client, GENERIC, "10.0.0.2")).status_code == 201
 
 
+@pytest.mark.admin_session            # fleet import: signed-in admin only
 async def test_import_skips_conflicts_in_database_and_within_same_backup(client):
     assert (await add(client, SNAP, "10.0.0.2")).status_code == 201
     def backed(name, host):

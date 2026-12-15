@@ -317,6 +317,21 @@ Every concrete subclass declares this as a class variable. The factory and statu
 
 **`_validate_file_id(file_id)`** is a protected helper on the ABC. It rejects null bytes, newlines, path traversal (`..`), absolute paths, tilde prefixes, Windows drive letters (`C:`), and double-encoded traversals (iteratively URL-decodes until stable). Any method that accepts a `file_id` from external input must call this first.
 
+### Skip objects (capability `skip_objects`, BIZ-396)
+
+| Method | Default | Notes |
+|--------|---------|-------|
+| `print_object_states(labels)` | raises `SkipObjectsUnsupported` | `{label: "printing" \| "skipped" \| "done"}` for the labels the printer knows on the current print; `None` = no active print. Blocking |
+| `skip_objects(labels)` | raises `SkipObjectsUnsupported` | Stop those objects; the rest keeps printing. `False` for a label the printer doesn't know (never forwarded). Blocking |
+
+Labels are the slice's own object labels (`jobs.plate_objects`, BIZ-404); core hands them over as they are and never sees a vendor
+id. The plugin translates: Moonraker/Klipper (`_protocols/moonraker`, so Snapmaker and generic Moonraker) matches them
+case-insensitively to `exclude_object.objects[].name` (Klipper upper-cases names) and sends `EXCLUDE_OBJECT NAME=<printer's name>`;
+it sets the flag only once the printer reports `exclude_object` (`[exclude_object]` configured). Mock implements it for tests and
+demos. Bambu and Elegoo keep the flag `False` until implemented. Routes: `GET /printers/{id}/print-objects` and
+`POST /printers/{id}/skip-objects` (409 unsupported / no active print with an object map, 422 a label not on the plate or not
+`printing`, 502 rejected); after the send, every object the printer now reports skipped is recorded in `jobs.skipped_objects` (an accepted skip, the part of a send that went through before a refusal, and anything skipped at the printer itself), so plate closeout starts those objects failed. An object skipped at the printer with no later skip from Themis is not recorded.
+
 ### Capability and lifecycle hooks
 
 | Method | Default | Notes |
@@ -382,53 +397,17 @@ _FILE_CATEGORY_EXCLUSIONS = {
 
 ### `ElegooCentauriClient` — `plugins/elegoo_centauri/client.py`
 
-**Protocol**: SDCP (Chitubox Data Communication Protocol) over WebSocket, port 3030.
+**Protocol**: SDCP V3 over WebSocket, port 3030 (`websocket-client`; a reconnect thread plus a keepalive/staleness thread).
+**State type**: `ElegooState`; `derive_print_state` maps `CurrentStatus` + `PrintInfo.Status` and latches a cancel.
 
-**State type**: `ElegooState`
+**Results**: every control command goes through `_command`. `True` = ack 0, `False` = not connected, and a refusal
+(non-zero ack or `sdcp/error`) or timeout raises `CommandRejected`, which the API turns into 502 with the reason.
 
-**Connection**: `websocket-client` library. Background daemon thread runs `ws.run_forever()` with auto-reconnect.
+**Override notes**: `home()`/`jog_z()` use Cmd 402/401 rather than G-code. `set_chamber_light()` uses Cmd 403 and keeps the
+reported accent colour. File ids are relative to `/local/`. The camera needs `start_video_stream` (Cmd 386) and a keepalive ping.
 
-**Command format**:
-```json
-{
-  "Id": "",
-  "Data": {
-    "Cmd": <int>,
-    "Data": {},
-    "RequestID": "<uuid>",
-    "MainboardID": "<id>",
-    "TimeStamp": <unix_sec>,
-    "From": 1
-  }
-}
-```
-
-**Key SDCP command IDs**:
-| ID | Name | Purpose |
-|----|------|---------|
-| 0 | GET_STATUS | Request full status |
-| 1 | GET_ATTR | Request static attributes |
-| 128 | START_PRINT | `{"Filename": "<path>"}` |
-| 129 | SUSPEND_PRINT | Pause |
-| 130 | STOP_PRINT | Cancel |
-| 131 | RESTORE_PRINT | Resume |
-| 401 | EDIT_AXIS_NUMBER | Jog Z: `{"Axis": "Z", "Step": <mm>}` |
-| 402 | EDIT_AXIS_ZERO | Home: `{"Axis": "XYZ"}` |
-| 403 | EDIT_STATUS_DATA | Chamber light, fans |
-| 258 | GET_FILE_LIST | `{"Url": "/local/"}` |
-| 259 | DELETE_FILE | `{"FileList": [...]}` |
-
-**ACK mechanism**: `_send(cmd, data, wait_ack=True)` registers a `threading.Event` in `_pending_acks[request_id]` before calling `ws.send()`. The response handler fires the event and stores the result code in `_ack_results[request_id]`.
-
-**Mock seam** (tests): `client._ws = MagicMock()`. Use a `side_effect` on `ws.send` that injects `client._ack_results[request_id] = 0` and fires the event in `client._pending_acks[request_id]`.
-
-**Override notes**:
-- `home()` uses CMD 402 (native axis zero) instead of G28.
-- `jog_z()` uses CMD 401 instead of G-code.
-- `set_chamber_light()` sends CMD 403 with `LightStatus.SecondLight`.
-- `connection_fields()` returns only `port` (number, default 3030).
-
-**`ElegooState` compat shims**: `raw_data` property always returns `None` (no AMS), `state` property returns `print_state` — both exist so generic code that reads Bambu fields doesn't crash.
+**Tests**: drive it with the virtual printer (`tests/virtual_printers/fake_sdcp.py`), not mocks of internals.
+Full reference: `docs/elegoo-centauri-client.md`.
 
 ### `MoonrakerClient` — `moonraker_client.py`
 
@@ -582,18 +561,14 @@ payload = json.loads(client._client.publish.call_args[0][1])
 ### Unit tests — Elegoo
 
 ```python
-def _make_ack_responder(client):
-    def side_effect(msg_str):
-        data = json.loads(msg_str)
-        request_id = data["Data"]["RequestID"]
-        client._ack_results[request_id] = 0          # success
-        event = client._pending_acks.get(request_id)
-        if event:
-            event.set()
-    return side_effect
+from tests.virtual_printers.fake_sdcp import VirtualSdcp, install
 
-client._ws = MagicMock()
-client._ws.send.side_effect = _make_ack_responder(client)
+printer = VirtualSdcp()
+client = install(monkeypatch, printer)   # wires client._ws + httpx to the virtual printer
+assert client.home() is True
+printer.reject[402] = 1                  # the printer refuses homing with ack 1
+with pytest.raises(CommandRejected):
+    client.home()
 ```
 
 ### Integration tests — API routes

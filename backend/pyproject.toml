@@ -38,6 +38,7 @@ testpaths = ["tests"]
 markers = [
     "shipped_defaults: keep the real plugin defaults.toml (the suite blanks the Laminus URL default so slicing is unconfigured unless a test configures it)",
     "auto_test: run the real background connection test a printer create/edit schedules (the suite records it instead)",
+    "admin_session: the `client` fixture's key is a signed-in admin session (routes behind require_admin_session)",
     "real_protocol: manual checks against a real printer (backend/protocol_verification); never part of the normal gates",
 ]
 
@@ -64,7 +65,7 @@ where = ["."]
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["plugins/*/themis-plugin.toml", "plugins/*/defaults.toml", "plugins/*/images/*.png"]
+app = ["plugins/*/themis-plugin.toml", "plugins/*/defaults.toml", "plugins/*/images/*.png", "plugins/mock/recordings/*"]
 
 # Lint: pyflakes + pycodestyle errors (ruff's default set), plus three rules that each caught a real defect here:
 # RUF006 (an unreferenced asyncio task can be garbage-collected mid-run), B017 (`pytest.raises(Exception)` passes on any

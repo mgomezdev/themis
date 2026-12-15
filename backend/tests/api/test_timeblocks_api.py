@@ -25,7 +25,7 @@ async def test_create_list_update_and_delete(client, session_factory):
 
     r = await client.patch(f"/api/v1/timeblocks/{block['id']}", json={"enabled": False, "name": "Weekend"})
     assert (r.json()["name"], r.json()["enabled"], r.json()["active"]) == ("Weekend", False, False)
-    assert (await client.get("/api/v1/timeblocks/active")).json() == {"active": None}
+    assert (await client.get("/api/v1/timeblocks/active")).json()["active"] is None
     async with session_factory() as s:
         row = (await s.execute(select(Timeblock))).scalar_one()
         assert (row.name, row.enabled, row.start_time) == ("Weekend", False, start)
@@ -60,3 +60,28 @@ async def test_blocks_run_on_the_themis_timezone(client):
     await client.put("/api/v1/settings/queue", json={"timezone": "Asia/Kathmandu"})     # UTC+5:45
     assert (await client.get("/api/v1/timeblocks/active")).json()["active"] is None
     assert (await client.get("/api/v1/timeblocks")).json()[0]["active"] is False
+
+
+async def test_the_active_block_says_when_it_started_and_ends_and_how_many_waiting_jobs_it_puts_first(client, session_factory):
+    from app.models import Job
+    from tests.services.test_queue_ordering import seed
+    long_, short, unknown, printing, later = await seed(session_factory, {1: {}}, [
+        {"position": 1.0, "printers": [1]}, {"position": 2.0, "printers": [1]}, {"position": 3.0, "printers": [1]},
+        {"position": 4.0, "printers": [1]}, {"position": 5.0, "printers": [1]}])
+    async with session_factory() as s:
+        (await s.get(Job, later)).not_before = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()   # not due: not counted
+        for jid, secs in ((long_, 4 * 3600), (short, 600), (printing, 5 * 3600)):
+            job = await s.get(Job, jid)
+            job.estimate_seconds, job.estimate_status = secs, "done"
+        (await s.get(Job, printing)).status = "printing"                     # not waiting: not counted
+        await s.commit()
+    start, end = _window_around_now()
+    await client.post("/api/v1/timeblocks", json={"name": "Overnight", "days": [0, 1, 2, 3, 4, 5, 6], "start_time": start,
+                                                  "end_time": end, "long_job_minutes": 120})
+
+    body = (await client.get("/api/v1/timeblocks/active")).json()
+
+    assert (body["long_waiting"], body["short_waiting"]) == (1, 2)             # no estimate counts as short
+    starts, ends = datetime.fromisoformat(body["starts_at"]), datetime.fromisoformat(body["ends_at"])
+    assert (starts.strftime("%H:%M"), ends.strftime("%H:%M")) == (start, end)
+    assert starts <= datetime.now(timezone.utc) < ends

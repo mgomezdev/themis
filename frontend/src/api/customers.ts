@@ -29,6 +29,9 @@ export type CustomerDetail = Refine<Schemas['CustomerDetailOut'], {
   financials: { windows: Record<FinancialWindow, FinancialSummary>; unpriced_unpaid: number };
 }>;
 
+/** One of the customer's jobs, current or past (customer page). */
+export type CustomerJob = Schemas['CustomerJobOut'];
+
 export interface CustomerFields {
   name: string;
   email: string;
@@ -37,9 +40,21 @@ export interface CustomerFields {
   notes: string;
 }
 
+/** What to call a customer: the name, else the company (one of the two is required, BIZ-423). */
+export function customerName(c: Pick<Customer, 'name' | 'company'>): string {
+  return c.name.trim() || (c.company ?? '').trim() || 'Unnamed customer';
+}
+
+/** Why these details can't be saved, or null: a customer needs an email or a phone, and a name or a company (BIZ-423). */
+export function contactProblem(f: Partial<Pick<CustomerFields, 'name' | 'email' | 'phone' | 'company'>>): string | null {
+  if (!(f.email ?? '').trim() && !(f.phone ?? '').trim()) return 'Add an email or a phone number';
+  if (!(f.name ?? '').trim() && !(f.company ?? '').trim()) return 'Add a name or a company';
+  return null;
+}
+
 export const listCustomers = () => request<CustomerListItem[]>(api.GET('/api/v1/customers'));
 export const getCustomer = (id: CustomerId) => request<CustomerDetail>(api.GET('/api/v1/customers/{customer_id}', { params: { path: { customer_id: id } } }));
-export const createCustomer = (body: Partial<CustomerFields> & { name: string; email: string; password?: string }) =>
+export const createCustomer = (body: Partial<CustomerFields> & { password?: string }) =>
   request<Customer>(api.POST('/api/v1/customers', { body }));
 export const updateCustomer = (id: CustomerId, body: Partial<CustomerFields & { password: string; enabled: boolean }>) =>
   request<Customer>(api.PATCH('/api/v1/customers/{customer_id}', { params: { path: { customer_id: id } }, body }));
@@ -54,7 +69,8 @@ export const linkProjects = (links: { project_id: ProjectId; customer_id: Custom
   request<Schemas['LinkedOut']>(api.POST('/api/v1/customers/link-projects', { body: { links } }));
 
 /** Portal state shown on staff screens. */
-export function portalStatus(c: Pick<Customer, 'enabled' | 'has_password'>): { label: string; tone: 'ok' | '' } {
+export function portalStatus(c: Pick<Customer, 'enabled' | 'has_password' | 'email'>): { label: string; tone: 'ok' | '' } {
+  if (!c.email) return { label: 'No email: can’t sign in', tone: '' };
   if (!c.enabled) return { label: 'Portal disabled', tone: '' };
   if (!c.has_password) return { label: 'No sign-in yet', tone: '' };
   return { label: 'Portal enabled', tone: 'ok' };

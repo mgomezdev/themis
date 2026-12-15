@@ -17,6 +17,8 @@ import asyncio
 import itertools
 import json
 import logging
+import os
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import Callable, ClassVar, Any
@@ -26,9 +28,11 @@ import websocket
 
 from ....services.abstract_printer_client import (
     AbstractPrinterClient, Alarm, ConnectionField, DiscoveredPrinter, FileTooLargeError, PrinterCapabilities, PrinterFile,
-    StartPrintOptions,
+    PrintObjectState, PrinterRecording, RecordingStream, RecordingUnavailable, SkipObjectsUnsupported, StartPrintOptions,
 )
 from . import files as mfiles
+from . import recordings as mrec
+from ..http_media import guess_type, open_http_media
 from ..payload import PayloadWarnings, decode_payload, present
 from .alarms import klipper_alarms
 from .status import Heater, MoonrakerStatus, RpcResult
@@ -53,8 +57,13 @@ MAX_EXTRUDERS = 8
 
 
 def extruder_names(count: int) -> tuple[str, ...]:
-    """Klipper object names of the first `count` extruders: extruder, extruder1, extruder2…"""
-    count = max(1, min(int(count or 1), MAX_EXTRUDERS))
+    """Klipper object names of the first `count` extruders: extruder, extruder1, extruder2… This is only the pre-connect guess of
+    which objects to subscribe to; a topology refresh reads the real extruders from Klipper's config, unclamped (BIZ-277)."""
+    declared = int(count or 1)
+    count = max(1, min(declared, MAX_EXTRUDERS))
+    if count != declared:
+        logger.warning("Declared toolhead count %s is outside 1..%s; subscribing to %s until the topology refresh reads Klipper's config",
+                       declared, MAX_EXTRUDERS, count)
     return tuple("extruder" if i == 0 else f"extruder{i}" for i in range(count))
 
 
@@ -77,6 +86,10 @@ class MoonrakerState:
     klippy_state: str | None = None       # webhooks.state
     klippy_message: str | None = None     # webhooks.state_message
     print_message: str | None = None      # print_stats.message
+    # Klipper `exclude_object` (BIZ-396): None = the printer never reported it ([exclude_object] not configured). Names are
+    # as Klipper holds them (it upper-cases them when the G-code defines them).
+    exclude_objects: list[str] | None = None
+    excluded_objects: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
 
     @property
@@ -104,6 +117,25 @@ class MoonrakerState:
             "bed_target": self.bed_target,
             "extruders": [{"index": j, "temp": self.extruder_temps[j], "target": self.extruder_targets[j]} for j in range(n)],
         }
+
+
+# One G-code token: no whitespace, and none of what ends a Klipper argument or starts a comment (`;`, `#`, `*`).
+_SAFE_NAME = re.compile(r"[^\s;#*]{1,512}")
+
+
+def _apply_exclude_object(state: MoonrakerState, raw: object) -> None:
+    """Klipper's `exclude_object` status: `objects` [{name, center, polygon}], `excluded_objects` [name]. Updates are
+    partial (only changed keys), so a missing key keeps the last value."""
+    if not isinstance(raw, dict):
+        return
+    if state.exclude_objects is None:
+        state.exclude_objects = []
+    objects = raw.get("objects")
+    if isinstance(objects, list):
+        state.exclude_objects = [o["name"] for o in objects if isinstance(o, dict) and isinstance(o.get("name"), str)]
+    excluded = raw.get("excluded_objects")
+    if isinstance(excluded, list):
+        state.excluded_objects = [n for n in excluded if isinstance(n, str)]
 
 
 def serialize_moonraker(state: MoonrakerState, printer_id: int, printer_type: str) -> dict:
@@ -189,7 +221,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- standard subscription ----
     def _subscribe_objects(self) -> dict:
-        objs = {"configfile": None, "print_stats": None, "webhooks": None, "display_status": None, "heater_bed": None, "toolhead": None, "fan": None}
+        objs = {"configfile": None, "print_stats": None, "webhooks": None, "display_status": None, "heater_bed": None, "toolhead": None, "fan": None,
+                "exclude_object": None}
         objs.update({name: None for name in self._extruders})
         objs.update(self._extra_objects())
         return objs
@@ -267,8 +300,49 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             pause_resume=True, gcode=True, camera=self.camera_configured, temp_control=True,
             axis_jog=True, home_axes=True, nozzle_temp=True, direct_upload=True,
             file_browser=True, file_delete=True, file_download=True,
+            recordings=True, recording_delete=True,
             multi_nozzle=multi, fan_control=has_fan,
+            skip_objects=self._exclude_supported(),
         )
+
+    # ---- skip objects: Klipper `exclude_object` (BIZ-396) ----
+    def _exclude_supported(self) -> bool:
+        state = getattr(self, "state", None)          # capability probes may run on an unconnected, uninitialised client
+        if state is None:
+            return False
+        with self._lock:
+            return state.exclude_objects is not None
+
+    def _klipper_names(self, labels: list[str]) -> dict[str, str]:
+        """Each slice label → the name Klipper holds for it (case-insensitive, as Klipper upper-cases names). A label that
+        is ambiguous (two labels differing only in case) or unknown to the printer is left out."""
+        with self._lock:
+            names = list(self.state.exclude_objects or [])
+        by_upper = {n.upper(): n for n in names}
+        counts: dict[str, int] = {}
+        for label in labels:
+            counts[label.upper()] = counts.get(label.upper(), 0) + 1
+        return {label: by_upper[label.upper()] for label in labels if counts[label.upper()] == 1 and label.upper() in by_upper}
+
+    def print_object_states(self, labels: list[str]) -> dict[str, PrintObjectState] | None:
+        if not self._exclude_supported():
+            raise SkipObjectsUnsupported("This printer has no [exclude_object] section configured")
+        with self._lock:
+            active = self.state.print_state in ("printing", "paused")
+            excluded = {n.upper() for n in self.state.excluded_objects}
+        if not active:
+            return None
+        # Klipper reports no per-object completion, so an object is `printing` until it is excluded.
+        return {label: ("skipped" if name.upper() in excluded else "printing") for label, name in self._klipper_names(labels).items()}
+
+    def skip_objects(self, labels: list[str]) -> bool:
+        if not self._exclude_supported():
+            raise SkipObjectsUnsupported("This printer has no [exclude_object] section configured")
+        names = self._klipper_names(labels)
+        if not labels or len(names) != len(labels) or any(not _SAFE_NAME.fullmatch(n) for n in names.values()):
+            return False      # only names the printer itself reported, one G-code token each, are ever sent
+        sent = [self.send_gcode(f"EXCLUDE_OBJECT NAME={names[label]}") for label in labels]    # try every one: a refusal
+        return all(sent)                                                                        # of one doesn't stop the rest
 
     # ---- state properties ----
     @property
@@ -362,6 +436,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         with self._lock:
             self.state.connected = True
+            # Re-learnt from the subscription: a printer whose [exclude_object] was removed stops offering skip.
+            self.state.exclude_objects, self.state.excluded_objects = None, []
         logger.info("%s %s: Moonraker WebSocket connected", self.label, self._ip)
         self._ws_send("server.info")
         objs = self._subscribe_objects()
@@ -495,6 +571,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             fan = decoded.fan
             if fan and fan.speed is not None:
                 self.state.fan_speed = fan.speed
+            _apply_exclude_object(self.state, status.get("exclude_object"))
             trays_changed = self._apply_extra(status)
             cur = self.state.print_state
             trays_now = list(getattr(self.state, "trays", []))
@@ -595,6 +672,54 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         except Exception:
             logger.exception("%s %s: download of %s failed", self.label, self._ip, file_id)
             return None
+
+    # ---- recordings (Moonraker `timelapse` root; see recordings.py) ----
+    def list_recordings(self) -> list[PrinterRecording]:
+        r = httpx.get(f"{self._http_base}/server/files/list", params={"root": mrec.ROOT}, headers=self._headers(), timeout=30)
+        if r.status_code in (400, 404):
+            raise RecordingUnavailable(mrec.UNAVAILABLE)
+        r.raise_for_status()
+        result = r.json().get("result")
+        return mrec.parse_listing(result if isinstance(result, list) else [])
+
+    def open_recording(self, recording_id: str, byte_range: str | None = None) -> RecordingStream | None:
+        name = recording_id.rsplit("/", 1)[-1]
+        if not name.lower().endswith(mrec.VIDEO_EXTENSIONS):
+            return None                         # only videos are recordings; the root's previews are not opened as one
+        return open_http_media(f"{self._http_base}{mrec.url_path(recording_id)}", headers=self._headers(),
+                               byte_range=byte_range, filename=name, default_type=guess_type(name, "video/mp4"))
+
+    def open_recording_thumbnail(self, recording_id: str) -> RecordingStream | None:
+        mrec.url_path(recording_id)              # validate before deriving anything from it
+        for candidate in mrec.thumbnail_candidates(recording_id):
+            stream = open_http_media(f"{self._http_base}{mrec.url_path(candidate)}", headers=self._headers(), timeout=20,
+                                     filename=candidate.rsplit("/", 1)[-1], default_type=guess_type(candidate, "image/jpeg"))
+            if stream is not None:
+                return stream
+        return None
+
+    def delete_recording(self, recording_id: str) -> bool:
+        if not recording_id.lower().endswith(mrec.VIDEO_EXTENSIONS):
+            return False
+        path = mrec.url_path(recording_id)       # a bad id is the caller's error (ValueError → 422), not the printer's
+        try:
+            r = httpx.delete(f"{self._http_base}{path}", headers=self._headers(), timeout=30)
+            r.raise_for_status()
+        except Exception:
+            logger.exception("%s %s: delete of recording %s failed", self.label, self._ip, recording_id)
+            return False
+        stem = os.path.splitext(recording_id)[0]
+        try:                                     # foo.mp4 and foo.mkv share foo.jpg: keep it while a sibling video remains
+            if any(os.path.splitext(r.id)[0] == stem for r in self.list_recordings()):
+                return True
+        except Exception:
+            return True                          # can't tell: leaving a stray preview beats deleting a sibling's
+        for candidate in mrec.thumbnail_candidates(recording_id):      # its preview goes with it (best effort, usually 1 of 3)
+            try:
+                httpx.delete(f"{self._http_base}{mrec.url_path(candidate)}", headers=self._headers(), timeout=30)
+            except Exception:
+                logger.debug("%s %s: preview %s not removed", self.label, self._ip, candidate, exc_info=True)
+        return True
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         return self._post("/printer/print/start", params={"filename": file_name})

@@ -18,11 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ._filament_ask import AskFields, ask_out
 from ..schemas.common import DeletedOut
 from ..schemas.literals import ItemKind, OrderType, PackRule
-from ..schemas.projects import ProjectJobOut, ProjectOut
+from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Customer, Job, PROJECT_STAGES, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
-from ...services import idempotency, job_costs, project_events, project_groups
+from ...services import idempotency, job_costs, job_customer, project_events, project_progress, project_groups
 from ...services.bed_requirement import MinBed
 from ...services.payments import adopt_manual_amount, has_payments, sync_project_totals
 from ...services.queue_engine import queue_engine
@@ -398,7 +398,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "quote_accepted_at": project.quote_accepted_at,
         "stage": project.stage,
         "customer_id": project.customer_id,
-        "customer_name": customer.name if customer else None,
+        "customer_name": customer.display_name if customer else None,
         "created_at": project.created_at,
         "updated_at": project.updated_at,
         "items": items,
@@ -408,6 +408,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "costs": costs if costs is not None else
                  (await job_costs.costs_by_project(session, [project.id], {project.id: list(job_rows)}))[project.id],
         **progress,
+        **project_progress.item_progress(items),
     }
 
 
@@ -576,6 +577,16 @@ async def create_project(
     return result
 
 
+@router.get("/held-parts", summary="Held parts across all projects (BIZ-353)", response_model=list[HeldPartOut],
+            description="Every project item with parts held for review (failed on too many printers), from every project, "
+                        "oldest project first. Pick any mix and send them to `POST /projects/from-held`. Reads only. Declared "
+                        "before `/{project_id}` so the literal path wins.",
+            dependencies=[Depends(require_scope("projects:read"))])
+async def list_held_parts(session: AsyncSession = Depends(get_session)) -> list[dict]:
+    from ...services import held_projects
+    return await held_projects.list_held(session)
+
+
 @router.get(
     "/{project_id}",
     summary="Get project",
@@ -646,6 +657,7 @@ async def patch_project(
         proj.payment_status = body.payment_status
     if "customer_id" in body.model_fields_set:
         proj.customer_id = await _valid_customer_id(body.customer_id, session)
+        await job_customer.sync_project(session, proj.id, proj.customer_id)
     if "price" in body.model_fields_set:
         await sync_project_totals(session, proj)  # paid/partial depends on the quoted price
     proj.updated_at = _now_iso()

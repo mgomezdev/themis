@@ -1,604 +1,260 @@
-# Elegoo Centauri Client — Implementation Reference
+# Elegoo Centauri Carbon client — implementation reference
 
-Source: `backend/app/plugins/elegoo_centauri/client.py`  
-Tests: `backend/tests/services/test_elegoo_centauri.py`
+Source: `backend/app/plugins/elegoo_centauri/client.py`
+Virtual printer: `backend/tests/virtual_printers/fake_sdcp.py`
+Tests: `backend/tests/services/test_elegoo_virtual_printer.py` (behaviour, via the virtual printer),
+`backend/tests/services/test_elegoo_centauri.py` (state mapping, capabilities, serializer, discovery, recordings)
+Hardware checks: `backend/protocol_verification/test_elegoo_*.py`
 
----
-
-## Protocol Overview
-
-The Elegoo Centauri Carbon uses **SDCP** (Chitubox Data Communication Protocol), a proprietary protocol originally from Chitubox resin slicers that Elegoo adopted for their FFF line.
-
-Transport: **WebSocket** at `ws://<ip>:3030/websocket` (port is firmware-fixed, exposed as a configurable default).
-
-The connection is bidirectional. The printer publishes unsolicited pushes on MQTT-style topic strings embedded in the JSON envelope. The client sends commands using numeric command IDs.
+Everything below is what the code does. Where it rests on the SDCP V3 spec rather than a capture from a real
+Centauri, it says **unconfirmed**. BIZ-425 covers the hardware capture that settles those points.
 
 ---
 
-## Wire Format
+## Protocol
 
-### Outgoing commands (client → printer)
+SDCP V3 over WebSocket at `ws://<ip>:3030/websocket`. The port is a per-printer connection field (default 3030).
+File upload uses HTTP on the same port. The camera serves MJPEG on 3031.
+
+### Outgoing (client → printer)
 
 ```json
-{
-  "Id": "",
-  "Data": {
-    "Cmd": 128,
-    "Data": { "Filename": "/local/cube.gcode" },
-    "RequestID": "a3f1b2c4d5e6...",
-    "MainboardID": "MAINBOARD_SERIAL",
-    "TimeStamp": 1716220800,
-    "From": 1
-  }
-}
+{"Id": "",
+ "Data": {"Cmd": 128, "Data": {...}, "RequestID": "<uuid hex>", "MainboardID": "<id>", "TimeStamp": 1716220800, "From": 1}}
 ```
 
-- `Id` — always empty string
-- `Cmd` — integer command code (see table below)
-- `Data` — command-specific payload dict (empty `{}` if no parameters)
-- `RequestID` — `uuid4().hex` generated per send; used to match ACK responses
-- `MainboardID` — printer's mainboard serial (learned from `GET_ATTR` on connect; empty string is accepted before it's known)
-- `TimeStamp` — Unix timestamp in seconds
-- `From` — always `1` (client identifier)
+`MainboardID` is learned from the attributes push. An empty value is accepted before it is known.
 
-### Incoming messages (printer → client)
+### Incoming (printer → client)
 
-All messages have a `Topic` field that determines the message type:
-
-| Topic pattern | Purpose |
+| Topic | Handling |
 |---|---|
-| `sdcp/status/<MainboardID>` | Live state push (temps, progress, light, fans) |
-| `sdcp/attributes/<MainboardID>` | Static info push (firmware version, model name) |
-| `sdcp/response/<MainboardID>` | ACK for a command the client sent |
-| `sdcp/error/<MainboardID>` | Error notification |
+| `sdcp/status/<id>` | `_parse_status_msg`: temps, fans, light, print info. Builds the new `ElegooState` |
+| `sdcp/attributes/<id>` | `_parse_attr_msg`: firmware, machine name, mainboard id. Read from `Attributes` or nested under `Data.Data` |
+| `sdcp/response/<id>` | `_parse_response_msg`: matches `RequestID` to a waiter |
+| `sdcp/error/<id>` | Also `_parse_response_msg(error=True)`. A waiter for that request gets a failure, so the command raises instead of timing out |
 
----
+**Response quirks** (hardware-verified):
+- The response `RequestID` can carry a trailing `\x01`; it is stripped.
+- The ack code sits at `Data.Data.Ack` for print control. The parser also reads `Data.Result`/`Data.Ack`.
+- A non-integer ack counts as a failure. An error frame with ack 0 becomes -1.
 
-## Command ID Reference
+### Commands
 
-| ID | Constant | Direction | Payload | Notes |
-|----|----------|-----------|---------|-------|
-| 0 | `_CMD_GET_STATUS` | → printer | `{}` | Request immediate status push |
-| 1 | `_CMD_GET_ATTR` | → printer | `{}` | Request attributes push |
-| 128 | `_CMD_START_PRINT` | → printer | `{"Filename": "/local/<file>", "StartLayer": 0, "Calibration_switch": 0\|1, "PrintPlatformType": <int>, "Tlp_Switch": 0\|1}` | Bare filename is acked but **won't start**; needs the `/local/` path + params (see Start print) |
-| 129 | `_CMD_SUSPEND_PRINT` | → printer | `{}` | Pause |
-| 130 | `_CMD_STOP_PRINT` | → printer | `{}` | Cancel |
-| 131 | `_CMD_RESTORE_PRINT` | → printer | `{}` | Resume |
-| 134 | `_CMD_GET_BLACKOUT` | → printer | `{}` | Query power-cut status |
-| 135 | `_CMD_SEND_BLACKOUT` | printer → | — | Printer-initiated only |
-| 258 | `_CMD_GET_FILE_LIST` | → printer | `{"Url": "/local/"}` | Returns `FileList` array |
-| 259 | `_CMD_DELETE_FILE` | → printer | `{"FileList": [...], "FolderList": [...]}` | |
-| 386 | `_CMD_EDIT_VIDEO_STREAMING` | → printer | `{"Enable": 1}` or `{"Enable": 0}` | Start/stop MJPEG stream |
-| 401 | `_CMD_EDIT_AXIS_NUMBER` | → printer | `{"Axis": "Z", "Step": <mm>}` | Jog axis |
-| 402 | `_CMD_EDIT_AXIS_ZERO` | → printer | `{"Axis": "XYZ"}` | Home |
-| 403 | `_CMD_EDIT_STATUS_DATA` | → printer | See write payloads below | Light, fan, temperature control |
+| Cmd | Name | Payload | Used by |
+|---|---|---|---|
+| 0 | GET_STATUS | `{}` | keepalive, `request_status_update` |
+| 1 | GET_ATTR | `{}` | on open |
+| 128 | START_PRINT | `{Filename: "/local/<id>", StartLayer: 0, Calibration_switch, PrintPlatformType, Tlp_Switch}` | `start_print` |
+| 129 / 130 / 131 | pause / stop / resume | `{}` | `pause_print` / `stop_print` / `resume_print` |
+| 258 | GET_FILE_LIST | `{Url: "/local/<dir>/"}` | `list_files` |
+| 259 | DELETE_FILE | `{FileList: ["/local/<id>"], FolderList: []}` | `delete_file`, partial-upload cleanup |
+| 320 / 321 | history ids / details | `{}` / `{Id: [...]}` (batches of 20) | recordings |
+| 386 | video stream | `{Enable: 1\|0}` | camera |
+| 401 | jog | `{Axis: "X"\|"Y"\|"Z", Step: <mm>}` | `jog`, `jog_z` |
+| 402 | home | `{Axis: "XYZ"\|"X"\|"Y"\|"Z"}` | `home`, `home_axes` |
+| 403 | status edit | see below | light, fans, bed |
 
-### Cmd 403 write payloads (`EDIT_STATUS_DATA`)
+Cmd 403 payloads:
 
 | Purpose | Payload |
 |---|---|
-| Chamber light (on) | `{"LightStatus": {"SecondLight": true, "RgbLight": [R, G, B]}}` |
-| Chamber light (off) | `{"LightStatus": {"SecondLight": false, "RgbLight": [R, G, B]}}` |
-| Fan speeds | `{"TargetFanSpeed": {"ModelFan": 80, "AuxiliaryFan": 60, "BoxFan": 40}}` |
-| Bed temperature | `{"TempTargetHotbed": 95}` — use `0` to turn off |
-| Nozzle temperature | `{"TempTargetNozzle": 220}` — deferred, do not expose yet |
-| Print speed | `{"PrintSpeedPct": 100}` — deferred |
+| Chamber light | `{LightStatus: {SecondLight: bool, RgbLight: [r,g,b]}}`. `RgbLight` echoes the accent the printer reported this session (waits up to 2 s for a status frame). The SDCP docs say `SecondLight` alone resets the accent (unconfirmed, BIZ-425); a printer that never reports one gets `SecondLight` alone, as there is no colour to preserve |
+| Fans | `{TargetFanSpeed: {...}}` with only the fans that change, or all three if none does |
+| Bed | `{TempTargetHotbed: <int>}` (0 = off) |
 
-**Fan semantics:** All three fan values must be sent together. To change one fan without resetting others, read the current `fan_model`/`fan_aux`/`fan_box` from the state dict, patch the target fan, then send all three.
+Nozzle and chamber setpoints (`TempTargetNozzle`, `TempTargetBox`) are not implemented. Their flags stay off (BIZ-425).
 
 ---
 
-## Print control & per-printer options
+## Command results
 
-`start_print(file_name, options)` sends Cmd 128 with the **on-printer `/local/` path** plus print parameters — a bare basename is acknowledged (`Ack: 0`) but the print never starts. Verified against an actual Centauri Carbon; this mirrors OrcaSlicer's ElegooLink "upload and print":
+`_command(cmd, data)` is the single path for every control command:
 
-```python
-{"Filename": "/local/<file>", "StartLayer": 0,
- "Calibration_switch": 1,   # auto bed-flatness leveling before printing
- "PrintPlatformType": 4,    # Elegoo plate type code
- "Tlp_Switch": 0}           # timelapse
-```
-
-The three options are **per-printer config** surfaced as `connection_fields` (`bed_type`, `bed_leveling`, `timelapse`), so they flow from the printer record into the client constructor and are editable in the add/edit-printer form. Defaults: `bed_type=4`, `bed_leveling=True`, `timelapse=False`.
-
-**Stop during calibration:** `STOP_PRINT` (Cmd 130) is acked but **not honored while the printer is mid bed-flatness calibration** — the abort lands once that phase completes. Not a client bug; the firmware queues it.
-
-**Upload:** `upload_file` is a single multipart POST to `/uploadFile/upload` (see File Management). It logs the printer's response on rejection rather than failing silently. Large real-print gcode uploads fine on a healthy printer; the earlier "upload failed" symptoms traced to the printer's HTTP server becoming unresponsive, not the request shape.
-
----
-
-## Status Message Parsing
-
-### `CurrentStatus` array
-
-The top-level `Status.CurrentStatus` is an array of active state codes:
-
-| Code | Meaning |
-|------|---------|
-| 0 | Idle / standby |
-| 1 | Printing (check `PrintInfo.Status` for sub-state) |
-| 8 | Print complete |
-
-**Rule**: `CurrentStatus=[8]` is the authoritative "complete" signal and overrides everything else. For all other states, `PrintInfo.Status` is the primary discriminator.
-
-### `PrintInfo.Status` sub-state codes
-
-| Code | `print_state` string | Meaning |
-|------|----------------------|---------|
-| 0 | `"standby"` | Idle |
-| 1 | `"warming_up"` | Warmup or cancellation warmup |
-| 5 | `"pausing"` | Mid-pause transition |
-| 6 | `"paused"` | Fully paused |
-| 8 | `"cancelled"` | Cancelled |
-| 9 | `"complete"` | Finished (alternative path to code 8) |
-| 13 | `"printing"` | Actively printing |
-| 14 | `"cancelled"` | Alternate cancelled code |
-| 20 | `"leveling"` | Bed leveling sub-state |
-
-Fallback: if `PrintInfo.Status` is not in the map but `CurrentStatus=[1]`, `print_state` is set to `"printing"`. If nothing matches, `"standby"`.
-
-### Temperature field mapping
-
-SDCP key → normalized field name:
-
-| SDCP | Normalized |
-|------|-----------|
-| `TempOfNozzle` | `nozzle` |
-| `TempTargetNozzle` | `nozzle_target` |
-| `TempOfHotbed` | `bed` |
-| `TempTargetHotbed` | `bed_target` |
-| `TempOfBox` | `chamber` |
-| `TempTargetBox` | `chamber_target` |
-
-All values are rounded to 1 decimal place. Missing keys are omitted (not defaulted to zero).
-
-### Fan fields
-
-From `Status.CurrentFanSpeed`:
-- `ModelFan` → `state.fan_model` (part-cooling fan, 0–100)
-- `AuxiliaryFan` → `state.fan_aux` (0–100)
-- `BoxFan` → `state.fan_box` (box/chamber fan, 0–100)
-
-### Light fields
-
-From `Status.LightStatus`:
-- `SecondLight` → `state.chamber_light` (bool; the work/chamber light)
-- `RgbLight` → `state.rgb_light` (list `[R, G, B]`; accent lighting)
-
-**Critical**: `RgbLight` is only updated when it appears in the message. If the field is absent, `state.rgb_light` retains its previous value. This prevents `set_chamber_light` from accidentally resetting the accent color.
-
-### Persistent fields carried forward
-
-`_parse_status_msg` builds a fresh `ElegooState` from scratch each call. Three fields are **not** in the status message and must be copied from the existing state under the lock:
-
-- `state.firmware_version`
-- `state.machine_name`
-- `state.mainboard_id`
-
----
-
-## `ElegooState` Dataclass
-
-```python
-@dataclass
-class ElegooState:
-    connected: bool = False
-    current_status: list[int]     # raw CurrentStatus array
-    print_state: str              # "standby"|"warming_up"|"leveling"|"printing"|"pausing"|"paused"|"cancelled"|"complete"
-    filename: str | None          # active print filename
-    task_id: str | None           # active task ID
-    progress: float               # 0.0–100.0
-    layer_num: int | None         # current layer
-    total_layers: int | None
-    current_ticks: float          # elapsed seconds
-    total_ticks: float            # estimated total seconds
-    print_speed_pct: int          # e.g. 100
-    temperatures: dict            # normalized (see above)
-    fan_model: int                # 0–100
-    fan_aux: int                  # 0–100
-    fan_box: int                   # 0–100, box/chamber fan
-    chamber_light: bool           # SecondLight
-    rgb_light: list               # [R, G, B]
-    video_url: str | None         # populated by Cmd 386 response
-    firmware_version: str | None  # from sdcp/attributes
-    machine_name: str | None      # from sdcp/attributes
-    mainboard_id: str | None      # from sdcp/attributes
-    raw: dict                     # full message (compare=False — never suppresses change detection)
-```
-
-**Compat shims** (so generic code that reads Bambu fields doesn't crash):
-- `raw_data` property → always `None` (signals "no AMS data" to AMS-processing code)
-- `state` property → returns `print_state` (used for logging and dedup keys)
-
----
-
-## ACK / Request-Response Mechanism
-
-All commands that need a confirmation use `wait_ack=True` in `_send()`.
-
-### Flow
-
-1. `_send()` generates a `request_id = uuid4().hex` and creates `event = threading.Event()`.
-2. Before calling `ws.send()`, it registers `_pending_acks[request_id] = event`.
-3. `ws.send(payload)` is called from the calling thread.
-4. `_send()` calls `event.wait(timeout=10.0)`.
-5. In the WebSocket background thread, `_on_ws_message` fires:
-   - `sdcp/response` topic → `_parse_response_msg()` looks up `_pending_acks[request_id]`, stores `_ack_results[request_id] = ack`, stores the inner `Data.Data` in `_response_data[request_id]`, then calls `event.set()`.
-   - `sdcp/error` topic → `_parse_error_msg()` does the same with the error ack, preventing the caller from hanging until timeout on a rejected command.
-6. `_send()` wakes up, reads `_ack_results.pop(request_id, -1)`, returns `True` if ack == 0.
-
-> **Result-code location.** Most commands carry the result at the envelope top level (`Data.Result` or `Data.Ack`), but **print-control acks (start/stop/pause) nest it as `Data.Data.Ack`**. `_parse_response_msg()` falls back to the inner `Data.Ack` when the top level has neither — without this, a successful start/stop reads `-1` and `_send()` wrongly returns `False`.
-
-### `_send_with_response()`
-
-For commands that need both the ACK result and the response payload (e.g., `GET_FILE_LIST`), use `_send_with_response()`. Returns `(success: bool, data: dict)` where `data` is the `Data.Data` inner dict from the response envelope.
-
-### Timeout behavior
-
-- Default timeout: 10 seconds.
-- On timeout: cleans up `_pending_acks`, `_ack_results`, `_response_data`, logs at DEBUG, returns `False`.
-- All dict cleanup happens whether timed out or not, preventing memory leaks.
-
----
-
-## Thread Architecture
-
-### Threads started by `connect()`
-
-| Thread name | Target | Purpose |
-|---|---|---|
-| `elegoo-<ip>` | `_run_ws()` | WebSocket connection + reconnect loop |
-| `elegoo-ka-<ip>` | `_run_sdcp_keepalive()` | Sends `GET_STATUS` (Cmd 0) every 50 seconds |
-
-Both threads are daemon threads (terminated when main process exits).
-
-`loop` parameter accepted by `connect()` for ABC compatibility but not used — SDCP is fully synchronous/threaded, no asyncio.
-
-### `_run_ws()` — reconnect loop
-
-```
-while not stop_event:
-    create WebSocketApp(url, callbacks...)
-    self._ws = ws
-    ws.run_forever(ping_interval=30, ping_timeout=10)
-    # run_forever returns on close or error
-    self._ws = None
-    if not stop_event:
-        stop_event.wait(5.0)   # 5-second reconnect delay
-```
-
-On unexpected close: `_on_ws_close` sets `state.connected = False` and fires `on_state_change`. The loop then waits 5 seconds and reconnects.
-
-On `disconnect()`: `stop_event.set()` + `ws.close()` causes `run_forever` to return, then `stop_event.is_set()` prevents re-entry.
-
-### Threading lock
-
-`self._lock` (a `threading.Lock`) guards:
-- All reads/writes of `self.state` that cross thread boundaries
-- `self._mainboard_id`
-- `self.state.video_url`
-
-`_parse_status_msg()` reads `state.firmware_version`, `state.machine_name`, and `self._mainboard_id` under the lock, then the caller assigns the entire `self.state` under the lock after parsing.
-
----
-
-## Connection Lifecycle
-
-### `connect()`
-
-1. Clears `_stop_event`.
-2. Starts `elegoo-<ip>` thread running `_run_ws()`.
-3. Starts `elegoo-ka-<ip>` thread running `_run_sdcp_keepalive()`.
-
-### `_on_ws_open()`
-
-Called by `run_forever` immediately after the WebSocket handshake succeeds. Sends two commands synchronously on the WebSocket:
-1. `GET_STATUS` (Cmd 0) — gets current printer state immediately
-2. `GET_ATTR` (Cmd 1) — gets firmware version, machine name, mainboard ID
-
-`state.connected` becomes `True` on the first `sdcp/status` message received (set inside `_parse_status_msg`).
-
-### `check_staleness()`
-
-Returns `self.state.connected`. No active staleness detection — the WebSocket `ping_interval=30` / `ping_timeout=10` parameters let `run_forever` handle it natively. If the connection drops, `_on_ws_close` fires and `connected` goes `False`.
-
-### `disconnect()`
-
-1. Sets `_stop_event` to prevent reconnect.
-2. Calls `ws.close()` to terminate `run_forever`.
-3. Joins the WS thread (waits at least 3 seconds).
-4. Sets `state.connected = False` under lock.
-
----
-
-## Event Callbacks
-
-Fired from within `_on_ws_message()` (WebSocket background thread):
-
-| Callback | When | Payload |
-|---|---|---|
-| `on_state_change(state)` | Any status message where `new_state != self.state` | `ElegooState` |
-| `on_print_start(data)` | `print_state` transitions to `"printing"` from any other state | `{"filename": str}` |
-| `on_print_complete(data)` | `print_state` transitions to `"complete"` from `"printing"` | `{"filename": str}` |
-| `on_layer_change(layer_num)` | `layer_num` changes and is > 0 | `int` |
-
-**State change dedup**: `ElegooState.__eq__` compares all fields. The `raw` field is excluded from equality (`compare=False`) so identical raw payloads with different raw dicts don't suppress callbacks for real state changes.
-
-**Print event tracking**: `_prev_print_state` persists across messages (instance variable, not in state). The transition guard `prev != "printing"` for `on_print_start` prevents re-firing if a "printing" message arrives while already printing.
-
----
-
-## Chamber Light
-
-```python
-def set_chamber_light(self, on: bool) -> bool:
-    with self._lock:
-        rgb = list(self.state.rgb_light)
-    success = self._send(
-        _CMD_EDIT_STATUS_DATA,
-        {"LightStatus": {"SecondLight": on, "RgbLight": rgb}},
-        wait_ack=True,
-    )
-    if success:
-        with self._lock:
-            self.state.chamber_light = on
-    return success
-```
-
-**Cmd 403** (`EDIT_PRINTER_STATUS_DATA`) takes the full `LightStatus` object. Sending only `SecondLight` without `RgbLight` resets the accent light to off/black. The current `rgb_light` value is read under the lock and echoed back to preserve it.
-
-`state.chamber_light` is updated optimistically only on ACK success (ack == 0). On error, the state stays unchanged.
-
----
-
-## Axis Control
-
-Elegoo does not expose a raw G-code channel (`gcode_supported = False`, `send_gcode()` returns `False` without calling `ws.send()`). Axis operations use native SDCP commands.
-
-### `home()`
-
-Sends Cmd 402 (`EDIT_PRINTER_AXIS_ZERO`) with `{"Axis": "XYZ"}`. Overrides the ABC default (`send_gcode("G28")`).
-
-### `jog_z(distance_mm)`
-
-Sends Cmd 401 (`EDIT_PRINTER_AXIS_NUMBER`) with `{"Axis": "Z", "Step": distance_mm}`. The `force` parameter from the ABC signature is accepted but silently ignored (no soft endstop concept on Elegoo). Negative values move the axis in the negative direction.
-
----
-
-## File Management
-
-### Upload (sync)
-
-`upload_file(file_data: bytes, filename: str) → bool`
-
-HTTP multipart POST to `http://<ip>:3030/uploadFile/upload`.
-
-Fields:
-| Field | Value |
+| Outcome | Result |
 |---|---|
-| `TotalSize` | `str(len(file_data))` |
-| `Uuid` | `uuid4().hex` |
-| `Offset` | `"0"` |
-| `Check` | `"1"` |
-| `S-File-MD5` | MD5 hex digest of file_data |
-| `File` | multipart file part, `application/octet-stream` |
+| not connected, the send failed, or the link dropped while waiting | `False`. Routes answer 503 first when the printer is not connected, so 502 "Printer rejected the command" only in a race |
+| ack 0 | `True` |
+| non-zero ack, or an `sdcp/error` frame | raises `CommandRejected("The printer refused the <name> command (<reason>)")` |
+| no answer within 10 s | raises `CommandRejected("The printer did not answer the <name> command within 10 s")` |
 
-Success detection: `result.get("success") is True` OR `result.get("code") == "000000"`.
+`CommandRejected` (in `abstract_printer_client.py`) is part of the contract:
+- Its global FastAPI handler answers 502 with the message as `detail`.
+- The queue already records an exception from `start_print` as the job's start-failure reason.
 
-Timeout: 120 seconds (large file tolerance).
+Start-print reasons (`_START_ACK_REASONS`) map codes 1–7 per the SDCP spec, such as "the printer is busy" and
+"the file was not found". They are **unconfirmed**. Other codes show as `code N`.
 
-### Upload (async)
+Routes that wrap the result in `_ok_or_502`: pause, resume, stop, light, Z jog, fans, bed, delete. Direct start has its own 502 path.
+An invalid file id (`ValueError` from the plugin) is 422 on direct start and delete; on direct start the plate gate is
+released, since nothing reached the printer.
+A refused stop leaves the job untouched. The stop route checks the result before reconciling.
 
-`upload_file_async()` reads the file into bytes, then calls `loop.run_in_executor(None, self.upload_file, ...)` — wraps the sync HTTP upload in a thread pool executor.
+**Stop during calibration:** while `print_state == "leveling"` the firmware acks Cmd 130 and acts on it once
+bed-flatness calibration ends. The client treats that as an accepted stop and logs it. Core cancels the job right away.
 
-### Delete
+---
 
-`delete_file(remote_path)` sends Cmd 259 with `{"FileList": [remote_path], "FolderList": []}`.
+## State
 
-### List
+### `derive_print_state(codes, pi_status, prev)`
 
-`list_files(directory)` sends Cmd 258 with `{"Url": directory}` via `_send_with_response`. Returns list of `{"name", "size", "path", "is_directory": False}` dicts.
+`codes` is `Status.CurrentStatus`, `pi_status` is `Status.PrintInfo.Status`, and `prev` is the previous state
+(`None` on the first frame of a session).
 
-**Root path remapping**: The generic file manager starts with `"/"`. Elegoo's actual filesystem root is `"/local/"`. `list_files("/")` transparently remaps to `"/local/"`.
+| `PrintInfo.Status` | `print_state` | Normalized (`ElegooState.state`) |
+|---|---|---|
+| 0 | standby | IDLE |
+| 1 | warming_up | RUNNING |
+| 5 / 6 | pausing / paused | RUNNING / PAUSE |
+| 8, 14 | cancelled | FAILED |
+| 9 | complete | FINISH |
+| 13 | printing | RUNNING |
+| 20 | leveling | RUNNING |
 
-### Category-based listing
+Rules, in order:
+1. A known `PrintInfo.Status` wins. A real finish frame is `CurrentStatus [0]` + `Status 9`.
+2. `CurrentStatus` 8 means complete only when `Status` is unusable (older docs; **unconfirmed**).
+3. Standby with `CurrentStatus [1]` is a print starting and reads as `printing`.
+   An unknown `Status` while a print is under way reads as `printing`. "Under way" means `CurrentStatus [1]` or a
+   previous active state. Reading it as idle would let the queue dispatch onto a busy printer.
+4. **Cancel latch.** After `cancelled`, a later `standby` stays `cancelled` until the next print starts or the session
+   reconnects (also released by `CurrentStatus [1]`). An idle printer after a cancel therefore shows as failed
+   (Fleet: error) until the next print, as Moonraker does. The printer drops back to standby within seconds. Without the latch, core's reconcile
+   (`_reconcile_printing_jobs`) could not tell a cancel from a completion. This latched FAILED state is how a
+   cancel or failure reaches core: the contract has no failure event.
 
-`_SDCP_CATEGORY_PATHS` maps logical categories to the SDCP path:
+### Fields
 
-```python
-_SDCP_CATEGORY_PATHS = {
-    "models":        "/local/",
-    "print_history": "/local/",
-}
-```
+| SDCP | `ElegooState` |
+|---|---|
+| `TempOfNozzle`/`TempTargetNozzle`/`TempOfHotbed`/`TempTargetHotbed`/`TempOfBox`/`TempTargetBox` | `temperatures.{nozzle,nozzle_target,bed,bed_target,chamber,chamber_target}` (1 dp, missing keys omitted) |
+| `CurrentFanSpeed.{ModelFan,AuxiliaryFan,BoxFan}` | `fan_model`, `fan_aux`, `fan_box` |
+| `LightStatus.SecondLight` / `RgbLight` | `chamber_light` / `rgb_light` (kept when absent; `rgb_reported`) |
+| `PrintInfo.{Filename,TaskId,Progress,CurrentLayer,TotalLayer,CurrentTicks,TotalTicks,PrintSpeedPct}` | `filename`, `task_id`, `progress`, `layer_num`, `total_layers`, ticks, `print_speed_pct` |
+| `CurrentStatus`, `PrintInfo.ErrorNumber` | `current_status`, `error_number` |
 
-Both categories use the same SDCP path; filtering happens via the ABC's `_filter_by_category()` helper using the extension tables:
+Malformed field values are ignored, never raised. Attributes (`firmware_version`, `machine_name`, `mainboard_id`)
+carry over between status frames.
 
-- `"models"` → `.3mf`, `.stl` (excludes `.gcode.3mf`)
-- `"print_history"` → `.gcode`, `.gcode.3mf`
-- `"timelapse"` → **not supported** (raises `ValueError`)
+`serialize_elegoo` gives the normalized printer dict. It adds these vendor keys, which the open state models pass
+through: `chamber_light`, `firmware_version`, `machine_name`, `task_id` and `error_number`. `remaining_time` is
+derived from ticks.
 
-File `id` is the bare filename (e.g. `"cube.3mf"`). `delete_file_by_category` prepends the SDCP path: `/local/cube.3mf`.
+### Events
 
-`get_file_download_url_by_category` raises `ValueError` for all categories — Elegoo's HTTP download path is not yet known (tracked in GitHub issue #26).
+- `on_state_change`: fires when a status frame changes `ElegooState` (any field, not only the normalized state), and once on disconnect.
+- `on_print_complete`: fires once, on a transition into `complete` from another state seen this session. A frame
+  that already says complete on connect does not fire it.
+
+Callbacks are dispatched to the event loop given to `connect()` with `run_coroutine_threadsafe`. Without a running
+loop they are skipped.
+
+---
+
+## Connection health
+
+`connect(loop)` is idempotent: while its threads are alive it only updates the loop. Otherwise it starts two daemon threads.
+
+- **`_run_ws`**: `WebSocketApp.run_forever()` in a loop. After each session ends it marks the printer disconnected,
+  releases pending waiters, then waits `reconnect_delay(attempt)` before trying again. The delay starts at 1 s,
+  doubles to a 60 s cap and has ±25 % jitter. `attempt` resets to 0 after a session that received messages.
+- **`_run_sdcp_keepalive`**: wakes every 5 s and runs `check_staleness()`. Every 50 s it sends GET_STATUS.
+
+`check_staleness(now)`: if no message arrived for `STALE_TIMEOUT` (125 s), it marks the printer disconnected
+(publishing the state change) and force-closes the socket. The reconnect loop then takes over.
+
+`_close_ws` also shuts down the raw socket. `WebSocketApp.close()` from another thread does not always unblock
+`run_forever`.
+
+`disconnect()` closes politely, publishes the disconnect once, releases waiters and joins both threads (2 s each).
+
+Core's liveness (dead/offline) handles a printer that stays away. No forced-offline event is needed.
+
+---
+
+## Files
+
+`PrinterFile.id` is a path **relative to `/local/`** (for example `sub/cube.gcode`), so the shared
+`_validate_file_id` applies. `_local_path` maps an id back to `/local/<id>`. It also accepts a legacy id that
+already starts with `/local/`, and rejects empty ids and ids ending in `/`.
+
+- **List** (Cmd 258) covers one directory.
+  - Entries come back as `name`, `type` (0 = folder, **unconfirmed** on a Centauri), `FileSize`, `CreateTime`
+    (epoch s) and `EstFilamentLength`.
+  - The printer renders names as `/local//x`. `_relative_id` normalizes them.
+  - Output: `is_dir` from `type == 0`, `metadata = {"filament_mm": EstFilamentLength}`.
+- **Delete** (Cmd 259): `delete_file(id)` returns False for an invalid id and goes through `_command` otherwise.
+- **Upload**:
+  - Chunked multipart POST to `http://<ip>:<port>/uploadFile/upload`, in 1 MiB chunks sharing one `Uuid`.
+  - Each chunk carries `TotalSize`, `Offset`, `Check: 1` and the whole file's `S-File-MD5`.
+  - Success is `{"success": true}` or `code "000000"`.
+  - On a failure after the printer accepted at least one chunk, the partial file is deleted (best effort).
+- **Download**: not supported. There is no documented read command (BIZ-425).
+- **Direct start** (`POST /printers/{id}/files/print`) uses the same gate as upload-and-print. A ValueError from the
+  id gives 422 and a refusal gives 502.
+
+`start_print` sends the per-printer `connection_fields`:
+
+| Field | Default | Sent as |
+|---|---|---|
+| `bed_type` | 4 | `PrintPlatformType` |
+| `bed_leveling` | true | `Calibration_switch` |
+| `timelapse` | false | `Tlp_Switch` |
+
+`StartPrintOptions` is not read: it carries nothing SDCP takes (one plate, one tool, no AMS mapping).
+
+---
+
+## Camera
+
+`start_video_stream()` (contract method, default `None`) sends Cmd 386 `Enable: 1` and waits up to 5 s for the
+`VideoUrl` response. If none comes, it probes TCP 3031:
+- If the port refuses, it raises `CameraUnavailable`. The camera route answers 503 with the reason.
+- Otherwise it falls back to `http://<ip>:3031/video`.
+
+`video_stream_keepalive = True`, so the stream route calls `ping_video_stream()` (Cmd 386 `Enable: 1`) to reset
+the printer's 60 s inactivity timer. It calls `stop_video_stream()` (Cmd 386 `Enable: 0`) when the viewer leaves.
 
 ---
 
 ## Capabilities
 
-```python
-PrinterCapabilities(
-    ams=False,
-    file_upload=True,
-    bed_levelling=True,
-    flow_calibration=False,
-    vibration_cali=False,
-    layer_inspect=False,
-    timelapse=False,
-    chamber_light=True,
-    gcode=False,
-    pause_resume=True,
-    skip_objects=False,
-    multi_nozzle=False,
-    file_models=True,
-    file_history=True,
-    file_timelapse=False,
-)
-```
+Pinned by `test_capability_snapshot`:
 
----
+| On | Off |
+|---|---|
+| `camera`, `pause_resume`, `chamber_light`, `bed_levelling`, `timelapse`, `file_upload`, `fan_control`, `temp_control` (bed), `direct_upload`, `file_browser`, `file_delete`, `recordings` | `gcode`, `axis_jog`, `home_axes`, `nozzle_temp`, `chamber_temp`, `file_download`, `file_models`, `file_history`, `recording_delete`, `skip_objects`, `flow_calibration`, `file_timelapse`, `multi_nozzle` |
 
-## State Serialization (in `printer_manager.py`)
+`jog()` and `home_axes()` implement the documented Cmd 401/402 forms, but nothing routes to them until their flags
+are confirmed on hardware. `jog_z(force)` ignores `force`, which has no SDCP counterpart.
 
-`_elegoo_state_to_dict(state, printer_id)` normalizes `ElegooState` to the common JSON structure:
+`get_loaded_filaments()` keeps the contract default `[]`. Elegoo reports no loaded material, so the filament
+position is set by hand in the topology.
 
-- `state` field: maps `print_state` via `_SDCP_STATE_MAP`:
-  ```python
-  {"printing": "RUNNING", "paused": "PAUSE", "complete": "FINISH", "standby": "IDLE"}
-  ```
-  Unmapped states are `.upper()`-ed.
-- `remaining_time` (minutes): computed as `int((total_ticks - current_ticks) / 60)` when `total_ticks > 0` and `current_ticks < total_ticks`. Otherwise `None`.
-- `speed_factor`: `print_speed_pct / 100.0`
-- `fan_speed`: maps `fan_model` (0–100 integer)
-- `klippy_state`: `"ready"` if connected, `"disconnected"` otherwise (for frontend compat)
-- `cover_url`: always `None` (no thumbnail support)
-
----
-
-## Video Streaming
-
-Cmd 386 (`EDIT_PRINTER_VIDEO_STREAMING`) toggles the MJPEG stream.
-
-### `start_video_stream(timeout=5.0) → str`
-
-1. Clears `_video_url_event` and `_pending_video_url`.
-2. Sends Cmd 386 with `{"Enable": 1}` (fire-and-forget, no ACK wait).
-3. Waits up to `timeout` seconds for `_video_url_event` to be set by `_parse_response_msg`.
-4. Returns `_pending_video_url` if received, otherwise falls back to `http://<ip>:3031/video`.
-5. Appends `?timestamp=<unix>` to bust caches.
-
-`_parse_response_msg` handles the Cmd 386 response: if `VideoUrl` is present in the response and non-empty, uses it; otherwise constructs the fallback. Non-`http` URLs are prefixed with `http://`.
-
-### `ping_video_stream()`
-
-Re-sends `{"Enable": 1}` to reset the printer's 60-second inactivity timer. Must be called periodically while streaming.
-
-### `stop_video_stream()`
-
-Sends `{"Enable": 0}`.
-
----
-
-## `is_idle` and `is_printing`
-
-```python
-@property
-def is_idle(self) -> bool:
-    return self.state.print_state in ("standby", "complete", "cancelled")
-
-@property
-def is_printing(self) -> bool:
-    return self.state.print_state in ("printing", "warming_up", "leveling", "pausing")
-```
-
-`paused` is intentionally neither idle nor printing — the queue must not dispatch to a paused printer.
-
----
-
-## `get_loaded_filaments()`
-
-Returns a single-element list with a placeholder external spool. Elegoo has no filament RFID or type detection:
-
-```python
-[{"type": "", "color": "#808080", "tray_info_idx": "", "tray_sub_brands": "", "extruder_id": None, "is_external": True}]
-```
-
----
-
-## Connection Test (class-level)
-
-`ElegooCentauriClient.test_connection(ip_address, port, api_key) → dict`
-
-A classmethod that opens a temporary WebSocket, sends `GET_ATTR`, waits up to 8 seconds for an `sdcp/attributes` response, then closes. Returns:
-```json
-{"success": true, "state": "ready", "model": "Centauri Carbon"}
-```
-Or on failure: `{"success": false, "error": "<message>"}`.
-
-Used by `PrinterManager.test_connection()` for the add-printer connection check UI flow.
+`get_alarms()` maps `PrintInfo.ErrorNumber` through `alarms.sdcp_alarms` (spec codes 1–5). `sdcp/error` frames are not turned into
+alarms, and severity and help links need real codes (BIZ-425).
 
 ---
 
 ## Testing
 
-### Mock seam
+Use the virtual printer, not mocks of internals.
 
 ```python
-client = ElegooCentauriClient(ip_address="192.168.1.200")
-client._ws = MagicMock()
+from tests.virtual_printers.fake_sdcp import VirtualSdcp, install
+
+printer = VirtualSdcp()
+client = install(monkeypatch, printer)        # wires client._ws + httpx, pushes the initial status/attributes
+printer.reject[402] = 1                       # refuse homing with ack 1
+with pytest.raises(CommandRejected, match="home"):
+    client.home()
 ```
 
-`_ws.send` is the injection point. Set a `side_effect` that immediately resolves the pending ACK so `_send(wait_ack=True)` returns synchronously without hitting the 10-second timeout.
-
-### ACK responder (success)
-
-```python
-def _make_ack_responder(client, ack=0):
-    def _respond(raw: str) -> None:
-        data = json.loads(raw)
-        rid = data["Data"]["RequestID"]
-        client._ack_results[rid] = ack
-        event = client._pending_acks.get(rid)
-        if event:
-            event.set()
-    return _respond
-
-client._ws.send.side_effect = _make_ack_responder(client)
-```
-
-Pass `ack=1` to simulate a rejected command.
-
-### Response responder (for commands that read data back)
-
-```python
-def _make_response_responder(client, ack=0, response_data=None):
-    def _respond(raw: str) -> None:
-        data = json.loads(raw)
-        rid = data["Data"]["RequestID"]
-        client._ack_results[rid] = ack
-        if response_data is not None:
-            client._response_data[rid] = response_data
-        event = client._pending_acks.get(rid)
-        if event:
-            event.set()
-    return _respond
-```
-
-Use for `list_files` / `list_files_by_category` tests.
-
-### Asserting sent payload
-
-```python
-msg = json.loads(client._ws.send.call_args[0][0])
-assert msg["Data"]["Cmd"] == 403
-assert msg["Data"]["Data"]["LightStatus"]["SecondLight"] is True
-```
-
-### `connected_client` fixture pattern
-
-```python
-@pytest.fixture
-def connected_client(client):
-    client.state.connected = True
-    return client
-```
-
-Tests that expect a connected printer use `connected_client`; tests that expect graceful no-op on disconnected printer use the base `client` fixture (which leaves `_ws` set but `state.connected = False`).
-
-### Testing `_send_with_response` callers
-
-For methods like `list_files_by_category` that call `_send_with_response` internally, replace it directly rather than using the WS mock:
-
-```python
-client._send_with_response = MagicMock(return_value=(True, {"FileList": [...]}))
-```
+- **Error injection**: `reject{cmd: ack}`, `error_topic`, `silent` (no response, so a timeout), `fail_upload_at` + `upload_failure`
+  (`rejected`, `unreachable`, `garbage`), `muted`.
+- **Lifecycle**: `finish_calibration()`, `finish_print()`, `go_idle()`.
+- **Real socket**: `with printer.serve() as port:` runs a real `websockets` server on 127.0.0.1. `drop()` and
+  `open_connections` cover reconnect and staleness.
+- **Verification suite**: `tests/test_verification_suite_against_virtual_printers.py` runs the hardware checks in
+  `protocol_verification/test_elegoo_*.py` against this virtual printer, so the two cannot drift.
