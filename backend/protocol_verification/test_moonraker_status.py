@@ -66,3 +66,76 @@ def test_live_topology_reports_configured_tools_and_positions(client):
     assert [p.id for p in first.positions] == [p.id for p in second.positions]
     print('configured tool sizes:', [(t.id, t.nozzle_mm) for t in second.tools])
     print('configured positions:', len(second.positions), 'loaded:', sum(p.filament is not None for p in second.positions))
+
+
+# --- BIZ-435..439: assumptions the U1 backlog encodes in the virtual printer -----------------------------------------------------
+
+def _get(client, route, **params):
+    r = httpx.get(f"{client._http_base}{route}", params=params, headers=client._headers(), timeout=15)
+    r.raise_for_status()
+    return r.json()["result"]
+
+
+def test_print_stats_carries_the_measured_length_and_total_time(client):
+    """BIZ-436: `print_usage` = `filament_used` (mm, all tools together) + `total_duration` (s). Whether a tool change on the U1
+    skews `filament_used` needs a real multi-tool print: compare it with the slicer's total after one."""
+    ps = _status(client, "print_stats")["print_stats"]
+    print({k: ps.get(k) for k in ("state", "filename", "filament_used", "total_duration", "print_duration")})
+    assert isinstance(ps["filament_used"], (int, float)) and ps["filament_used"] >= 0
+    assert isinstance(ps["total_duration"], (int, float)) and ps["total_duration"] >= 0
+
+
+def test_motion_objects_report_speed_factor_and_homed_axes(client):
+    """BIZ-438: the console reads `gcode_move.speed_factor` (1.0 = 100 %) and `toolhead.homed_axes` ("xyz" letters)."""
+    s = _status(client, "gcode_move", "toolhead")
+    print("speed_factor:", s["gcode_move"].get("speed_factor"), "homed_axes:", repr(s["toolhead"].get("homed_axes")))
+    assert isinstance(s["gcode_move"]["speed_factor"], (int, float)) and s["gcode_move"]["speed_factor"] > 0
+    assert isinstance(s["toolhead"]["homed_axes"], str) and set(s["toolhead"]["homed_axes"].lower()) <= set("xyz")
+
+
+def test_the_u1_is_fingerprinted_and_identifies_itself(client):
+    """BIZ-437: discovery offers the host to the U1 plugin by `is_u1`; identity comes from `printer.info` and `machine.system_info`."""
+    from app.plugins.snapmaker.client import is_u1
+    system_info = _get(client, "/machine/system_info").get("system_info") or {}
+    objects = _get(client, "/printer/objects/list").get("objects") or []
+    info = _get(client, "/printer/info")
+    print("product_info:", system_info.get("product_info"), "hostname:", info.get("hostname"), "version:", info.get("software_version"))
+    assert is_u1(system_info, objects)
+    assert info.get("hostname") and info.get("software_version")
+
+
+def test_tool_select_macros_exist_for_every_tool(client):
+    """BIZ-438: `tool_select` needs >1 extruder and a `gcode_macro t<n>` per tool in the configfile (Klipper lower-cases section names)."""
+    settings = _status(client, "configfile")["configfile"]["settings"]
+    extruders = sorted(k for k in settings if k == "extruder" or (k.startswith("extruder") and k[8:].isdigit()))
+    macros = sorted(k for k in settings if k.startswith("gcode_macro t") and k[13:].isdigit())
+    print("extruders:", extruders, "tool macros:", macros)
+    assert len(extruders) > 1 and len(macros) >= len(extruders)
+
+
+def test_filament_sensors_report_detected_and_enabled_flags(client):
+    """BIZ-439: runout alarms read `filament_detected` + `enabled` (both bool) from every `filament_*_sensor` object."""
+    sensors = [o for o in _get(client, "/printer/objects/list")["objects"]
+               if o.startswith(("filament_switch_sensor ", "filament_motion_sensor "))]
+    print("sensors:", sensors)
+    if not sensors:
+        pytest.skip("no filament sensors configured")
+    status = _status(client, *sensors)
+    for name in sensors:
+        assert isinstance(status[name]["filament_detected"], bool) and isinstance(status[name]["enabled"], bool), name
+
+
+def test_webcams_advertise_stream_and_snapshot_urls(client):
+    """BIZ-439: the snapshot comes from the webcam's `snapshot_url` (absolute, or relative to the printer's host)."""
+    cams = _get(client, "/server/webcams/list").get("webcams") or []
+    print("webcams:", [(c.get("name"), c.get("stream_url"), c.get("snapshot_url")) for c in cams])
+    if not cams:
+        pytest.skip("no webcam configured in Moonraker; the U1 fallback URL is checked by test_camera_mjpeg_url_serves_an_mjpeg_stream")
+    assert all(isinstance(c.get("stream_url"), str) and isinstance(c.get("snapshot_url"), str) for c in cams)
+
+
+def test_gcodes_directory_reports_disk_usage(client):
+    """BIZ-439: `storage_info` reads `disk_usage` {total, used, free} (bytes) from the gcodes directory listing."""
+    usage = _get(client, "/server/files/directory", path="gcodes")["disk_usage"]
+    print("disk_usage:", usage)
+    assert all(isinstance(usage[k], int) and usage[k] >= 0 for k in ("total", "used", "free"))

@@ -25,6 +25,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field, fields
 from typing import Callable, ClassVar, Any
+from urllib.parse import urlsplit
 
 import httpx
 import websocket
@@ -270,10 +271,13 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._threads: list[threading.Thread] = []
         # None until the session's first status: connecting to a printer resting in `complete` must not fire completion.
         self._prev_print_state: str | None = None
+        self._usage_file: str | None = None        # the file this client started (BIZ-436): only its print's counters are reported
+        self._usage_seen = False                   # Klipper reported that file printing, so the counters were reset for it
         self._rpc_id = itertools.count(1)
         self._topology_observed = {}
         self._webcam_url: str | None = None   # discovered via server.webcams.list (None = none advertised / not asked yet)
         self._snapshot_url: str | None = None
+        self._sensor_raw: dict[str, dict] = {}         # filament sensor -> last enabled / filament_detected seen
         self._optional_objects: dict[str, None] = {}   # chamber / filament sensors found by printer.objects.list
         self._last_message_at: float | None = None
         self._messages_received = 0
@@ -512,11 +516,16 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 on_close=self._on_ws_close, on_error=self._on_ws_error,
             )
             received_before = self._messages_received
-            self._last_message_at = None
-            self._ws = ws
+            with self._lock:                          # disconnect() sets stop under the same lock: no session starts after it
+                if stop.is_set():
+                    break
+                self._last_message_at = None
+                self._ws = ws
             logger.info("%s %s: opening Moonraker WebSocket %s", self.label, self._ip, url)
             ws.run_forever(ping_interval=PING_INTERVAL, ping_timeout=10)
-            self._ws = None
+            with self._lock:
+                if self._ws is ws:                    # never clear a newer session's socket
+                    self._ws = None
             self._mark_disconnected()                 # a session that ended without a close frame (refused, reset)
             if stop.is_set():
                 break
@@ -547,17 +556,18 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         with self._lock:
             stop = self._stop_event
             threads, self._threads = self._threads, []
-        stop.set()
-        ws = self._ws
-        if ws:
-            _close_ws(ws, polite=True)
-        self._mark_disconnected()
-        me = threading.current_thread()
+            stop.set()
+            ws = self._ws
         try:
             asyncio.get_running_loop()
-            join_timeout = 0.1                   # called on the event loop: never stall it; the threads exit on their own
+            on_loop = True                       # called on the event loop: never stall it; the threads exit on their own
         except RuntimeError:
-            join_timeout = timeout or _JOIN_TIMEOUT
+            on_loop = False
+        if ws:
+            _close_ws(ws, polite=not on_loop)    # a polite close waits for the handshake
+        self._mark_disconnected()
+        me = threading.current_thread()
+        join_timeout = 0.1 if on_loop else (timeout or _JOIN_TIMEOUT)
         for t in threads:
             if t is not me and t.is_alive():
                 t.join(timeout=join_timeout)
@@ -773,6 +783,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                         self.state.print_state = ps.state
                 if present(ps, "filename"):
                     self.state.filename = ps.filename or None
+                if self.state.print_state in ("printing", "paused") and self._usage_file and self.state.filename == self._usage_file:
+                    self._usage_seen = True
                 if present(ps, "print_duration"):
                     self.state.print_duration = ps.print_duration or 0.0
                 if present(ps, "filament_used"):
@@ -818,8 +830,12 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 if not isinstance(obj, dict):
                     continue
                 if name.startswith(_SENSOR_PREFIXES):
-                    if isinstance(obj.get("filament_detected"), bool):
-                        self.state.sensors[name.split(" ", 1)[1]] = obj["filament_detected"] if obj.get("enabled", True) is not False else None
+                    key = name.split(" ", 1)[1]           # partial diffs: merge each key, then derive the reading
+                    raw = self._sensor_raw.setdefault(key, {"enabled": True, "filament_detected": None})
+                    for k in ("enabled", "filament_detected"):
+                        if isinstance(obj.get(k), bool):
+                            raw[k] = obj[k]
+                    self.state.sensors[key] = raw["filament_detected"] if raw["enabled"] else None
                 else:
                     ch, _ = decode_payload(Heater, obj, printer=who, warnings=self._payload_warnings, field=name, prefix=f"{name}.")
                     if ch and present(ch, "temperature"):
@@ -1040,6 +1056,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         return True
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
+        with self._lock:
+            self._usage_file, self._usage_seen = file_name, False
         return self._post("/printer/print/start", params={"filename": file_name})
 
     def stop_print(self) -> bool:
@@ -1111,7 +1129,9 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     # ---- camera (BIZ-439) ----
     def _camera_headers(self, url: str) -> dict:
         """The API key goes with a camera request only to Moonraker itself (its port), never to a separate stream server."""
-        return self._headers() if url.startswith(self._http_base) else {}
+        a, b = urlsplit(url), urlsplit(self._http_base)
+        same = (a.scheme, a.hostname, a.port, a.username) == (b.scheme, b.hostname, b.port, None)   # userinfo tricks don't pass
+        return self._headers() if same else {}
 
     async def camera_stream(self) -> AsyncGenerator[bytes, None]:
         url = self.camera_mjpeg_url
@@ -1138,10 +1158,13 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- measured usage (BIZ-436) ----
     def print_usage(self) -> PrintUsage | None:
-        """Klipper's `print_stats.filament_used` (mm, every extruder together) and `total_duration` for the current/last print."""
+        """Klipper's `print_stats.filament_used` (mm, every extruder together) and `total_duration` of the print this client started.
+        None unless Klipper has reported that file printing (its counters were reset for it) and still names it: a reading left
+        from an earlier print, or one taken before the start reached Klipper, or after a restart, is never someone else's usage."""
         with self._lock:
+            mine = self._usage_seen and self._usage_file is not None and self.state.filename == self._usage_file
             mm, seconds = self.state.filament_used, self.state.total_duration
-        if mm <= 0:
+        if not mine or mm <= 0:
             return None
         return PrintUsage(filament_mm=float(mm), duration_s=float(seconds))
 

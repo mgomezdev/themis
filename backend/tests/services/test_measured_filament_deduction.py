@@ -131,3 +131,18 @@ def test_route_length_splits_by_the_plan_and_converts_with_density():
     assert filament_usage.length_to_grams(1000.0, density=1.24, diameter=2.85) == pytest.approx(1000 * math.pi * 1.425 ** 2 / 1000 * 1.24)
     assert filament_usage.length_to_grams(1000.0, density=None, diameter=1.75) is None
     assert filament_usage.length_to_grams(1000.0, density=0, diameter=1.75) is None
+
+
+async def test_an_unbound_slot_leaves_the_normal_allocation_and_its_note(session_factory, measured, monkeypatch):
+    """A slot with no bound spool can't be converted; that is the ordinary "no spool bound" case, not a missing density."""
+    from app.services.inventory import subscribers
+    measured()
+    engine, printer_id, job_id, fake, _ = await start(session_factory)
+    with_density(fake)
+    real = subscribers.refs.slot_spool_ref
+    monkeypatch.setattr(subscribers.refs, "slot_spool_ref", lambda slot: None if slot.get("slot") == 0 else real(slot))
+    assert await engine.fail_started_job(job_id, printer_id, reason="spaghetti", origin="core")
+    await drain(session_factory)
+    (entry,) = (await accounting(session_factory, job_id))["attempts"].values()
+    assert entry["source"] != "measured_length"
+    assert not any("density" in n for n in entry.get("notes") or [])

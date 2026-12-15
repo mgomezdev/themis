@@ -109,7 +109,8 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
   Camera: webcam `snapshot_url` from `server.webcams.list` (absolute or relative), key header only to the printer's own host; job cover =
   largest thumbnail from `/server/files/metadata` (`cover_url`; skipped when an API key is set — the browser can't send it). Alarm
   `help_url`s point at the Klipper status reference.
-* **Measured usage (BIZ-436):** `print_usage()` = `print_stats.filament_used` (mm) + `total_duration` (s). Core reads it as a print ends
+* **Measured usage (BIZ-436):** `print_usage()` = `print_stats.filament_used` (mm) + `total_duration` (s), only for the file this client
+  started and only once Klipper has reported it printing (so a stale reading from the previous print, or a print running before a restart, is None). Core reads it as a print ends
   (`completion_events.measured_usage`, connected client only, 0 < mm < 1e9) into `measured_usage` on `job.complete` (queue source) and
   `job.attempt_ended` (failed/cancelled); inventory uses it only when the plugin sent no UsageReport for that attempt, splitting length across
   slots by the slice estimate and converting with the spool's density/diameter (no density: a completed print keeps the estimate, a failed one

@@ -428,6 +428,21 @@ def test_a_runout_while_printing_raises_a_warning_and_explains_the_pause(monkeyp
     assert alarms["FILAMENT_RUNOUT"].help_url
 
 
+def test_sensor_partial_frames_merge_enabled_and_detected(monkeypatch):
+    """Moonraker sends partial diffs: disabling a sensor mid-runout clears the warning, and an empty reading from a disabled
+    sensor (Klipper still reports it) is no runout."""
+    server, c = u1(monkeypatch)
+    server.start_print("a.gcode")
+    server.runout("e1_filament", pause=False)
+    assert any(a.code == "FILAMENT_RUNOUT" for a in c.get_alarms())
+    server.update(**{"filament_switch_sensor e1_filament": {"enabled": False}})
+    assert all(a.code != "FILAMENT_RUNOUT" for a in c.get_alarms())
+    server.update(**{"filament_switch_sensor e1_filament": {"filament_detected": False}})
+    assert all(a.code != "FILAMENT_RUNOUT" for a in c.get_alarms())
+    server.update(**{"filament_switch_sensor e1_filament": {"enabled": True}})
+    assert any(a.code == "FILAMENT_RUNOUT" for a in c.get_alarms())
+
+
 def test_an_empty_sensor_while_idle_is_no_alarm(monkeypatch):
     server, c = u1(monkeypatch)
     server.runout("e2_filament", pause=False)
@@ -454,10 +469,34 @@ def test_storage_info_reports_the_gcodes_disk_usage(monkeypatch):
 def test_print_usage_is_klippers_filament_used_and_total_duration(monkeypatch):
     server, c = u1(monkeypatch)
     assert c.print_usage() is None
-    server.start_print("a.gcode")
+    assert c.start_print("a.gcode")
     server.progress(0.5, filament_used=1234.5, duration=600.0)
     usage = c.print_usage()
     assert usage is not None and (usage.filament_mm, usage.duration_s) == (1234.5, 600.0)
+    server.finish_print()
+    assert c.print_usage() is not None                  # still the finished print's: read as the print ends
+
+
+def test_print_usage_never_reports_another_prints_counters(monkeypatch):
+    """Klipper keeps the last print's filament_used until the next print resets it; a reading taken before the new start reaches
+    Klipper, or a print this client did not start (another client, a Themis restart), is not this attempt's usage."""
+    server, c = u1(monkeypatch)
+    server.start_print("other.gcode", filament_used=900.0)   # started outside this client
+    assert c.print_usage() is None
+    server.finish_print()
+    monkeypatch.setattr(c, "_post", lambda *a, **k: True)    # the start is accepted, Klipper hasn't reported it yet
+    assert c.start_print("b.gcode")
+    assert c.state.filename == "other.gcode" and c.state.filament_used == 900.0
+    assert c.print_usage() is None                           # A's 900 mm are not B's
+    server.start_print("b.gcode", filament_used=12.0)
+    assert c.print_usage().filament_mm == 12.0
+
+
+def test_a_restarted_client_reports_no_usage_for_a_print_already_running(monkeypatch):
+    server, c = u1(monkeypatch)
+    server.start_print("a.gcode", filament_used=300.0)
+    fresh = fm.connect(server, SnapmakerExtendedClient(ip_address=server.ip))
+    assert fresh.state.filament_used == 300.0 and fresh.print_usage() is None
 
 
 def test_the_completion_rereads_the_tool_data(monkeypatch):
@@ -480,3 +519,13 @@ def test_chamber_objects_are_recognised(monkeypatch, name):
     _, c = u1(monkeypatch)
     c._apply_object_list([name, "temperature_sensor mcu"])
     assert name in c._optional_objects and "temperature_sensor mcu" not in c._optional_objects
+
+
+def test_the_camera_key_goes_only_to_moonrakers_own_host_and_port(monkeypatch):
+    _, c = u1(monkeypatch)
+    c._api_key = "k"
+    base = c._http_base
+    assert c._camera_headers(f"{base}/webcam/stream").get("X-Api-Key") == "k"
+    host = base.split("://", 1)[1]
+    for url in (f"http://{host}@evil.example/x", f"http://{host.split(':')[0]}:8080/stream", "http://evil.example/x"):
+        assert c._camera_headers(url) == {}, url

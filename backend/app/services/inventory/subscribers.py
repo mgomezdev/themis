@@ -131,11 +131,11 @@ async def _measured(context: dict, measured: dict, breakdown: list | None, ended
     out: list[tuple[dict, float]] = []
     for slot, length in routed.slots:
         ref = refs.slot_spool_ref(slot)
-        material = None
-        if ref is not None:
-            result = await provider.call("get_spool", str(ref), timeout=10)
-            spool = result.value if result.ok else None
-            material = getattr(spool, "material", None)
+        if ref is None:
+            return None                               # an unbound slot: the normal allocation and its "no spool bound" note apply
+        result = await provider.call("get_spool", str(ref), timeout=10)
+        spool = result.value if result.ok else None
+        material = getattr(spool, "material", None)
         grams = filament_usage.length_to_grams(length, density=getattr(material, "density", None),
                                                diameter=getattr(material, "diameter", None))
         if grams is None:

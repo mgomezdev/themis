@@ -308,6 +308,8 @@ class VirtualMoonraker:
             return self._resp(req, 200, {"result": {"objects": list(self.objects)}})
         if method == "GET" and path == "/printer/info":
             return self._resp(req, 200, {"result": dict(self.printer_info)})
+        if method == "GET" and path == "/server/webcams/list":
+            return self._resp(req, 200, {"result": {"webcams": list(self.webcams)}})
         if method == "GET" and path == "/machine/system_info":
             return self._resp(req, 200, {"result": {"system_info": self.system_info}})
         if method == "GET" and path == "/server/files/directory":
