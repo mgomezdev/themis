@@ -28,6 +28,7 @@ class JobAttemptEndedPayload(BaseModel):
     attempt_id: str
     context: dict[str, Any] = {}                    # the attempt's start context (filament_usage_context) at the moment it ended
     loaded_filaments: list[dict[str, Any]] = []
+    measured_usage: dict[str, float] | None = None  # the printer's own measurement at the end (`print_usage`: filament_mm, duration_s)
 
 
 class JobCompletePayload(BaseModel):
@@ -40,6 +41,7 @@ class JobCompletePayload(BaseModel):
     actual_seconds: int | None = None
     actual_grams: float | None = None
     loaded_filaments: list[dict[str, Any]] = []
+    measured_usage: dict[str, float] | None = None  # the printer's own measurement at the end (`print_usage`: filament_mm, duration_s)
     inventory: InventoryUse | list[InventoryUse] | None = None
     deduction_notes: list[str] = []
 

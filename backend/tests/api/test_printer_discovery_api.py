@@ -11,7 +11,7 @@ def lan():
     n = VirtualNetwork()
     n.add_bambu("192.168.7.20", serial="01P00A111111111", model="C12", name="Bambu-P1S")
     n.add_elegoo("192.168.7.40")
-    n.add_moonraker("192.168.7.30", needs_key=True)
+    n.add_moonraker("192.168.7.30")                      # an open U1 (fingerprinted by its product info)
     with patch("app.api.routes.printers._discovery_network", return_value=n):
         yield n
 
@@ -28,7 +28,7 @@ async def test_discover_lists_what_answers_with_prefill_ready_connection_config(
     assert (bambu["printer_type"], bambu["display_name"], bambu["model"], bambu["serial"]) == ("bambu", "Bambu Lab", "P1S", "01P00A111111111")
     assert bambu["connection_config"] == {"ip_address": "192.168.7.20", "serial_number": "01P00A111111111"}
     assert "access_code" not in bambu["connection_config"]                  # secrets are never discovered
-    assert by_ip["192.168.7.30"]["note"] == "Requires an API key"
+    assert by_ip["192.168.7.30"].get("note") is None
     assert all(f["already_added"] is False for f in body["found"])
 
 
@@ -209,9 +209,17 @@ async def test_discovered_free_text_model_matches_the_registry_when_unambiguous_
     assert by_ip["192.168.7.30"]["model_uuid"] is None              # unmatched: the UI shows the explicit custom path
 
 
-async def test_a_moonraker_host_is_offered_once_per_moonraker_provider_so_the_connection_path_is_the_users_explicit_choice(client, lan):
+async def test_a_u1_is_offered_by_both_moonraker_providers_and_any_other_klipper_box_only_by_the_generic_one(client, lan):
+    """BIZ-437: the U1 plugin claims only a fingerprinted U1; the generic one offers every Moonraker, so a U1 still leaves the
+    connection path to the user."""
+    lan.add_moonraker("192.168.7.31", needs_key=True)                  # needs a key: can't be told apart
+    lan.add_moonraker("192.168.7.32", hostname="voron", product=None)  # an open generic Klipper box
     body = (await client.post("/api/v1/printers/discover", json={"ranges": ["192.168.7.0/24"]})).json()
 
-    moonraker_hits = sorted((f["plugin_id"], f["printer_type"]) for f in body["found"] if f["ip"] == "192.168.7.30")
+    def hits(ip: str) -> list:
+        return sorted((f["plugin_id"], f["printer_type"]) for f in body["found"] if f["ip"] == ip)
 
-    assert moonraker_hits == [("moonraker", "moonraker"), ("snapmaker", "snapmaker_extended")]
+    assert hits("192.168.7.30") == [("moonraker", "moonraker"), ("snapmaker", "snapmaker_extended")]
+    assert hits("192.168.7.32") == [("moonraker", "moonraker")]
+    assert hits("192.168.7.31") == [("moonraker", "moonraker")]
+    assert next(f for f in body["found"] if f["ip"] == "192.168.7.31")["note"] == "Requires an API key"

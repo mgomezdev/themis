@@ -94,6 +94,7 @@ class VirtualMoonraker:
         self.exclude_objects: list[str] | None = None
         self.excluded_objects: list[str] = []
         self.fail_paths: dict[str, int] = {}  # path -> HTTP status to answer with (error injection)
+        self.refuse_gcode: str | None = None    # a G-code script containing this is refused (Klipper's error for a bad move)
         # The `timelapse` root moonraker-timelapse registers: path -> {"data": bytes, "modified": float}. None = no such root.
         self.timelapse: dict[str, dict] | None = None
 
@@ -383,9 +384,16 @@ class VirtualMoonraker:
                 return self._resp(req, 400, {"error": {"code": 400, "message": f"Klippy Request Error: not {needs}"}})
             self.print_state = to
             return self._resp(req, 200, {"result": "ok"})
+        if method == "GET" and path == "/server/files/metadata":
+            f = self.files.get((params or {}).get("filename", ""))
+            if f is None:
+                return self._resp(req, 404, {"error": {"code": 404, "message": "Metadata not available"}})
+            return self._resp(req, 200, {"result": {"filename": params["filename"], **f.get("meta", {})}})
         if method == "POST" and path == "/printer/gcode/script":
             script = (params or {}).get("script", "")
             self.gcode_scripts.append(script)
+            if self.refuse_gcode and self.refuse_gcode in script:     # Klipper aborts a script at the first error
+                return self._resp(req, 400, {"error": {"code": 400, "message": "Move out of range"}})
             if script.startswith("EXCLUDE_OBJECT "):
                 return self._exclude(req, script)
             return self._resp(req, 200, {"result": "ok"})

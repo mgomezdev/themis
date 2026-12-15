@@ -24,6 +24,8 @@ class PrintStats(PayloadModel):
     state: str = "standby"
     filename: str | None = None
     print_duration: Number | None = None
+    total_duration: Number | None = None
+    filament_used: Number | None = None      # mm of filament extruded by the current/last print
     info: PrintInfo | None = None
 
 
@@ -39,10 +41,15 @@ class Heater(PayloadModel):
 
 class Toolhead(PayloadModel):
     extruder: str | None = None
+    homed_axes: str | None = None
 
 
 class Fan(PayloadModel):
     speed: PyFloat | None = None
+
+
+class GcodeMove(PayloadModel):
+    speed_factor: PyFloat | None = None
 
 
 class MoonrakerStatus(PayloadModel):
@@ -52,6 +59,7 @@ class MoonrakerStatus(PayloadModel):
     heater_bed: Heater | None = None
     toolhead: Toolhead | None = None
     fan: Fan | None = None
+    gcode_move: GcodeMove | None = None
     # `extruder`, `extruder1`… are decoded one by one (their count is per printer) with `Heater`.
 
 
@@ -60,5 +68,9 @@ class RpcResult(PayloadModel):
     state: Scalar = None
     state_message: str | None = None
     klippy_state: Scalar = None
+    hostname: str | None = None              # `printer.info`
+    software_version: str | None = None      # `printer.info`: the Klipper version
+    system_info: dict[str, Any] | None = None    # `machine.system_info`
+    objects: list[Any] | None = None         # `printer.objects.list`
     status: dict[str, Any] | None = None
     webcams: list[Any] | None = None

@@ -118,8 +118,38 @@ async def _mark_planned(session: AsyncSession, job_id: JobId, attempt_id: str) -
     await session.commit()
 
 
+async def _measured(context: dict, measured: dict, breakdown: list | None, ended: str) -> filament_usage.Allocation | None:
+    """The printer's measured length (BIZ-436) in grams per slot, each slot by its bound spool's density and diameter. None = not
+    usable, keep the other allocation (a completed print's estimate); a failed/cancelled print that can't be converted deducts nothing."""
+    try:
+        mm = float(measured.get("filament_mm") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    routed = filament_usage.route_length(context, mm, breakdown)
+    if not routed.slots:
+        return None if ended == "complete" else filament_usage.Allocation(source="none", reason=routed.reason)
+    out: list[tuple[dict, float]] = []
+    for slot, length in routed.slots:
+        ref = refs.slot_spool_ref(slot)
+        material = None
+        if ref is not None:
+            result = await provider.call("get_spool", str(ref), timeout=10)
+            spool = result.value if result.ok else None
+            material = getattr(spool, "material", None)
+        grams = filament_usage.length_to_grams(length, density=getattr(material, "density", None),
+                                               diameter=getattr(material, "diameter", None))
+        if grams is None:
+            if ended == "complete":
+                return None                           # the slicer estimate is the better guess for a finished print
+            return filament_usage.Allocation(source="none", reason=(
+                f"The printer measured {mm / 1000:.2f} m of filament, but T{slot.get('slot')}'s spool has no density on record, "
+                "so nothing was deducted — set the material's density and correct the spool weight"))
+        out.append((slot, grams))
+    return filament_usage.Allocation(out, "measured_length")
+
+
 async def _settle(session: AsyncSession, job: Job, printer_id: PrinterId | None, context: dict, *, ended: str, end_loaded: list | None,
-                  actual_grams: float | None) -> dict:
+                  actual_grams: float | None, measured: dict | None = None) -> dict:
     """Allocate and freeze one attempt's usage (once). Returns its entry."""
     saved = (await job_details.get_details_in(session, job.id, ["filament_accounting"], origin="core"))["filament_accounting"]["value"]
     attempts = _attempts(saved)
@@ -138,6 +168,9 @@ async def _settle(session: AsyncSession, job: Job, printer_id: PrinterId | None,
         grams, breakdown = usage["grams"], usage.get("breakdown") if usage.get("breakdown") is not None else breakdown
     alloc = filament_usage.allocate(context, ended=ended, report=report if isinstance(report, dict) else None,
                                     end_loaded=end_loaded, estimate_grams=grams, estimate_breakdown=breakdown)
+    has_report = isinstance(report, dict) and report.get("attempt_id") == context["attempt_id"]
+    if not has_report and isinstance(measured, dict):
+        alloc = await _measured(context, measured, breakdown, ended) or alloc
     merged: dict[str, float] = {}
     unbound: list[str] = []
     for slot, used in alloc.slots:
@@ -197,7 +230,8 @@ async def _settle_and_deduct(envelope: EventEnvelope, *, ended: str, context: di
             if not isinstance(context, dict) or not context.get("attempt_id"):
                 return False
             entry = await _settle(session, job, printer_id, context, ended=ended,
-                                  end_loaded=envelope.payload.get("loaded_filaments"), actual_grams=envelope.payload.get("actual_grams"))
+                                  end_loaded=envelope.payload.get("loaded_filaments"), actual_grams=envelope.payload.get("actual_grams"),
+                                  measured=envelope.payload.get("measured_usage"))
             enabled = deduction.can_deduct() and await config.deduct_enabled(session)
         if enabled:
             if entry.get("provider") != provider.provider_id():

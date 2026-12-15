@@ -646,3 +646,37 @@ async def test_the_real_elegoo_client_reports_a_refused_pause_through_the_api(cl
     printer_manager._clients[printer_id] = fake_sdcp.install(monkeypatch, printer)
     resp = await client.post(f"/api/v1/printers/{printer_id}/pause")         # idle: the printer refuses
     assert (resp.status_code, resp.json()["detail"]) == (502, "The printer refused the pause command (code 1)")
+
+
+# ── Multi-tool console (BIZ-438) ───────────────────────────────────────────────
+
+async def test_a_nozzle_setpoint_for_one_tool_needs_a_multi_tool_printer(client, printer_id):
+    mock = _console_client(nozzle_temp=True)
+    mock.set_nozzle_temp.return_value = True
+    printer_manager._clients[printer_id] = mock
+    assert (await client.post(f"/api/v1/printers/{printer_id}/nozzle-temp", json={"celsius": 210})).status_code == 200
+    mock.set_nozzle_temp.assert_called_once_with(210)                     # no tool: the old call, for every plugin
+
+    assert (await client.post(f"/api/v1/printers/{printer_id}/nozzle-temp", json={"celsius": 210, "tool": 2})).status_code == 409
+    mock.get_capabilities.return_value = PrinterCapabilities(nozzle_temp=True, multi_nozzle=True)
+    assert (await client.post(f"/api/v1/printers/{printer_id}/nozzle-temp", json={"celsius": 215, "tool": 2})).status_code == 200
+    mock.set_nozzle_temp.assert_called_with(215, 2)
+    assert (await client.post(f"/api/v1/printers/{printer_id}/nozzle-temp", json={"celsius": 215, "tool": -1})).status_code == 422
+
+
+async def test_tool_select_needs_the_capability_and_an_idle_printer(client, printer_id):
+    mock = _console_client()
+    mock.select_tool.return_value = True
+    printer_manager._clients[printer_id] = mock
+    assert (await client.post(f"/api/v1/printers/{printer_id}/tool", json={"tool": 1})).status_code == 409
+    mock.select_tool.assert_not_called()
+
+    mock.get_capabilities.return_value = PrinterCapabilities(tool_select=True)
+    resp = await client.post(f"/api/v1/printers/{printer_id}/tool", json={"tool": 1})
+    assert resp.status_code == 200 and resp.json() == {"ok": True}
+    mock.select_tool.assert_called_once_with(1)
+
+    mock.select_tool.return_value = False
+    assert (await client.post(f"/api/v1/printers/{printer_id}/tool", json={"tool": 1})).status_code == 502
+    mock.is_printing, mock.is_idle = True, False
+    assert (await client.post(f"/api/v1/printers/{printer_id}/tool", json={"tool": 0})).status_code == 409

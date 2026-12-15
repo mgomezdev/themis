@@ -87,7 +87,14 @@ def _probe(host: str, port: int) -> bool:
 
 async def failure_hint(client: AbstractPrinterClient) -> tuple[str, bool | None]:
     """Why a connection failed, from a probe of the control port: unreachable (off/asleep/wrong IP) vs reached but the login
-    didn't complete. Returns (hint, reachable)."""
+    didn't complete. A reason the client already knows (`connection_problem`: a rejected key, firmware not ready) comes first.
+    Returns (hint, reachable)."""
+    try:
+        problem = client.connection_problem()
+    except Exception:
+        problem = None
+    if problem:
+        return problem, True
     try:
         endpoint = client.control_endpoint()
     except Exception:

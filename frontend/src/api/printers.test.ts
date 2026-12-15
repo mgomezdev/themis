@@ -11,6 +11,7 @@ import {
   jogAxis,
   homePrinter,
   setNozzleTemp,
+  selectTool,
   setChamberTemp,
   uploadToPrinter,
 } from './printers';
@@ -169,6 +170,15 @@ describe('console commands', () => {
     await fn(4, 55);
     expect(call()[0]).toBe(`/api/v1/printers/4/${path}`);
     expect(JSON.parse(call()[1].body as string)).toEqual({ celsius: 55 });
+  });
+
+  it('setNozzleTemp sends the tool when given; selectTool POSTs the tool', async () => {
+    await setNozzleTemp(4, 215, 2);
+    expect(JSON.parse(call()[1].body as string)).toEqual({ celsius: 215, tool: 2 });
+    await selectTool(4, 3);
+    const [url, init] = stubFetch().mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('/api/v1/printers/4/tool');
+    expect(JSON.parse(init.body as string)).toEqual({ tool: 3 });
   });
 
   it('uploadToPrinter sends multipart with the file and the start flag (and no JSON content type)', async () => {

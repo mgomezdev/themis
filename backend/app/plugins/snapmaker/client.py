@@ -9,10 +9,10 @@ from typing import ClassVar
 import httpx  # noqa: F401  (the transport lives in plugins/_protocols/moonraker; tests patch `<this module>.httpx.*`)
 
 from ...services.filament_tuple import canon_subtype, split_type
-from ...services.abstract_printer_client import PrinterCapabilities, DiscoveredPrinter
+from ...services.abstract_printer_client import DiscoveredPrinter
 from typing import Any
 
-from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState
+from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState, serialize_moonraker
 from .._protocols.moonraker.status import MoonrakerStatus
 from .._protocols.payload import PayloadModel
 from ...services.discovery_net import Network
@@ -82,25 +82,17 @@ class SnapmakerState(MoonrakerState):
 
 
 def serialize_snapmaker(state: SnapmakerState, printer_id: int) -> dict:
-    conn = bool(getattr(state, "connected", False) and getattr(state, "klippy_ready", False))
-    return {
-        "printer_type": "snapmaker_extended",
-        "id": printer_id,
-        "connected": conn,
-        "state": getattr(state, "state", "unknown"),
-        "current_print": getattr(state, "current_print", None),
-        "progress": getattr(state, "progress", 0.0) * 100.0,  # Klipper display_status.progress is 0..1; the API is 0..100
-        "remaining_time": getattr(state, "remaining_time", 0) or 0,
-        "layer_num": getattr(state, "layer_num", 0),
-        "total_layers": getattr(state, "total_layers", 0),
-        "temperatures": getattr(state, "temperatures", {}),
-        "fan_model": 0,
-        "fan_aux": 0,
-        "fan_box": 0,
-        "speed_factor": 1.0,
-        "klippy_state": "ready" if conn else "disconnected",
-        "cover_url": None,
-    }
+    return serialize_moonraker(state, printer_id, "snapmaker_extended")
+
+
+def is_u1(system_info: dict | None, objects: list | None) -> bool:
+    """Discovery fingerprint: the OS's product info names a Snapmaker U1, or Klipper has the U1 firmware's `print_task_config`."""
+    product = (system_info or {}).get("product_info")
+    if isinstance(product, dict):
+        name = " ".join(str(product.get(k) or "") for k in ("machine_type", "device_name")).lower()
+        if "snapmaker" in name and "u1" in name:
+            return True
+    return isinstance(objects, list) and "print_task_config" in objects
 
 
 class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
@@ -136,7 +128,19 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
 
     @classmethod
     async def discover_host(cls, net: Network, ip: str) -> DiscoveredPrinter | None:
-        return await cls._discover_moonraker(net, ip, "Moonraker / Klipper")
+        """Only a box that is a U1 (BIZ-437); any other Klipper printer is the generic Moonraker plugin's. A Moonraker that needs
+        a key can't be fingerprinted, so the generic plugin offers it."""
+        found = await cls._discover_moonraker(net, ip, "Snapmaker U1")
+        if found is None or found.note:
+            return None
+        base = f"http://{ip}:{DEFAULT_PORT}"
+        _s, sysinfo = await net.http_get_json(f"{base}/machine/system_info", 1.0)
+        info = ((sysinfo or {}).get("result") or {}).get("system_info")
+        if is_u1(info if isinstance(info, dict) else None, None):
+            return found
+        _s, listing = await net.http_get_json(f"{base}/printer/objects/list", 1.0)
+        objects = ((listing or {}).get("result") or {}).get("objects")
+        return found if is_u1(None, objects if isinstance(objects, list) else None) else None
 
     def serialize_state(self, printer_id: int) -> dict:
         return serialize_snapmaker(self.state, printer_id)
@@ -148,20 +152,14 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
         trays = _trays_from_task_config(cfg)
         return [{'id': str(i), 'filament': None if tray.get('empty') else tray, 'reported': True} for i, tray in enumerate(trays)]
 
-    def get_capabilities(self) -> PrinterCapabilities:
-        return PrinterCapabilities(
-            pause_resume=True, gcode=True, camera=True, temp_control=True,
-            axis_jog=True, home_axes=True, nozzle_temp=True, direct_upload=True,
-            file_browser=True, file_delete=True, file_download=True,
-            recordings=True, recording_delete=True,      # Moonraker `timelapse` root, from the shared base
-            skip_objects=self._exclude_supported(),       # Klipper `exclude_object`, from the shared base (BIZ-396)
-        )
+    def _fan_controllable(self) -> bool:
+        return False        # the U1's fan objects are unverified until the hardware capture (BIZ-434)
 
     @property
     def camera_mjpeg_url(self) -> str | None:
-        # Verified on a U1: /webcam/stream is a 404; the MJPEG endpoint is /webcam/stream.mjpg (Moonraker's webcam
-        # entry only advertises webrtc + /webcam/snapshot.jpg).
-        return f"http://{self._ip}/webcam/stream.mjpg"
+        # An MJPEG stream Moonraker advertises wins. Otherwise the U1's own: verified on a U1, /webcam/stream is a 404 and the MJPEG
+        # endpoint is /webcam/stream.mjpg (its webcam entry only advertises webrtc + /webcam/snapshot.jpg).
+        return self._webcam_url or f"http://{self._ip}/webcam/stream.mjpg"
 
     def set_fan_speeds(self, model_pct: int, aux_pct: int, box_pct: int) -> bool:
         return False        # unverified on the U1 firmware
