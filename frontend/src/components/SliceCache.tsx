@@ -26,9 +26,10 @@ export function SliceCacheMarkers({ job }: { job: MarkerJob }) {
   const chips: { key: string; label: string; tone: string; title?: string }[] = [];
   if (job.sliced_version_id != null) chips.push({ key: 'cached', label: 'Used cached gcode', tone: 'var(--accent-hi)' });
   if (save?.outcome === 'saved' || save?.outcome === 'duplicate') {
-    chips.push({ key: 'saved', label: 'Gcode saved to library', tone: 'var(--ok)' });
+    chips.push({ key: 'saved', label: 'Gcode saved to job history', tone: 'var(--ok)' });
   } else if (save?.outcome === 'failed') {
-    chips.push({ key: 'save-failed', label: 'Gcode save failed', tone: 'var(--err)', title: save.error ?? undefined });
+    // BIZ-441: the print went ahead; this is the warning that its gcode was not kept
+    chips.push({ key: 'save-failed', label: 'Warning: gcode not saved', tone: 'var(--warn)', title: save.error ?? undefined });
   } else if (job.save_slice && job.sliced_version_id == null && !TERMINAL.has(job.status)) {
     // only while a fresh slice can still come: a job printing cached gcode, or one that ended unsliced, never saves
     chips.push({ key: 'saving', label: 'Saving gcode', tone: 'var(--text-1)' });
@@ -49,8 +50,9 @@ export function SliceCacheMarkers({ job }: { job: MarkerJob }) {
   );
 }
 
-/** "Save sliced gcode to library" for an unfinished job; saves right away if it's already sliced. Hidden for jobs that
- * print a pre-sliced file or a cached version (nothing new to save) and for finished ones (their slice is gone). */
+/** Every slice is saved to the job history store (BIZ-441). For an unfinished job this shows where its save stands, and
+ * offers a retry (with an optional name) when a save failed or a job sliced before saves were automatic has none. Hidden
+ * for jobs that print a pre-sliced file or a cached version (nothing new to save) and for finished ones (their slice is gone). */
 export function SaveSliceControl({ job, presliced, onChange }: {
   job: Pick<ApiJob, 'id' | 'status' | 'save_slice' | 'save_slice_name' | 'sliced_version_id' | 'slice_cache_info'>;
   presliced: boolean;
@@ -63,37 +65,33 @@ export function SaveSliceControl({ job, presliced, onChange }: {
   const sliced = SLICED.has(job.status);
   const save = job.slice_cache_info?.save;
   const saved = save?.outcome === 'saved' || save?.outcome === 'duplicate';
+  const canSaveNow = sliced && !saved;
 
-  async function apply(on: boolean) {
+  async function saveNow() {
     setBusy(true);
     setError(null);
-    try { onChange(await setJobSaveSlice(job.id, on, on ? name.trim() || null : null)); }
+    try { onChange(await setJobSaveSlice(job.id, true, name.trim() || null)); }
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(false); }
   }
 
   return (
     <div className="col gap-2" data-testid="save-slice-control">
-      <label className="row gap-2 small" style={{ alignItems: 'center', cursor: 'pointer' }}>
-        <input type="checkbox" checked={job.save_slice} disabled={busy}
-               onChange={e => void apply(e.target.checked)} />
-        {sliced && !job.save_slice ? 'Save sliced gcode now' : 'Save sliced gcode to library'}
-      </label>
-      {!job.save_slice && (
-        <input className="input" placeholder="Name (optional)" aria-label="Saved gcode name" value={name}
-               onChange={e => setName(e.target.value)} style={{ maxWidth: 320 }} />
-      )}
-      {job.save_slice && !saved && save?.outcome !== 'failed' && (
-        <span className="tiny muted">{sliced ? 'Saving…' : 'Will be saved next to the model once it is sliced.'}</span>
-      )}
-      {saved && (
-        <span className="tiny">Saved next to the model — <Link to="/files">open the library</Link></span>
+      {saved && <span className="tiny">Sliced gcode saved to the job history.</span>}
+      {!saved && !save && !sliced && (
+        <span className="tiny muted">The sliced gcode is saved to the job history once it is sliced.</span>
       )}
       {save?.outcome === 'failed' && (
-        <span className="tiny text-err">
-          Save failed: {save.error}{' '}
-          <button className="btn ghost sm" disabled={busy} onClick={() => void apply(true)}>Retry</button>
-        </span>
+        <span className="tiny text-warn" role="alert">Warning: the gcode was not saved ({save.error}). The print still goes ahead.</span>
+      )}
+      {canSaveNow && (
+        <div className="row gap-2" style={{ alignItems: 'center' }}>
+          <input className="input" placeholder="Name (optional)" aria-label="Saved gcode name" value={name}
+                 onChange={e => setName(e.target.value)} style={{ maxWidth: 320 }} />
+          <button className="btn ghost sm" disabled={busy} onClick={() => void saveNow()}>
+            {save?.outcome === 'failed' ? 'Retry save' : 'Save gcode now'}
+          </button>
+        </div>
       )}
       {error && <span className="tiny text-err">{error}</span>}
     </div>

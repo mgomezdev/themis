@@ -28,9 +28,10 @@ from ...auth import require_scope
 from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ProjectOut, ReprintPreviewOut, ReviewOut
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, SlicedVersion, UploadedFile
-from ...services import idempotency, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
+from ...services import idempotency, job_history, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
 from ...services.three_mf_parser import plate_numbers
 from ...services.artifact_store import ArtifactError, ArtifactStore
+from ...services.library_store import is_history_key
 from ...services.library_scanner import (
     ACTIVE_JOB_STATUSES, fresh_content_hash,
 )
@@ -203,16 +204,26 @@ def _construct_http_error(err: ProviderError) -> HTTPException:
 
 
 async def _reusable_pack(session: AsyncSession, recipe_hash: str) -> UploadedFile | None:
-    """The newest earlier pack made from the same recipe whose file is still on disk, or None."""
+    """The newest earlier pack made from the same recipe whose file is still there with the bytes it was saved with, or None.
+    Packs live in the job history store (BIZ-441); one that no longer matches its hash is skipped (never reused)."""
     rows = (await session.execute(
-        select(UploadedFile).where(UploadedFile.pack_recipe_hash == recipe_hash, UploadedFile.missing.is_(False))
+        select(UploadedFile).where(UploadedFile.pack_recipe_hash == recipe_hash, UploadedFile.missing.is_(False),
+                                   UploadedFile.damaged.is_(False))
         .order_by(UploadedFile.id.desc())
     )).scalars().all()
     for f in rows:
         if not f.content_hash:
             continue
+        store = _projects.get_library_store()
+        if is_history_key(f.relative_path):
+            if not await asyncio.to_thread(store.exists, f.relative_path):
+                continue
+            if await job_history.check(session, f, store):   # full re-hash: a history file is checked on every reuse
+                return f
+            await session.commit()                          # the damaged flag
+            continue
         fresh = await asyncio.to_thread(
-            fresh_content_hash, _projects.get_library_store(), f.relative_path, f.content_hash, f.size_bytes, f.mtime)
+            fresh_content_hash, store, f.relative_path, f.content_hash, f.size_bytes, f.mtime)
         if fresh is not None and fresh[0] == f.content_hash:   # present and not edited since it was packed
             return f
     return None
@@ -874,7 +885,7 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
         await session.commit()
 
     jobs_out, files_out = await _queue_packs(session, proj, packs, constructor, on_pack_jobs=on_pack_jobs,
-                                             allow_cached=body.allow_cached, save_slice=body.save_slice)
+                                             allow_cached=body.allow_cached, save_slice=True)
     packed_groups = [g for g in groups_out if not g.get("pool")]
 
     proj.updated_at = _now_iso()

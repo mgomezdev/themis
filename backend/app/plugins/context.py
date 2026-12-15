@@ -19,6 +19,10 @@ class PluginContext:
     job_reporter: Any = None          # `await report(job_id, "started"|"complete"|"failed"|"blocked", details=None, *, reason=None, printer_id=None)`: core applies and publishes; a plugin with several printers must pass `printer_id`
     job_details: Any = None           # read-only `await get(job_id, fields, origin=None)`
     job_details_writer: Any = None    # `await set(job_id, {field: value})`: this plugin's fields on a job
+    # Per-job outputs (timelapses, photos: BIZ-441): `await put(job_id, filename, data: bytes)` -> Stored(key, sha256, size),
+    # written once to Themis's job history store; `read_blocking(key, sha256)` reads one back, hash-checked. A plugin never
+    # writes per-job files to its own `data_dir` or the library.
+    job_history: Any = None
 
 
 def wants_context(factory: Callable[..., Any]) -> bool:

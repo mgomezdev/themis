@@ -1,6 +1,6 @@
 """Staged pack files (GH #269).
 
-Project generation writes each new pack's 3MF under `Job Pack 3MFs/_tmp_<id>/` and commits its `UploadedFile` row before
+Project generation writes each new pack's 3MF under `<PACK_FOLDER>/_tmp_<id>/` (job history store) and commits its `UploadedFile` row before
 the pack's jobs, then moves it to its job-ID folder. A pack whose jobs never commit (a refused takeover, a lost requeue
 claim, a failure or crash between the two commits) would leave that file and row behind as a stray library entry. A staged
 file that jobs reference (its post-commit move failed, GH #261) is live and is kept.
@@ -16,11 +16,13 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from ..models import Job, Project, ProjectItem, SlicedVersion, UploadedFile
 from .artifact_store import ArtifactStore
+from .library_store import HISTORY_PREFIX
 from ..ids import FileId
 
 logger = logging.getLogger(__name__)
 
-PACK_FOLDER = "Job Pack 3MFs"
+# Pack 3MFs are job history files (BIZ-441): the prefix routes them to the job history store, never the library.
+PACK_FOLDER = f"{HISTORY_PREFIX}packs"
 STAGING_PREFIX = f"{PACK_FOLDER}/_tmp_"
 
 

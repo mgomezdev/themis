@@ -1,10 +1,10 @@
-"""Save a production slice into the library as a cached version (BIZ-192).
+"""Save every production slice into the job history store as a cached version (BIZ-192, BIZ-441).
 
 The slicer's output lives in the job's private `<data>/gcode/<job_id>/` dir and is deleted when the job finishes, so a
-version is a **copy** of it, written next to the source model as an ordinary library file (`uploaded_files` row) plus a
-`sliced_versions` row recording what it was sliced from and with. Saving is best-effort: any failure is logged
-(`slice_cache event=save_failed`) and recorded on the job, never raised — a job must never fail or block because its
-gcode couldn't be kept.
+version is a **copy** of it, written once to the job history store (`slices/<source_file_id>/`, never the library) with an
+`uploaded_files` row (`job-history:/` key, hash recorded) plus a `sliced_versions` row recording what it was sliced from and
+with. Saving is best-effort: any failure is logged (`slice_cache event=save_failed`) and recorded on the job as a warning,
+never raised — a job must never fail or block because its gcode couldn't be kept.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import config
 from .artifact_store import ArtifactStore
-from .library_store import folder_key, key_name, get_filecache_store, get_library_store, put_file_unique
+from .library_store import key_name, get_filecache_store, get_library_store, history_key, put_file_unique
 from ..models import Job, JobPrinterConfig, Printer, SlicedVersion, UploadedFile
 from . import gcode_eligibility, slice_cache
 from .providers.slicing import get_format_provider, slicing_provider_for
@@ -73,7 +73,7 @@ async def _find_duplicate(
         select(SlicedVersion)
         .join(UploadedFile, UploadedFile.id == SlicedVersion.file_id)
         .where(SlicedVersion.source_file_id == source_id, SlicedVersion.cache_key == key,
-               UploadedFile.missing.is_(False))
+               UploadedFile.missing.is_(False), UploadedFile.damaged.is_(False))
         .order_by(SlicedVersion.id.desc())
     )).scalars().all()
     return next((v for v in rows
@@ -99,11 +99,10 @@ _save_lock = asyncio.Lock()
 async def save_slice_version(
     session: AsyncSession, *, job_id: int, printer_id: int, artifact_path: str,
     inputs: slice_cache.CacheKeyInputs | None, uncacheable_reason: str = "the source file has no content hash",
-    require_flag: bool = False,
 ) -> SlicedVersion | None:
-    """Copy `artifact_path` next to the job's source model and register it as a cached version. Returns the new (or
-    already existing, same-key) version, or None on failure. Never raises. `inputs` None = uncacheable source.
-    `require_flag`: skip quietly if the job's save flag was turned off meanwhile (the engine's background save)."""
+    """Copy `artifact_path` into the job history store and register it as a cached version of the job's source file.
+    Returns the new (or already existing, same-key) version, or None on failure. Never raises. `inputs` None = uncacheable
+    source."""
     if inputs is None:
         slice_cache.log_event("save_failed", job_id=job_id, printer_id=printer_id, cache_key=None,
                               error=uncacheable_reason)
@@ -112,13 +111,13 @@ async def save_slice_version(
     key = slice_cache.cache_key(inputs)
     fields = {"job_id": job_id, "printer_id": printer_id, "cache_key": key, **slice_cache.key_fields(inputs)}
     async with _save_lock:
-        return await _save_locked(session, job_id, printer_id, artifact_path, inputs, key, fields, require_flag)
+        return await _save_locked(session, job_id, printer_id, artifact_path, inputs, key, fields)
 
 
-async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, artifact_path: str, inputs: slice_cache.CacheKeyInputs, key: str, fields: dict[str, Any], require_flag: bool) -> SlicedVersion | None:
+async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, artifact_path: str, inputs: slice_cache.CacheKeyInputs, key: str, fields: dict[str, Any]) -> SlicedVersion | None:
     library = get_library_store()
     filecache = get_filecache_store()
-    dest_key: str | None = None   # the library artifact this save created (removed again on failure)
+    dest_key: str | None = None   # the job history artifact this save created (removed again on failure)
     file_id: int | None = None    # its row id once flushed: names its filecache thumbnails
     done = False
     try:
@@ -126,10 +125,6 @@ async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, arti
         source = await session.get(UploadedFile, job.uploaded_file_id) if job else None
         if job is None or source is None:
             raise LookupError("the job or its source file no longer exists")
-        if require_flag and not job.save_slice:
-            done = True   # turned off after slicing: the pending save is cancelled, nothing to record
-            return None
-
         cfg = (await session.execute(select(JobPrinterConfig).where(
             JobPrinterConfig.job_id == job_id, JobPrinterConfig.printer_id == printer_id))).scalar_one_or_none()
         # SlicedVersion keeps the pre-tuple display fields ("any" = unspecified); the tuple's base type and colour fill them
@@ -140,15 +135,15 @@ async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, arti
 
         # Copy FIRST: the job's artifact is short-lived (a failed upload or a cancel deletes it), and everything below
         # (sidecar fingerprint, hashing, parsing) can take seconds.
-        # The artifact is the slicer's local output (scratch, intentionally local); it is published into the source model's
-        # folder through the store, under the first free name (exclusive create: concurrent saves can't clobber each other).
+        # The artifact is the slicer's local output (scratch, intentionally local); it is published into the job history
+        # store (never the library), under the first free name (exclusive create: concurrent saves can't clobber each other).
         publish = asyncio.ensure_future(asyncio.to_thread(
-            put_file_unique, library, artifact_path, folder_key(source.relative_path), f"{display}{suffix}"))
+            put_file_unique, library, artifact_path, history_key(f"slices/{source.id}"), f"{display}{suffix}"))
         try:
             published = await asyncio.shield(publish)
         except asyncio.CancelledError:
             # Cancelled (shutdown) mid-copy: the worker thread still finishes and publishes. Wait for it so the key is known
-            # and the `finally` below removes it, instead of leaving an unregistered file in the library.
+            # and the `finally` below removes it, instead of leaving an unregistered file behind.
             try:
                 dest_key = (await publish).key
             except Exception:

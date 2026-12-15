@@ -135,7 +135,10 @@ async def test_a_job_that_does_not_allow_the_cache_slices(session_factory, tmp_p
 
     qe._slicer.slice.assert_called_once()
     job = await _job(session_factory, job_id)
-    assert (job.sliced_version_id, job.slice_cache_info) == (None, None)
+    assert job.sliced_version_id is None                     # it sliced fresh rather than printing the version...
+    # ... and BIZ-441: that identical fresh slice is not saved again; the job links to the copy already saved
+    assert job.slice_cache_info["save"]["outcome"] == "duplicate"
+    assert job.slice_cache_info["save"]["sliced_version_id"] is not None
 
 
 @pytest.mark.asyncio

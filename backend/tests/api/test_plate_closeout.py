@@ -205,14 +205,30 @@ async def test_a_job_outside_project_processing_takes_marks_without_parts(
         job = await s.get(Job, job_id)
         assert job.plate_closeout["objects"] == {LABELS[0]: {"state": "failed", "project_item_id": None, "skipped": False}}
         assert job.plate_closeout["snapshot"] is True and job.outcome is None
+        first_key = job.plate_closeout["snapshot_key"]
         assert (await s.execute(select(func.count()).select_from(JobItemFailure))).scalar() == 0
     assert (await client.get(f"/api/v1/printers/{a}/plate-results")).json()["job_id"] is None
+    snapshots = tmp_path / "job-history" / "jobs" / str(job_id) / "closeout"     # BIZ-441: in the job history store
+    first_svg = (snapshots / first_key.rpartition("/")[2]).read_bytes()
+    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")).content == first_svg
 
-    # A correction from History with no red removes the snapshot the first closeout saved.
+    # A second failure adds a snapshot; the first is never overwritten.
+    r = await client.post(f"/api/v1/jobs/{job_id}/results", json={"objects": [_mark(1, "failed")]})
+    assert r.status_code == 200, r.text
+    async with session_factory() as s:
+        second_key = (await s.get(Job, job_id)).plate_closeout["snapshot_key"]
+    assert second_key != first_key and sorted(p.name for p in snapshots.iterdir()) == ["1.svg", "2.svg"]
+    assert (snapshots / "1.svg").read_bytes() == first_svg
+
+    # A snapshot changed outside Themis is refused, not served.
+    (snapshots / "2.svg").write_bytes(b"<svg>tampered</svg>")
+    assert (await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")).status_code == 409
+
+    # A correction from History with no red: the latest closeout has no snapshot, and the earlier ones stay.
     r = await client.post(f"/api/v1/jobs/{job_id}/results", json={"objects": [_mark(2, "not_printed")]})
     assert r.status_code == 200, r.text
     assert (await client.get(f"/api/v1/jobs/{job_id}/closeout/snapshot")).status_code == 404
-    assert not (tmp_path / "data" / "closeout" / "jobs" / str(job_id) / "closeout.svg").exists()
+    assert sorted(p.name for p in snapshots.iterdir()) == ["1.svg", "2.svg"]
 
 
 async def test_a_job_outside_project_processing_closes_out_with_nothing_marked(

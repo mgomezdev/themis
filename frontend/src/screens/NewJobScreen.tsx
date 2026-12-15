@@ -66,7 +66,6 @@ export function NewJobScreen() {
   const [saveFolder, setSaveFolder] = useState('/Job Uploads');
 
   // Slicing cache (BIZ-194): keep the slice in the library, or print a cached version instead of slicing.
-  const [saveSlice, setSaveSlice] = useState(false);
   const [saveSliceName, setSaveSliceName] = useState('');
   const [cachedFrom, setCachedFrom] = useState<{ modelId: FileId; model: FileInfo; version: SlicedVersion } | null>(null);
   const [versionPrompt, setVersionPrompt] = useState<{ fileId: FileId; plate: number; versions: SlicedVersion[] } | null>(null);
@@ -248,7 +247,7 @@ export function NewJobScreen() {
   function clearFile() {
     setFile(null); setUploadedFileId(null); setPlates([]);
     setPlateConfigs({}); setActivePlateId(null); setError(null); setModelFilaments([]); setEmbeddedSettings([]); setSettingTranslations([]);
-    setCachedFrom(null); setVersionPrompt(null); setSaveSlice(false); setSaveSliceName('');
+    setCachedFrom(null); setVersionPrompt(null); setSaveSliceName('');
   }
 
   // ---- plate config mutators ----
@@ -346,8 +345,7 @@ export function NewJobScreen() {
           ...buildEligibility(cfg.selectedPrinters, cfg.perPrinter),
           ...(confirmUnknownEligibility ? { confirm_unknown_eligibility: true } : {}),
           overrides: Object.keys(cfg.confirmedOverrides).length > 0 ? cfg.confirmedOverrides : null,
-          ...(saveSlice && !isPreslicedKind(file?.type)
-            ? { save_slice: true, save_slice_name: saveSliceName.trim() || null } : {}),
+          ...(!isPreslicedKind(file?.type) && saveSliceName.trim() ? { save_slice_name: saveSliceName.trim() } : {}),
         });
         created.push(id);
       }
@@ -516,18 +514,11 @@ export function NewJobScreen() {
 
           {file && !isPreslicedKind(file.type) && (
             <div className="card col gap-2" style={{ padding: '12px 14px' }}>
-              <label className="row gap-2 small" style={{ alignItems: 'center', cursor: 'pointer' }}>
-                <input type="checkbox" checked={saveSlice} onChange={e => setSaveSlice(e.target.checked)} />
-                Save sliced gcode to library
-              </label>
-              {saveSlice && (
-                <>
-                  <input className="input" aria-label="Saved gcode name" value={saveSliceName}
-                         onChange={e => setSaveSliceName(e.target.value)}
-                         placeholder={`${file.name.replace(/\.(3mf|stl)$/i, '')} - <filament> - <process> - <printer model>`} />
-                  <span className="tiny muted">Saved next to {file.name}{file.folder ? ` in ${file.folder}` : ''} — reuse it next time instead of slicing again.</span>
-                </>
-              )}
+              <label className="small" htmlFor="saved-gcode-name">Saved gcode name (optional)</label>
+              <input id="saved-gcode-name" className="input" aria-label="Saved gcode name" value={saveSliceName}
+                     onChange={e => setSaveSliceName(e.target.value)}
+                     placeholder={`${file.name.replace(/\.(3mf|stl)$/i, '')} - <filament> - <process> - <printer model>`} />
+              <span className="tiny muted">Every slice is saved to the job history, so the next identical job can reuse it instead of slicing again.</span>
             </div>
           )}
 

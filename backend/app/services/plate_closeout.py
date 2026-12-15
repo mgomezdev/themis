@@ -12,7 +12,7 @@ stored geometry in the closeout colours, written to the closeout artifact store 
 from __future__ import annotations
 
 import asyncio
-import io
+import hashlib
 import json
 import logging
 from dataclasses import dataclass, field
@@ -22,10 +22,10 @@ from typing import Any, Literal
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import config
 from ..models import Job
-from . import plate_map
+from . import job_history, plate_map
 from .artifact_store import ArtifactNotFound, LocalDiskArtifactStore
+from .library_store import get_history_store
 from ..ids import ProjectItemId
 
 logger = logging.getLogger(__name__)
@@ -117,12 +117,21 @@ def build(job: Job, marks: list[Mark], whole_plate_failed: bool) -> Closeout:
 # ── snapshot ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def store() -> LocalDiskArtifactStore:
-    """Closeout snapshots live under <data>/closeout (blocking API: call from a worker thread)."""
-    return LocalDiskArtifactStore(config.get_app_data_dir() / "closeout")
+    """Closeout snapshots live in the job history store (BIZ-441; blocking API: call from a worker thread)."""
+    return get_history_store()
 
 
-def snapshot_key(job_id: int) -> str:
-    return f"jobs/{job_id}/closeout.svg"
+def snapshot_folder(job_id: int) -> str:
+    return f"jobs/{job_id}/closeout"
+
+
+def put_snapshot(job_id: int, data: bytes) -> "job_history.Stored":
+    """Append a snapshot for `job_id` (`<n>.svg`, the next free number): an earlier closeout's snapshot is never replaced."""
+    folder = snapshot_folder(job_id)
+    n = len(list(store().list(folder))) + 1
+    info = job_history.put_unique(store(), folder, f"{n}.svg", data)
+    assert info.sha256 is not None
+    return job_history.Stored(info.key, info.sha256, info.size)
 
 
 def plate_input(plate_objects: dict | None, record: dict | None) -> dict | None:
@@ -138,27 +147,38 @@ def plate_input(plate_objects: dict | None, record: dict | None) -> dict | None:
     }
 
 
-def write_snapshot(job_id: int, plate_objects: dict | None, record: dict, had_snapshot: bool) -> bool:
-    """Save (or replace) the job's failure snapshot when the closeout has a red object and the plate has geometry; delete
-    the one an earlier closeout saved otherwise. Returns whether a snapshot now exists. Blocking: call from a worker thread."""
+def write_snapshot(job_id: int, plate_objects: dict | None, record: dict) -> dict:
+    """When the closeout has a red object and the plate has geometry, add a failure snapshot to the job history (earlier
+    ones stay) and return its `snapshot_key` / `snapshot_sha256` with `snapshot: True`; otherwise `{"snapshot": False}`
+    (the latest closeout has no failure to show). Blocking: call from a worker thread."""
     plate = plate_input(plate_objects, record)
     red = bool(record.get("whole_plate_failed")) or any(o["state"] == FAILED for o in record.get("objects", {}).values())
     if plate is None or not red:
-        if had_snapshot:
-            store().delete(snapshot_key(job_id), missing_ok=True)
-        return False
+        return {"snapshot": False}
     svg = plate_map.render_snapshot_svg(plate, id_prefix=f"job{job_id}")
-    store().put(snapshot_key(job_id), io.BytesIO(svg.encode("utf-8")), overwrite=True)
-    return True
+    stored = put_snapshot(job_id, svg.encode("utf-8"))
+    return {"snapshot": True, "snapshot_key": stored.key, "snapshot_sha256": stored.sha256}
 
 
-def read_snapshot(job_id: int) -> bytes | None:
-    """Blocking: call from a worker thread."""
+class SnapshotDamaged(Exception):
+    """The stored snapshot's bytes no longer match the hash recorded when it was saved."""
+
+
+def read_snapshot(job_id: int, closeout: dict | None) -> bytes | None:
+    """The latest closeout's snapshot, checked against its saved hash (`SnapshotDamaged` on a mismatch), or None.
+    Blocking: call from a worker thread."""
+    closeout = closeout or {}
+    key = closeout.get("snapshot_key")
+    if not closeout.get("snapshot") or not key or not str(key).startswith(f"{snapshot_folder(job_id)}/"):
+        return None
     try:
-        with store().open(snapshot_key(job_id)) as fh:
-            return fh.read()
+        with store().open(key) as fh:
+            data = fh.read()
     except ArtifactNotFound:
         return None
+    if hashlib.sha256(data).hexdigest() != closeout.get("snapshot_sha256"):
+        raise SnapshotDamaged(key)
+    return data
 
 
 async def record(session: AsyncSession, job: Job, printer_id: int | None, marks: list[Mark],
@@ -171,9 +191,8 @@ async def record(session: AsyncSession, job: Job, printer_id: int | None, marks:
     recorded = None
     if job.project_item_quantities is not None:
         recorded = await print_results.record_and_restore(session, job, printer_id, out.failures, not_printed=out.not_printed)
-    had = bool((job.plate_closeout or {}).get("snapshot"))
     try:
-        out.record["snapshot"] = await asyncio.to_thread(write_snapshot, job.id, job.plate_objects, out.record, had)
+        out.record.update(await asyncio.to_thread(write_snapshot, job.id, job.plate_objects, out.record))
     except Exception:      # noqa: BLE001 - a picture that can't be drawn or saved must never block the results
         logger.exception("Saving the closeout snapshot of job %s failed", job.id)
         out.record["snapshot"] = False

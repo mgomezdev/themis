@@ -167,7 +167,7 @@ async def test_generate_with_a_different_key_or_body_is_a_new_operation_and_a_ch
     await _generate(client, tmp_path, project_id, {"Idempotency-Key": "g-a"})
 
     other_key = await _generate(client, tmp_path, project_id, {"Idempotency-Key": "g-b"})
-    changed = await _generate(client, tmp_path, project_id, {"Idempotency-Key": "g-a"}, {"eligible_printer_ids": [], "save_slice": True})
+    changed = await _generate(client, tmp_path, project_id, {"Idempotency-Key": "g-a"}, {"eligible_printer_ids": [], "allow_cached": False})
 
     assert other_key.status_code == 200 and "idempotent-replay" not in other_key.headers
     assert changed.status_code == 422

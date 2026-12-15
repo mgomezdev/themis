@@ -103,6 +103,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await migrate_legacy_uploads(
             _s, _config._resolve_data_dir(), _config.get_library_dir(), _config.get_filecache_dir())
         from .services.library_store import get_filecache_store, get_library_store
+        try:   # BIZ-441: earlier versions' pack 3MFs, saved slices and closeout snapshots -> the job history store, before the scan
+            from .services import job_history as _job_history
+            await _job_history.migrate_legacy(SessionLocal)
+        except Exception:
+            logging.getLogger("app").exception("Moving per-job files into the job history store failed; continuing")
         await LibraryScanner(_s, _config.get_library_dir(), _config.get_filecache_dir(),
                              library_store=get_library_store(), filecache_store=get_filecache_store()).scan()
 

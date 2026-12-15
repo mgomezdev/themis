@@ -31,16 +31,28 @@ from ...ids import JobId, PrinterId
 
 
 class EstimatesMixin(EngineContract):
+    async def save_slice(
+        self, job_id: JobId, printer_id: PrinterId, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
+    ) -> None:
+        """Save a fresh production slice to the job history store (BIZ-441) before it is sent, so the print record captured
+        at send time links it. Never raises: a failed save is logged and recorded on the job as a warning, and the print
+        goes on."""
+        try:
+            async with self._factory() as session:
+                await slice_saver.save_slice_version(
+                    session, job_id=job_id, printer_id=printer_id, artifact_path=artifact_path, inputs=inputs)
+        except Exception:      # noqa: BLE001 - save_slice_version never raises; a session error must not cost the print either
+            _qe.logger.exception("saving the slice of job %s failed", job_id)
+
     def spawn_save_slice(
         self, job_id: JobId, printer_id: PrinterId, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
     ) -> None:
-        """Save a finished production slice to the library as a cached version (BIZ-192), in the background: the job
+        """Save a finished production slice to the job history store as a cached version (BIZ-192, BIZ-441), in the background: the job
         carries on to upload/print meanwhile, and a failed save is logged and recorded, never raised into the job."""
         async def _run() -> None:
             async with self._factory() as session:
                 await slice_saver.save_slice_version(
-                    session, job_id=job_id, printer_id=printer_id, artifact_path=artifact_path, inputs=inputs,
-                    require_flag=True)
+                    session, job_id=job_id, printer_id=printer_id, artifact_path=artifact_path, inputs=inputs)
         task = asyncio.create_task(_run(), name=f"save-slice-{job_id}")
         self._estimate_tasks.add(task)
         task.add_done_callback(self._estimate_tasks.discard)

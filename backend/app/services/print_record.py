@@ -99,7 +99,10 @@ async def capture(session: AsyncSession, job: Job, printer: Printer | None, *, s
             gcode = (await session.execute(select(GcodeFile).where(GcodeFile.job_id == job.id, GcodeFile.printer_id == printer.id)
                                            .order_by(GcodeFile.id.desc()).limit(1))).scalar_one_or_none()
         source = await session.get(UploadedFile, job.uploaded_file_id) if job.uploaded_file_id is not None else None
-        version = await session.get(SlicedVersion, job.sliced_version_id) if job.sliced_version_id is not None else None
+        # The version printed from the cache, else the one this slice was saved as (or linked to, as a duplicate) (BIZ-441).
+        saved_id = ((job.slice_cache_info or {}).get("save") or {}).get("sliced_version_id")
+        version_id = job.sliced_version_id if job.sliced_version_id is not None else saved_id
+        version = await session.get(SlicedVersion, version_id) if isinstance(version_id, int) else None
         presliced = is_presliced_file(source)
         loaded = list((printer.loaded_filaments if printer else None) or [])
         return {

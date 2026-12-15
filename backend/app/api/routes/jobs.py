@@ -313,8 +313,7 @@ class JobCreate(BaseModel):
     model_targets: list[ModelTargetInput] = []
     overrides: dict | None = None
     not_before: str | None = None
-    # Slicing cache (BIZ-192): keep this job's production slice in the library, next to the model, as a cached version.
-    save_slice: bool = False
+    # Every production slice is saved to the job history store (BIZ-441); this optional name labels the saved version.
     save_slice_name: str | None = Field(default=None, max_length=200)
     # A pre-sliced file with no recorded machine eligibility (legacy) is refused until the user confirms it fits (BIZ-263).
     confirm_unknown_eligibility: bool = False
@@ -467,9 +466,6 @@ async def create_job(
         raise HTTPException(422, "A project job takes the project's customer; leave customer_id out")
     if body.customer_id is not None and await session.get(Customer, body.customer_id) is None:
         raise HTTPException(404, f"Customer {body.customer_id} not found")
-    if body.save_slice and is_presliced_file(uploaded_file):
-        raise HTTPException(422, "This file is already sliced; there is no new slice to save")
-
     now = datetime.now(timezone.utc).isoformat()
     pos = await _next_queue_position(session)
 
@@ -486,8 +482,8 @@ async def create_job(
         queue_position=pos,
         status=JobStatus.QUEUED,
         not_before=body.not_before,
-        save_slice=body.save_slice,
-        save_slice_name=_clean_save_name(body.save_slice_name) if body.save_slice else None,
+        save_slice=not is_presliced_file(uploaded_file),   # informational: every slice is saved (BIZ-441)
+        save_slice_name=None if is_presliced_file(uploaded_file) else _clean_save_name(body.save_slice_name),
         eligibility_confirmed=bool(body.confirm_unknown_eligibility and is_presliced_file(uploaded_file)),
         created_at=now,
         updated_at=now,

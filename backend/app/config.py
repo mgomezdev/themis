@@ -34,6 +34,14 @@ def get_library_dir() -> Path:
     return path
 
 
+def get_job_history_dir() -> Path:
+    """Themis-owned job history store (BIZ-441): per-job outputs (saved slices, pack 3MFs, closeout snapshots, plugin
+    outputs). Never inside the model library, whatever THEMIS_LIBRARY_DIR says."""
+    path = _resolve_data_dir() / "job-history"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_filecache_dir() -> Path:
     path = _resolve_data_dir() / "filecache"
     path.mkdir(parents=True, exist_ok=True)

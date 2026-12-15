@@ -6,20 +6,123 @@ call from a worker thread. Design: docs/architecture/artifact-storage.md.
 """
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 from pathlib import Path
-from typing import Callable, TypeVar
+from typing import BinaryIO, Callable, Iterator, TypeVar
 
 from .. import config
 from .artifact_store import (
-    ArtifactExists, ArtifactInfo, ArtifactNotFound, ArtifactStore, InvalidArtifactKey, LocalDiskArtifactStore, PART_SUFFIX,
+    ArtifactExists, ArtifactInfo, ArtifactNotFound, ArtifactStore, ArtifactWriter, InvalidArtifactKey, LocalDiskArtifactStore,
+    PART_SUFFIX,
 )
 from .library_scanner import name_candidates
 
 
-def get_library_store(*, prune_empty: bool = False) -> LocalDiskArtifactStore:
-    """`prune_empty=True` only for flows that stage under a throwaway folder and move out of it (the pack output): the
-    scratch folder then vanishes with its last artifact instead of lingering as a user-visible folder."""
-    return LocalDiskArtifactStore(config.get_library_dir(), prune_empty=prune_empty)
+# ── job history routing (BIZ-441) ─────────────────────────────────────────────────────────────────────────────────
+# Files Themis creates for a job (saved slices, pack 3MFs) keep an `uploaded_files` row like a library file, so every
+# FK and every reader of `relative_path` keeps working, but their key carries this reserved prefix and the store below
+# routes it to the Themis-owned job history store (`<data>/job-history/`), never the library folder. The library views
+# (list, tree, rescan, rename, move) skip such rows: `is_history_key` / `UploadedFile.in_history`.
+HISTORY_PREFIX = "job-history:/"
+
+
+def is_history_key(key: str | None) -> bool:
+    return bool(key) and key.startswith(HISTORY_PREFIX)   # type: ignore[union-attr]
+
+
+def history_key(key: str) -> str:
+    """The `uploaded_files.relative_path` of history-store key `key`."""
+    return f"{HISTORY_PREFIX}{key}"
+
+
+def get_history_store() -> LocalDiskArtifactStore:
+    """The job history store itself, keyed without the prefix (closeout snapshots, plugin outputs). Write once: callers
+    never pass `overwrite=True` (the routed library store refuses it outright)."""
+    return LocalDiskArtifactStore(config.get_job_history_dir(), prune_empty=True)
+
+
+class LibraryStore(LocalDiskArtifactStore):
+    """The library store, plus `job-history:/<key>` keys routed to the job history store. History keys are write-once
+    (`overwrite=True` and moves between the two areas are refused) and never listed by `list("")`."""
+
+    def __init__(self, root: Path | str, history: LocalDiskArtifactStore, *, prune_empty: bool = False) -> None:
+        super().__init__(root, prune_empty=prune_empty)
+        self.history = history
+
+    @staticmethod
+    def _strip(key: str) -> str:
+        return key[len(HISTORY_PREFIX):]
+
+    @staticmethod
+    def _wrap(info: ArtifactInfo) -> ArtifactInfo:
+        return dataclasses.replace(info, key=history_key(info.key))
+
+    def _no_overwrite(self, key: str, overwrite: bool) -> None:
+        if overwrite:
+            raise ArtifactExists(f"job history files are written once: {key!r}")
+
+    def local_path(self, key: str) -> Path:
+        return self.history.local_path(self._strip(key)) if is_history_key(key) else super().local_path(key)
+
+    @contextlib.contextmanager
+    def writer(self, key: str, *, overwrite: bool = False, expected_sha256: str | None = None) -> Iterator[ArtifactWriter]:
+        if not is_history_key(key):
+            with super().writer(key, overwrite=overwrite, expected_sha256=expected_sha256) as w:
+                yield w
+            return
+        self._no_overwrite(key, overwrite)
+        with self.history.writer(self._strip(key), expected_sha256=expected_sha256) as w:
+            yield w
+        assert w.info is not None
+        w.info = self._wrap(w.info)
+
+    def open(self, key: str) -> BinaryIO:
+        return self.history.open(self._strip(key)) if is_history_key(key) else super().open(key)
+
+    def stat(self, key: str) -> ArtifactInfo:
+        return self._wrap(self.history.stat(self._strip(key))) if is_history_key(key) else super().stat(key)
+
+    def list(self, prefix: str = "") -> Iterator[ArtifactInfo]:
+        if is_history_key(prefix):
+            return iter([self._wrap(i) for i in self.history.list(self._strip(prefix))])
+        hist = self.history.root.resolve()
+        # A library configured around the data dir must still never list the history folder as library files.
+        return iter([i for i in super().list(prefix)
+                     if hist != (p := super().local_path(i.key).resolve()) and hist not in p.parents])
+
+    @contextlib.contextmanager
+    def materialize(self, key: str) -> Iterator[Path]:
+        if is_history_key(key):
+            with self.history.materialize(self._strip(key)) as p:
+                yield p
+        else:
+            with super().materialize(key) as p:
+                yield p
+
+    def delete(self, key: str, *, missing_ok: bool = False) -> None:
+        if is_history_key(key):
+            self.history.delete(self._strip(key), missing_ok=missing_ok)
+        else:
+            super().delete(key, missing_ok=missing_ok)
+
+    def delete_prefix(self, prefix: str) -> int:
+        return self.history.delete_prefix(self._strip(prefix)) if is_history_key(prefix) else super().delete_prefix(prefix)
+
+    def move(self, src: str, dst: str, *, overwrite: bool = False) -> ArtifactInfo:
+        if is_history_key(src) != is_history_key(dst):
+            raise InvalidArtifactKey(f"cannot move between the library and the job history: {src!r} -> {dst!r}")
+        if not is_history_key(src):
+            return super().move(src, dst, overwrite=overwrite)
+        self._no_overwrite(dst, overwrite)
+        return self._wrap(self.history.move(self._strip(src), self._strip(dst)))
+
+
+def get_library_store(*, prune_empty: bool = False) -> LibraryStore:
+    """`prune_empty=True` only for flows that stage under a throwaway folder and move out of it: the scratch folder then
+    vanishes with its last artifact instead of lingering as a user-visible folder. `job-history:/` keys go to the job
+    history store (see `LibraryStore`)."""
+    return LibraryStore(config.get_library_dir(), get_history_store(), prune_empty=prune_empty)
 
 
 def get_filecache_store() -> LocalDiskArtifactStore:
