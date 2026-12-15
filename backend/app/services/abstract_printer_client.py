@@ -27,6 +27,7 @@ class PrinterCapabilities:
     pause_resume: bool = False
     skip_objects: bool = False
     multi_nozzle: bool = False
+    tool_select: bool = False     # make a tool the active one (select_tool); multi-tool printers
     file_models: bool = False
     file_history: bool = False
     file_timelapse: bool = False
@@ -63,6 +64,13 @@ class StartPrintOptions:
     slot_plan: list[dict] | None = None
     loaded_filaments: list[dict] | None = None
     gcode_path: str | None = None
+
+
+@dataclass
+class PrintUsage:
+    """What the printer measured for its current or last print (BIZ-436): filament length fed (mm, all tools) and elapsed seconds."""
+    filament_mm: float
+    duration_s: float = 0.0
 
 
 class CameraUnavailable(Exception):
@@ -291,7 +299,13 @@ class AbstractPrinterClient(ABC):
     def set_bed_temp(self, celsius: int) -> bool:
         return False
 
-    def set_nozzle_temp(self, celsius: int) -> bool:
+    def set_nozzle_temp(self, celsius: int, tool: int | None = None) -> bool:
+        """Nozzle setpoint. `tool` (0-based) targets one tool of a multi-tool printer; None = the plugin's default (every tool of a
+        multi-tool printer, or its only nozzle)."""
+        return False
+
+    def select_tool(self, tool: int) -> bool:
+        """Make tool `tool` (0-based) the active one (capability `tool_select`)."""
         return False
 
     def set_chamber_temp(self, celsius: int) -> bool:
@@ -422,6 +436,11 @@ class AbstractPrinterClient(ABC):
         """The last viewer left: the printer may stop serving its feed."""
         return None
 
+    def connection_problem(self) -> str | None:
+        """A known reason the connection does not work (a rejected key, firmware not ready), user-facing, or None. The test
+        connection reports it before probing the control port."""
+        return None
+
     def control_endpoint(self) -> tuple[str, int] | None:
         """Host/port of the primary control channel, used by the add-printer
         'test connection' to give a useful reachability hint on failure.
@@ -443,6 +462,11 @@ class AbstractPrinterClient(ABC):
         return None
 
     def storage_info(self) -> dict | None:
+        return None
+
+    def print_usage(self) -> PrintUsage | None:
+        """Measured filament length of the current or last print, or None when the printer doesn't measure it. Core reads it as the
+        print ends (complete, failed, cancelled); inventory uses it when the plugin sent no usage report. Non-blocking (cached state)."""
         return None
 
     # --- Recordings (capability `recordings`; delete: `recording_delete`) ---

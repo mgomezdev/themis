@@ -38,5 +38,7 @@ class GcodeControls:
             self.send_gcode("M211 S1")
         return True
 
-    def set_nozzle_temp(self, celsius: int) -> bool:
-        return self.send_gcode(f"M104 S{int(celsius)}") if self.gcode_supported else False
+    def set_nozzle_temp(self, celsius: int, tool: int | None = None) -> bool:
+        if not self.gcode_supported:
+            return False
+        return self.send_gcode(f"M104 S{int(celsius)}" if tool is None else f"M104 T{int(tool)} S{int(celsius)}")

@@ -6,7 +6,6 @@ import json
 import logging
 import os
 import posixpath
-import random
 import socket
 import threading
 import time
@@ -20,6 +19,7 @@ import websocket
 
 from ...enums import PrinterState
 from .._protocols.payload import PayloadWarnings, decode_payload, present
+from .._protocols.backoff import RECONNECT_MAX as _RECONNECT_MAX, RECONNECT_MIN as _RECONNECT_MIN, reconnect_delay  # noqa: F401  (tests read the bounds here)
 from .status import AttributesMessage, Envelope, FanSpeedBlock, LightBlock, PrintInfoBlock, StatusMessage
 from ...services.abstract_printer_client import (
     AbstractPrinterClient,
@@ -58,8 +58,6 @@ _TICK = 5.0                  # how often the keepalive thread wakes to check sta
 # App-level staleness: the printer pushes status frames and answers the 50 s keepalive, so no message for this long means the
 # link is dead even when the TCP socket (and the WebSocket ping) has not noticed yet (a pulled plug, a sleeping access point).
 STALE_TIMEOUT = 2.5 * _KEEPALIVE_INTERVAL
-_RECONNECT_MIN = 1.0         # first retry after a drop; doubles per failed attempt ...
-_RECONNECT_MAX = 60.0        # ... up to this, with ±25 % jitter so a fleet does not reconnect in lockstep
 _RGB_WAIT = 2.0              # how long set_chamber_light waits for a status frame that reports the accent colour
 _JOIN_TIMEOUT = 2.0
 _HISTORY_BATCH = 20          # task ids per Cmd 321 request
@@ -169,12 +167,6 @@ def derive_print_state(codes: list, pi_status: object, prev: str | None) -> str:
     if state == "standby" and prev == "cancelled":
         state = "cancelled"
     return state
-
-
-def reconnect_delay(attempt: int, rand: Callable[[], float] = random.random) -> float:
-    """Seconds to wait before reconnect attempt `attempt` (0 = the first retry after a drop): exponential, capped, ±25 % jitter."""
-    base = min(_RECONNECT_MAX, _RECONNECT_MIN * (2 ** min(attempt, 16)))
-    return base * (0.75 + 0.5 * rand())
 
 
 @dataclass

@@ -10,16 +10,31 @@ CHUNK_SIZE = 8192
 _MAX_SNAPSHOT_BYTES = 2_000_000  # 2 MB
 
 
-async def stream_mjpeg(url: str) -> AsyncGenerator[bytes, None]:
-    async with httpx.AsyncClient(timeout=None) as client:
+async def stream_mjpeg(url: str, headers: dict | None = None) -> AsyncGenerator[bytes, None]:
+    async with httpx.AsyncClient(timeout=None, headers=headers) as client:
         async with client.stream("GET", url) as response:
             async for chunk in response.aiter_bytes(CHUNK_SIZE):
                 yield chunk
 
 
-async def grab_jpeg_frame(url: str, timeout: float = 8.0) -> bytes:
+async def fetch_jpeg(url: str, headers: dict | None = None, timeout: float = 8.0) -> bytes:
+    """One still image from a snapshot URL (size-capped)."""
+    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            buf = b""
+            async for chunk in response.aiter_bytes(CHUNK_SIZE):
+                buf += chunk
+                if len(buf) > _MAX_SNAPSHOT_BYTES:
+                    raise ValueError("JPEG snapshot exceeds size limit")
+    if not buf.startswith(b"\xff\xd8"):
+        raise ValueError("Snapshot is not a JPEG")
+    return buf
+
+
+async def grab_jpeg_frame(url: str, timeout: float = 8.0, headers: dict | None = None) -> bytes:
     """Connect to an MJPEG URL and return the first complete JPEG frame."""
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
         async with client.stream("GET", url) as response:
             buf = b""
             soi = -1

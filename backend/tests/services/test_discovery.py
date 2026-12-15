@@ -10,6 +10,7 @@ from app.services.abstract_printer_client import AbstractPrinterClient
 from app.plugins.bambu.client import BambuMQTTClient, parse_ssdp_headers
 from app.plugins.elegoo_centauri.client import ElegooCentauriClient
 from app.plugins.mock.client import MockPrinterClient
+from app.plugins.moonraker.client import MoonrakerClient
 from app.plugins.snapmaker.client import SnapmakerExtendedClient
 
 REGISTRY = {"bambu": BambuMQTTClient, "elegoo_centauri": ElegooCentauriClient,
@@ -68,9 +69,15 @@ def test_elegoo_ignores_malformed_replies(junk):
 async def test_moonraker_is_recognised_by_its_documented_endpoint_and_a_key_requirement_is_flagged(lan):
     d = await SnapmakerExtendedClient.discover_host(lan, "192.168.7.30")
     assert (d.printer_type, d.name, d.connection_config) == ("snapmaker_extended", "snapmaker-u1", {"ip_address": "192.168.7.30", "port": 7125})
+    assert d.model == "Snapmaker U1"
     lan.add_moonraker("192.168.7.31", needs_key=True)
-    locked = await SnapmakerExtendedClient.discover_host(lan, "192.168.7.31")
+    # A keyed Moonraker can't be fingerprinted: the generic plugin offers it, flagged; the U1 plugin doesn't claim it (BIZ-437).
+    assert await SnapmakerExtendedClient.discover_host(lan, "192.168.7.31") is None
+    locked = await MoonrakerClient.discover_host(lan, "192.168.7.31")
     assert locked.note == "Requires an API key" and locked.connection_config["ip_address"] == "192.168.7.31"
+    lan.add_moonraker("192.168.7.32", hostname="voron", product=None)
+    assert await SnapmakerExtendedClient.discover_host(lan, "192.168.7.32") is None
+    assert (await MoonrakerClient.discover_host(lan, "192.168.7.32")).name == "voron"
     assert await SnapmakerExtendedClient.discover_host(lan, "192.168.7.99") is None      # 7125 open but a 404 body
 
 

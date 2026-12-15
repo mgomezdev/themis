@@ -45,6 +45,7 @@ class WsPrinterState(BaseModel):
     speed_factor: Number | None = None
     klippy_state: str | None = None
     cover_url: str | None = None
+    active_tool: int | None = None    # 0-based active tool of a multi-tool printer, when the plugin reports it
     awaiting_plate_clear: bool | None = None
 
 

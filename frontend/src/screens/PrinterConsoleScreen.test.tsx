@@ -15,7 +15,7 @@ vi.mock('../api/printers', async (orig) => {
   return {
     ...actual,
     jogAxis: vi.fn(), homePrinter: vi.fn(), setNozzleTemp: vi.fn(), setBedTemp: vi.fn(),
-    setChamberTemp: vi.fn(), uploadToPrinter: vi.fn(),
+    setChamberTemp: vi.fn(), selectTool: vi.fn(), uploadToPrinter: vi.fn(),
   };
 });
 
@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.mocked(printersApi.setNozzleTemp).mockResolvedValue(undefined);
   vi.mocked(printersApi.setBedTemp).mockResolvedValue(undefined);
   vi.mocked(printersApi.setChamberTemp).mockResolvedValue(undefined);
+  vi.mocked(printersApi.selectTool).mockResolvedValue(undefined);
   vi.mocked(printersApi.uploadToPrinter).mockResolvedValue({ ok: true, filename: 'a.gcode', started: false });
 });
 
@@ -264,5 +265,38 @@ describe('PrinterConsoleScreen — temperature chart', () => {
   it('starts with a placeholder (one sample is not a trend)', () => {
     show([printer()]);
     expect(screen.getByTestId('temp-chart-empty')).toBeTruthy();
+  });
+});
+
+describe('PrinterConsoleScreen — multi-tool printers (BIZ-438)', () => {
+  const extruders = [{ index: 0, temp: 25, target: 0 }, { index: 1, temp: 210, target: 210 }, { index: 2, temp: 24, target: 0 }];
+  const multi = (caps: Record<string, boolean> = {}, over: Partial<FleetPrinter> = {}) => printer({
+    capabilities: { ...ALL_CAPS, multi_nozzle: true, ...caps },
+    temperatures: { nozzle: 210, nozzle_target: 210, bed: 24, bed_target: 0, extruders }, ...over,
+  });
+
+  it('gives each tool its own nozzle setpoint, sent with that tool', async () => {
+    const user = userEvent.setup();
+    show([multi()]);
+    expect(screen.queryByLabelText('Nozzle setpoint')).toBeNull();
+    const t2 = screen.getByLabelText('Nozzle T2 setpoint');
+    await user.type(t2, '215');
+    await user.click(t2.parentElement!.querySelectorAll('button')[0]!);
+    expect(printersApi.setNozzleTemp).toHaveBeenCalledWith(1, 215, 2);
+    expect(screen.getByLabelText('Nozzle T0 setpoint')).toBeTruthy();
+  });
+
+  it('selects a tool with tool_select and marks the active one', async () => {
+    const user = userEvent.setup();
+    show([multi({ tool_select: true }, { active_tool: 1 })]);
+    expect(screen.getByRole('button', { name: 'T1' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'T0' }).getAttribute('aria-pressed')).toBe('false');
+    await user.click(screen.getByRole('button', { name: 'T2' }));
+    expect(printersApi.selectTool).toHaveBeenCalledWith(1, 2);
+  });
+
+  it('offers no tool buttons without tool_select', () => {
+    show([multi()]);
+    expect(screen.queryByRole('button', { name: 'T0' })).toBeNull();
   });
 });

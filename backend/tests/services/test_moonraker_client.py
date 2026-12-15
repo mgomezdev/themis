@@ -38,8 +38,9 @@ def test_on_open_subscribes_to_the_standard_objects_and_one_extruder_per_declare
 
     c._on_ws_open(ws)
 
-    assert ws.methods() == ["server.info", "printer.objects.subscribe", "printer.objects.query", "server.webcams.list"]
-    objs = ws.sent[1]["params"]["objects"]
+    assert ws.methods() == ["server.info", "printer.info", "machine.system_info", "printer.objects.list",
+                            "printer.objects.subscribe", "printer.objects.query", "server.webcams.list"]
+    objs = ws.sent[4]["params"]["objects"]
     assert {"print_stats", "webhooks", "display_status", "heater_bed", "toolhead", "fan", "extruder", "extruder1"} <= set(objs)
     assert "extruder2" not in objs                                       # only what the printer was declared to have
     assert c.state.connected is True and c.connected is False            # the socket is open but Klipper has not said ready
@@ -152,7 +153,7 @@ async def test_completion_fires_the_callback_exactly_once_per_print():
 def test_idle_and_printing_follow_the_klipper_print_state():
     c = ready(client())
     for raw, idle, printing in (("standby", True, False), ("printing", False, True), ("paused", False, True),
-                                ("cancelled", True, False), ("error", False, False)):
+                                ("cancelled", True, False), ("error", True, False)):   # error: the print is over (BIZ-435)
         c._apply_status({"print_stats": {"state": raw}})
         assert (c.is_idle, c.is_printing) == (idle, printing), raw
     assert c.state.state == "FAILED"
@@ -254,7 +255,7 @@ def test_path_traversal_in_file_ids_is_refused(server):
     c = ready(client())
     with pytest.raises(ValueError):
         c.list_files("../etc")
-    assert c.delete_file("../secret.gcode") is False
+    assert c.delete_file("../secret.gcode") is False and c.download_file("../secret.gcode") is None
 
 
 def test_a_listing_failure_raises_so_empty_is_distinguishable_from_unreachable(server):
@@ -323,7 +324,7 @@ def test_connect_starts_one_named_daemon_thread_and_disconnect_stops_it_and_drop
     c._ws = ws
     c.disconnect()
 
-    assert started == [("moonraker-192.0.2.30", True)]
+    assert started == [("moonraker-192.0.2.30", True), ("moonraker-192.0.2.30-wd", True)]
     assert ws.closed is True and c._stop_event.is_set() and c.connected is False
 
 

@@ -291,7 +291,10 @@ Every concrete subclass declares this as a class variable. The factory and statu
 | `request_status_update()` | **yes** | — |
 | `home()` | no | `send_gcode("G28")` |
 | `jog(axis, distance_mm)` / `home_axes(axes)` | no | G-code defaults (G91/G1/G90, `G28 X Y`); gated by `axis_jog` / `home_axes` capabilities |
-| `set_nozzle_temp(c)` / `set_chamber_temp(c)` | no | nozzle default `M104` when `gcode_supported`; chamber default False; gated by `nozzle_temp` / `chamber_temp` |
+| `set_nozzle_temp(c, tool=None)` / `set_chamber_temp(c)` | no | nozzle default `M104` (`M104 T<n>` with a tool) when `gcode_supported`; `tool` targets one tool of a multi-tool printer, None = the plugin's default; chamber default False; gated by `nozzle_temp` / `chamber_temp` |
+| `print_usage()` | no | measured filament length (mm) and seconds of the current/last print (`PrintUsage`) from cached state, or None; core reads it as a print ends and inventory deducts it when the plugin sent no usage report (BIZ-436) |
+| `select_tool(n)` | no | make tool `n` (0-based) active; default False; gated by `tool_select` |
+| `connection_problem()` | no | a known, user-facing reason the link fails (rejected key, firmware not ready); the test connection reports it before probing `control_endpoint`; default None |
 | `jog_z(distance_mm, force=False)` | no | G91/G1/G90 sequence; `force` wraps with `M211 S0`/`M211 S1` |
 | `set_chamber_light(on)` | no | Returns `False` (unsupported) |
 | `gcode_supported` | no (property) | Returns `True` |

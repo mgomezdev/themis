@@ -2885,6 +2885,72 @@
         }
       }
     },
+    "/api/v1/printers/{printer_id}/tool": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Select the active tool",
+        "description": "Make a tool of a multi-tool printer the active one (needs the `tool_select` capability). Refused while printing.",
+        "operationId": "select_tool_api_v1_printers__printer_id__tool_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer not found"
+          },
+          "409": {
+            "description": "Not supported by this printer, or the printer is printing"
+          },
+          "502": {
+            "description": "Printer rejected the command"
+          },
+          "503": {
+            "description": "Printer not connected"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/printers/{printer_id}/chamber-temp": {
       "post": {
         "tags": [
@@ -19434,6 +19500,17 @@
             ],
             "title": "Cover Url"
           },
+          "active_tool": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Tool"
+          },
           "alarm_count": {
             "type": "integer",
             "title": "Alarm Count"
@@ -26267,6 +26344,20 @@
             "maximum": 350.0,
             "minimum": 0.0,
             "title": "Celsius"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 15.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool",
+            "description": "0-based tool of a multi-tool printer; omitted = the printer's default"
           }
         },
         "type": "object",
@@ -37650,6 +37741,22 @@
         "title": "TimeblockStatusOut",
         "description": "The block the queue applies now (the active one with the lowest threshold), or null; while one is active, when this\noccurrence started and ends, and the waiting jobs it sorts: `long_waiting` start first, `short_waiting` wait behind them\n(jobs with no estimate count as short)."
       },
+      "ToolBody": {
+        "properties": {
+          "tool": {
+            "type": "integer",
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Tool",
+            "description": "0-based tool to make active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool"
+        ],
+        "title": "ToolBody"
+      },
       "TopologyRefreshOut": {
         "properties": {
           "topology": {
@@ -38895,6 +39002,18 @@
             ],
             "default": null,
             "title": "Cover Url"
+          },
+          "active_tool": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Active Tool"
           },
           "awaiting_plate_clear": {
             "anyOf": [
