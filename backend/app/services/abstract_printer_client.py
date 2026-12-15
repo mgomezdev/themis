@@ -69,6 +69,13 @@ class CameraUnavailable(Exception):
     """A client's camera cannot be served; the message is user-facing (e.g. a missing tool)."""
 
 
+class CommandRejected(Exception):
+    """The printer answered a command and refused it, or did not answer it in time. The message is user-facing (the printer's
+    own reason where the protocol gives one, e.g. "the file was not found on the printer"). A plugin raises it from a command
+    method instead of returning False when it knows why; the API answers 502 with the message, and the queue records it as the
+    start-failure reason. False still means "rejected, reason unknown"."""
+
+
 class FileTooLargeError(Exception):
     """A download was aborted because it would exceed the caller's size cap."""
 
@@ -395,6 +402,25 @@ class AbstractPrinterClient(ABC):
             return None
         from .camera_proxy import grab_jpeg_frame
         return await grab_jpeg_frame(url)
+
+    # --- Camera feed activation (optional) ---
+    # A printer that only serves its feed after being asked (Elegoo SDCP Cmd 386) overrides these; core calls start before the
+    # first viewer's stream opens, ping every ~45 s while it stays open when `video_stream_keepalive` is True, and stop once the
+    # last viewer has gone. Blocking calls: core runs them off the event loop.
+
+    video_stream_keepalive: ClassVar[bool] = False
+
+    def start_video_stream(self) -> str | None:
+        """Ask the printer to start serving its live feed. Returns the feed URL when the printer reported one. Default: nothing to do."""
+        return None
+
+    def ping_video_stream(self) -> None:
+        """Keep a printer-side stream alive (only called when `video_stream_keepalive`)."""
+        return None
+
+    def stop_video_stream(self) -> None:
+        """The last viewer left: the printer may stop serving its feed."""
+        return None
 
     def control_endpoint(self) -> tuple[str, int] | None:
         """Host/port of the primary control channel, used by the add-printer

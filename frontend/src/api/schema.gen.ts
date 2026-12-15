@@ -14014,6 +14014,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Printer not connected */
             503: {
                 headers: {
@@ -14058,6 +14065,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Printer not connected */
             503: {
@@ -14104,6 +14118,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Printer not connected */
             503: {
                 headers: {
@@ -14144,6 +14165,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This printer has no chamber light */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -14152,6 +14180,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Printer not connected */
             503: {
@@ -14202,6 +14237,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Printer not connected */
             503: {
                 headers: {
@@ -14242,8 +14284,22 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This printer has no fan control */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Invalid fan name */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14297,6 +14353,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Printer rejected the command (the detail gives its reason when known) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Printer not connected */
             503: {

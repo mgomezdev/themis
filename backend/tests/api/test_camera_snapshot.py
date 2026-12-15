@@ -128,3 +128,15 @@ async def test_snapshot_accepts_the_key_as_a_query_parameter_but_other_routes_do
 
     assert (no_key.status_code, bad_key.status_code, other_route.status_code) == (401, 401, 401)
     assert (with_key.status_code, with_key.content) == (200, JPEG)
+
+
+async def test_snapshot_reports_a_camera_the_plugin_says_is_unavailable_with_its_reason(client, printer_id):
+    from app.services.abstract_printer_client import CameraUnavailable
+    fake = _cam()
+    fake.start_video_stream.side_effect = CameraUnavailable("The printer's camera (port 3031) is not answering")
+    printer_manager._clients[printer_id] = fake
+
+    resp = await client.get(f"/api/v1/printers/{printer_id}/snapshot")
+
+    assert (resp.status_code, resp.json()["detail"]) == (
+        503, "Camera unavailable: The printer's camera (port 3031) is not answering")

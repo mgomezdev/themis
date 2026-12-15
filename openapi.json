@@ -2316,6 +2316,9 @@
           "404": {
             "description": "Printer not found"
           },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
+          },
           "503": {
             "description": "Printer not connected"
           },
@@ -2364,6 +2367,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2414,6 +2420,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2474,6 +2483,12 @@
           "404": {
             "description": "Printer not found"
           },
+          "409": {
+            "description": "This printer has no chamber light"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
+          },
           "503": {
             "description": "Printer not connected"
           },
@@ -2532,6 +2547,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2593,8 +2611,14 @@
           "404": {
             "description": "Printer not found"
           },
+          "409": {
+            "description": "This printer has no fan control"
+          },
           "422": {
             "description": "Invalid fan name"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"
@@ -2644,6 +2668,9 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "502": {
+            "description": "Printer rejected the command (the detail gives its reason when known)"
           },
           "503": {
             "description": "Printer not connected"

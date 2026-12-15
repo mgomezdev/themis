@@ -40,6 +40,14 @@ async def reserve_plate(session: AsyncSession, manager: PrinterManager, printer_
     return True
 
 
+async def release_plate(session: AsyncSession, manager: PrinterManager, printer_id: PrinterId) -> None:
+    """Undo `reserve_plate` when the plugin refused the start before sending anything (e.g. an invalid file id). Only for a
+    refusal that provably never reached the printer: an unconfirmed start keeps the gate."""
+    await session.execute(update(Printer).where(Printer.id == printer_id).values(awaiting_plate_clear=False))
+    await session.commit()
+    manager.set_awaiting_plate_clear(printer_id, False)
+
+
 async def send(client: AbstractPrinterClient, filename: str, options: StartPrintOptions | None, *, executor: Executor | None = None) -> bool:
     """Keep the caller's start lock held until the submitted command returns, even on cancellation."""
     pending = asyncio.get_running_loop().run_in_executor(executor, client.start_print, filename, options)

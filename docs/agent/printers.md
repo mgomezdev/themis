@@ -18,10 +18,10 @@ Elegoo `bed_type/bed_leveling/timelapse`, Moonraker `toolheads`) whose edit neve
 `print_artifact_kind` (`gcode` or `gcode_3mf`, the driver’s required print file),
 `raw_gcode_supported` / `sliced_archive_supported` (which pre-sliced library files the vendor prints as-is — `.gcode` /
 `.gcode.3mf`; Bambu = False / True, others True / False),
-`get_loaded_filaments()` (legacy material reports), `camera_rtsp_url`/`camera_mjpeg_url`, `home`/`jog_z`/`set_bed_temp`/`list_files`/`delete_file`/`download_file` (capabilities `file_browser`/`file_delete`/`file_download`; Bambu = FTPS `LIST`/`DELE`/`RETR` over root + `/cache`, Snapmaker = Moonraker `/server/files/directory?extended=true` + `/server/files/gcodes/<path>` with inline metadata, Elegoo = SDCP list + delete only; ids are vendor paths — `PrinterFile.id` — handed back verbatim; verified against virtual printers in CI and real ones via `backend/protocol_verification`)/`jog`/`home_axes`/`set_nozzle_temp`/`set_chamber_temp` (console capabilities `axis_jog`/`home_axes`/`nozzle_temp`/`chamber_temp`/`direct_upload`; Bambu + Snapmaker via G-code, Elegoo only `direct_upload` until its SDCP axis/setpoint commands are verified on hardware)/
+`get_loaded_filaments()` (legacy material reports), `camera_rtsp_url`/`camera_mjpeg_url`, `home`/`jog_z`/`set_bed_temp`/`list_files`/`delete_file`/`download_file` (capabilities `file_browser`/`file_delete`/`file_download`; Bambu = FTPS `LIST`/`DELE`/`RETR` over root + `/cache`, Snapmaker = Moonraker `/server/files/directory?extended=true` + `/server/files/gcodes/<path>` with inline metadata, Elegoo = SDCP list + delete only; ids are vendor paths — `PrinterFile.id` — handed back verbatim; verified against virtual printers in CI and real ones via `backend/protocol_verification`)/`jog`/`home_axes`/`set_nozzle_temp`/`set_chamber_temp` (console capabilities `axis_jog`/`home_axes`/`nozzle_temp`/`chamber_temp`/`direct_upload`; Bambu + Snapmaker via G-code, Elegoo only `direct_upload` + bed `temp_control` until its SDCP axis/setpoint commands are verified on hardware)/
 `set_fan_speeds`/`set_chamber_light`, `printer_type` (ClassVar, the legacy key rows/backups/discovery still carry),
 `serialize_state(printer_id)` (the vendor's normalized status dict — see below; base default = identity only),
-`camera_configured` (default: a camera URL is stored; override when the feed isn't URL-based) / `camera_stream()` / `camera_snapshot()` / `camera_unavailable_reason()` (the client produces its own camera feed for the core camera hub; defaults proxy `camera_mjpeg_url`; Bambu transcodes RTSP in `plugins/bambu/camera.py`),
+`camera_configured` (default: a camera URL is stored; override when the feed isn't URL-based) / `camera_stream()` / `camera_snapshot()` / `camera_unavailable_reason()` (the client produces its own camera feed for the core camera hub; defaults proxy `camera_mjpeg_url`; Bambu transcodes RTSP in `plugins/bambu/camera.py`), `start_video_stream()`/`ping_video_stream()`/`stop_video_stream()` + ClassVar `video_stream_keepalive` (camera activation around a stream: start may return the stream URL or raise `CameraUnavailable` → 503; ping runs only when keepalive is True; stop fires when the viewer leaves; defaults no-op — Elegoo Cmd 386), `CommandRejected` (raise from a control method with a user-facing reason → global 502 handler / queue start-failure reason; `False` still means rejected for an unknown reason),
 `list_recordings`/`open_recording(id, byte_range)`/`open_recording_thumbnail(id)`/`delete_recording(id)` (capabilities `recordings`/`recording_delete`; see **Recordings** below), `print_object_states(labels)`/`skip_objects(labels)` (BIZ-396, capability `skip_objects`; default raises `SkipObjectsUnsupported`; Moonraker = Klipper `exclude_object` status + `EXCLUDE_OBJECT NAME=`, labels matched case-insensitively; mock implements it; Bambu/Elegoo not yet), `dispatch_exclusion()` (BIZ-411; default None — a plugin may return a reason its printer takes no queue work, shown by the dispatch explainer and honoured by the claim loop), `slice_tool_mapping` (ClassVar bool, default False; True = the 3MF's filament→tool routing is baked in at slice time — Snapmaker),
 `SSDP_PORTS` (optional ClassVar tuple; discovery listens for announcements on these — Bambu). The camera routes only serve a client whose `camera_configured` is true (404 otherwise; default = a camera URL is stored); the feed itself comes from the client.
 
@@ -237,13 +237,17 @@ Virtual printers: `tests/virtual_printers/fake_moonraker.py` (timelapse root), `
 ## Vendor specifics
 
 ### Elegoo Centauri (`plugins/elegoo_centauri/client.py`) — SDCP
-WebSocket `ws://<ip>:3030/websocket`; numeric `Cmd` IDs. Upload = single multipart **POST**
-`http://<ip>:3030/uploadFile/upload` (`TotalSize/Uuid/Offset:0/Check:1/S-File-MD5` + file). `start_print`
-(Cmd 128) needs the **`/local/<file>` path + params** `{StartLayer:0, Calibration_switch, PrintPlatformType,
-Tlp_Switch}` — a bare filename is acked but won't start. **Ack quirk**: print-control results nest as
-`Data.Data.Ack`; `_parse_response_msg` falls back to it (top-level `Result`/`Ack` for others). `stop`
-is acked but **deferred during bed-flatness calibration** (lands after). Per-printer config:
-`bed_type, bed_leveling, timelapse`. Full notes: `docs/elegoo-centauri-client.md`.
+WebSocket `ws://<ip>:3030/websocket`; numeric `Cmd` IDs. Upload = **chunked** multipart POST `http://<ip>:3030/uploadFile/upload`
+(1 MiB chunks, shared `Uuid`, `Offset`, whole-file `S-File-MD5`; a failed upload deletes its partial file). `PrinterFile.id` is
+**relative to `/local/`**; `start_print` (Cmd 128) sends `/local/<id>` + `{StartLayer:0, Calibration_switch, PrintPlatformType,
+Tlp_Switch}` from per-printer config `bed_type, bed_leveling, timelapse` (a bare filename is acked but won't start; `StartPrintOptions`
+unused). **Ack quirk**: `Data.Data.Ack`, `RequestID` may end in `\x01`. Every control command goes through `_command`: a non-zero ack,
+an `sdcp/error` frame or a 10 s timeout raises `CommandRejected` (core: 502 with the reason / queue start-failure reason). State:
+`derive_print_state` — known `PrintInfo.Status` wins, unknown-while-printing stays printing, **cancel is latched** over the following
+standby (that latched FAILED is how a cancel reaches core's reconcile). Health: exponential reconnect (1→60 s, ±25 % jitter),
+`check_staleness` drops a link silent for `STALE_TIMEOUT` (125 s). `stop` during bed calibration is acked and deferred by the firmware.
+Behaviour tests run against `tests/virtual_printers/fake_sdcp.py` (`VirtualSdcp`, also a real-socket mode). Full notes:
+`docs/elegoo-centauri-client.md`.
 
 ### Bambu (`plugins/bambu/client.py`) — MQTT + FTPS
 MQTT TLS `:8883` (user `bblp`, pw = access code, `tls_insecure`), topics `device/<serial>/request|report`.
