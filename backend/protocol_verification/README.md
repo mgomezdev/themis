@@ -25,8 +25,8 @@ THEMIS_VERIFY_DISCOVERY_RANGE=192.168.7.0/24 THEMIS_VERIFY_BAMBU_HOST=... pytest
 THEMIS_VERIFY_SPOOLMAN_URL=http://spoolman:7912 THEMIS_VERIFY_SPOOLMAN_SPOOL_ID=7 [THEMIS_VERIFY_SPOOLMAN_API_KEY=...] \
     [THEMIS_VERIFY_ALLOW_WRITE=1] pytest protocol_verification/test_spoolman_weight.py -m real_protocol -v -s
 
-# Elegoo Centauri (SDCP websocket, port 3030)
-THEMIS_VERIFY_ELEGOO_HOST=192.168.7.40 pytest protocol_verification -m real_protocol -v -s
+# Elegoo Centauri (SDCP websocket, port 3030) — see "Elegoo SDCP contract suite" below
+python protocol_verification/run_elegoo.py 192.168.7.40 [--write] [--motion] [--print] [--slow]
 ```
 
 Use `-s` to see what each test observed (raw LIST lines, raw SDCP responses) — when a test fails, that output is the
@@ -37,7 +37,8 @@ evidence for updating the client **and** the matching virtual printer so the two
 * Default is **read-only**: connect, list, read metadata, download a small existing file.
 * Anything that writes (upload a sacrificial `themis-verify-<timestamp>.gcode`, then delete it) needs
   `THEMIS_VERIFY_ALLOW_WRITE=1`. These tests only ever delete the file they just created.
-* Nothing here starts a print, moves an axis or changes a temperature.
+* Nothing here starts a print, moves an axis or changes a temperature — **except** the Elegoo contract suite's
+  opt-in `THEMIS_VERIFY_ALLOW_MOTION=1` / `THEMIS_VERIFY_ALLOW_PRINT=1` tiers (below), which need a clear bed.
 * Run against an idle printer.
 
 ## Adding a protocol
@@ -53,7 +54,7 @@ When a feature relies on a vendor protocol we can't exercise in CI:
 
 * Bambu HMS severity nibble (`code >> 16`: 1 fatal … 4 info), the module table, the wiki URL pattern (`https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/AAAA_BBBB_CCCC_DDDD` — open one to confirm), and the SDCP `ErrorNumber` table (1–5): only provable by provoking real faults.
 * Bambu `start_print` payload for a stored file (`param`, `url` for root vs `/cache` files).
-* Elegoo delete / start on a listed id, and how SDCP marks directories (`type`).
+* Elegoo delete / start on a listed id, and how SDCP marks directories (`type`) — start/delete now covered by the contract suite's print/write tiers.
 * Skip objects (BIZ-396): that `EXCLUDE_OBJECT NAME=<name>` on a running print stops that object and the rest continues, and that `excluded_objects` then lists it. Needs a sacrificial multi-object print: skip one object from the Fleet card and watch it.
 * Whether Bambu reports `subtask_name` with or without the extension while printing (the delete guard compares stems).
 
@@ -69,10 +70,78 @@ When a feature relies on a vendor protocol we can't exercise in CI:
 | `test_alarms.py` | Bambu `print.hms` = list of `{attr:int, code:int}` and carries the full current list; entries decode to known modules + severities (set `THEMIS_VERIFY_BAMBU_SERIAL` too). Elegoo `Status.PrintInfo.ErrorNumber` is an int. Moonraker `webhooks.state/state_message` and `print_stats.state/message` exist and the client's alarms match them. Observational on a healthy printer — trigger a harmless fault to exercise decoding |
 | `test_elegoo_files.py` | SDCP `GET_FILE_LIST` response shape for `/local/` (entry keys, how directories are marked, name format); client listing agrees; ids round-trip into `start_print`'s `/local/` prefix rule |
 | `test_moonraker_recordings.py` | `/server/files/list?root=timelapse` entry shape (`path/size/modified`; 400/404 when moonraker-timelapse is absent); videos have a same-stem `.jpg` preview; a recording streams and honours `Range` with 206 + `Content-Range` |
-| `test_elegoo_protocol.py` | SDCP envelope: responses matched to requests with `Ack` 0; status frame shape (`CurrentStatus` list, `PrintInfo.Status` int, `LightStatus.SecondLight`/`RgbLight`); Cmd 386 answers with a `VideoUrl`; (write) pausing an idle printer is refused with a non-zero ack. Error topic, deferred stop, start refusal codes and the `RgbLight` reset are pending BIZ-425 |
+| `test_elegoo_contract.py` | the whole SDCP contract behind `ElegooCentauriClient` — see the next section |
 | `test_elegoo_recordings.py` | SDCP Cmd 320/321 `HistoryDetailList` carries the fields the client reads (`TaskId`, `TimeLapseVideoStatus`, `TimeLapseVideoUrl`, `BeginTime`/`EndTime`); task ids pass the client's id check; a ready timelapse downloads as video (Range honoured or not — seeking degrades only); a reported thumbnail is an image |
 | `test_moonraker_exclude_object.py` | (BIZ-396) `exclude_object` is reported only with `[exclude_object]` configured; it carries `objects[].name` and `excluded_objects`; names are upper-cased single G-code tokens; the client parses the same names |
 | `test_spoolman_weight.py` | `GET /spool/{id}` carries `remaining_weight`/`used_weight` and remaining = initial − used; (write; target derived from the spool, original `used_weight` restored and verified — a failed restore fails loudly with the value to put back) `PATCH {remaining_weight: N}` reads back exactly N with `used_weight = initial − N` (not recomputed later); sending it twice is a no-op; sending both weights is a 400. Backs the deduction model's absolute set (BIZ-202 D6) |
+
+## Elegoo SDCP contract suite
+
+`test_elegoo_contract.py` checks, at the wire level and with its own probe (`sdcp_probe.py`, not the client), every
+assumption `ElegooCentauriClient` and `tests/virtual_printers/fake_sdcp.py` make about a Centauri Carbon. CI runs the
+same suite, every tier, against the virtual printer over a real WebSocket
+(`tests/test_verification_suite_against_virtual_printers.py`), so suite and fake cannot drift apart.
+
+```bash
+cd backend
+python protocol_verification/run_elegoo.py <printer-ip>                    # read-only
+python protocol_verification/run_elegoo.py <printer-ip> --write            # + refusals, light, fan, upload/delete
+python protocol_verification/run_elegoo.py <printer-ip> --write --motion --print --slow   # everything
+python protocol_verification/run_elegoo.py <printer-ip> --print -k c31     # one check (extra args go to pytest)
+# Windows: .venv\Scripts\python protocol_verification\run_elegoo.py <printer-ip> ...
+```
+
+Before any write/motion/print run, **disable the printer (or turn its queue off) in any running Themis** — otherwise
+Themis may start a job between checks and the suite then homes, stops or deletes on a printer in use.
+
+| Tier | Flag / env | Does | Needs |
+|---|---|---|---|
+| read-only | — | connect, status, attributes; enables the camera stream (and disables it again only if it was off) | printer on |
+| write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | refused commands, light + fan (restored), uploads and deletes its own `themis-contract-*.gcode` | idle |
+| motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | homes, jogs ±, bed to 40 °C then 0, nozzle 50 / chamber 30 then 0 | idle, **bed clear** |
+| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | uploads and starts a dwell-only print (`G4` only: no heat, no moves), pauses, resumes, stops. With `--motion` too: a start with bed levelling (C-32), which heats and probes the bed | idle, **plate clear** |
+| slow | `--slow` / `THEMIS_VERIFY_SLOW=1` | 130 s idle link; how long the camera stream lasts | ~5 min |
+
+`--print-file <name>` prints a file already on the printer instead (e.g. if the firmware refuses a file without slicer
+metadata — C-30 then fails at the start with the Ack). That is a **real print** (heat, motion, run to completion);
+`--print-timeout` (default 900 s) bounds the wait for it.
+
+Restores: light, fans and setpoints are put back after each check. Fans go back to the speed they *reported*, which can
+pin a fan that was on automatic control; the setpoint checks skip unless the targets start at 0.
+
+**Output.** Each run writes `backend/protocol_verification/captures/elegoo-<time>.jsonl` (every frame both ways, with
+timestamps) and `elegoo-<time>-findings.json` (what each check observed, incl. the observation-only ones). Override the
+folder with `THEMIS_VERIFY_CAPTURE_DIR`, turn capture off with `THEMIS_VERIFY_CAPTURE=0`. `captures/` is git-ignored.
+A failing check names its assumption (C-xx): fix the client **and** `fake_sdcp.py` together, then re-run.
+
+| ID | Tier | Assumption |
+|---|---|---|
+| C-01/02 | read | `ws://<ip>:3030/websocket`; Cmd 1 → `sdcp/attributes/<MainboardID>` with `MainboardID`, `FirmwareVersion`, `MachineName` |
+| C-03 | read | answer on `sdcp/response/<id>`, `RequestID` echoed (trailing `\x01` ok), `Ack` 0 where the client reads it (`Data.Result`, else `Data.Ack`, else `Data.Data.Ack`; conflicting values are noted), `Cmd` echoed |
+| C-04 | read | Cmd 0 → `sdcp/status` frame, `Status` at top level, with every field the client reads (`CurrentStatus` ints, `PrintInfo.*`, temps, 3 fans, `LightStatus`, optional `RgbLight` [r,g,b]) |
+| C-05 | read | an idle printer maps to a non-active state |
+| C-06 | read | the client, connected alongside, reads the same state/temps/fans/light as the raw frame |
+| C-07 | read | a second WebSocket client is served (notes whether answers are broadcast) |
+| C-08 | read | Cmd 386 `{Enable:1}` → `VideoUrl` serving `multipart/x-mixed-replace` JPEGs; notes if :3031 listened before |
+| C-10 | write | pause / resume / stop on an idle printer → non-zero `Ack` |
+| C-11 | write | starting a missing file → `Ack` 2 ("file not found" in `_START_ACK_REASONS`) |
+| C-12 | write | deleting a missing file → non-zero `Ack` |
+| C-13 | write | an unknown Cmd doesn't drop the link |
+| C-14 | write | 1 MiB-chunked upload (`TotalSize`, `Uuid`, `Offset`, `Check`, `S-File-MD5`) → listed at full size → delete acked |
+| C-15 | write | a wrong `S-File-MD5` is refused and leaves no file |
+| C-16 | write | observation: does an interrupted upload leave a partial file? |
+| C-17 | write | Cmd 403 `LightStatus` toggles the light; echoing `RgbLight` keeps the accent |
+| C-18 | write | `LightStatus` without `RgbLight` resets the accent to [0,0,0] (why the client always echoes it) |
+| C-19 | write | `TargetFanSpeed {BoxFan}` changes only that fan |
+| C-20 | motion | Cmd 402 homes `XYZ` and single axes, `Ack` 0 |
+| C-21 | motion | Cmd 401 jogs X/Y/Z (`CurrenCoord` checked when reported) |
+| C-22 | motion | `TempTargetHotbed` int sets the bed target, status follows |
+| C-23 | motion | observation: are nozzle / chamber setpoints accepted (flags stay off until they are)? |
+| C-30 | print | the client's start payload is acked; never idle mid-print; `Filename`/`TaskId` set; ends on `PrintInfo.Status` 9; task in Cmd 320 history |
+| C-31 | print | start while printing → `Ack` 1 (busy); pause → 6; resume → 13; stop shows a cancelled code (8/14) before standby |
+| C-32 | print + motion | with `Calibration_switch 1` the print levels (20); a stop then is acked and applied when levelling ends: cancelled (8/14), never printing |
+| C-40 | slow | an idle link stays open > 125 s; notes unsolicited status cadence |
+| C-41 | slow | observation: how long the camera stream lasts without another Cmd 386 |
 
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)
 
