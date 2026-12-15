@@ -97,13 +97,16 @@ def test_elegoo_file_checks_pass_against_the_virtual_printer(monkeypatch):
 
 
 
-def _run_skip_aware(module_name: str, **fixtures) -> tuple[list[str], list[str]]:
-    """Like `_run_all`, but a check that calls pytest.skip counts as skipped: returns (ran, skipped)."""
+def _run_skip_aware(module_name: str, skip: frozenset[str] = frozenset(), **fixtures) -> tuple[list[str], list[str]]:
+    """Like `_run_all`, but a check that calls pytest.skip (or is named in `skip`) counts as skipped: returns (ran, skipped)."""
     import pytest
     mod = importlib.import_module(module_name)
     ran, skipped = [], []
     for name, fn in sorted(vars(mod).items()):
         if not name.startswith("test_") or not callable(fn):
+            continue
+        if name in skip:
+            skipped.append(name)
             continue
         try:
             fn(**{p: fixtures[p] for p in inspect.signature(fn).parameters})
@@ -116,9 +119,7 @@ def _run_skip_aware(module_name: str, **fixtures) -> tuple[list[str], list[str]]
     return ran, skipped
 
 
-def _skip(*_a, **_k):
-    import pytest
-    pytest.skip("slow tier off")
+SLOW_ONLY = frozenset({"test_c40_an_idle_link_stays_open_and_status_cadence"})   # only waits 130 s; nothing to fake
 
 
 def test_elegoo_contract_suite_passes_against_the_virtual_printer(monkeypatch):
@@ -145,18 +146,25 @@ def test_elegoo_contract_suite_passes_against_the_virtual_printer(monkeypatch):
             asyncio.run(wait_until(lambda: client.connected and bool(client.state.mainboard_id), timeout=10,
                                    what="the client connected"))
             ran, skipped = _run_skip_aware(
-                "protocol_verification.test_elegoo_contract", probe=probe, elegoo_client=client,
+                "protocol_verification.test_elegoo_contract", skip=SLOW_ONLY, probe=probe, elegoo_client=client,
                 require_write=None, require_motion=None, require_print=None, require_slow=None)
+            asyncio.run(wait_until(lambda: printer.print_status == fake_sdcp.IDLE, timeout=5,
+                                   what="the last cancelled print dropped back to standby"))
         finally:
             client.disconnect()
             probe.close()
 
-    assert skipped == [], f"skipped against the virtual printer: {skipped}"
-    assert len(ran) == 26
+    assert skipped == sorted(SLOW_ONLY), f"skipped against the virtual printer: {skipped}"
+    assert len(ran) == 25
     assert {"test_c30_a_print_runs_to_completion", "test_c31_pause_resume_stop_and_busy",
             "test_c32_a_stop_during_bed_calibration_is_acked_and_deferred"} <= set(ran)
     assert not [p for p in printer.files if "themis-contract" in p], "the suite left files on the printer"
-    assert printer.print_status == fake_sdcp.IDLE
+    assert printer.print_status == fake_sdcp.IDLE and not printer.deferred_stop
+    # everything the suite changed, it put back
+    assert printer.fans == {"ModelFan": 0, "AuxiliaryFan": 0, "BoxFan": 0}
+    assert (printer.second_light, printer.rgb) == (0, [255, 255, 255])
+    assert all(printer.temps[k] == 0 for k in ("TempTargetHotbed", "TempTargetNozzle", "TempTargetBox"))
+    assert not printer.video_enabled
 
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):

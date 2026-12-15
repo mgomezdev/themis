@@ -88,18 +88,26 @@ python protocol_verification/run_elegoo.py <printer-ip>                    # rea
 python protocol_verification/run_elegoo.py <printer-ip> --write            # + refusals, light, fan, upload/delete
 python protocol_verification/run_elegoo.py <printer-ip> --write --motion --print --slow   # everything
 python protocol_verification/run_elegoo.py <printer-ip> --print -k c31     # one check (extra args go to pytest)
+# Windows: .venv\Scripts\python protocol_verification\run_elegoo.py <printer-ip> ...
 ```
+
+Before any write/motion/print run, **disable the printer (or turn its queue off) in any running Themis** — otherwise
+Themis may start a job between checks and the suite then homes, stops or deletes on a printer in use.
 
 | Tier | Flag / env | Does | Needs |
 |---|---|---|---|
-| read-only | — | connect, status, attributes, camera on/off | printer on |
+| read-only | — | connect, status, attributes; enables the camera stream (and disables it again only if it was off) | printer on |
 | write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | refused commands, light + fan (restored), uploads and deletes its own `themis-contract-*.gcode` | idle |
 | motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | homes, jogs ±, bed to 40 °C then 0, nozzle 50 / chamber 30 then 0 | idle, **bed clear** |
-| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` | starts a dwell-only print (`G4` only: no heat, no moves), pauses, resumes, stops; a calibration start | idle, **plate clear** |
+| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | uploads and starts a dwell-only print (`G4` only: no heat, no moves), pauses, resumes, stops. With `--motion` too: a start with bed levelling (C-32), which heats and probes the bed | idle, **plate clear** |
 | slow | `--slow` / `THEMIS_VERIFY_SLOW=1` | 130 s idle link; how long the camera stream lasts | ~5 min |
 
 `--print-file <name>` prints a file already on the printer instead (e.g. if the firmware refuses a file without slicer
-metadata — C-30 then fails at the start with the Ack); `--print-timeout` (default 900 s) bounds the wait for it.
+metadata — C-30 then fails at the start with the Ack). That is a **real print** (heat, motion, run to completion);
+`--print-timeout` (default 900 s) bounds the wait for it.
+
+Restores: light, fans and setpoints are put back after each check. Fans go back to the speed they *reported*, which can
+pin a fan that was on automatic control; the setpoint checks skip unless the targets start at 0.
 
 **Output.** Each run writes `backend/protocol_verification/captures/elegoo-<time>.jsonl` (every frame both ways, with
 timestamps) and `elegoo-<time>-findings.json` (what each check observed, incl. the observation-only ones). Override the
@@ -109,7 +117,7 @@ A failing check names its assumption (C-xx): fix the client **and** `fake_sdcp.p
 | ID | Tier | Assumption |
 |---|---|---|
 | C-01/02 | read | `ws://<ip>:3030/websocket`; Cmd 1 → `sdcp/attributes/<MainboardID>` with `MainboardID`, `FirmwareVersion`, `MachineName` |
-| C-03 | read | answer on `sdcp/response/<id>`, `RequestID` echoed (trailing `\x01` ok), `Ack` 0 at `Data.Data.Ack`, `Cmd` echoed |
+| C-03 | read | answer on `sdcp/response/<id>`, `RequestID` echoed (trailing `\x01` ok), `Ack` 0 where the client reads it (`Data.Result`, else `Data.Ack`, else `Data.Data.Ack`; conflicting values are noted), `Cmd` echoed |
 | C-04 | read | Cmd 0 → `sdcp/status` frame, `Status` at top level, with every field the client reads (`CurrentStatus` ints, `PrintInfo.*`, temps, 3 fans, `LightStatus`, optional `RgbLight` [r,g,b]) |
 | C-05 | read | an idle printer maps to a non-active state |
 | C-06 | read | the client, connected alongside, reads the same state/temps/fans/light as the raw frame |
@@ -131,7 +139,7 @@ A failing check names its assumption (C-xx): fix the client **and** `fake_sdcp.p
 | C-23 | motion | observation: are nozzle / chamber setpoints accepted (flags stay off until they are)? |
 | C-30 | print | the client's start payload is acked; never idle mid-print; `Filename`/`TaskId` set; ends on `PrintInfo.Status` 9; task in Cmd 320 history |
 | C-31 | print | start while printing → `Ack` 1 (busy); pause → 6; resume → 13; stop shows a cancelled code (8/14) before standby |
-| C-32 | print | with `Calibration_switch 1` the print levels (20); a stop then is acked and applied when levelling ends, without printing |
+| C-32 | print + motion | with `Calibration_switch 1` the print levels (20); a stop then is acked and applied when levelling ends: cancelled (8/14), never printing |
 | C-40 | slow | an idle link stays open > 125 s; notes unsolicited status cadence |
 | C-41 | slow | observation: how long the camera stream lasts without another Cmd 386 |
 

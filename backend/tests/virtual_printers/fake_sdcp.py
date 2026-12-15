@@ -60,6 +60,7 @@ class VirtualSdcp:
                                         "TempTargetHotbed": 0.0, "TempOfBox": 24.0, "TempTargetBox": 0.0}
         self.fans: dict[str, int] = {"ModelFan": 0, "AuxiliaryFan": 0, "BoxFan": 0}
         self.second_light = 0
+        self.coords = [100.0, 100.0, 50.0]             # CurrenCoord (mm): homing zeroes an axis, jogging moves it
         self.rgb: list[int] | None = [255, 255, 255]   # None = this firmware never reports RgbLight
         self.attributes = {"Name": "Centauri Carbon", "MachineName": "Centauri Carbon", "FirmwareVersion": "V1.1.29",
                            "MainboardID": MAINBOARD}
@@ -110,6 +111,7 @@ class VirtualSdcp:
             **self.temps,
             "CurrentFanSpeed": dict(self.fans),
             "LightStatus": light,
+            "CurrenCoord": ",".join(f"{c:.2f}" for c in self.coords),
         }, "MainboardID": MAINBOARD, "TimeStamp": 1_765_000_000}
 
     def push_status(self) -> None:
@@ -229,14 +231,20 @@ class VirtualSdcp:
         return 0, {"VideoUrl": self.video_url if self.video_enabled else ""}, False
 
     def _cmd_401(self, data: dict) -> tuple[int, dict, bool]:        # EDIT_AXIS_NUMBER (jog)
-        return 0, {}, False
+        idx = "XYZ".index(str(data.get("Axis", "X")).upper()[:1])
+        self.coords[idx] += float(data.get("Step", 0))
+        return 0, {}, True
 
     def _cmd_402(self, data: dict) -> tuple[int, dict, bool]:        # EDIT_AXIS_ZERO (home)
-        return 0, {}, False
+        for axis in str(data.get("Axis", "XYZ")).upper():
+            if axis in "XYZ":
+                self.coords["XYZ".index(axis)] = 0.0
+        return 0, {}, True
 
     def _cmd_403(self, data: dict) -> tuple[int, dict, bool]:        # EDIT_STATUS_DATA
-        if "TempTargetHotbed" in data:
-            self.temps["TempTargetHotbed"] = float(data["TempTargetHotbed"])
+        for key in ("TempTargetHotbed", "TempTargetNozzle", "TempTargetBox"):
+            if key in data:
+                self.temps[key] = float(data[key])
         for k, v in (data.get("TargetFanSpeed") or {}).items():
             self.fans[k] = int(v)
         light = data.get("LightStatus")

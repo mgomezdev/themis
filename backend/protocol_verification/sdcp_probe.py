@@ -3,7 +3,7 @@
 It deliberately does not use `ElegooCentauriClient`: the contract checks the printer's wire behaviour, and a bug in the
 client must not be able to hide a protocol difference. It sends requests in the client's exact envelope, keeps every frame
 it sees (both directions, timestamped) and can write them to a JSONL capture for debugging, and it notes observations
-(`note(key, value)`) that the suite writes to a findings file at the end of a run.
+(`note(key, value)`) that it writes to a findings file as they come.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Frame:
 class Reply:
     frame: Frame
     ack: int | None              # None = no ack field found where the client looks
-    ack_path: str                # where it was found: "Data.Data.Ack", "Data.Ack" or "Data.Result"
+    ack_path: str                # where it was found, first of "Data.Result", "Data.Ack", "Data.Data.Ack" (client order)
     payload: dict[str, Any]      # Data.Data (the command's own answer)
 
     @property
@@ -53,14 +53,9 @@ class Reply:
 
 
 def status_of(frame: Frame) -> dict[str, Any] | None:
-    """A status frame's `Status` object (top level, as the client reads it; `Data.Status` is also accepted and noted)."""
+    """A status frame's `Status` object, at the top level only, as the client reads it (C-04 notes any other placement)."""
     s = frame.data.get("Status")
-    if isinstance(s, dict):
-        return s
-    d = frame.data.get("Data")
-    if isinstance(d, dict) and isinstance(d.get("Status"), dict):
-        return d["Status"]
-    return None
+    return s if isinstance(s, dict) else None
 
 
 def print_code(status: dict[str, Any]) -> int | None:
@@ -83,6 +78,7 @@ class SdcpProbe:
     frames: list[Frame] = field(default_factory=list)
     notes: dict[str, Any] = field(default_factory=dict)
     mainboard_id: str = ""
+    findings: Path | None = None  # rewritten on every note(), so an interrupted run keeps what it saw
 
     def __post_init__(self) -> None:
         self._ws: websocket.WebSocket | None = None
@@ -150,10 +146,13 @@ class SdcpProbe:
             self._add(Frame(time.monotonic() - self._t0, "in", data if isinstance(data, dict) else {"_value": data}))
 
     def _add(self, frame: Frame) -> None:
-        if frame.direction == "in" and not self.mainboard_id:
-            mb = frame.data.get("MainboardID")
-            if isinstance(mb, str) and mb:
-                self.mainboard_id = mb
+        if frame.direction == "in" and not self.mainboard_id:      # learnt where the client learns it
+            d, attrs = frame.data.get("Data"), frame.data.get("Attributes")
+            for mb in (frame.data.get("MainboardID"), attrs.get("MainboardID") if isinstance(attrs, dict) else None,
+                       d.get("MainboardID") if isinstance(d, dict) else None):
+                if isinstance(mb, str) and mb:
+                    self.mainboard_id = mb
+                    break
         with self._cond:
             self.frames.append(frame)
             self._cond.notify_all()
@@ -183,11 +182,21 @@ class SdcpProbe:
             return None
         d = frame.data.get("Data") if isinstance(frame.data.get("Data"), dict) else {}
         inner = d.get("Data") if isinstance(d.get("Data"), dict) else {}
-        for path, holder, key in (("Data.Data.Ack", inner, "Ack"), ("Data.Ack", d, "Ack"), ("Data.Result", d, "Result")):
-            if key in holder:
-                v = holder[key]
-                return Reply(frame, v if isinstance(v, int) and not isinstance(v, bool) else None, path, inner)
-        return Reply(frame, None, "", inner)
+        # The client's order: Data.Result, then Data.Ack, then Data.Data.Ack, coerced with int().
+        found = [(path, holder[key]) for path, holder, key in
+                 (("Data.Result", d, "Result"), ("Data.Ack", d, "Ack"), ("Data.Data.Ack", inner, "Ack")) if key in holder]
+        if len({repr(v) for _p, v in found}) > 1:
+            self.note(f"ack.conflict.cmd{cmd}", found)
+        if not found:
+            return Reply(frame, None, "", inner)
+        path, v = found[0]
+        try:
+            ack = None if isinstance(v, bool) else int(v)
+        except (TypeError, ValueError):
+            ack = None
+        if ack is not None and not isinstance(v, int):
+            self.note(f"ack.not_an_int.cmd{cmd}", v)
+        return Reply(frame, ack, path, inner)
 
     # ------------------------------------------------------------------ waiting
     def mark(self) -> int:
@@ -292,6 +301,13 @@ class SdcpProbe:
     def note(self, key: str, value: Any) -> None:
         self.notes[key] = value
         print(f"  [observed] {key}: {value!r}")
+        self.write_findings()
+
+    def write_findings(self) -> None:
+        if self.findings is None:
+            return
+        self.findings.write_text(json.dumps({"host": self.host, "port": self.port, "mainboard_id": self.mainboard_id,
+                                             "observations": self.notes}, indent=2, default=str), encoding="utf-8")
 
 
 def _request_id(frame: Frame) -> str | None:
