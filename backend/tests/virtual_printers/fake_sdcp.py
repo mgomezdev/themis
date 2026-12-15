@@ -5,6 +5,8 @@ Two ways to attach it:
   calling `client._on_ws_message`, synchronously. Fast; for command / parsing tests.
 * `with printer.serve() as port:` — a real WebSocket server on 127.0.0.1 (`/websocket`), so the client's own threads connect,
   reconnect and time out against a socket. For lifecycle tests (connect, disconnect, drop, staleness).
+  With `autoplay_tick` set, a started print also moves on by itself (calibration -> printing -> complete, cancelled ->
+  standby), one phase step per tick: what `protocol_verification/test_elegoo_contract.py` waits for on a real printer.
 
 Wire shapes follow the SDCP V3 spec (https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0) and what the
 Centauri Carbon was seen to send: responses on `sdcp/response/<MainboardID>` with the result in `Data.Data.Ack` and the
@@ -83,6 +85,12 @@ class VirtualSdcp:
         self.sent_headers: list[dict] = []             # request headers of each HTTP fetch
         self.open_streams = 0                          # HTTP responses entered and not yet closed
         self.client: Any = None
+        # --- autoplay (socket mode): the print moves on by itself, one step per tick ---
+        self.autoplay_tick: float | None = None        # seconds per step; None = only the test moves the print on
+        self.leveling_ticks, self.print_ticks, self.cancel_ticks = 25, 50, 5
+        self._phase_ticks = 0
+        self._autoplay_stop = threading.Event()
+        self._lock = threading.RLock()                 # one command or autoplay step at a time
         self._partial: dict[str, bytearray] = {}       # upload Uuid -> bytes so far
         self._conns: list[Any] = []                    # socket mode: open connections
         self._conns_lock = threading.Lock()
@@ -129,6 +137,10 @@ class VirtualSdcp:
 
     # ------------------------------------------------------------------ commands
     def send(self, text: str) -> None:
+        with self._lock:
+            self._handle(text)
+
+    def _handle(self, text: str) -> None:
         msg = json.loads(text)["Data"]
         cmd, data, rid = msg["Cmd"], msg.get("Data") or {}, msg["RequestID"]
         self.requests.append((cmd, data))
@@ -161,6 +173,7 @@ class VirtualSdcp:
         self.filename, self.task_id = name.rsplit("/", 1)[-1], f"task-{len(self.history) + 1}"
         self.total_ticks, self.current_ticks, self.layer, self.total_layers = 3600.0, 0.0, 0, 100
         self.print_status = LEVELING if data.get("Calibration_switch") else PRINTING
+        self._phase_ticks = 0
         return 0, {}, True
 
     def _cmd_129(self, data: dict) -> tuple[int, dict, bool]:        # SUSPEND_PRINT
@@ -175,7 +188,7 @@ class VirtualSdcp:
             return 0, {}, False
         if self.print_status not in (PRINTING, PAUSED, PAUSING, HEATING):
             return 1, {}, False
-        self.print_status = CANCELLED
+        self._end_task(CANCELLED)
         return 0, {}, True
 
     def _cmd_131(self, data: dict) -> tuple[int, dict, bool]:        # RESTORE_PRINT
@@ -234,17 +247,50 @@ class VirtualSdcp:
         return 0, {}, True
 
     # ------------------------------------------------------------------ the print moving on
+    def _end_task(self, status: int) -> None:
+        """The print ends (complete or cancelled): it joins the print history (Cmd 320/321), as a real task does."""
+        if self.task_id:
+            self.history.append(task(self.task_id, self.filename))
+        self.print_status = status
+        self._phase_ticks = 0
+
     def finish_calibration(self) -> None:
         """Bed calibration ends: a stop acked during it now takes effect, otherwise the print proper starts."""
-        self.print_status = CANCELLED if self.deferred_stop else PRINTING
+        if self.deferred_stop:
+            self._end_task(CANCELLED)
+        else:
+            self.print_status, self._phase_ticks = PRINTING, 0
         self.deferred_stop = False
         self.push_status()
 
     def finish_print(self) -> None:
         """The print completes (as captured: Filename/TaskId empty, CurrentTicks just short of TotalTicks)."""
-        self.print_status, self.current_ticks, self.layer = COMPLETE, self.total_ticks * 0.994, self.total_layers
+        self._end_task(COMPLETE)
+        self.current_ticks, self.layer = self.total_ticks * 0.994, self.total_layers
         self.filename, self.task_id = "", ""
         self.push_status()
+
+    def step(self) -> None:
+        """One autoplay step: calibration ends after `leveling_ticks`, a running print completes after `print_ticks`
+        (a paused one waits), and a cancelled one drops back to standby after `cancel_ticks`."""
+        with self._lock:
+            if self.print_status not in (LEVELING, PRINTING, CANCELLED):
+                return                                  # idle, paused, complete: nothing moves
+            self._phase_ticks += 1
+            if self.print_status == LEVELING and self._phase_ticks >= self.leveling_ticks:
+                self.finish_calibration()
+            elif self.print_status == PRINTING:
+                self.current_ticks = self.total_ticks * min(1.0, self._phase_ticks / self.print_ticks)
+                if self._phase_ticks >= self.print_ticks:
+                    self.finish_print()
+                else:
+                    self.push_status()
+            elif self.print_status == CANCELLED and self._phase_ticks >= self.cancel_ticks:
+                self.go_idle()
+
+    def _autoplay(self, tick: float) -> None:
+        while not self._autoplay_stop.wait(tick):
+            self.step()
 
     def go_idle(self) -> None:
         self.print_status, self.filename, self.task_id = IDLE, "", ""
@@ -278,12 +324,20 @@ class VirtualSdcp:
         port = server.socket.getsockname()[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        player = None
+        if self.autoplay_tick:
+            self._autoplay_stop.clear()
+            player = threading.Thread(target=self._autoplay, args=(self.autoplay_tick,), daemon=True)
+            player.start()
         try:
             yield port
         finally:
+            self._autoplay_stop.set()
             server.shutdown()
             self.drop()
             thread.join(timeout=5)
+            if player is not None:
+                player.join(timeout=5)
 
     def drop(self) -> None:
         """Socket mode: close every open connection (the printer rebooted, Wi-Fi blipped)."""
@@ -337,6 +391,12 @@ class VirtualSdcp:
         self.sent_headers.append(dict(headers or {}))
         parts = urllib.parse.urlsplit(url)
         path = urllib.parse.unquote(parts.path)
+        if parts.hostname == self.ip and parts.port == 3031 and path == "/video":
+            if not self.video_enabled:                  # the camera server only listens once Cmd 386 enabled it (assumed)
+                raise httpx.ConnectError("connection refused", request=req)
+            part = b"--frame\r\nContent-Type: image/jpeg\r\n\r\n\xff\xd8camera\xff\xd9\r\n"
+            return _Ctx(httpx.Response(200, headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"},
+                                       content=part * 3, request=req), self)
         if parts.hostname != self.ip or path not in self.http_files:
             resp = httpx.Response(404, content=b"not found", request=req)
         else:

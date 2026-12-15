@@ -38,3 +38,6 @@ backend/.coverage.*
 
 # verify skill scratch (instance data, logs, evidence)
 .claude/verify-run/
+
+# protocol_verification run captures (raw printer frames + findings)
+backend/protocol_verification/captures/
