@@ -206,6 +206,29 @@ in the `main.py` lifespan; `configure(SessionLocal)` first):
 - **Guard:** `tests/test_no_provider_in_core.py` — core files may not name Spoolman (ratchet allowlist that only
   shrinks) or Local inventory (plugin package only).
 
+### Job history storage (rule; the store is not built yet — BIZ-441)
+
+Anything Themis, or a plugin, creates **for a job** is job history and belongs in the Themis-owned job history store (under the
+data dir, e.g. `<data>/job-history/`), never in the model library (`library_store`). Source material stays where it is: models,
+uploads and pre-sliced files the user provides live in the library and are linked, not copied.
+
+- **What counts:** the job's production slice (single model or pack), the saved slice versions the slice cache reuses across
+  jobs (`sliced_versions` — Themis-created, so they move out of the library too), pack 3MFs, closeout failure snapshots, and any
+  future per-job output (timelapse, completion photo, BIZ-419). A new feature that writes a file for a job uses this store.
+- **Linking:** the job's own data (its row, `sliced_versions`, the print record — BIZ-423) carries the links to its source files
+  and its history files. A retry rewrites the print record (`print_record.py`), so links must not live only there: keep them
+  per attempt or on the job row. Nothing in the library points at history files.
+- **Integrity (target):** write once (no overwrite API; a redo, e.g. a second closeout, adds a new file), sha256 recorded at
+  save and checked on read/serve/cache reuse (mismatch ⇒ flagged damaged, never reused). Library scans, moves, deletes or a
+  wiped library never touch the store. Kept until a user deletes it. Included in full backups (BIZ-415).
+- **Plugins (target):** write per-job outputs through a job history accessor the host will provide (via `PluginContext`, to be
+  added), not their own `data_dir` and not the library.
+- **Current state (until BIZ-441 lands):** the production slice is staged in `<data>/gcode/<job_id>/` and deleted when the job
+  finishes (`queue/slicing.py`, `slicer_service.py`); it is kept only when `save_slice` is set, by `slice_saver.py`, which writes
+  a saved slice version next to its model in the library. Pack 3MFs are written to the library folder `Job Pack 3MFs`
+  (`pack_staging.py`, `pools.py`). Closeout snapshots go to `<data>/closeout`, overwritten or deleted on re-closeout
+  (`plate_closeout.py`). Don't add new per-job outputs to any of these.
+
 ### Plate closeout (`plate_closeout.py`, BIZ-404)
 
 Geometry: at slice/stage time `queue/slicing.py` asks the format provider (`parse_plate_objects`, in `asyncio.to_thread`) for the
