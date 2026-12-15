@@ -156,7 +156,7 @@ class MoonrakerState:
 
 def _close_ws(ws: Any, *, polite: bool) -> None:
     """End `run_forever` on another thread. `WebSocketApp.close()` alone does not reliably wake a thread blocked in its select loop,
-    so the raw socket is also shut down. `polite` sends the close frame first (bounded wait)."""
+    so the raw socket is also shut down. `polite` sends the close frame first."""
     if not isinstance(ws, websocket.WebSocketApp):
         try:
             ws.close()                       # anything else that stands in for the socket (tests' in-process fake)
@@ -168,9 +168,12 @@ def _close_ws(ws: Any, *, polite: bool) -> None:
     raw = getattr(conn, "sock", None)
     if polite and conn is not None:
         try:
-            conn.close(timeout=1)
+            # Send the close frame only. `conn.close()` would wait for the reply and then close the fd itself, and on Linux
+            # closing an fd does not wake the reader thread blocked in poll() on it: run_forever then sits out ping_timeout.
+            # Shutting the socket down (below) wakes it with EOF.
+            conn.send_close()
         except Exception:
-            logger.debug("Moonraker close handshake failed", exc_info=True)
+            logger.debug("Moonraker close frame failed", exc_info=True)
     if raw is not None:
         try:
             raw.shutdown(socket.SHUT_RDWR)

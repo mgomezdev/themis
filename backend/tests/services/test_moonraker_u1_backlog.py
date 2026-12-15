@@ -263,6 +263,52 @@ def test_connect_is_idempotent_and_disconnect_joins(monkeypatch):
         assert not any(t.is_alive() for t in threads)
 
 
+def test_a_polite_close_wakes_a_reader_blocked_in_poll():
+    """The reader thread sits in poll() on the raw socket. Closing the fd from another thread doesn't wake it on Linux (so
+    run_forever waited out ping_timeout and disconnect's join timed out under load); the close must shut the socket down."""
+    import selectors
+    import socket
+    import threading
+    import websocket
+
+    reader_end, peer = socket.socketpair()
+
+    class Conn:                                   # stands in for websocket-client's WebSocket around the raw socket
+        sock = reader_end
+        sent_close = False
+
+        def send_close(self, *a, **kw):
+            self.sent_close = True
+
+        def close(self, *a, **kw):                # what websocket-client does after the handshake: closes the fd
+            reader_end.close()
+
+    app = websocket.WebSocketApp("ws://127.0.0.1:1/websocket")
+    app.sock = Conn()
+    woke, polling = threading.Event(), threading.Event()
+
+    def read():
+        sel = selectors.DefaultSelector()
+        sel.register(reader_end, selectors.EVENT_READ)
+        polling.set()
+        try:
+            if sel.select(10):                   # ping_timeout in run_forever
+                woke.set()
+        except (OSError, ValueError):            # the fd was closed under it: not woken either
+            pass
+
+    t = threading.Thread(target=read, daemon=True)
+    t.start()
+    assert polling.wait(2)
+    transport._close_ws(app, polite=True)
+    t.join(timeout=2)
+    try:
+        assert woke.is_set() and app.sock.sent_close and not app.keep_running
+    finally:
+        peer.close()
+        reader_end.close()
+
+
 def test_the_session_backs_off_with_the_shared_jittered_delay(monkeypatch):
     delays = []
     monkeypatch.setattr(transport, "reconnect_delay", lambda attempt: delays.append(attempt) or 0.01)
