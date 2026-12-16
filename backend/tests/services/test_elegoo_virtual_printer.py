@@ -8,6 +8,7 @@ import hashlib
 import json
 
 import pytest
+import websocket
 
 from app.plugins.elegoo_centauri import client as elegoo
 from app.plugins.elegoo_centauri.client import ElegooCentauriClient
@@ -403,11 +404,58 @@ async def test_connect_reconnects_after_a_drop_and_disconnect_stops_and_joins(mo
         await wait_until(lambda: rec.states[-2:] == ["standby/down", "standby/up"], what="drop and reconnect published")
 
         threads = list(client._threads)
-        client.disconnect()
+        raw = client._ws.sock.sock
+        await asyncio.to_thread(client.disconnect, 5)        # off the loop: on it, disconnect joins for only 0.1 s
         assert not any(t.is_alive() for t in threads)
         assert client.connected is False
+        assert raw.fileno() == -1                             # the polite close released the socket, not left it to the GC
         await wait_until(lambda: printer.open_connections == 0, what="socket closed")
         assert printer.connections == 2                       # it stayed down
+
+
+def test_a_polite_close_wakes_a_reader_blocked_in_select():
+    """The reader thread waits in select (epoll on Linux) on the raw socket. Closing the fd from another thread drops it from
+    the epoll set, so a reader not yet scheduled loses the wakeup; the close must shut the socket down and leave the fd open."""
+    import selectors
+    import socket
+    import threading
+
+    reader_end, peer = socket.socketpair()
+
+    class Conn:                                   # stands in for websocket-client's WebSocket around the raw socket
+        sock = reader_end
+        sent_close = False
+
+        def send_close(self, *a, **kw):
+            self.sent_close = True
+
+        def close(self, *a, **kw):                # closing the fd from this thread loses the reader's wakeup
+            reader_end.close()
+
+    app = websocket.WebSocketApp("ws://127.0.0.1:1/websocket")
+    app.sock = Conn()
+    woke, polling = threading.Event(), threading.Event()
+
+    def read():
+        sel = selectors.DefaultSelector()
+        sel.register(reader_end, selectors.EVENT_READ)
+        polling.set()
+        try:
+            if sel.select(10):                   # ping_timeout in run_forever
+                woke.set()
+        except (OSError, ValueError):            # the fd was closed under it: not woken either
+            pass
+
+    t = threading.Thread(target=read, daemon=True)
+    t.start()
+    assert polling.wait(2)
+    elegoo._close_ws(app, polite=True)
+    t.join(timeout=2)
+    try:
+        assert woke.is_set() and app.sock.sent_close and not app.keep_running
+    finally:
+        peer.close()
+        reader_end.close()
 
 
 async def test_a_silent_printer_goes_stale_and_is_reconnected(monkeypatch):
