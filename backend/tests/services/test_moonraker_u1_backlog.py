@@ -434,9 +434,11 @@ def test_tool_select_uses_the_tool_macros(monkeypatch):
 
 def test_jog_is_one_script_and_a_refused_move_still_restores_absolute_mode(monkeypatch):
     server, c = u1(monkeypatch)
+    server.update(toolhead={"homed_axes": "xyz"})
     assert c.jog("x", 10) and server.gcode_scripts == ["G91\nG1 X10\nG90"]
-    server.refuse_gcode = "G1 Y"
-    assert c.jog("Y", 500) is False and server.gcode_scripts[-1] == "G90"
+    assert server.objects["toolhead"]["position"][0] == 10.0
+    assert c.jog("Y", 500) is False                         # out of range: Klipper aborts the script after its G91
+    assert server.gcode_scripts[-1] == "G90" and server.objects["gcode_move"]["absolute_coordinates"] is True
     assert c.jog("E", 1) is False
 
 
@@ -531,6 +533,7 @@ def test_storage_info_reports_the_gcodes_disk_usage(monkeypatch):
 
 def test_print_usage_is_klippers_filament_used_and_total_duration(monkeypatch):
     server, c = u1(monkeypatch)
+    server.files["a.gcode"] = {"data": b"G4 P1\n", "modified": 1_759_000_000.0}
     assert c.print_usage() is None
     assert c.start_print("a.gcode")
     server.progress(0.5, filament_used=1234.5, duration=600.0)

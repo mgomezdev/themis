@@ -306,6 +306,7 @@ extruder0-3); `get_loaded_filaments` is unused — slots are user-set in the DB 
 the webcam Moonraker advertises, else `/webcam/stream.mjpg`. Fan control off (`set_fan_speeds` → False) until the U1 fan is verified (BIZ-434).
 Discovery (BIZ-437) offers a host to this plugin only when it is open (no API key) and fingerprints as a U1 (`machine.system_info`
 `product_info`, else `print_task_config` in `printer.objects.list`); every Moonraker host is also offered to the generic plugin. Per-tool temps in `state.temperatures["extruders"]`.
+**Hardware contract**: `backend/protocol_verification/test_u1_contract.py` (assumptions U-01…U-50, independent probe `moonraker_probe.py`) runs on your network with `python protocol_verification/run_u1.py <ip> [--api-key K] [--write --motion --print --slow]`; CI runs it against `fake_moonraker.py` (G-code effects, autoplay) so the two cannot drift. BIZ-434's open questions (fan objects, T2-vs-T3, tool-change time) land in its findings file.
 **Single-filament tool pick** (Project 2 — delivered): user selects a tool (T0–T3) per printer in
 `NewJobScreen`; persisted as `job_printer_configs.tool_index`; queue routes via `_slot_for_config` and
 applies the routing via the slicing provider's `apply_tool_mapping` → `plugins/_protocols/three_mf/remap.remap_3mf` (see Slicing pipeline above).

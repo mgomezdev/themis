@@ -167,6 +167,51 @@ def test_elegoo_contract_suite_passes_against_the_virtual_printer(monkeypatch):
     assert not printer.video_enabled
 
 
+U1_SLOW_ONLY = frozenset({"test_u50_an_idle_link_stays_open_past_the_stale_timeout"})   # only waits 90 s; nothing to fake
+
+
+def test_u1_contract_suite_passes_against_the_virtual_printer(monkeypatch):
+    """The whole Snapmaker U1 Moonraker contract suite, every tier, against the virtual U1: the WebSocket over a real socket,
+    HTTP through the patched httpx. Prints move on by themselves; every wait is scaled down."""
+    from app.plugins.snapmaker.client import SnapmakerExtendedClient
+    from protocol_verification.moonraker_probe import MoonrakerProbe
+    from protocol_verification.test_u1_contract import _client_objects
+    from tests.waiting import wait_until
+
+    server = moon_fake.VirtualMoonraker(objects=moon_fake.u1_objects(), api_key="u1-key", ip="127.0.0.1")
+    server.webcams = [{"name": "cam", "service": "webrtc-camerastreamer", "enabled": True,      # what a U1 advertises
+                       "stream_url": "/webcam/webrtc", "snapshot_url": "/webcam/snapshot.jpg"}]
+    server.autoplay_tick, server.print_ticks = 0.01, 100                                       # a print takes 1 s
+    moon_fake.install(monkeypatch, server)
+    with server.serve() as port:
+        probe = MoonrakerProbe(f"http://127.0.0.1:{port}", "u1-key", scale=0.02).connect()
+        probe.subscribe(_client_objects(list(server.objects)))
+        client = SnapmakerExtendedClient(ip_address="127.0.0.1", port=port, api_key="u1-key")
+        client.connect()
+        try:
+            asyncio.run(wait_until(lambda: client.connected and bool(client.state.trays) and bool(client.state.model), timeout=10,
+                                   what="the client connected"))
+            ran, skipped = _run_skip_aware(
+                "protocol_verification.test_u1_contract", skip=U1_SLOW_ONLY, probe=probe, u1_client=client,
+                require_write=None, require_motion=None, require_print=None, require_slow=None)
+        finally:
+            client.disconnect()
+            probe.close()
+
+    assert skipped == sorted(U1_SLOW_ONLY), f"skipped against the virtual printer: {skipped}"
+    assert len(ran) == 25
+    assert {"test_u40_a_print_runs_to_completion", "test_u41_pause_resume_cancel_and_a_second_start_is_refused",
+            "test_u34_tool_n_selects_extruder_n", "test_u31_a_jog_is_relative_and_a_refused_jog_leaves_absolute_mode"} <= set(ran)
+    assert not [p for p in server.files if "themis-contract" in p], "the suite left files on the printer"
+    assert server.started[-2:] and all(n.startswith("themis-contract-") for n in server.started)
+    # everything the suite changed, it put back
+    o = server.objects
+    assert o["heater_bed"]["target"] == 0.0 and all(o[n]["target"] == 0.0 for n in ("extruder", "extruder1", "extruder2", "extruder3"))
+    assert o["toolhead"]["extruder"] == "extruder" and o["gcode_move"]["absolute_coordinates"] is True
+    assert o["print_stats"]["state"] == "cancelled"
+    assert server.rejected_handshakes == 1                                                   # U-02's wrong key, nothing else
+
+
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):
     from tests.virtual_printers.virtual_network import VirtualNetwork
     lan = VirtualNetwork()

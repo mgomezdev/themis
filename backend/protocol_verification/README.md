@@ -27,6 +27,9 @@ THEMIS_VERIFY_SPOOLMAN_URL=http://spoolman:7912 THEMIS_VERIFY_SPOOLMAN_SPOOL_ID=
 
 # Elegoo Centauri (SDCP websocket, port 3030) — see "Elegoo SDCP contract suite" below
 python protocol_verification/run_elegoo.py 192.168.7.40 [--write] [--motion] [--print] [--slow]
+
+# Snapmaker U1 (Moonraker, port 7125) — see "Snapmaker U1 contract suite" below
+python protocol_verification/run_u1.py 192.168.7.30 [--api-key KEY] [--write] [--motion] [--print] [--slow]
 ```
 
 Use `-s` to see what each test observed (raw LIST lines, raw SDCP responses) — when a test fails, that output is the
@@ -37,7 +40,7 @@ evidence for updating the client **and** the matching virtual printer so the two
 * Default is **read-only**: connect, list, read metadata, download a small existing file.
 * Anything that writes (upload a sacrificial `themis-verify-<timestamp>.gcode`, then delete it) needs
   `THEMIS_VERIFY_ALLOW_WRITE=1`. These tests only ever delete the file they just created.
-* Nothing here starts a print, moves an axis or changes a temperature — **except** the Elegoo contract suite's
+* Nothing here starts a print, moves an axis or changes a temperature — **except** the Elegoo and U1 contract suites'
   opt-in `THEMIS_VERIFY_ALLOW_MOTION=1` / `THEMIS_VERIFY_ALLOW_PRINT=1` tiers (below), which need a clear bed.
 * Run against an idle printer.
 
@@ -71,6 +74,7 @@ When a feature relies on a vendor protocol we can't exercise in CI:
 | `test_elegoo_files.py` | SDCP `GET_FILE_LIST` response shape for `/local/` (entry keys, how directories are marked, name format); client listing agrees; ids round-trip into `start_print`'s `/local/` prefix rule |
 | `test_moonraker_recordings.py` | `/server/files/list?root=timelapse` entry shape (`path/size/modified`; 400/404 when moonraker-timelapse is absent); videos have a same-stem `.jpg` preview; a recording streams and honours `Range` with 206 + `Content-Range` |
 | `test_elegoo_contract.py` | the whole SDCP contract behind `ElegooCentauriClient` — see the next section |
+| `test_u1_contract.py` | the whole Moonraker contract behind `SnapmakerExtendedClient` — see "Snapmaker U1 contract suite" |
 | `test_elegoo_recordings.py` | SDCP Cmd 320/321 `HistoryDetailList` carries the fields the client reads (`TaskId`, `TimeLapseVideoStatus`, `TimeLapseVideoUrl`, `BeginTime`/`EndTime`); task ids pass the client's id check; a ready timelapse downloads as video (Range honoured or not — seeking degrades only); a reported thumbnail is an image |
 | `test_moonraker_exclude_object.py` | (BIZ-396) `exclude_object` is reported only with `[exclude_object]` configured; it carries `objects[].name` and `excluded_objects`; names are upper-cased single G-code tokens; the client parses the same names |
 | `test_spoolman_weight.py` | `GET /spool/{id}` carries `remaining_weight`/`used_weight` and remaining = initial − used; (write; target derived from the spool, original `used_weight` restored and verified — a failed restore fails loudly with the value to put back) `PATCH {remaining_weight: N}` reads back exactly N with `used_weight = initial − N` (not recomputed later); sending it twice is a no-op; sending both weights is a 400. Backs the deduction model's absolute set (BIZ-202 D6) |
@@ -142,6 +146,74 @@ A failing check names its assumption (C-xx): fix the client **and** `fake_sdcp.p
 | C-32 | print + motion | with `Calibration_switch 1` the print levels (20); a stop then is acked and applied when levelling ends: cancelled (8/14), never printing |
 | C-40 | slow | an idle link stays open > 125 s; notes unsolicited status cadence |
 | C-41 | slow | observation: how long the camera stream lasts without another Cmd 386 |
+
+## Snapmaker U1 contract suite
+
+`test_u1_contract.py` checks, at the wire level and with its own probe (`moonraker_probe.py`: JSON-RPC over the WebSocket and
+HTTP, not the client's transport), every assumption `SnapmakerExtendedClient` (`app/plugins/_protocols/moonraker/client.py`) and
+`tests/virtual_printers/fake_moonraker.py` make about a U1. CI runs the same suite, every tier, against the virtual U1 (WebSocket
+over a real socket, HTTP through patched httpx; `tests/test_verification_suite_against_virtual_printers.py`), so suite and fake
+cannot drift apart. `run_u1.py` also runs the read-only Moonraker checks above (`test_moonraker_status/files/recordings/
+exclude_object.py`); `--contract-only` skips them.
+
+```bash
+cd backend
+python protocol_verification/run_u1.py <printer-ip>                     # read-only
+python protocol_verification/run_u1.py <printer-ip> --api-key KEY       # Moonraker with an API key
+python protocol_verification/run_u1.py <printer-ip> --write             # + refused commands, upload/delete
+python protocol_verification/run_u1.py <printer-ip> --write --motion --print --slow   # everything
+python protocol_verification/run_u1.py <printer-ip> --motion -k u34     # one check (extra args go to pytest)
+# Windows: .venv\Scripts\python protocol_verification\run_u1.py <printer-ip> ...
+```
+
+Before any write/motion/print run, **disable the printer (or turn its queue off) in any running Themis**, so it cannot start
+a job between checks.
+
+| Tier | Flag / env | Does | Needs |
+|---|---|---|---|
+| read-only | — | JSON-RPC queries, subscription, camera, HTTP reads; one handshake with a wrong key | printer on, Klipper ready |
+| write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | pause/resume/cancel on an idle printer, `G90` + an unknown command, a start of a missing file, uploads and deletes its own `themis-contract-*.gcode` | idle |
+| motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | `G28`, jogs X ±10 mm and a refused 10 m jog, bed and nozzles to 40 °C then 0, tool changes T1, T2, T3, T0 | idle, **bed clear** |
+| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | uploads and runs a dwell-only print (`G4 P…` only: no heat, no moves) to completion. With `--motion` too: a 5 min one it pauses, resumes and cancels (U-41; the PAUSE/CANCEL macros may park the head) | idle, **plate clear** |
+| slow | `--slow` / `THEMIS_VERIFY_SLOW=1` | 90 s idle link | ~2 min |
+
+Restores: setpoints go back to 0, the tool to T0, the printer to absolute mode, its test files are deleted. Homing (U-30) is
+left as is. `--print-timeout` (default 600 s) bounds the wait for the test print.
+
+**Output.** Each run writes `backend/protocol_verification/captures/u1-<time>.jsonl` (every WebSocket message both ways,
+timestamped, minus the once-a-second `notify_proc_stat_update`) and `u1-<time>-findings.json` (what each check observed,
+including BIZ-434's open questions: fan objects, chamber sensor, tool-change timings). `THEMIS_VERIFY_CAPTURE_DIR` /
+`THEMIS_VERIFY_CAPTURE=0` as above. A failing check names its assumption (U-xx): fix the client **and** `fake_moonraker.py`
+together, then re-run.
+
+| ID | Tier | Assumption |
+|---|---|---|
+| U-01 | read | `ws://<ip>:7125/websocket` with `X-Api-Key`; replies are JSON-RPC 2.0 with the request's integer `id` |
+| U-02 | read | a wrong key is refused at the handshake with 401/403 (the client's `auth_failed`); skipped when the network is trusted |
+| U-03 | read | `server.info`: `klippy_state` "ready", `moonraker_version` |
+| U-04 | read | `printer.info`: `state` in startup/ready/shutdown/error, `state_message`, `hostname`, `software_version` |
+| U-05 | read | `machine.system_info.product_info` names a Snapmaker U1 (`is_u1`) with serial and firmware |
+| U-06 | read | `printer.objects.list` has `extruder`..`extruder3` and `print_task_config`; notes sensors, chamber, fan objects |
+| U-07 | read | the subscription returns every object and decodes with the client's models without a dropped field; 4-entry `print_task_config` lists; `gcode_macro t0..t3` |
+| U-08 | read | `notify_status_update` = `[diff, eventtime]`, subscribed objects only, changed keys only |
+| U-09 | read | `notify_proc_stat_update` about every second (the client's 75 s stale-link timeout relies on traffic) |
+| U-10 | read | an unknown method → an error reply with the id and an integer `code`; the link stays up |
+| U-11 | read | a second WebSocket session is served alongside |
+| U-12 | read | HTTP `/printer/objects/query` agrees with the WebSocket; without the key it is 401/403 |
+| U-13 | read | the client's camera URL serves `multipart/x-mixed-replace`, its snapshot URL a JPEG |
+| U-14 | read | the client, connected alongside, reads the same identity, trays, temperatures and state, and dropped no field |
+| U-20 | write | multipart upload (root gcodes) → listed with its size → client listing/download agree → delete → second delete 404 |
+| U-21 | write | pause/resume/cancel on an idle printer leave it idle (replies noted) |
+| U-22 | write | an unknown G-code → 400 with Klipper's message; nothing after the error runs (the jog's G90 fallback relies on it) |
+| U-23 | write | starting a missing file fails and nothing starts |
+| U-30 | motion | `G28` → `toolhead.homed_axes` "xyz", `toolhead.position` reported (time noted) |
+| U-31 | motion | the client's `G91 / G1 X<d> / G90` moves X by d; a 10 m jog is refused, G90 resent, X unchanged |
+| U-32 | motion | `M140 S40` → `heater_bed.target` 40, `M140 S0` → 0 |
+| U-33 | motion | `SET_HEATER_TEMPERATURE HEATER=extruderN` sets that tool only, all four when no tool is named |
+| U-34 | motion | `T<n>` → `toolhead.extruder` = the n-th extruder (BIZ-434's T2-vs-T3); each change inside the client's 30 s POST timeout |
+| U-40 | print | the client's start runs the file: printing (filename set) → complete, durations counted; client follows; no usage reported for a file that extruded nothing |
+| U-41 | print + motion | a second start while printing is refused; pause → paused, resume → printing, cancel → cancelled, client follows |
+| U-50 | slow | an idle link stays open past the 75 s stale timeout, no traffic gap that long, client never reconnects |
 
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)
 
