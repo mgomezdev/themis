@@ -31,19 +31,37 @@ from ...ids import JobId, PrinterId
 
 
 class EstimatesMixin(EngineContract):
-    def spawn_save_slice(
+    # How long a send waits for its slice to be saved (BIZ-441). The save holds a global lock and asks the slicer for
+    # its fingerprint, so a slow sidecar or a queue of saves must not hold up the print: past this the save carries
+    # on in the background (still recorded on the job) and the print goes out without waiting for it.
+    SAVE_SEND_BOUND_SECONDS = 15.0
+
+    async def save_slice(
         self, job_id: JobId, printer_id: PrinterId, artifact_path: str, inputs: "slice_cache.CacheKeyInputs | None",
     ) -> None:
-        """Save a finished production slice to the library as a cached version (BIZ-192), in the background: the job
-        carries on to upload/print meanwhile, and a failed save is logged and recorded, never raised into the job."""
+        """Save a fresh production slice to the job history store (BIZ-441) before it is sent, so the print record captured
+        at send time links it. Bounded by `SAVE_SEND_BOUND_SECONDS`; never raises: a failed save is logged and recorded
+        on the job as a warning, and the print goes on."""
         async def _run() -> None:
-            async with self._factory() as session:
-                await slice_saver.save_slice_version(
-                    session, job_id=job_id, printer_id=printer_id, artifact_path=artifact_path, inputs=inputs,
-                    require_flag=True)
+            try:
+                async with self._factory() as session:
+                    await slice_saver.save_slice_version(
+                        session, job_id=job_id, printer_id=printer_id, artifact_path=artifact_path, inputs=inputs)
+            except Exception as exc:      # noqa: BLE001 - save_slice_version never raises; a session error must not cost the print
+                _qe.logger.exception("saving the slice of job %s failed", job_id)
+                try:
+                    async with self._factory() as session:
+                        await slice_saver.record_failure(session, job_id, f"{type(exc).__name__}: {exc}")
+                except Exception:      # noqa: BLE001
+                    _qe.logger.exception("could not record the failed save of job %s", job_id)
         task = asyncio.create_task(_run(), name=f"save-slice-{job_id}")
         self._estimate_tasks.add(task)
         task.add_done_callback(self._estimate_tasks.discard)
+        try:
+            await asyncio.wait_for(asyncio.shield(task), self.SAVE_SEND_BOUND_SECONDS)
+        except TimeoutError:
+            _qe.logger.warning("saving the slice of job %s is taking over %ss; sending without waiting for it",
+                               job_id, self.SAVE_SEND_BOUND_SECONDS)
 
     def spawn_estimate(self, job_id: JobId) -> None:
         """Create and track a background estimate task for job_id."""

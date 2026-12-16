@@ -274,6 +274,7 @@
   "uploaded_files": [
     {
       "content_hash": "",
+      "damaged": 0,
       "eligibility_known": 0,
       "folder": "/",
       "id": 1,

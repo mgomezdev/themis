@@ -49,7 +49,6 @@ export function ProjectDetailScreen() {
   const [generateError, setGenerateError] = useState('');
   const [generateResult, setGenerateResult] = useState<{ jobCount: number; pools: number; warnings: string[]; files: GenerateOut['files'] } | null>(null);
   const [allowCached, setAllowCached] = useState(true);
-  const [saveSlice, setSaveSlice] = useState(false);
   const [showPrinterPicker, setShowPrinterPicker] = useState(false);
   const [showReprint, setShowReprint] = useState(false);
   const [eligibleKeys, setEligibleKeys] = useState<string[]>([]);       // PrinterTargetPicker selection keys (BIZ-357)
@@ -168,7 +167,7 @@ export function ProjectDetailScreen() {
     setShowPrinterPicker(false);
     try {
       const t = splitTargets(eligibleKeys);
-      const result = await generateProject(projectId, t.printerIds, processPreset, { allowCached, saveSlice },
+      const result = await generateProject(projectId, t.printerIds, processPreset, { allowCached },
                                            { modelUuids: t.modelUuids, anyPrinter: t.anyPrinter });
       setGenerateResult({ jobCount: result.jobs.length, pools: pooledGroups(result), warnings: generateWarnings(result), files: result.files ?? [] });
       reload();
@@ -393,10 +392,6 @@ export function ProjectDetailScreen() {
                 <label className="row gap-2 small" style={{ alignItems: 'center', cursor: 'pointer' }}>
                   <input type="checkbox" checked={allowCached} onChange={e => setAllowCached(e.target.checked)} />
                   Use cached slices when available
-                </label>
-                <label className="row gap-2 small" style={{ alignItems: 'center', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={saveSlice} onChange={e => setSaveSlice(e.target.checked)} />
-                  Save sliced gcode to library
                 </label>
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>

@@ -1,5 +1,6 @@
 """Slicing cache over the API (BIZ-191..193)."""
 from tests.fake_providers import fake_packer
+from tests.history_paths import on_disk
 import hashlib
 import os
 from unittest.mock import patch
@@ -37,10 +38,11 @@ async def test_job_details_carry_the_cache_flags_and_the_last_decision(client, c
         "slice_cache_info": info}
 
 
-async def test_a_new_job_defaults_to_no_saving_and_no_cache_reuse(client, create_job):
+async def test_a_new_job_is_saved_but_not_cache_reusing_by_default(client, create_job):
+    """BIZ-441: every slice is saved (`save_slice` reads true); reusing a cached slice stays opt-in."""
     body = (await client.get(f"/api/v1/jobs/{await create_job()}/details")).json()
     assert (body["save_slice"], body["save_slice_name"], body["allow_cached_slice"], body["sliced_version_id"],
-            body["slice_cache_info"]) == (False, None, False, None, None)
+            body["slice_cache_info"]) == (True, None, False, None, None)
 
 
 async def test_sliced_version_ids_are_never_reused(client, create_job, session_factory):
@@ -93,7 +95,7 @@ async def _post_job(client, body):
 
 async def test_create_job_with_save_slice_stores_the_flag_and_trimmed_name(client, library, upload_3mf, create_printer):
     resp = await _post_job(client, {
-        "uploaded_file_id": await upload_3mf(), "save_slice": True, "save_slice_name": "  Benchy PETG  ",
+        "uploaded_file_id": await upload_3mf(), "save_slice_name": "  Benchy PETG  ",
         "printer_configs": [{"printer_id": await create_printer(), "print_profile": "0.20mm",
                              "filament_type": "any", "filament_color": "any"}],
     })
@@ -102,12 +104,15 @@ async def test_create_job_with_save_slice_stores_the_flag_and_trimmed_name(clien
     assert (details["save_slice"], details["save_slice_name"]) == (True, "Benchy PETG")
 
 
-async def test_save_slice_is_refused_for_a_pre_sliced_file(client, library, upload_3mf, create_printer):
+async def test_a_pre_sliced_file_saves_nothing_new(client, library, upload_3mf, create_printer):
+    """A pre-sliced file is already the user's library file: no new slice, so no save and no name (BIZ-441)."""
     resp = await _post_job(client, {
-        "uploaded_file_id": await upload_3mf("part.gcode.3mf", make_sliced_archive()), "save_slice": True,
+        "uploaded_file_id": await upload_3mf("part.gcode.3mf", make_sliced_archive()), "save_slice_name": "ignored",
         "printer_configs": [{"printer_id": await create_printer(), "filament_type": "any", "filament_color": "any"}],
     })
-    assert resp.status_code == 422
+    assert resp.status_code == 201, resp.text
+    details = (await client.get(f"/api/v1/jobs/{resp.json()['id']}/details")).json()
+    assert (details["save_slice"], details["save_slice_name"]) == (False, None)
 
 
 async def test_flagging_a_queued_job_waits_for_its_slice(client, library, create_job, session_factory):
@@ -156,7 +161,8 @@ async def test_flagging_an_already_sliced_job_saves_it_now(client, library, crea
         f = await s.get(UploadedFile, version.file_id)
     assert version.cache_key == key and version.created_from_job_id == job_id
     assert f.original_filename == "Now.gcode"
-    assert (library / f.relative_path).read_bytes() == GCODE
+    assert f.relative_path.startswith("job-history:/slices/")                     # BIZ-441: never the library
+    assert (tmp_path / "job-history" / f.relative_path.removeprefix("job-history:/")).read_bytes() == GCODE
     assert f.content_hash == hashlib.sha256(GCODE).hexdigest()
 
 
@@ -170,10 +176,11 @@ async def test_flagging_a_slice_made_before_inputs_were_recorded_explains_why_it
     assert save["outcome"] == "failed" and "inputs were recorded" in save["error"]
 
 
-async def test_a_flag_that_was_already_on_does_not_save_again(client, library, create_job, session_factory, tmp_path):
+async def test_a_slice_already_saved_is_not_saved_again(client, library, create_job, session_factory, tmp_path):
     job_id, _ = await _sliced_job(client, create_job, session_factory, tmp_path)
     async with session_factory() as s:
-        (await s.get(Job, job_id)).save_slice = True   # the engine owns this save
+        job = await s.get(Job, job_id)
+        job.slice_cache_info = slice_cache.with_save_outcome(None, "saved", cache_key="k", sliced_version_id=None)
         await s.commit()
 
     await client.patch(f"/api/v1/jobs/{job_id}/save-slice", json={"save_slice": True, "name": "renamed"})
@@ -198,10 +205,10 @@ async def test_a_finished_job_cannot_be_flagged(client, library, create_job, ses
     async with session_factory() as s:
         (await s.get(Job, job_id)).status = status
         await s.commit()
-    resp = await client.patch(f"/api/v1/jobs/{job_id}/save-slice", json={"save_slice": True})
+    resp = await client.patch(f"/api/v1/jobs/{job_id}/save-slice", json={"save_slice": True, "name": "late"})
     assert resp.status_code == 409
     async with session_factory() as s:
-        assert (await s.get(Job, job_id)).save_slice is False
+        assert (await s.get(Job, job_id)).save_slice_name is None
 
 
 async def test_a_pre_sliced_job_cannot_be_flagged(client, library, upload_3mf, create_printer):
@@ -538,7 +545,7 @@ async def test_the_legacy_cleanup_never_deletes_a_reusable_pack(client, tmp_path
     pack2.assert_not_called()
     async with session_factory() as s:
         pack = await s.get(UploadedFile, pack_id)
-    assert pack is not None and (tmp_path / "library" / pack.relative_path).exists()
+    assert pack is not None and on_disk(tmp_path, pack.relative_path).exists()
 
 
 async def test_the_legacy_cleanup_removes_an_unneeded_old_result_pack_through_the_store(client, tmp_path, session_factory):
@@ -556,14 +563,14 @@ async def test_the_legacy_cleanup_removes_an_unneeded_old_result_pack_through_th
             (await s.get(Job, j["id"])).uploaded_file_id = stl_id   # (and done: the FK would otherwise keep the row)
             (await s.get(Job, j["id"])).status = "complete"
         await s.commit()
-    assert (tmp_path / "library" / old_key).exists()
+    assert on_disk(tmp_path, old_key).exists()
 
     await _generate(client, tmp_path, project_id, {})
 
     async with session_factory() as s:
         assert (await s.get(Project, project_id)).result_file_id is None
         assert old_key not in [f.relative_path for f in (await s.execute(select(UploadedFile))).scalars().all()]
-    assert not (tmp_path / "library" / old_key).exists()
+    assert not on_disk(tmp_path, old_key).exists()
 
 
 async def test_a_job_printing_a_cached_version_cannot_be_flagged_to_save(client, library, create_job, session_factory):
@@ -622,7 +629,7 @@ async def test_rewriting_an_stl_without_a_rescan_makes_a_new_pack(client, tmp_pa
 
 async def _stl_path(session_factory, tmp_path, stl_id):
     async with session_factory() as s:
-        return tmp_path / "library" / (await s.get(UploadedFile, stl_id)).relative_path
+        return on_disk(tmp_path, (await s.get(UploadedFile, stl_id)).relative_path)
 
 
 async def test_a_pack_edited_on_disk_is_not_reused(client, tmp_path, session_factory):
@@ -636,6 +643,8 @@ async def test_a_pack_edited_on_disk_is_not_reused(client, tmp_path, session_fac
 
     pack2.assert_called_once()
     assert second["files"][0]["pack_reused"] is False
+    async with session_factory() as s:      # BIZ-441: a job history file that changed is flagged, never offered again
+        assert (await s.get(UploadedFile, first["files"][0]["id"])).damaged is True
 
 
 async def test_a_smaller_bed_makes_a_new_pack(client, tmp_path, session_factory, create_printer):

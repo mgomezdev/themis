@@ -225,8 +225,6 @@ class GenerateRequest(BaseModel):
     eligible_model_uuids: list[str] = []
     # Any printer at all, including ones added later (BIZ-357): an "Any printer" model target on every job.
     eligible_any_printer: bool = False
-    # Slicing cache (BIZ-192): keep each generated job's production slice in the library as a cached version.
-    save_slice: bool = False
     # Slicing cache (BIZ-193): reuse an identical earlier pack, and let each job print a matching cached version
     # instead of slicing when a printer claims it.
     allow_cached: bool = True

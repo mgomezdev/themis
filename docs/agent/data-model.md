@@ -143,6 +143,8 @@ Library index fields (filesystem is source of truth; these cache it):
 `relative_path, folder, size_bytes, content_hash, mtime: float, missing: bool`.
 - `plates`: `[{plate_number, estimated_time(min), filament_g, thumbnail_path}]` (parsed at upload; `thumbnail_path` is a filecache key `<file_id>/thumbnails/<name>` or null, BIZ-286).
 - `folder` defaults to `"/"`. `missing` is set by `library_scanner` when the file can't be found.
+- `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
+  sha256 recorded at save; never offered for cache or pack reuse. History rows are excluded from library views (`UploadedFile.in_history()`).
 - File kind is derived from the name (`library_scanner.file_kind`: `3mf` | `stl` | `gcode` | `gcode_3mf`), exposed as `kind`
   in the file dict. A `.gcode.3mf` (Bambu sliced archive) is pre-sliced, not a model: its plates come from
   `Metadata/plate_N.gcode` headers + `Metadata/plate_N.png` (`three_mf_parser.parse_sliced_archive`), no thumbnail regen.
@@ -295,8 +297,9 @@ model bytes it was sliced from, so the key (which hashes the source model) can't
 Raw `.gcode` thumbnails come from the embedded `; thumbnail begin WxH` PNG (largest), else the source model's plate
 thumbnail (file dict only).
 
-Job columns (v033): `save_slice: bool`, `save_slice_name?` (save this job's production slice as a version —
-`services/slice_saver.py` copies the artifact next to the model as a normal library file + a `sliced_versions` row; a
+Job columns (v033): `save_slice: bool`, `save_slice_name?` (save this job's production slice as a version — since BIZ-441
+every fresh model-job slice is saved whatever the flag; `services/slice_saver.py` writes the artifact to the job history store
+(`job-history:/slices/<source_id>/…`) + a `sliced_versions` row; a
 same-key version for that model is never duplicated; failures are logged/recorded, never fail the job),
 `allow_cached_slice: bool` (print a matching version instead of slicing when claimed — `queue_engine._use_cached_slice`
 builds the key from the exact `SliceRequest`, takes the newest present same-key version for that model, reslices a stale one

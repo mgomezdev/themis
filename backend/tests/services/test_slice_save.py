@@ -1,4 +1,4 @@
-"""Saving a production slice to the library as a cached version (BIZ-192)."""
+"""Saving every production slice to the job history store as a cached version (BIZ-192, BIZ-441)."""
 from tests.fake_topology import declared_topology
 import logging
 import os
@@ -22,6 +22,15 @@ from tests.waiting import settle_background_tasks, wait_until
 MACHINE = "Test Machine Preset"
 GCODE = b"; filament used [g] = 12.5\n; estimated printing time (normal mode) = 1h 2m 3s\nG28\n"
 FINGERPRINT = slice_cache.SlicerFingerprint("presethash", "2.3.1")
+
+
+def _hist(tmp_path, source_id: int = 1) -> Path:
+    """Where the saved slices of library file `source_id` live: the job history store, never the library (BIZ-441)."""
+    return tmp_path / "job-history" / "slices" / str(source_id)
+
+
+def _library_gcode(library: Path) -> list[Path]:
+    return [p for p in library.rglob("*") if p.is_file() and ".gcode" in p.name]
 
 
 def _now() -> str:
@@ -106,21 +115,24 @@ async def _versions(factory):
 
 
 @pytest.mark.asyncio
-async def test_a_flagged_job_saves_its_slice_next_to_the_model(session_factory, tmp_path, env, caplog):
+async def test_a_sliced_job_saves_its_slice_to_the_job_history(session_factory, tmp_path, env, caplog):
     caplog.set_level(logging.INFO, logger="app.services.slice_cache")
     qe, _ = _engine(session_factory, tmp_path)
     job_id = await _seed(session_factory)
 
     await _run_to_printing(qe, session_factory, job_id)
 
-    saved = env / "Prints" / "Benchy - PETG - 0.20mm Standard - Test Machine Preset.gcode"
+    saved = _hist(tmp_path) / "Benchy - PETG - 0.20mm Standard - Test Machine Preset.gcode"
     assert saved.read_bytes() == GCODE
+    assert _library_gcode(env) == []                       # nothing written into the library
     (version,) = await _versions(session_factory)
     async with session_factory() as s:
         f = await s.get(UploadedFile, version.file_id)
         job = await s.get(Job, job_id)
         gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
-    assert (f.relative_path, f.folder, f.missing) == ("Prints/" + saved.name, "/Prints", False)
+    assert (f.relative_path, f.missing, f.damaged) == ("job-history:/slices/1/" + saved.name, False, False)
+    import hashlib
+    assert f.content_hash == hashlib.sha256(GCODE).hexdigest()      # its hash, recorded at save
     assert f.content_hash and f.plates and f.plates[0]["estimated_time"] == 3723
     expected_inputs = slice_cache.CacheKeyInputs(nozzle_sizes_mm=(.4,),
         source_content_hash="srchash", plate_number=1, machine_preset=MACHINE, process_preset="0.20mm Standard",
@@ -141,20 +153,36 @@ async def test_a_flagged_job_saves_its_slice_next_to_the_model(session_factory, 
 
 
 @pytest.mark.asyncio
-async def test_an_unflagged_job_saves_nothing_but_records_its_slice_inputs(session_factory, tmp_path, env):
+async def test_a_job_whose_save_flag_is_off_is_saved_all_the_same(session_factory, tmp_path, env):
+    """BIZ-441: saving is no longer optional; a job made before (save_slice False) still keeps its slice."""
     qe, _ = _engine(session_factory, tmp_path)
     job_id = await _seed(session_factory, save=False)
 
     await _run_to_printing(qe, session_factory, job_id)
 
-    assert await _versions(session_factory) == []
+    (version,) = await _versions(session_factory)
+    assert version.created_from_job_id == job_id
     assert sorted(p.name for p in (env / "Prints").iterdir()) == ["Benchy.3mf"]
     async with session_factory() as s:
         gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
         assert gcode.slice_inputs["source_content_hash"] == "srchash"
-        # BIZ-423: every slice records what sliced it (not only a saved one), for the print record.
+        # BIZ-423: every slice records what sliced it, for the print record.
         assert gcode.slicer is not None and gcode.slicer["provider"] == "laminus"
-        assert (await s.get(Job, job_id)).slice_cache_info is None
+        assert (await s.get(Job, job_id)).slice_cache_info["save"]["outcome"] == "saved"
+
+
+@pytest.mark.asyncio
+async def test_the_print_record_links_the_saved_slice(session_factory, tmp_path, env):
+    """The save completes before the send, so the record captured at send time points at the saved gcode (BIZ-441)."""
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory)
+
+    await _run_to_printing(qe, session_factory, job_id)
+
+    (version,) = await _versions(session_factory)
+    async with session_factory() as s:
+        record = (await s.get(Job, job_id)).print_record
+    assert record["slicing"]["saved_slice_id"] == version.id
 
 
 @pytest.mark.asyncio
@@ -164,7 +192,7 @@ async def test_the_display_name_is_the_filename_made_safe(session_factory, tmp_p
 
     await _run_to_printing(qe, session_factory, job_id)
 
-    assert (env / "Prints" / "Benchy PETG v2.gcode").read_bytes() == GCODE
+    assert (_hist(tmp_path) / "Benchy PETG v2.gcode").read_bytes() == GCODE
 
 
 @pytest.mark.asyncio
@@ -184,7 +212,7 @@ async def test_a_second_identical_slice_is_not_saved_twice(session_factory, tmp_
     async with session_factory() as s:
         info = (await s.get(Job, second)).slice_cache_info
     assert info["save"]["outcome"] == "duplicate" and info["save"]["sliced_version_id"] == version.id
-    assert len([p for p in (env / "Prints").iterdir() if p.suffix == ".gcode"]) == 1
+    assert len([p for p in _hist(tmp_path).iterdir() if p.suffix == ".gcode"]) == 1
 
 
 @pytest.mark.asyncio
@@ -207,7 +235,7 @@ async def test_a_failed_save_never_stops_the_print(session_factory, tmp_path, en
 
 
 @pytest.mark.asyncio
-async def test_finishing_the_print_keeps_the_library_copy(session_factory, tmp_path, env):
+async def test_finishing_the_print_keeps_the_saved_copy(session_factory, tmp_path, env):
     qe, _ = _engine(session_factory, tmp_path)
     job_id = await _seed(session_factory)
     await _run_to_printing(qe, session_factory, job_id)
@@ -223,7 +251,7 @@ async def test_finishing_the_print_keeps_the_library_copy(session_factory, tmp_p
     (version,) = await _versions(session_factory)
     async with session_factory() as s:
         rel = (await s.get(UploadedFile, version.file_id)).relative_path
-    assert (env / rel).read_bytes() == GCODE
+    assert (tmp_path / "job-history" / rel.removeprefix("job-history:/")).read_bytes() == GCODE
 
 
 @pytest.mark.asyncio
@@ -291,15 +319,16 @@ async def test_a_slice_parked_for_later_is_saved_too(session_factory, tmp_path, 
 
 @pytest.mark.asyncio
 async def test_a_name_collision_never_overwrites_an_existing_file(session_factory, tmp_path, env):
-    taken = env / "Prints" / "Keep me.gcode"
-    taken.write_bytes(b"someone else's file")
+    taken = _hist(tmp_path) / "Keep me.gcode"
+    taken.parent.mkdir(parents=True, exist_ok=True)
+    taken.write_bytes(b"an earlier saved slice")
     qe, _ = _engine(session_factory, tmp_path)
     job_id = await _seed(session_factory, name="Keep me")
 
     await _run_to_printing(qe, session_factory, job_id)
 
-    assert taken.read_bytes() == b"someone else's file"
-    assert (env / "Prints" / "Keep me (2).gcode").read_bytes() == GCODE
+    assert taken.read_bytes() == b"an earlier saved slice"         # written once: never replaced
+    assert (_hist(tmp_path) / "Keep me (2).gcode").read_bytes() == GCODE
 
 
 @pytest.mark.asyncio
@@ -344,25 +373,6 @@ async def test_a_version_whose_file_went_missing_is_not_a_duplicate(session_fact
     await _run_to_printing(qe, session_factory, second)
 
     assert len(await _versions(session_factory)) == 2
-
-
-@pytest.mark.asyncio
-async def test_turning_the_flag_off_after_slicing_cancels_the_background_save(session_factory, tmp_path, env):
-    from app.services import slice_saver
-    job_id = await _seed(session_factory)
-    artifact = tmp_path / "a.gcode"
-    artifact.write_bytes(GCODE)
-    async with session_factory() as s:
-        (await s.get(Job, job_id)).save_slice = False
-        await s.commit()
-        result = await slice_saver.save_slice_version(
-            s, job_id=job_id, printer_id=1, artifact_path=str(artifact), require_flag=True,
-            inputs=slice_cache.CacheKeyInputs(nozzle_sizes_mm=(.4,), source_content_hash="srchash", plate_number=1, machine_preset=MACHINE,
-                                              process_preset="p", filament_presets=("f",), extra_config={},
-                                              tool_index=None, filament_map=None, artifact_kind="gcode", provider="laminus"))
-    assert result is None and await _versions(session_factory) == []
-    async with session_factory() as s:
-        assert (await s.get(Job, job_id)).slice_cache_info is None
 
 
 @pytest.mark.asyncio
@@ -488,3 +498,43 @@ async def test_a_pinned_printers_slice_is_saved_as_pinned_with_its_release(sessi
         gcode = (await s.execute(select(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one()
     assert gcode.slice_inputs["slicer_version_pin"] == "2.2.0"
     assert version.cache_key == slice_cache.cache_key(inputs_from_dict(gcode.slice_inputs))
+
+
+@pytest.mark.asyncio
+async def test_a_slow_save_does_not_hold_up_the_print_and_still_finishes(session_factory, tmp_path, env):
+    import asyncio
+    qe, mgr = _engine(session_factory, tmp_path)
+    qe.SAVE_SEND_BOUND_SECONDS = 0.05
+    job_id = await _seed(session_factory)
+    release, real = asyncio.Event(), __import__("app.services.slice_saver", fromlist=["x"]).save_slice_version
+
+    async def slow(session, **kw):
+        await release.wait()            # e.g. a slow sidecar answering the fingerprint, or saves queued on the lock
+        return await real(session, **kw)
+
+    with patch("app.services.slice_saver.save_slice_version", side_effect=slow):
+        await qe._process_queue()
+
+        async def _printing():
+            async with session_factory() as s:
+                return (await s.get(Job, job_id)).status == "printing"
+        await wait_until(_printing, what="job to start printing while its save is still running")
+        mgr.get_client.return_value.start_print.assert_called_once()
+        assert await _versions(session_factory) == []
+        release.set()
+        await settle_background_tasks()
+    assert len(await _versions(session_factory)) == 1       # the save carried on in the background
+    async with session_factory() as s:
+        assert (await s.get(Job, job_id)).slice_cache_info["save"]["outcome"] == "saved"
+
+
+@pytest.mark.asyncio
+async def test_a_save_that_cannot_even_start_still_warns_on_the_job(session_factory, tmp_path, env):
+    qe, mgr = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory)
+    with patch("app.services.slice_saver.save_slice_version", side_effect=RuntimeError("db gone")):
+        await _run_to_printing(qe, session_factory, job_id)
+    mgr.get_client.return_value.start_print.assert_called_once()
+    async with session_factory() as s:
+        save = (await s.get(Job, job_id)).slice_cache_info["save"]
+    assert save["outcome"] == "failed" and "db gone" in save["error"]

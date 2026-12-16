@@ -108,10 +108,12 @@ async def test_generate_leaves_the_pack_only_under_its_job_folder_and_no_staging
     assert resp.status_code == 200
     job_id = resp.json()["jobs"][0]["id"]
 
-    folders = sorted(p.name for p in (lib / "Job Pack 3MFs").iterdir())
+    packs = tmp_path / "job-history" / "packs"           # BIZ-441: packs are job history files, never library files
+    folders = sorted(p.name for p in packs.iterdir())
     assert folders == [str(job_id)]                       # the _tmp_ staging folder did not linger
-    (pack,) = list((lib / "Job Pack 3MFs" / str(job_id)).iterdir())
+    (pack,) = list((packs / str(job_id)).iterdir())
     assert pack.read_bytes() == packed
+    assert not lib.exists() or not any(p.is_file() for p in lib.rglob("*.3mf"))
 
 
 async def test_generate_runs_entirely_on_the_store(client, tmp_path, session_factory):
@@ -137,10 +139,10 @@ async def test_generate_runs_entirely_on_the_store(client, tmp_path, session_fac
     label = f"{job_ids[0]}-{job_ids[-1]}"
     async with session_factory() as s:
         pack_row = (await s.execute(select(UploadedFile).where(UploadedFile.pack_recipe_hash.is_not(None)))).scalar_one()
-    assert pack_row.relative_path == f"Job Pack 3MFs/{label}/{pack_row.original_filename}"
-    assert pack_row.folder == f"/Job Pack 3MFs/{label}"
+    assert pack_row.relative_path == f"job-history:/packs/{label}/{pack_row.original_filename}"
+    assert pack_row.folder == f"/job-history:/packs/{label}"
     assert store.open(pack_row.relative_path).read() == packed
-    assert [k.key for k in store.list("Job Pack 3MFs")] == [pack_row.relative_path]   # staging key gone after the move
+    assert [k.key for k in store.list("job-history:/packs")] == [pack_row.relative_path]   # staging key gone after the move
     assert (pack_row.content_hash, pack_row.size_bytes) == (hashlib.sha256(packed).hexdigest(), len(packed))
     assert pack_row.mtime == store.stat(pack_row.relative_path).mtime
     assert [p["plate_number"] for p in pack_row.plates] == [1, 2]

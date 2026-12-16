@@ -737,10 +737,9 @@ async def set_job_save_slice(
     body: JobSaveSlicePatch,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Flag any unfinished job to keep its production slice as a cached library version (BIZ-192), optionally under
-    `name`. If the job is already sliced, its slice is saved right away; otherwise it is saved when slicing finishes.
-    Re-sending `save_slice: true` after a failed save retries it. Turning the flag off cancels a pending save but never
-    deletes a version already saved."""
+    """Every production slice is saved to the job history store (BIZ-441); this names the version (`name`) and retries a
+    save that failed (or never ran) when the job is already sliced. `save_slice: false` is accepted for older clients but
+    saves are no longer optional; it never deletes a version already saved."""
     job = await _get_or_404(job_id, session)
     if job.status in _TERMINAL_STATUSES:
         raise HTTPException(409, f"Job is {job.status}; its slice is no longer available to save")
@@ -749,8 +748,8 @@ async def set_job_save_slice(
     if body.save_slice and job.sliced_version_id is not None:
         raise HTTPException(422, "This job prints a cached version; there is no new slice to save")
     last_save = (job.slice_cache_info or {}).get("save") or {}
-    # Save now if this turns the flag on, or retries a save that failed; a flag that was already on is the engine's job.
-    save_now = body.save_slice and (not job.save_slice or last_save.get("outcome") == "failed")
+    # Save now when no save has succeeded yet (it failed, or the job was sliced before saves were automatic).
+    save_now = body.save_slice and last_save.get("outcome") not in ("saved", "duplicate")
     job.save_slice = body.save_slice
     job.save_slice_name = _clean_save_name(body.name) if body.save_slice else None
     job.updated_at = datetime.now(timezone.utc).isoformat()
@@ -895,13 +894,17 @@ async def job_plate_results(job_id: JobId, session: AsyncSession = Depends(get_s
     summary="The plate snapshot saved when this job's closeout recorded a failure (BIZ-404)",
     response_class=Response,
     responses={200: {"content": {"image/svg+xml": {}}, "description": "An SVG of the plate, coloured by closeout state"},
-               404: {"description": "Job not found, or no snapshot was saved for it"}},
+               404: {"description": "Job not found, or no snapshot was saved for it"},
+               409: {"description": "The saved snapshot no longer matches the hash recorded when it was saved"}},
     dependencies=[Depends(require_scope("jobs:read"))],
 )
 async def job_closeout_snapshot(job_id: JobId, session: AsyncSession = Depends(get_session)) -> Response:
     from ...services import plate_closeout
-    await _get_or_404(job_id, session)
-    svg = await asyncio.to_thread(plate_closeout.read_snapshot, job_id)
+    job = await _get_or_404(job_id, session)
+    try:
+        svg = await asyncio.to_thread(plate_closeout.read_snapshot, job_id, job.plate_closeout)
+    except plate_closeout.SnapshotDamaged:
+        raise HTTPException(409, "This job's closeout snapshot was changed or damaged outside Themis since it was saved")
     if svg is None:
         raise HTTPException(404, "No closeout snapshot for this job")
     # Served as an image to <img>; opened directly it must not run anything (no script / external fetch in the SVG anyway).

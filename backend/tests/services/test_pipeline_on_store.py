@@ -108,6 +108,10 @@ async def _seed(factory) -> int:
         return j.id
 
 
+def row_source(row) -> str:
+    return row.relative_path.split("/")[2]
+
+
 def _inputs():
     return slice_cache.CacheKeyInputs(
         source_content_hash="srchash", plate_number=1, machine_preset="M", process_preset="P",
@@ -133,10 +137,10 @@ async def test_a_saved_slice_is_published_to_the_store_with_its_streamed_hash(se
     assert version is not None
     async with session_factory() as s:
         row = await s.get(UploadedFile, version.file_id)
-    assert row.relative_path.startswith("Prints/") and row.relative_path.endswith(".gcode")
+    assert row.relative_path.startswith("job-history:/slices/") and row.relative_path.endswith(".gcode")   # BIZ-441
     assert library.open(row.relative_path).read() == GCODE
     assert (row.content_hash, row.size_bytes) == (hashlib.sha256(GCODE).hexdigest(), len(GCODE))
-    assert row.mtime == library.stat(row.relative_path).mtime and row.folder == "/Prints"
+    assert row.mtime == library.stat(row.relative_path).mtime and row.folder == f"/job-history:/slices/{row_source(row)}"
     assert row.original_filename == row.relative_path.rpartition("/")[2]
     assert not list((tmp_path / "no-such-library").rglob("*.gcode"))   # nothing reached a local library
 
@@ -151,8 +155,9 @@ async def test_a_second_save_under_the_same_name_takes_a_numbered_key(session_fa
         with patch("app.services.slice_saver.slice_cache.cache_key", return_value="otherkey"):
             second = await _save(session_factory, tmp_path, job_id, "out2.gcode")
     assert first and second
-    assert sorted(k.key for k in library.list("Prints")) == [
-        "Prints/Benchy.3mf", "Prints/same (2).gcode", "Prints/same.gcode"]
+    assert sorted(k.key for k in library.list("Prints")) == ["Prints/Benchy.3mf"]
+    assert sorted(k.key for k in library.list("job-history:/slices")) == [
+        "job-history:/slices/1/same (2).gcode", "job-history:/slices/1/same.gcode"]
 
 
 @pytest.mark.asyncio

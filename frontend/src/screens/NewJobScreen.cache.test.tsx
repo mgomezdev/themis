@@ -107,7 +107,7 @@ describe('NewJobScreen — cached sliced versions', () => {
 
     expect(await screen.findByTestId('using-cached')).toBeTruthy();
     expect(screen.getByTestId('gcode-warning')).toBeTruthy();
-    expect(screen.queryByText('Save sliced gcode to library')).toBeNull();   // nothing new to save
+    expect(screen.queryByLabelText('Saved gcode name')).toBeNull();   // nothing new to save
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
@@ -167,16 +167,16 @@ describe('NewJobScreen — cached sliced versions', () => {
 });
 
 describe('NewJobScreen — cached versions, edge cases', () => {
-  it('a save choice made for the model is not sent with a cached version', async () => {
+  it('a save name typed for the model is not sent with a cached version', async () => {
     const api = open([version()]);
     await upload();
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' }));
+    await userEvent.type(await screen.findByLabelText('Saved gcode name'), 'Benchy PETG');
     await userEvent.click(within(await screen.findByRole('region', { name: 'Cached sliced versions' })).getByRole('button', { name: 'Use this version' }));
     await screen.findByTestId('using-cached');
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0]).not.toHaveProperty('save_slice');
+    expect(jobPosts(api)[0]).not.toHaveProperty('save_slice_name');
   });
 
   it('if the cached file fails to load, the form goes back to the model', async () => {
@@ -202,22 +202,23 @@ describe('NewJobScreen — cached versions, edge cases', () => {
   });
 });
 
-describe('NewJobScreen — save sliced gcode', () => {
-  it('sends save_slice and the trimmed name when ticked', async () => {
+describe('NewJobScreen — saved gcode name', () => {
+  it('offers only a name (every slice is saved) and sends it trimmed', async () => {
     const api = open();
     await upload();
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' }));
-    expect(screen.getByText('Saved next to model.3mf in /Prints — reuse it next time instead of slicing again.')).toBeTruthy();
+    expect(await screen.findByText(/Every slice is saved to the job history/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /save/i })).toBeNull();
     await userEvent.type(screen.getByLabelText('Saved gcode name'), '  Benchy PETG  ');
     await pickPrinter('Barnabus');
     await userEvent.selectOptions(await screen.findByTestId('print-profile-select'), PROFILE);
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0]).toMatchObject({ save_slice: true, save_slice_name: 'Benchy PETG' });
+    expect(jobPosts(api)[0]).toMatchObject({ save_slice_name: 'Benchy PETG' });
+    expect(jobPosts(api)[0]).not.toHaveProperty('save_slice');
   });
 
-  it('sends nothing about saving when left off', async () => {
+  it('sends no name when left blank', async () => {
     const api = open();
     await upload();
     await pickPrinter('Barnabus');
@@ -225,7 +226,7 @@ describe('NewJobScreen — save sliced gcode', () => {
     await userEvent.click(addButton());
 
     await screen.findByText(/1 job added to queue/);
-    expect(jobPosts(api)[0]).not.toHaveProperty('save_slice');
+    expect(jobPosts(api)[0]).not.toHaveProperty('save_slice_name');
   });
 
   it('is not offered for a pre-sliced file', async () => {
@@ -235,6 +236,6 @@ describe('NewJobScreen — save sliced gcode', () => {
     });
     await upload('part.gcode');
     await screen.findByRole('button', { name: '+ Printer' });
-    expect(screen.queryByText('Save sliced gcode to library')).toBeNull();
+    expect(screen.queryByLabelText('Saved gcode name')).toBeNull();
   });
 });

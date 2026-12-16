@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.models import Job, Project, SlicedVersion, UploadedFile
 from app.services import pack_staging
+from tests.history_paths import on_disk
 from app.services.artifact_store import LocalDiskArtifactStore
 from tests.api.test_pack_move_failure import _project_with_two_packs
 from tests.fake_providers import FakeProjectConstructor
@@ -13,8 +14,8 @@ from tests.fake_providers import FakeProjectConstructor
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
 
-def _staged_on_disk(root):
-    base = root / pack_staging.PACK_FOLDER
+def _staged_on_disk(tmp_path):
+    base = on_disk(tmp_path, pack_staging.PACK_FOLDER)      # BIZ-441: packs are staged in the job history store
     return sorted(p for p in base.rglob("*") if p.is_file() and "/_tmp_" in p.as_posix()) if base.exists() else []
 
 
@@ -44,8 +45,8 @@ async def test_a_pack_whose_jobs_fail_to_commit_is_discarded_and_an_earlier_pack
         jobs = (await s.execute(select(Job).where(Job.project_id == pid))).scalars().all()
         packs = (await s.execute(select(UploadedFile).where(UploadedFile.folder.like(f"/{pack_staging.PACK_FOLDER}%")))).scalars().all()
     assert len(jobs) == 1 and [p.id for p in packs] == [jobs[0].uploaded_file_id]      # the second pack's row is gone
-    assert "/_tmp_" not in packs[0].relative_path and (tmp_path / "library" / packs[0].relative_path).is_file()
-    assert _staged_on_disk(tmp_path / "library") == []                                   # ... and so is its file
+    assert "/_tmp_" not in packs[0].relative_path and on_disk(tmp_path, packs[0].relative_path).is_file()
+    assert _staged_on_disk(tmp_path) == []                                   # ... and so is its file
 
 
 async def _staged(session_factory, store, name: str, *, row: bool) -> tuple[str, int | None]:
@@ -137,7 +138,7 @@ async def test_a_requeue_that_lost_its_claim_discards_its_staged_pack(client, up
     async with session_factory() as s:
         assert (await s.execute(select(UploadedFile).where(UploadedFile.relative_path.like("%/_tmp_%")))).scalars().all() == []
         assert (await s.get(ProjectItem, item)).quantity_held == 0
-    assert _staged_on_disk(tmp_path / "library") == []
+    assert _staged_on_disk(tmp_path) == []
 
 
 async def test_a_failed_slicer_send_repack_leaves_cleanup_to_its_own_transaction(client, upload_3mf, tmp_path, monkeypatch):
@@ -170,4 +171,4 @@ async def test_a_failed_slicer_send_repack_leaves_cleanup_to_its_own_transaction
         with pytest.raises(RuntimeError, match="disk I/O"):
             await client.post("/api/v1/slicer-sends", json=body)
     assert discarded == []
-    assert _staged_on_disk(library) == []
+    assert _staged_on_disk(tmp_path) == []

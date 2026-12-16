@@ -170,6 +170,17 @@ async def _settle_queue_engines(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _job_history_per_test(tmp_path, monkeypatch):
+    """BIZ-441: each test gets its own job history store (it lives under the data dir, which tests share otherwise)."""
+    root = tmp_path / "job-history"
+
+    def per_test():
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+    monkeypatch.setattr("app.config.get_job_history_dir", per_test)
+
+
+@pytest.fixture(autouse=True)
 def _reset_power_budget():
     """BIZ-412: the heating slots are process-global; a slot one test took must not block another test's start."""
     from app.services import power_budget

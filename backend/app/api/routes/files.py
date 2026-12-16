@@ -31,6 +31,7 @@ from ...services.artifact_store import (
     ArtifactError, ArtifactExists, ArtifactNotFound, ArtifactStore, InvalidArtifactKey, PART_SUFFIX, validate_key,
 )
 from ...services.library_store import (
+    HISTORY_PREFIX, is_history_key,
     folder_key, get_filecache_store, get_library_store, is_reserved_name, join_key, key_name, move_unique, unique_key, with_local_path,
 )
 from ...services.print_artifacts import sliced_kind
@@ -56,6 +57,12 @@ def _safe_subpath(root: Path, relative: str) -> Path:
     root_resolved = root.resolve()
     if target != root_resolved and root_resolved not in target.parents:
         raise HTTPException(400, "Path escapes the library root")
+    # BIZ-441: `job-history:` is the reserved key prefix of job history files, and the history folder itself (when the
+    # library holds the data dir) belongs to Themis: neither is ever a library folder.
+    first = target.relative_to(root_resolved).as_posix().split("/", 1)[0].lower()   # resolved: `./`, `a/../` can't hide it
+    history = config.get_job_history_dir().resolve()
+    if first == HISTORY_PREFIX.rstrip("/") or target == history or history in target.parents:
+        raise HTTPException(400, "That folder is reserved for the job history")
     return target
 
 
@@ -201,7 +208,7 @@ async def list_files(
     `tags` (all supplied tags must be present), `search` (filename substring),
     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
     `sort` accepts `updated` (default), `name`, or `size`."""
-    rows = list((await session.execute(select(UploadedFile))).scalars().all())
+    rows = list((await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all())
     if kind != "all":
         want_sliced = kind == "sliced"
         rows = [r for r in rows if is_presliced_name(r.original_filename) == want_sliced]
@@ -234,7 +241,7 @@ async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
     """Hierarchical folder tree derived from the file index. Each node has
     `name`, `path`, `count` (files in this folder and below), and `children`.
     Empty folders are not included — use `/dirs` for those."""
-    rows = (await session.execute(select(UploadedFile))).scalars().all()
+    rows = (await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
     root: dict = {"name": "All files", "path": "", "count": 0, "children": {}}
     for r in rows:
         root["count"] += 1
@@ -265,7 +272,7 @@ async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
             _ensure([p for p in rel.split("/") if p])
 
     # 2) overlay recursive file counts from the index
-    rows = (await session.execute(select(UploadedFile))).scalars().all()
+    rows = (await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
     for r in rows:
         root["count"] += 1
         _tree_insert(root, r.folder)
@@ -329,6 +336,7 @@ async def upload_file(
             select(UploadedFile)
             .where(UploadedFile.content_hash == incoming_hash)
             .where(UploadedFile.folder == target_folder)
+            .where(~UploadedFile.in_history())
             .limit(1)
         )).scalar_one_or_none()
         if existing:
@@ -538,6 +546,8 @@ async def update_file(file_id: FileId, body: FilePatch,
     f = await session.get(UploadedFile, file_id)
     if f is None:
         raise HTTPException(404, f"File {file_id} not found")
+    if is_history_key(f.relative_path):
+        raise HTTPException(409, f"{f.original_filename} is a job history file: it can't be renamed or moved")
     library = config.get_library_dir()
     store = get_library_store()
     src_key = f.relative_path
@@ -596,6 +606,8 @@ async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model
     try:
         for vf in rows:
             vsrc = vf.relative_path
+            if is_history_key(vsrc):
+                continue   # a saved slice in the job history store (BIZ-441) stays there, linked by row
             if folder_key(vsrc) == dest_folder or not await asyncio.to_thread(store.exists, vsrc):
                 continue   # gone, or already next to the model (don't rename it against itself)
             vdest = (await asyncio.to_thread(move_unique, store, vsrc, dest_folder, vf.original_filename)).key
@@ -617,7 +629,8 @@ async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model
     responses={
         404: {"description": "File not found"},
         409: {"description": "File (or a cached version being deleted with it) is referenced by an active job or a "
-                            "project item, or the model has cached versions and `versions` wasn't given"},
+                            "project item, the model has library-side cached versions and `versions` wasn't given, "
+                            "or the file is a job history file"},
     },
     dependencies=[Depends(require_scope("files:write"))],
 )
@@ -631,10 +644,14 @@ async def delete_file(
     f = await session.get(UploadedFile, file_id)
     if f is None:
         raise HTTPException(404, f"File {file_id} not found")
+    if is_history_key(f.relative_path):
+        raise HTTPException(409, "Job history files are not library files and can't be deleted from the library")
     await _refuse_if_in_use(session, f)
+    # Saved slices in the job history (BIZ-441) are never deleted with their model: the FK unlinks them when the model's
+    # row goes, and they stay as the job's record. Only legacy library-side versions follow `versions`.
     linked = (await session.execute(
         select(SlicedVersion, UploadedFile).join(UploadedFile, UploadedFile.id == SlicedVersion.file_id)
-        .where(SlicedVersion.source_file_id == file_id).order_by(SlicedVersion.id)
+        .where(SlicedVersion.source_file_id == file_id, ~UploadedFile.in_history()).order_by(SlicedVersion.id)
     )).all()
     if linked and versions is None:
         raise HTTPException(409, {
@@ -767,14 +784,15 @@ async def list_sliced_versions(
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """The cached slices of this model, newest first, optionally filtered by plate and producing plugin. Versions whose file is
-    missing are left out. Each carries the settings it was sliced with and three flags: `source_changed` (the model
+    missing or damaged (BIZ-441) are left out. Each carries the settings it was sliced with and three flags: `source_changed` (the model
     changed since), `stale` (`true`/`false`/`null` = unknown — presets or OrcaSlicer changed since, with
     `stale_reasons`), and `printable_now` (an enabled printer of that make/model can take the file)."""
     model = await session.get(UploadedFile, file_id)
     if model is None:
         raise HTTPException(404, f"File {file_id} not found")
     q = (select(SlicedVersion, UploadedFile).join(UploadedFile, UploadedFile.id == SlicedVersion.file_id)
-         .where(SlicedVersion.source_file_id == file_id, UploadedFile.missing.is_(False))
+         .where(SlicedVersion.source_file_id == file_id, UploadedFile.missing.is_(False),
+                UploadedFile.damaged.is_(False))
          .order_by(SlicedVersion.id.desc()))
     if plate is not None:
         q = q.where(SlicedVersion.plate_number == plate)

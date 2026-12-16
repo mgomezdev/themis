@@ -2,6 +2,7 @@ from __future__ import annotations
 import base64
 import binascii
 import asyncio
+import logging
 import re
 import tempfile
 
@@ -20,6 +21,8 @@ from .artifact_store import (
 from .providers.slicing import get_format_provider
 from .three_mf_parser import parse_sliced_archive, parse_three_mf, PlateInfo
 from ..enums import JobStatus
+
+logger = logging.getLogger(__name__)
 
 MODEL_EXTS = {".3mf", ".stl", ".gcode"}
 SLICED_ARCHIVE_SUFFIX = ".gcode.3mf"   # Bambu's sliced archive: ends in .3mf but is NOT a sliceable model (BIZ-190)
@@ -90,11 +93,23 @@ def fresh_content_hash(store: ArtifactStore, key: str, row_hash: str, row_size: 
 
 
 async def refresh_content_hash(row: UploadedFile, store: ArtifactStore) -> bool:
-    """Bring `row`'s content_hash/size/mtime up to date with the stored artifact (caller commits). True if it changed."""
+    """Bring `row`'s content_hash/size/mtime up to date with the stored artifact (caller commits). True if it changed.
+    A job history file (BIZ-441) is never re-hashed into the row: bytes that differ from the saved hash flag it `damaged`
+    instead (True, so the caller commits the flag), and its recorded hash stays the truth."""
     fresh = await asyncio.to_thread(
         fresh_content_hash, store, row.relative_path, row.content_hash, row.size_bytes, row.mtime)
     if fresh is None or fresh == (row.content_hash, row.size_bytes, row.mtime):
         return False
+    from .library_store import is_history_key
+    if is_history_key(row.relative_path):
+        if fresh[0] == row.content_hash:
+            row.size_bytes, row.mtime = fresh[1], fresh[2]   # touched, same bytes
+            return True
+        if not row.damaged:
+            logger.warning("job history file %s (%s) no longer matches its saved hash: flagged damaged", row.id,
+                           row.relative_path)
+        row.damaged = True
+        return True
     row.content_hash, row.size_bytes, row.mtime = fresh
     return True
 
@@ -228,7 +243,8 @@ class LibraryScanner:
     # ---- the scan ----
     async def scan(self) -> dict:
         summary = {"added": 0, "moved": 0, "removed": 0, "missing": 0}
-        rows = (await self.session.execute(select(UploadedFile))).scalars().all()
+        # Job history files (BIZ-441) are not library files: a scan never re-links, flags or deletes them.
+        rows = (await self.session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
         by_path = {r.relative_path: r for r in rows}
         by_hash = {r.content_hash: r for r in rows if r.content_hash}
         store = self.library_store

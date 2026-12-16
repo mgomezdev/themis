@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..models import Job, JobItemFailure, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, UploadedFile
-from . import filament_matching, job_customer, part_waivers, project_groups
+from . import filament_matching, job_customer, pack_staging, part_waivers, project_groups
 from .library_store import get_library_store
 from .providers.contract import ConstructInput, ConstructRequest, NothingFits, TargetPrinter, ProjectConstructor
 from ..enums import JobStatus
@@ -112,7 +112,7 @@ async def takeable(session: AsyncSession, group: ProjectGroup, printer: Printer,
 
 
 _ASK = ("ask_manufacturer", "ask_type", "ask_subtype", "ask_color")
-PACK_FOLDER = "Job Pack 3MFs"
+PACK_FOLDER = pack_staging.PACK_FOLDER   # job history store (BIZ-441)
 
 
 def _next_plate(store: ArtifactStore, constructor: ProjectConstructor, wanted: list[tuple[str, int, str, dict[str, Any]]], target: TargetPrinter, max_parts: int | None) -> tuple[Any, dict[str, Any]]:

@@ -276,13 +276,17 @@ class _Waiter:
 
 def _close_ws(ws: websocket.WebSocketApp, *, polite: bool) -> None:
     """End `run_forever` on another thread. `WebSocketApp.close()` alone does not reliably wake a thread blocked in its select
-    loop, so the raw socket is also shut down (which always does). `polite` sends the close frame first (bounded wait)."""
+    loop, so the raw socket is also shut down (which always does). `polite` sends the close frame first."""
     ws.keep_running = False
     conn = getattr(ws, "sock", None)
     raw = getattr(conn, "sock", None)
     if polite and conn is not None:
         try:
-            conn.close(timeout=1)
+            # Send the close frame only. `conn.close()` would wait for the reply (stalling the event loop when called there),
+            # then shut down and close the fd back to back from this thread; closing the fd drops it from the reader's epoll
+            # set, and a reader not yet scheduled loses the wakeup and sits out ping_timeout. Shutting down (below) without
+            # closing wakes it; `_run_ws` closes the fd after.
+            conn.send_close()
         except Exception:
             logger.debug("Elegoo close handshake failed", exc_info=True)
     if raw is not None:
@@ -536,9 +540,15 @@ class ElegooCentauriClient(AbstractPrinterClient):
         url = f"ws://{self._ip}:{self._port}/websocket"
         attempt = 0
         while not stop.is_set():
+            opened: list[Any] = []                       # the session's WebSocket, kept past teardown so its fd can be closed
+
+            def on_open(w: websocket.WebSocketApp, opened: list[Any] = opened) -> None:
+                opened.append(w.sock)
+                self._on_ws_open(w)
+
             ws = websocket.WebSocketApp(
                 url,
-                on_open=self._on_ws_open,
+                on_open=on_open,
                 on_message=self._on_ws_message,
                 on_close=self._on_ws_close,
                 on_error=self._on_ws_error,
@@ -547,6 +557,10 @@ class ElegooCentauriClient(AbstractPrinterClient):
             self._last_message_at = None
             self._ws = ws
             ws.run_forever(ping_interval=30, ping_timeout=10)
+            for conn in opened:
+                # A polite `_close_ws` sends the close frame, which marks the connection closed, so teardown's `close()`
+                # returns early and never releases the fd. Close it here, on this thread, now that the reader has exited.
+                conn.shutdown()
             self._ws = None
             self._mark_disconnected()                    # a session that ended without a close frame (refused, reset)
             self._release_waiters()

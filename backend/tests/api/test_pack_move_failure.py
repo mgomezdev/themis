@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.models import Job, UploadedFile
 from tests.fake_providers import FakeProjectConstructor
+from tests.history_paths import on_disk
 
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
@@ -46,7 +47,7 @@ async def test_a_failed_pack_folder_move_still_returns_the_queued_jobs(client, u
         pack = await s.get(UploadedFile, jobs[0].uploaded_file_id)
     assert [j["id"] for j in r.json()["jobs"]] == [j.id for j in jobs] and len(jobs) == 2      # both packs processed
     assert jobs[0].uploaded_file_id != jobs[1].uploaded_file_id
-    assert "/_tmp_" in pack.relative_path and (tmp_path / "library" / pack.relative_path).is_file()   # still at its staging key
+    assert "/_tmp_" in pack.relative_path and on_disk(tmp_path, pack.relative_path).is_file()   # still at its staging key
 
 
 async def test_a_move_whose_record_fails_is_moved_back_so_the_row_and_disk_agree(client, upload_3mf, create_printer,
@@ -81,5 +82,5 @@ async def test_a_move_whose_record_fails_is_moved_back_so_the_row_and_disk_agree
         packs = [await s.get(UploadedFile, j.uploaded_file_id) for j in jobs]
     assert len(jobs) == 2
     for pack in packs:                          # whichever key each row names, the file is there
-        assert (tmp_path / "library" / pack.relative_path).is_file(), pack.relative_path
+        assert on_disk(tmp_path, pack.relative_path).is_file(), pack.relative_path
     assert any("/_tmp_" in p.relative_path for p in packs) and any("/_tmp_" not in p.relative_path for p in packs)

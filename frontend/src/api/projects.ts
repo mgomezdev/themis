@@ -139,8 +139,6 @@ export const reorderProjectItems = (
 export interface GenerateCacheOptions {
   /** Reuse an identical earlier pack and let each job print matching cached gcode (default on server-side too). */
   allowCached?: boolean;
-  /** Keep each generated job's slice in the library as cached gcode. */
-  saveSlice?: boolean;
 }
 
 /** Groups of printers eligible alongside the specific ones (BIZ-357): any printer of these models, or any printer at all. */
@@ -160,7 +158,6 @@ export const generateProject = (
     eligible_any_printer: groups.anyPrinter ?? false,
     process_preset: processPreset,
     allow_cached: cache.allowCached ?? true,
-    save_slice: cache.saveSlice ?? false,
   },
 }));
 

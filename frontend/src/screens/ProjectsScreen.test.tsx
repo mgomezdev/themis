@@ -167,7 +167,7 @@ describe('ProjectsScreen - generate', () => {
 
     expect(await card('Not started').findByText('0 of 1 items done')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/1/generate').map(c => c.body)).toEqual([
-      { eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true, save_slice: false },
+      { eligible_printer_ids: [], eligible_model_uuids: [], eligible_any_printer: false, process_preset: null, allow_cached: true },
     ]);
     expect(where()).toBe('/projects');                                          // the click did not open the project
   });

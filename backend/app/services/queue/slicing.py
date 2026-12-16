@@ -7,9 +7,9 @@ module defines, and the collaborators tests replace there, are read as `_qe.<nam
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 import asyncio
+import hashlib
 import os
 import re
-import shutil
 from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from ...models import (
     UploadedFile,
 )
 from ..artifact_store import ArtifactError
+from ..library_store import is_history_key
 from ..library_scanner import (
     fresh_content_hash, is_presliced_file, presliced_suffix, refresh_content_hash,
 )
@@ -38,6 +39,10 @@ from ._engine_api import EngineContract
 from ...enums import JobStatus
 from ...database import rows_affected
 from ...ids import JobId, PrinterId
+
+
+class HistoryFileDamaged(OSError):
+    """A job history file's bytes differ from the hash recorded when it was saved (BIZ-441)."""
 
 
 class SlicingMixin(EngineContract):
@@ -102,7 +107,7 @@ class SlicingMixin(EngineContract):
                 stmt = stmt.where(SlicedVersion.id == only_version_id)
             rows = (await session.execute(stmt)).all()
         for v, f in rows:
-            if f.missing:
+            if f.missing or f.damaged:
                 continue
             fresh = await asyncio.to_thread(
                 fresh_content_hash, _qe.get_library_store(), f.relative_path, f.content_hash, f.size_bytes, f.mtime)
@@ -150,15 +155,21 @@ class SlicingMixin(EngineContract):
             params = _qe._slice_params(job, config, printer, uploaded_file, machine_preset, plan)
             cfg_tool_index = params["tool_index"]
             allow_cached = bool(job.allow_cached_slice) if job else False
-            if uploaded_file is not None and not is_gcode and (allow_cached or (job is not None and job.save_slice)):
+            if uploaded_file is not None and not is_gcode:   # every slice is saved and keyed (BIZ-441)
                 # The slicing cache keys on the model's bytes: never trust an index entry the file has outgrown.
                 if await refresh_content_hash(uploaded_file, _qe.get_library_store()):
                     await session.commit()
+            source_damaged = bool(uploaded_file is not None and uploaded_file.damaged)
             source_content_hash = uploaded_file.content_hash if uploaded_file else ""
             source_file_id = uploaded_file.id if uploaded_file else None
 
         if config is None or uploaded_file is None or printer_view is None:
             await self._fail_job_post_slice(job_id, printer_id)
+            return
+        if source_damaged:
+            # A pack 3MF in the job history store whose bytes no longer match the hash saved with it (BIZ-441).
+            await self._handle_slice_failure(
+                job_id, printer_id, f"{original_filename} was changed or damaged outside Themis since it was saved")
             return
         if selection_error:
             await self._handle_slice_failure(job_id, printer_id, selection_error)
@@ -289,7 +300,9 @@ class SlicingMixin(EngineContract):
                 plate_objects=plate_objects.to_json() if plate_objects is not None else None,
                 slicer=slicer_identity,
             )
-            want_save = bool(job.save_slice) and not is_gcode and not cache_hit
+            # BIZ-441: every fresh slice is kept in the job history store (a cache hit already is one; a pre-sliced file is
+            # the user's own library file).
+            want_save = not is_gcode and not cache_hit
             session.add(gcode_rec)
             # Persist actuals on Job NOW — before GcodeFile is ever deleted.
             job.actual_filament_grams = grams
@@ -309,15 +322,15 @@ class SlicingMixin(EngineContract):
                 job.updated_at = _qe._now()
                 await session.commit()
                 if want_save:
-                    self.spawn_save_slice(job_id, printer_id, gcode_path, slice_inputs)
+                    await self.save_slice(job_id, printer_id, gcode_path, slice_inputs)
                 await self._broadcast_job(job_id)
                 self.wake()
                 return
             job.status = JobStatus.UPLOADING
             job.updated_at = _qe._now()
             await session.commit()
-        if want_save:
-            self.spawn_save_slice(job_id, printer_id, gcode_path, slice_inputs)
+        if want_save:   # before the send: the print record captured then links the saved slice
+            await self.save_slice(job_id, printer_id, gcode_path, slice_inputs)
 
         await self._broadcast_job(job_id)
         await self._do_upload_and_print(job_id, printer_id, gcode_path, plate_number, filament_selection)
@@ -398,7 +411,17 @@ class SlicingMixin(EngineContract):
             return None
         try:
             staged = await asyncio.to_thread(
-                self._stage_gcode, job_id, cached_file.relative_path, cached_file.original_filename)
+                self._stage_gcode, job_id, cached_file.relative_path, cached_file.original_filename,
+                cached_file.content_hash if is_history_key(cached_file.relative_path) else None)
+        except HistoryFileDamaged as exc:
+            async with self._factory() as session:     # never offered again (BIZ-441)
+                await session.execute(update(UploadedFile).where(UploadedFile.id == cached_file.id).values(damaged=True))
+                await session.commit()
+            _qe.logger.warning("cached slice %s (file %s) is damaged: %s", version.id, cached_file.id, exc)
+            await self._record_cache_decision(job_id, slice_cache.decision_info(
+                "miss", reason="file_damaged", **info_kw))
+            slice_cache.log_event("miss", **base, reason="file_damaged", error=str(exc), **detail)
+            return None
         except OSError as exc:
             await self._record_cache_decision(job_id, slice_cache.decision_info(
                 "miss", reason="file_missing", **info_kw))
@@ -442,11 +465,12 @@ class SlicingMixin(EngineContract):
                 job.slice_cache_info = info
                 await session.commit()
 
-    def _stage_gcode(self, job_id: JobId, source_key: str, original_filename: str) -> str:
+    def _stage_gcode(self, job_id: JobId, source_key: str, original_filename: str, expected_sha256: str | None = None) -> str:
         """Copy a pre-sliced upload (.gcode or .gcode.3mf), read from the library store by `source_key`, into the job's
         gcode dir (where slicer output would have gone), keeping its full extension — the printer tells the two apart by it.
         The staging dir is the job's local working copy (intentionally local, docs/architecture/artifact-storage.md G1/C3).
-        A missing/unreadable source raises OSError, which the callers already treat as "could not read the gcode"."""
+        A missing/unreadable source raises OSError, which the callers already treat as "could not read the gcode".
+        `expected_sha256` (a job history file, BIZ-441): the copy must hash to it, else `HistoryFileDamaged` (an OSError)."""
         out_dir = self._slicer._data_dir / "gcode" / str(job_id)
         out_dir.mkdir(parents=True, exist_ok=True)
         suffix = presliced_suffix(original_filename)
@@ -455,11 +479,17 @@ class SlicingMixin(EngineContract):
         safe = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_") or "model"
         dest = out_dir / f"{safe}_j{job_id}{suffix}"
         try:
+            digest = hashlib.sha256()
             with _qe.get_library_store().open(source_key) as src, open(dest, "wb") as out:
-                shutil.copyfileobj(src, out)
+                while chunk := src.read(1 << 20):
+                    digest.update(chunk)
+                    out.write(chunk)
         except ArtifactError as exc:
             dest.unlink(missing_ok=True)
             raise OSError(f"could not read {source_key!r} from the library: {exc}") from exc
+        if expected_sha256 and digest.hexdigest() != expected_sha256:
+            dest.unlink(missing_ok=True)
+            raise HistoryFileDamaged(f"{source_key!r} no longer matches the hash saved with it")
         return str(dest)
 
     async def _handle_slice_failure(self, job_id: JobId, printer_id: PrinterId, error: str) -> None:

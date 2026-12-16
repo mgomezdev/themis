@@ -304,28 +304,32 @@ describe('JobDetailScreen — make/model targets', () => {
 });
 
 describe('JobDetailScreen — slicing cache (BIZ-194)', () => {
-  it('offers to save the slice for a model job, with markers and the debug block', async () => {
+  it('says a model job is saved once sliced, with markers and the debug block, and no checkbox', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({
       ...BASE_JOB, status: 'queued', save_slice: true,
       slice_cache_info: { decision: 'miss', reason: 'no_version', cache_key: 'feedbeef', policy: 'use_latest' },
     });
     renderJobDetail();
 
-    expect(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' })).toBeTruthy();
+    expect(await screen.findByText(/saved to the job history once it is sliced/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /save sliced gcode/i })).toBeNull();
     expect(within(screen.getByTestId('slice-cache-markers')).getByText('Saving gcode')).toBeTruthy();
     expect(screen.getByTestId('slice-cache-debug').textContent).toContain('feedbeef');
   });
 
-  it('ticking the box flags the job and the page shows it', async () => {
-    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'queued' });
-    const patch = vi.spyOn(queueApi, 'setJobSaveSlice').mockResolvedValue({ ...BASE_JOB, status: 'queued', save_slice: true });
+  it('saving a sliced job now updates the page', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'printing', save_slice: true });
+    const patch = vi.spyOn(queueApi, 'setJobSaveSlice').mockResolvedValue({
+      ...BASE_JOB, status: 'printing', save_slice: true,
+      slice_cache_info: { save: { outcome: 'saved', sliced_version_id: null, cache_key: 'k', file_id: null, error: null, at: 't' } },
+    });
     renderJobDetail();
 
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Save sliced gcode to library' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Save gcode now' }));
 
     expect(patch).toHaveBeenCalledWith(BASE_JOB.id, true, null);
-    await waitFor(() => expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save sliced gcode to library' })).checked).toBe(true));
-    expect(within(screen.getByTestId('slice-cache-markers')).getByText('Saving gcode')).toBeTruthy();
+    expect(await screen.findByText('Sliced gcode saved to the job history.')).toBeTruthy();
+    expect(within(screen.getByTestId('slice-cache-markers')).getByText('Gcode saved to job history')).toBeTruthy();
   });
 
   it('hides the save option for a pre-sliced file', async () => {

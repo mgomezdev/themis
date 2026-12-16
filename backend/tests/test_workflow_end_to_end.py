@@ -3,7 +3,7 @@ client — with only the slicer faked: queue two jobs, the first prints, the pri
 clears the plate, then the second job is claimed. API tests patch the engine and engine tests seed the DB
 directly, so this is the only place the seams between the layers are exercised together."""
 from tests.printer_ips import ip_config
-from tests.fake_providers import FakeSlicingProvider
+from tests.fake_providers import FakeSlicingProvider, make_catalog
 from tests.slicing_env import slicing_provider
 import asyncio
 import pytest
@@ -51,7 +51,11 @@ async def farm(client, session_factory, tmp_path, monkeypatch):
     printer_manager.set_job_complete_callback(engine.handle_print_complete)
     printer_manager.set_broadcast_callback(broadcast)
 
-    with slicing_provider(FakeSlicingProvider()):
+    # Every slice is saved (BIZ-441) and the save fingerprints its presets against the provider's catalog, which it then
+    # caches: the catalog must hold the presets these jobs slice with, as a real one would.
+    catalog = make_catalog(machines=(("Mock Machine", "m-1"),), processes=(("0.20mm", "p-1", ["Mock Machine"]),),
+                           filaments=(("PLA @A", "f-1", ["Mock Machine"]),))
+    with slicing_provider(FakeSlicingProvider(catalog)):
         yield SimpleNamespace(engine=engine, slicer=slicer, broadcasts=broadcasts)
 
     printer_manager._session_factory, printer_manager._on_job_complete, printer_manager._on_state_broadcast = saved

@@ -135,7 +135,7 @@ async def test_patch_project_payment_status(client):
 
 
 async def test_generate_stores_3mf_in_job_pack_folder(client, tmp_path):
-    """generate stores the 3MF under Job Pack 3MFs/<job_id>/ in the library."""
+    """generate stores the 3MF under packs/<job_id>/ in the job history store, not the library (BIZ-441)."""
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
 
     lib = tmp_path / "library"
@@ -161,17 +161,18 @@ async def test_generate_stores_3mf_in_job_pack_folder(client, tmp_path):
     job_id = data["jobs"][0]["id"]
     file_info = data["files"][0]
 
-    assert file_info["folder"] == f"/Job Pack 3MFs/{job_id}"
+    assert file_info["folder"] == f"/job-history:/packs/{job_id}"
 
-    job_pack_dir = lib / "Job Pack 3MFs" / str(job_id)
+    job_pack_dir = tmp_path / "job-history" / "packs" / str(job_id)
     assert job_pack_dir.is_dir()
     packed_files = list(job_pack_dir.iterdir())
     assert len(packed_files) == 1
     assert packed_files[0].suffix == ".3mf"
+    assert not (lib / "Job Pack 3MFs").exists()
 
 
 async def test_generate_3mf_folder_field_in_db(client, tmp_path):
-    """UploadedFile.folder is set to /Job Pack 3MFs/<job_id> in the database."""
+    """The pack's row is a job history file: the library listing, tree and rescan never show it (BIZ-441)."""
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
 
     lib = tmp_path / "library"
@@ -191,15 +192,15 @@ async def test_generate_3mf_folder_field_in_db(client, tmp_path):
 
     assert resp.status_code == 200
     data = resp.json()
-    job_id = data["jobs"][0]["id"]
-    expected_folder = f"/Job Pack 3MFs/{job_id}"
-
-    # Verify DB record via the list endpoint filtered by the expected folder.
-    list_resp = await client.get("/api/v1/files", params={"folder": expected_folder})
-    assert list_resp.status_code == 200
-    files_in_folder = list_resp.json()
-    assert len(files_in_folder) == 1
-    assert files_in_folder[0]["folder"] == expected_folder
+    pack_id = data["files"][0]["id"]
+    listed = (await client.get("/api/v1/files")).json()
+    assert pack_id not in [f["id"] for f in listed] and listed           # the STL is listed, the pack is not
+    tree = (await client.get("/api/v1/files/tree")).json()
+    assert "job-history:" not in str(tree) and tree["count"] == len(listed)
+    with patch("app.config.get_library_dir", return_value=lib), \
+         patch("app.config.get_filecache_dir", return_value=tmp_path / "filecache"):
+        assert (await client.post("/api/v1/files/rescan")).status_code == 200
+    assert (await client.get(f"/api/v1/files/{pack_id}/download")).status_code == 200   # still there, still served
 
 
 async def test_generate_multi_plate_uses_id_range_subfolder(client, tmp_path):
@@ -229,9 +230,9 @@ async def test_generate_multi_plate_uses_id_range_subfolder(client, tmp_path):
     last_id = data["jobs"][-1]["id"]
     expected_label = f"{first_id}-{last_id}"
 
-    assert data["files"][0]["folder"] == f"/Job Pack 3MFs/{expected_label}"
+    assert data["files"][0]["folder"] == f"/job-history:/packs/{expected_label}"
 
-    job_pack_dir = lib / "Job Pack 3MFs" / expected_label
+    job_pack_dir = tmp_path / "job-history" / "packs" / expected_label
     assert job_pack_dir.is_dir()
 
 

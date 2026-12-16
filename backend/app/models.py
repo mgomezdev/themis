@@ -1,5 +1,5 @@
 from typing import Any, Optional
-from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
 from .enums import EstimateStatus, JobStatus
@@ -206,6 +206,15 @@ class UploadedFile(Base):
     # Project-generated packs only (BIZ-193): hash of the pack inputs (STL hashes x quantities, bed, pack mode), so an
     # identical later generation can reuse this 3MF instead of re-packing.
     pack_recipe_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Job history files only (BIZ-441): set when a read found bytes that no longer match `content_hash` (changed or damaged
+    # outside Themis). A damaged file is never reused by the slice cache or pack reuse.
+    damaged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+
+    @classmethod
+    def in_history(cls) -> Any:
+        """SQL: the row is a job history file (its key carries `library_store.HISTORY_PREFIX`), not a library file."""
+        # exact-case (SQLite's LIKE is case-insensitive): matches `library_store.is_history_key`
+        return func.substr(cls.relative_path, 1, len("job-history:/")) == "job-history:/"
 
 
 class SlicedVersion(Base):

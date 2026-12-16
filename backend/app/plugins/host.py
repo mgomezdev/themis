@@ -220,9 +220,10 @@ class PluginHost:
 
     def context_for(self, plugin_id: str) -> PluginContext:
         from ..services.job_reporter import JobDetailsReader, JobDetailsWriter, JobReporter        # late: services import the host
+        from ..services.job_history import JobHistoryWriter
         return PluginContext(plugin_id, config.get_app_data_dir() / "plugin-data" / plugin_id, plugin_root(plugin_id),
                              job_reporter=JobReporter(plugin_id), job_details=JobDetailsReader(),
-                             job_details_writer=JobDetailsWriter(plugin_id))
+                             job_details_writer=JobDetailsWriter(plugin_id), job_history=JobHistoryWriter(plugin_id))
 
     def _construct(self, manifest: PluginManifest, settings: Any) -> Any:
         return manifest.factory(settings, self.context_for(manifest.id)) if wants_context(manifest.factory) else manifest.factory(settings)
