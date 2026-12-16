@@ -263,9 +263,26 @@ def test_connect_is_idempotent_and_disconnect_joins(monkeypatch):
         assert not any(t.is_alive() for t in threads)
 
 
-def test_a_polite_close_wakes_a_reader_blocked_in_poll():
-    """The reader thread sits in poll() on the raw socket. Closing the fd from another thread doesn't wake it on Linux (so
-    run_forever waited out ping_timeout and disconnect's join timed out under load); the close must shut the socket down."""
+def test_a_polite_disconnect_closes_the_socket(monkeypatch):
+    """The polite close only sends the close frame and shuts the socket down; the fd must still be closed once the reader
+    exits, not left for the garbage collector."""
+    server = fm.VirtualMoonraker(objects=fm.u1_objects())
+    fm.install(monkeypatch, server)
+    with server.serve() as port:
+        c = SnapmakerExtendedClient(ip_address="127.0.0.1", port=port)
+        c.connect()
+        asyncio.run(wait_until(lambda: c.connected, what="connected"))
+        raw = c._ws.sock.sock
+        threads = list(c._threads)
+        c.disconnect(timeout=5)
+        assert not any(t.is_alive() for t in threads)
+        assert raw.fileno() == -1
+
+
+def test_a_polite_close_wakes_a_reader_blocked_in_select():
+    """The reader thread waits in select (epoll on Linux) on the raw socket. Closing the fd from another thread drops it from
+    the epoll set, so a reader not yet scheduled loses the wakeup (run_forever waited out ping_timeout and disconnect's join
+    timed out under load); the close must shut the socket down and leave the fd open."""
     import selectors
     import socket
     import threading
@@ -280,7 +297,7 @@ def test_a_polite_close_wakes_a_reader_blocked_in_poll():
         def send_close(self, *a, **kw):
             self.sent_close = True
 
-        def close(self, *a, **kw):                # what websocket-client does after the handshake: closes the fd
+        def close(self, *a, **kw):                # closing the fd from this thread loses the reader's wakeup
             reader_end.close()
 
     app = websocket.WebSocketApp("ws://127.0.0.1:1/websocket")

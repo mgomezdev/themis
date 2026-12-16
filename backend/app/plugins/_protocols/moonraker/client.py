@@ -168,9 +168,9 @@ def _close_ws(ws: Any, *, polite: bool) -> None:
     raw = getattr(conn, "sock", None)
     if polite and conn is not None:
         try:
-            # Send the close frame only. `conn.close()` would wait for the reply and then close the fd itself, and on Linux
-            # closing an fd does not wake the reader thread blocked in poll() on it: run_forever then sits out ping_timeout.
-            # Shutting the socket down (below) wakes it with EOF.
+            # Send the close frame only. `conn.close()` would wait for the reply, then shut down and close the fd back to back
+            # from this thread; closing the fd drops it from the reader's epoll set, and a reader not yet scheduled loses the
+            # wakeup and sits out ping_timeout. Shutting down (below) without closing wakes it; `_run_ws` closes the fd after.
             conn.send_close()
         except Exception:
             logger.debug("Moonraker close frame failed", exc_info=True)
@@ -513,9 +513,15 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         header = [f"X-Api-Key: {self._api_key}"] if self._api_key else None
         attempt = 0
         while not stop.is_set():
+            opened: list[Any] = []                    # the session's WebSocket, kept past teardown so its fd can be closed
+
+            def on_open(w: websocket.WebSocketApp, opened: list[Any] = opened) -> None:
+                opened.append(w.sock)
+                self._on_ws_open(w)
+
             ws = websocket.WebSocketApp(
                 url, header=header,
-                on_open=self._on_ws_open, on_message=self._on_ws_message,
+                on_open=on_open, on_message=self._on_ws_message,
                 on_close=self._on_ws_close, on_error=self._on_ws_error,
             )
             received_before = self._messages_received
@@ -526,6 +532,10 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 self._ws = ws
             logger.info("%s %s: opening Moonraker WebSocket %s", self.label, self._ip, url)
             ws.run_forever(ping_interval=PING_INTERVAL, ping_timeout=10)
+            for conn in opened:
+                # A polite `_close_ws` sends the close frame, which marks the connection closed, so teardown's `close()`
+                # returns early and never releases the fd. Close it here, on this thread, now that the reader has exited.
+                conn.shutdown()
             with self._lock:
                 if self._ws is ws:                    # never clear a newer session's socket
                     self._ws = None
@@ -567,7 +577,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         except RuntimeError:
             on_loop = False
         if ws:
-            _close_ws(ws, polite=not on_loop)    # a polite close waits for the handshake
+            _close_ws(ws, polite=not on_loop)    # polite: send a close frame first
         self._mark_disconnected()
         me = threading.current_thread()
         join_timeout = 0.1 if on_loop else (timeout or _JOIN_TIMEOUT)
