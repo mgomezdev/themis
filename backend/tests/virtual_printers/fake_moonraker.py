@@ -7,11 +7,19 @@
   and `server.webcams.list`. Replies and `notify_status_update` pushes (only the changed keys, only of subscribed objects) go to the
   client in process (`connect`) or over a real socket (`serve`).
 * Klipper's object model (`objects`), and the print timeline: start -> printing -> complete / cancelled / error, a klippy shutdown,
-  a Klipper restart, a filament runout. `u1_objects()` is a Snapmaker U1-shaped object set (four extruders, `print_task_config`)."""
+  a Klipper restart, a filament runout. `u1_objects()` is a Snapmaker U1-shaped object set (four extruders, `print_task_config`).
+* G-code scripts have Klipper's effects on that model (`_run_gcode`): homing, absolute/relative moves inside the axis limits, heater
+  targets, `T<n>` macros, `M220`. A bad move or an invalid mux value (an unknown heater) is refused and aborts the rest of the
+  script, as Klipper does; an unknown command is NOT an error in Klipper (it only answers `// Unknown command:"X"`), so it is
+  recorded in `unknown_gcode` and the script carries on.
+* Subscriptions are global here (`subscribed`, every connection gets every push); real Moonraker keeps them per connection.
+* `autoplay_tick` (socket mode): a print moves on by itself (`print_ticks` ticks to complete), Moonraker's once-a-second
+  `notify_proc_stat_update` is pushed every tick, and heater temperatures drift, so a subscriber sees partial status diffs."""
 from __future__ import annotations
 
 import contextlib
 import json
+import re
 import threading
 import urllib.parse
 from collections.abc import Iterator
@@ -33,6 +41,9 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
     settings: dict[str, Any] = {n: {"nozzle_diameter": 0.4} for n in names}
     settings.update({f"gcode_macro t{i}": {"gcode": f"ACTIVATE_EXTRUDER EXTRUDER={names[i]}"} for i in range(tools)})
     settings["exclude_object"] = {}
+    settings["stepper_x"] = {"position_min": 0.0, "position_max": 270.0}
+    settings["stepper_y"] = {"position_min": 0.0, "position_max": 270.0}
+    settings["stepper_z"] = {"position_min": 0.0, "position_max": 270.0}
     objs: dict[str, Any] = {
         "configfile": {"settings": settings},
         "webhooks": {"state": "ready", "state_message": "Printer is ready"},
@@ -40,8 +51,9 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
                         "filament_used": 0.0, "info": {"current_layer": None, "total_layer": None}},
         "display_status": {"progress": 0.0, "message": None},
         "heater_bed": {"temperature": 24.0, "target": 0.0},
-        "toolhead": {"extruder": "extruder", "homed_axes": ""},
-        "gcode_move": {"speed_factor": 1.0, "extrude_factor": 1.0},
+        "toolhead": {"extruder": "extruder", "homed_axes": "", "position": [0.0, 0.0, 0.0, 0.0],
+                     "axis_minimum": [0.0, 0.0, 0.0, 0.0], "axis_maximum": [270.0, 270.0, 270.0, 0.0]},
+        "gcode_move": {"speed_factor": 1.0, "extrude_factor": 1.0, "absolute_coordinates": True},
         "exclude_object": {"objects": [], "excluded_objects": [], "current_object": None},
         "print_task_config": {
             "filament_exist": [True, True, False, True][:tools] + [False] * max(0, tools - 4),
@@ -97,6 +109,11 @@ class VirtualMoonraker:
         self.refuse_gcode: str | None = None    # a G-code script containing this is refused (Klipper's error for a bad move)
         # The `timelapse` root moonraker-timelapse registers: path -> {"data": bytes, "modified": float}. None = no such root.
         self.timelapse: dict[str, dict] | None = None
+        self.lock = threading.RLock()               # socket mode: the autoplay thread, the socket handlers and HTTP share the model
+        self.autoplay_tick: float | None = None     # socket mode: seconds per autoplay tick; None = nothing moves by itself
+        self.print_ticks = 100                      # autoplay: ticks from start to complete
+        self._played = 0
+        self.unknown_gcode: list[str] = []          # commands Klipper would answer with `// Unknown command`
 
     # ------------------------------------------------------------------ Klipper object model
     @property
@@ -110,6 +127,10 @@ class VirtualMoonraker:
     def update(self, **changes: dict) -> None:
         """Merge `changes` into the object model (`name={key: value}`; a name with a space is passed through `**{...}`) and push
         the changed keys to subscribers, as Moonraker does."""
+        with self.lock:
+            self._update(changes)
+
+    def _update(self, changes: dict) -> None:
         pushed: dict[str, dict] = {}
         for name, values in changes.items():
             current = self.objects.setdefault(name, {})
@@ -128,6 +149,7 @@ class VirtualMoonraker:
 
     # ------------------------------------------------------------------ print timeline
     def start_print(self, filename: str, *, filament_used: float = 0.0) -> None:
+        self._played = 0
         self.update(print_stats={"state": "printing", "filename": filename, "message": "", "print_duration": 0.0,
                                  "total_duration": 0.0, "filament_used": filament_used}, display_status={"progress": 0.0})
 
@@ -197,12 +219,13 @@ class VirtualMoonraker:
         """The client sent a JSON-RPC request over the WebSocket."""
         msg = json.loads(text)
         method, params, rid = msg.get("method", ""), msg.get("params") or {}, msg.get("id")
-        self.rpc.append((method, params))
-        try:
-            reply: dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "result": self._rpc_result(method, params)}
-        except KeyError:
-            reply = {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
-        self._deliver(reply)
+        with self.lock:
+            self.rpc.append((method, params))
+            try:
+                reply: dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "result": self._rpc_result(method, params)}
+            except KeyError:
+                reply = {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+            self._deliver(reply)
 
     def methods(self) -> list[str]:
         return [m for m, _ in self.rpc]
@@ -255,12 +278,39 @@ class VirtualMoonraker:
         port = server.socket.getsockname()[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        stop = threading.Event()
+        player = threading.Thread(target=self._autoplay, args=(stop,), daemon=True) if self.autoplay_tick else None
+        if player:
+            player.start()
         try:
             yield port
         finally:
+            stop.set()
+            if player:
+                player.join(timeout=5)
             server.shutdown()
             self.drop()
             thread.join(timeout=5)
+
+    def _autoplay(self, stop: threading.Event) -> None:
+        tick = float(self.autoplay_tick or 0.01)
+        n = 0
+        while not stop.wait(tick):
+            n += 1
+            with self.lock:
+                self.notify("notify_proc_stat_update", [{"moonraker_stats": {"time": n, "cpu_usage": 1.0, "memory": 1}}])
+                bed = self.objects.get("heater_bed")
+                if bed is not None:                          # sensor noise: a subscriber sees partial diffs
+                    self.update(heater_bed={"temperature": round(float(bed.get("temperature", 24.0)) + (0.01 if n % 2 else -0.01), 2)})
+                if self.print_state == "printing":
+                    self._played += 1
+                    ps = self.objects["print_stats"]
+                    self.update(print_stats={"print_duration": float(ps.get("print_duration") or 0) + tick,
+                                             "total_duration": float(ps.get("total_duration") or 0) + tick})
+                    if self._played >= self.print_ticks:
+                        self.finish_print()
+                    else:
+                        self.update(display_status={"progress": round(self._played / self.print_ticks, 3)})
 
     def drop(self) -> None:
         """Socket mode: close every open connection (the printer rebooted, Wi-Fi blipped)."""
@@ -282,6 +332,10 @@ class VirtualMoonraker:
 
     def handle(self, method: str, url: str, params: dict | None = None, headers: dict | None = None,
                files: dict | None = None, **_) -> httpx.Response:
+        with self.lock:
+            return self._handle(method, url, params, headers, files)
+
+    def _handle(self, method: str, url: str, params: dict | None, headers: dict | None, files: dict | None) -> httpx.Response:
         req = httpx.Request(method, url, params=params)
         parsed = urllib.parse.urlparse(url)
         path = urllib.parse.unquote(parsed.path)
@@ -375,6 +429,10 @@ class VirtualMoonraker:
 
         if method == "POST" and path == "/printer/print/start":
             name = (params or {}).get("filename", "")
+            if self.print_state in ("printing", "paused"):      # Klipper's virtual_sdcard refuses a second file
+                return self._resp(req, 400, {"error": {"code": 400, "message": "SD busy"}})
+            if name not in self.files:
+                return self._resp(req, 400, {"error": {"code": 400, "message": f"Unable to open file \"{name}\""}})
             self.started.append(name)
             self.start_print(name)
             return self._resp(req, 200, {"result": "ok"})
@@ -382,8 +440,9 @@ class VirtualMoonraker:
                        "/printer/print/cancel": (None, "cancelled")}
         if method == "POST" and path in transitions:
             needs, to = transitions[path]
-            if needs is not None and self.print_state != needs:
-                return self._resp(req, 400, {"error": {"code": 400, "message": f"Klippy Request Error: not {needs}"}})
+            if self.print_state not in ("printing", "paused") or (needs is not None and self.print_state != needs):
+                # Klipper: PAUSE/RESUME/CANCEL_PRINT with nothing to act on answer 200 and leave print_stats alone
+                return self._resp(req, 200, {"result": "ok"})
             self.print_state = to
             return self._resp(req, 200, {"result": "ok"})
         if method == "GET" and path == "/server/files/metadata":
@@ -398,9 +457,81 @@ class VirtualMoonraker:
                 return self._resp(req, 400, {"error": {"code": 400, "message": "Move out of range"}})
             if script.startswith("EXCLUDE_OBJECT "):
                 return self._exclude(req, script)
+            error = self._run_gcode(script) if self.objects else None
+            if error:
+                return self._resp(req, 400, {"error": {"code": 400, "message": error}})
             return self._resp(req, 200, {"result": "ok"})
         return self._resp(req, 404, {"error": {"code": 404, "message": f"Not found: {method} {path}"}})
 
+
+    # ------------------------------------------------------------------ G-code (Klipper's effects on the object model)
+    _PASSIVE = frozenset({"G4", "M400", "M84", "M18", "M82", "M83", "M106", "M107", "M117", "M118", "M221", "M204", "BED_MESH_CLEAR",
+                          "SAVE_GCODE_STATE", "RESTORE_GCODE_STATE", "SET_VELOCITY_LIMIT", "SET_PRESSURE_ADVANCE", "TURN_OFF_HEATERS"})
+
+    def _run_gcode(self, script: str) -> str | None:
+        """Run a script line by line on the object model; the first error stops it (later lines never run). Returns Klipper's
+        error message, or None."""
+        for raw in script.splitlines():
+            line = raw.split(";", 1)[0].strip()
+            if not line:
+                continue
+            cmd, *args = line.split()
+            cmd = cmd.upper()
+            words = {a[0].upper(): a[1:] for a in args if a and "=" not in a}
+            named = {k.upper(): v for k, _, v in (a.partition("=") for a in args if "=" in a)}
+            error = self._gcode_line(cmd, words, named)
+            if error:
+                return error
+        return None
+
+    def _gcode_line(self, cmd: str, words: dict, named: dict) -> str | None:
+        th, gm = self.objects.setdefault("toolhead", {}), self.objects.setdefault("gcode_move", {})
+        settings = (self.objects.get("configfile") or {}).get("settings") or {}
+        pos = list(th.get("position") or [0.0, 0.0, 0.0, 0.0])
+        if cmd == "G28":
+            axes = [a for a in "XYZ" if a in words] or list("XYZ")
+            homed = "".join(a for a in "xyz" if a in th.get("homed_axes", "") or a.upper() in axes)
+            for a in axes:
+                pos["XYZ".index(a)] = 0.0
+            self.update(toolhead={"homed_axes": homed, "position": pos})
+        elif cmd in ("G90", "G91"):
+            self.update(gcode_move={"absolute_coordinates": cmd == "G90"})
+        elif cmd in ("G0", "G1"):
+            lo, hi = th.get("axis_minimum") or [0.0] * 4, th.get("axis_maximum") or [270.0] * 4
+            new = list(pos)
+            for i, a in enumerate("XYZ"):
+                if a not in words:
+                    continue
+                if a.lower() not in th.get("homed_axes", ""):
+                    return "Must home axis first: " + " ".join(f"{v:.3f}" for v in new)
+                v = float(words[a])
+                new[i] = new[i] + v if gm.get("absolute_coordinates") is False else v
+            if any(not lo[i] <= new[i] <= hi[i] for i in range(3)):
+                return "Move out of range: " + " ".join(f"{v:.3f}" for v in new)
+            self.update(toolhead={"position": new})
+        elif cmd == "SET_KINEMATIC_POSITION":
+            for i, a in enumerate("XYZ"):
+                if a in named:
+                    pos[i] = float(named[a])
+            homed = "".join(a for a in "xyz" if a in th.get("homed_axes", "") or a.upper() in named)
+            self.update(toolhead={"position": pos, "homed_axes": homed})
+        elif cmd in ("M140", "M190"):
+            self.update(heater_bed={"target": float(words.get("S", 0) or 0)})
+        elif cmd in ("M104", "M109"):
+            self.update(**{str(th.get("extruder") or "extruder"): {"target": float(words.get("S", 0) or 0)}})
+        elif cmd == "SET_HEATER_TEMPERATURE":
+            heater = named.get("HEATER", "")
+            if heater not in self.objects or "target" not in self.objects[heater]:
+                return f"The value '{heater}' is not valid for HEATER"
+            self.update(**{heater: {"target": float(named.get("TARGET", 0) or 0)}})
+        elif cmd == "M220":
+            self.update(gcode_move={"speed_factor": float(words.get("S", 100) or 100) / 100})
+        elif re.fullmatch(r"T\d+", cmd) and f"gcode_macro {cmd.lower()}" in settings:
+            n = int(cmd[1:])
+            self.update(toolhead={"extruder": "extruder" if n == 0 else f"extruder{n}"})
+        elif cmd not in self._PASSIVE and f"gcode_macro {cmd.lower()}" not in settings:
+            self.unknown_gcode.append(cmd)          # Klipper's cmd_default: `// Unknown command:"X"`, not an error
+        return None
 
     def _exclude(self, req: httpx.Request, script: str) -> httpx.Response:
         """Klipper's `EXCLUDE_OBJECT NAME=<name>`: names are matched upper-cased; an unknown one is a gcode error."""
