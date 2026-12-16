@@ -9,7 +9,10 @@
 * Klipper's object model (`objects`), and the print timeline: start -> printing -> complete / cancelled / error, a klippy shutdown,
   a Klipper restart, a filament runout. `u1_objects()` is a Snapmaker U1-shaped object set (four extruders, `print_task_config`).
 * G-code scripts have Klipper's effects on that model (`_run_gcode`): homing, absolute/relative moves inside the axis limits, heater
-  targets, `T<n>` macros, `M220`; an unknown command or a bad move is refused and aborts the rest of the script, as Klipper does.
+  targets, `T<n>` macros, `M220`. A bad move or an invalid mux value (an unknown heater) is refused and aborts the rest of the
+  script, as Klipper does; an unknown command is NOT an error in Klipper (it only answers `// Unknown command:"X"`), so it is
+  recorded in `unknown_gcode` and the script carries on.
+* Subscriptions are global here (`subscribed`, every connection gets every push); real Moonraker keeps them per connection.
 * `autoplay_tick` (socket mode): a print moves on by itself (`print_ticks` ticks to complete), Moonraker's once-a-second
   `notify_proc_stat_update` is pushed every tick, and heater temperatures drift, so a subscriber sees partial status diffs."""
 from __future__ import annotations
@@ -110,6 +113,7 @@ class VirtualMoonraker:
         self.autoplay_tick: float | None = None     # socket mode: seconds per autoplay tick; None = nothing moves by itself
         self.print_ticks = 100                      # autoplay: ticks from start to complete
         self._played = 0
+        self.unknown_gcode: list[str] = []          # commands Klipper would answer with `// Unknown command`
 
     # ------------------------------------------------------------------ Klipper object model
     @property
@@ -436,10 +440,9 @@ class VirtualMoonraker:
                        "/printer/print/cancel": (None, "cancelled")}
         if method == "POST" and path in transitions:
             needs, to = transitions[path]
-            if needs is None and self.print_state not in ("printing", "paused"):
-                return self._resp(req, 200, {"result": "ok"})    # Klipper: a cancel with no print started changes nothing
-            if needs is not None and self.print_state != needs:
-                return self._resp(req, 400, {"error": {"code": 400, "message": f"Klippy Request Error: not {needs}"}})
+            if self.print_state not in ("printing", "paused") or (needs is not None and self.print_state != needs):
+                # Klipper: PAUSE/RESUME/CANCEL_PRINT with nothing to act on answer 200 and leave print_stats alone
+                return self._resp(req, 200, {"result": "ok"})
             self.print_state = to
             return self._resp(req, 200, {"result": "ok"})
         if method == "GET" and path == "/server/files/metadata":
@@ -519,7 +522,7 @@ class VirtualMoonraker:
         elif cmd == "SET_HEATER_TEMPERATURE":
             heater = named.get("HEATER", "")
             if heater not in self.objects or "target" not in self.objects[heater]:
-                return f'Unknown heater "{heater}"'
+                return f"The value '{heater}' is not valid for HEATER"
             self.update(**{heater: {"target": float(named.get("TARGET", 0) or 0)}})
         elif cmd == "M220":
             self.update(gcode_move={"speed_factor": float(words.get("S", 100) or 100) / 100})
@@ -527,7 +530,7 @@ class VirtualMoonraker:
             n = int(cmd[1:])
             self.update(toolhead={"extruder": "extruder" if n == 0 else f"extruder{n}"})
         elif cmd not in self._PASSIVE and f"gcode_macro {cmd.lower()}" not in settings:
-            return f'Unknown command:"{cmd}"'
+            self.unknown_gcode.append(cmd)          # Klipper's cmd_default: `// Unknown command:"X"`, not an error
         return None
 
     def _exclude(self, req: httpx.Request, script: str) -> httpx.Response:

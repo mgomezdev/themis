@@ -103,6 +103,9 @@ def u1_client(moonraker_cfg):
     deadline = time.time() + 20
     while not (c.connected and c.state.trays and c.state.model) and time.time() < deadline:
         time.sleep(0.05)
+    if not (c.connected and c.state.trays):
+        c.disconnect()
+        pytest.fail(f"SnapmakerExtendedClient never connected with tool data in 20 s ({c.connection_problem()})")
     yield c
     c.disconnect()
 
@@ -317,8 +320,10 @@ def test_u12_http_reads_agree_with_the_websocket_and_need_the_key(probe):
         return
     bare = httpx.get(f"{probe.url}/printer/objects/query", params={"webhooks": ""}, timeout=15)
     probe.note("u12.without_key_status", bare.status_code)
-    if _ok(bare) and str(probe.notes.get("u02.wrong_key_status", "")).startswith("accepted"):
-        return                                   # a trusted network: Moonraker needs no key from here (U-02 noted it)
+    if _ok(bare):
+        wrong = httpx.get(f"{probe.url}/printer/objects/query", params={"webhooks": ""}, headers={"X-Api-Key": WRONG_KEY}, timeout=15)
+        assert _ok(wrong), f"U-12: no key is accepted but a wrong one answers {wrong.status_code}"
+        pytest.skip("Moonraker trusts this network: requests need no key from here")
     assert bare.status_code in (401, 403), f"U-12: a request without the key answered {bare.status_code}"
 
 
@@ -364,7 +369,7 @@ def test_u14_the_client_reads_the_same_printer_as_the_probe(probe, u1_client):
 
 def test_u20_upload_list_download_and_delete_round_trip(probe, u1_client, require_write):
     """U-20: the client's multipart upload (root gcodes) lands in the gcodes root with its size, downloads byte for byte, deletes,
-    and a second delete is a 404."""
+    and a second delete fails (the client's `delete_file` treats any error as a failure; the code is noted)."""
     name, body = _name("files"), _dwell_gcode(2)
     r = probe.upload(name, body)
     try:
@@ -377,11 +382,14 @@ def test_u20_upload_list_download_and_delete_round_trip(probe, u1_client, requir
     finally:
         first = _delete(probe, name)
     assert first == 200 and name not in _files(probe)
-    assert _delete(probe, name) == 404
+    again = _delete(probe, name)
+    probe.note("u20.second_delete_status", again)
+    assert not 200 <= again < 300, f"U-20: deleting a deleted file answered {again}"
 
 
-def test_u21_print_controls_while_idle_change_nothing(probe, require_write):
-    """U-21: pause/resume/cancel reaching an idle printer (a race with Themis's view) leave it idle; the replies are noted."""
+def test_u21_print_controls_while_idle_change_nothing(probe, require_write, require_motion):
+    """U-21: pause/resume/cancel reaching an idle printer (a race with Themis's view) leave it idle; the replies are noted.
+    Motion tier: the U1's PAUSE/RESUME/CANCEL_PRINT macros may park or move a homed head (and CANCEL_PRINT turns heaters off)."""
     _idle(probe)
     before = _state(probe)
     codes = {}
@@ -391,21 +399,27 @@ def test_u21_print_controls_while_idle_change_nothing(probe, require_write):
     probe.note("u21.idle_replies", codes)
     probe.observe(2)
     assert _state(probe) not in ACTIVE, f"U-21: an idle printer went {_state(probe)!r}"
-    assert _state(probe) == before or _state(probe) == "cancelled"
+    assert _state(probe) == before, f"U-21: print_stats.state went {before!r} -> {_state(probe)!r}"
     _alive(probe, "U-21")
 
 
 def test_u22_a_gcode_error_is_a_400_and_aborts_the_rest_of_the_script(probe, require_write):
-    """U-22: `/printer/gcode/script` answers an unknown command with 400 + Klipper's message, and runs nothing after the error —
-    the jog relies on it (it resends G90 when its script fails)."""
+    """U-22: `/printer/gcode/script` answers a G-code error with 400 + Klipper's message, and runs nothing after it — the jog
+    relies on it (it resends G90 when its script fails). An unknown heater is a real error (an unknown *command* is not: Klipper
+    only answers `// Unknown command`, which is noted)."""
     _idle(probe)
-    assert _ok(probe.gcode("G90")) and probe.wait_status(lambda s: s["gcode_move"]["absolute_coordinates"] is True, timeout=5)
-    r = probe.gcode("G90\nTHEMIS_CONTRACT_NO_SUCH_COMMAND\nG91")
-    probe.note("u22.error", (r.status_code, error_message(r)))
-    assert r.status_code == 400, f"U-22: an unknown command answered {r.status_code}"
-    probe.observe(1)
-    assert probe.get("gcode_move", "absolute_coordinates") is True, "U-22: the G91 after the error ran"
-    _alive(probe, "U-22")
+    try:
+        assert _ok(probe.gcode("G90")) and probe.wait_status(lambda s: s["gcode_move"]["absolute_coordinates"] is True, timeout=5)
+        unknown = probe.gcode("THEMIS_CONTRACT_NO_SUCH_COMMAND")
+        probe.note("u22.unknown_command", (unknown.status_code, error_message(unknown)))
+        r = probe.gcode("G90\nSET_HEATER_TEMPERATURE HEATER=themis_contract_no_such_heater TARGET=0\nG91")
+        probe.note("u22.error", (r.status_code, error_message(r)))
+        assert r.status_code == 400, f"U-22: a G-code error answered {r.status_code}"
+        probe.observe(1)
+        assert probe.get("gcode_move", "absolute_coordinates") is True, "U-22: the G91 after the error ran"
+        _alive(probe, "U-22")
+    finally:
+        probe.gcode("G90")
 
 
 def test_u23_starting_a_missing_file_is_refused(probe, require_write):
@@ -459,6 +473,8 @@ def test_u31_a_jog_is_relative_and_a_refused_jog_leaves_absolute_mode(probe, u1_
 def test_u32_the_bed_setpoint_is_m140(probe, u1_client, require_motion):
     """U-32: `M140 S40` sets `heater_bed.target` to 40 and `M140 S0` back (only the setpoint is waited for)."""
     _idle(probe)
+    if probe.get("heater_bed", "target") != 0.0:
+        pytest.skip("the bed already has a setpoint; this check only runs from 0 (and leaves it at 0)")
     try:
         assert u1_client.set_bed_temp(40)
         assert probe.wait_status(lambda s: s["heater_bed"]["target"] == 40.0, timeout=15), "U-32: heater_bed.target never 40"
@@ -470,6 +486,8 @@ def test_u32_the_bed_setpoint_is_m140(probe, u1_client, require_motion):
 def test_u33_each_nozzle_is_set_by_name(probe, u1_client, require_motion):
     """U-33: `SET_HEATER_TEMPERATURE HEATER=<extruderN>` sets that tool's target, every tool when none is named."""
     _idle(probe)
+    if any(probe.get(n, "target") != 0.0 for n in EXTRUDERS):
+        pytest.skip("a nozzle already has a setpoint; this check only runs from 0 (and leaves them at 0)")
     try:
         assert u1_client.set_nozzle_temp(40, tool=2)
         assert probe.wait_status(lambda s: s["extruder2"]["target"] == 40.0, timeout=15)
@@ -499,7 +517,9 @@ def test_u34_tool_n_selects_extruder_n(probe, u1_client, require_motion):
         if probe.get("toolhead", "extruder") != "extruder":
             probe.gcode("T0")
     for n in (1, 2, 3, 0):
-        assert seen[f"T{n}"]["accepted"], f"U-34: T{n} failed (the client's POST times out at 30 s; took {seen[f'T{n}']['seconds']} s)"
+        assert seen[f"T{n}"]["accepted"], (f"U-34: T{n} failed after {seen[f'T{n}']['seconds']} s (the client's POST times out at "
+                                           f"30 s; a macro that primes/retracts a cold nozzle is refused with 'Extrude below "
+                                           f"minimum temp' — see the Klipper log)")
         assert seen[f"T{n}"]["extruder"] == EXTRUDERS[n], f"U-34: T{n} selected {seen[f'T{n}']['extruder']!r}"
     assert _until(probe, lambda: u1_client.state.active_extruder == 0, timeout=10)
 
@@ -556,14 +576,17 @@ def test_u41_pause_resume_cancel_and_a_second_start_is_refused(probe, u1_client,
         second = probe.http_post("/printer/print/start", filename=name)
         probe.note("u41.second_start", (second.status_code, error_message(second)))
         assert not _ok(second), "U-41: a second start while printing was accepted"
-        assert u1_client.pause_print()
-        assert probe.wait_status(lambda s: s["print_stats"]["state"] == "paused", timeout=120), "U-41: never paused"
+        cold = " (a PAUSE/RESUME/CANCEL macro that retracts a cold nozzle is refused: 'Extrude below minimum temp')"
+        replies = {"pause": u1_client.pause_print()}
+        assert probe.wait_status(lambda s: s["print_stats"]["state"] == "paused", timeout=120), "U-41: never paused" + cold
         assert _until(probe, lambda: u1_client.is_printing and u1_client.state.print_state == "paused", timeout=10)
-        assert u1_client.resume_print()
-        assert probe.wait_status(lambda s: s["print_stats"]["state"] == "printing", timeout=120), "U-41: never resumed"
-        assert u1_client.stop_print()
+        replies["resume"] = u1_client.resume_print()
+        assert probe.wait_status(lambda s: s["print_stats"]["state"] == "printing", timeout=120), "U-41: never resumed" + cold
+        replies["cancel"] = u1_client.stop_print()
         assert probe.wait_status(lambda s: s["print_stats"]["state"] == "cancelled", timeout=120), \
-            f"U-41: cancel ended {_state(probe)!r}"
+            f"U-41: cancel ended {_state(probe)!r}" + cold
+        probe.note("u41.client_replies", replies)
+        assert all(replies.values()), f"U-41: the client saw a failure for {replies} although the state followed"
         assert _until(probe, lambda: u1_client.is_idle and u1_client.state.print_state == "cancelled", timeout=10)
     finally:
         _cancel_if_running(probe)

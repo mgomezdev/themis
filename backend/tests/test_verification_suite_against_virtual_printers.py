@@ -181,7 +181,7 @@ def test_u1_contract_suite_passes_against_the_virtual_printer(monkeypatch):
     server = moon_fake.VirtualMoonraker(objects=moon_fake.u1_objects(), api_key="u1-key", ip="127.0.0.1")
     server.webcams = [{"name": "cam", "service": "webrtc-camerastreamer", "enabled": True,      # what a U1 advertises
                        "stream_url": "/webcam/webrtc", "snapshot_url": "/webcam/snapshot.jpg"}]
-    server.autoplay_tick, server.print_ticks = 0.01, 100                                       # a print takes 1 s
+    server.autoplay_tick, server.print_ticks = 0.01, 400                                       # a print takes 4 s
     moon_fake.install(monkeypatch, server)
     with server.serve() as port:
         probe = MoonrakerProbe(f"http://127.0.0.1:{port}", "u1-key", scale=0.02).connect()
@@ -210,6 +210,7 @@ def test_u1_contract_suite_passes_against_the_virtual_printer(monkeypatch):
     assert o["toolhead"]["extruder"] == "extruder" and o["gcode_move"]["absolute_coordinates"] is True
     assert o["print_stats"]["state"] == "cancelled"
     assert server.rejected_handshakes == 1                                                   # U-02's wrong key, nothing else
+    assert server.unknown_gcode == ["THEMIS_CONTRACT_NO_SUCH_COMMAND"]                       # U-22, and nothing the client sent
 
 
 def test_discovery_verification_checks_pass_against_the_virtual_lan(monkeypatch):

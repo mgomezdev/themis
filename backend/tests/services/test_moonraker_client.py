@@ -177,7 +177,8 @@ def test_upload_start_pause_resume_cancel_drive_the_printer_end_to_end(server):
 
 def test_a_rejected_control_command_is_a_false_not_an_exception(server):
     c = ready(client())
-    assert c.pause_print() is False                                      # nothing is printing: Klipper answers 400
+    server.fail_paths["/printer/print/pause"] = 400                      # a refused macro (e.g. a cold-extrusion error)
+    assert c.pause_print() is False
     server.fail_paths["/printer/print/start"] = 500
     assert c.start_print("x.gcode") is False
     server.fail_paths["/server/files/upload"] = 503

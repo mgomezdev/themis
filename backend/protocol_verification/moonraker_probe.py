@@ -63,6 +63,7 @@ class MoonrakerProbe:
         self._reader: threading.Thread | None = None
         self._closed = threading.Event()
         self._ids = itertools.count(1)
+        self._subscribe_id: int | None = None      # the pending printer.objects.subscribe: its reply resets `status`
         self._t0 = time.monotonic()
         self._capture_fh = self.capture.open("a", encoding="utf-8") if self.capture else None
 
@@ -139,11 +140,18 @@ class MoonrakerProbe:
                 params = msg.data.get("params") or []
                 if params and isinstance(params[0], dict):
                     self._merge(params[0])
+            elif msg.direction == "in" and self._subscribe_id is not None and msg.data.get("id") == self._subscribe_id:
+                # the subscription's snapshot, applied in arrival order: no diff after it can be lost
+                res = msg.data.get("result")
+                st = res.get("status") if isinstance(res, dict) else None
+                if isinstance(st, dict):
+                    self.status = json.loads(json.dumps(st))
+                self._subscribe_id = None
             self.messages.append(msg)
             self._cond.notify_all()
-        if self._capture_fh is not None and msg.method != "notify_proc_stat_update":     # once a second: noise in a capture
-            self._capture_fh.write(json.dumps({"t": round(msg.t, 3), "dir": msg.direction, "msg": msg.data}) + "\n")
-            self._capture_fh.flush()
+            if self._capture_fh is not None and msg.method != "notify_proc_stat_update":     # once a second: noise
+                self._capture_fh.write(json.dumps({"t": round(msg.t, 3), "dir": msg.direction, "msg": msg.data}) + "\n")
+                self._capture_fh.flush()
 
     def _merge(self, diff: dict[str, Any]) -> None:
         for name, values in diff.items():
@@ -159,6 +167,9 @@ class MoonrakerProbe:
         msg: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "id": rid}
         if params is not None:
             msg["params"] = params
+        if method == "printer.objects.subscribe":
+            with self._cond:
+                self._subscribe_id = rid
         self._add(Message(time.monotonic() - self._t0, "out", msg))
         self._ws.send(json.dumps(msg))
         return rid
@@ -180,9 +191,7 @@ class MoonrakerProbe:
         assert reply is not None and reply.ok, f"printer.objects.subscribe failed: {reply and reply.error}"
         st = (reply.result or {}).get("status") if isinstance(reply.result, dict) else None
         assert isinstance(st, dict), f"printer.objects.subscribe result has no `status` object: {reply.result!r}"
-        with self._cond:
-            self.status = json.loads(json.dumps(st))
-        return st
+        return st                                  # `status` was reset from it as the reply arrived (`_add`)
 
     # ------------------------------------------------------------------ waiting
     def mark(self) -> int:

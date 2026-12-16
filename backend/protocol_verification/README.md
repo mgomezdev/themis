@@ -172,8 +172,8 @@ a job between checks.
 | Tier | Flag / env | Does | Needs |
 |---|---|---|---|
 | read-only | — | JSON-RPC queries, subscription, camera, HTTP reads; one handshake with a wrong key | printer on, Klipper ready |
-| write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | pause/resume/cancel on an idle printer, `G90` + an unknown command, a start of a missing file, uploads and deletes its own `themis-contract-*.gcode` | idle |
-| motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | `G28`, jogs X ±10 mm and a refused 10 m jog, bed and nozzles to 40 °C then 0, tool changes T1, T2, T3, T0 | idle, **bed clear** |
+| write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | `G90`, an unknown command and an invalid heater, a start of a missing file, uploads and deletes its own `themis-contract-*.gcode` | idle |
+| motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | pause/resume/cancel on an idle printer (their macros may park the head), `G28`, jogs X ±10 mm and a refused 10 m jog, bed and nozzles to 40 °C then 0 (skipped unless they start at 0), tool changes T1, T2, T3, T0 | idle, **bed clear** |
 | print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | uploads and runs a dwell-only print (`G4 P…` only: no heat, no moves) to completion. With `--motion` too: a 5 min one it pauses, resumes and cancels (U-41; the PAUSE/CANCEL macros may park the head) | idle, **plate clear** |
 | slow | `--slow` / `THEMIS_VERIFY_SLOW=1` | 90 s idle link | ~2 min |
 
@@ -202,9 +202,9 @@ together, then re-run.
 | U-12 | read | HTTP `/printer/objects/query` agrees with the WebSocket; without the key it is 401/403 |
 | U-13 | read | the client's camera URL serves `multipart/x-mixed-replace`, its snapshot URL a JPEG |
 | U-14 | read | the client, connected alongside, reads the same identity, trays, temperatures and state, and dropped no field |
-| U-20 | write | multipart upload (root gcodes) → listed with its size → client listing/download agree → delete → second delete 404 |
-| U-21 | write | pause/resume/cancel on an idle printer leave it idle (replies noted) |
-| U-22 | write | an unknown G-code → 400 with Klipper's message; nothing after the error runs (the jog's G90 fallback relies on it) |
+| U-20 | write | multipart upload (root gcodes) → listed with its size → client listing/download agree → delete → a second delete fails (code noted) |
+| U-21 | motion | pause/resume/cancel on an idle printer leave `print_stats` as it was (replies noted) |
+| U-22 | write | a G-code error (an unknown heater) → 400 with Klipper's message; nothing after it runs (the jog's G90 fallback relies on it). An unknown command is not an error in Klipper (`// Unknown command`); its reply is noted |
 | U-23 | write | starting a missing file fails and nothing starts |
 | U-30 | motion | `G28` → `toolhead.homed_axes` "xyz", `toolhead.position` reported (time noted) |
 | U-31 | motion | the client's `G91 / G1 X<d> / G90` moves X by d; a 10 m jog is refused, G90 resent, X unchanged |
