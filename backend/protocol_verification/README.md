@@ -33,7 +33,7 @@ python protocol_verification/run_u1.py 192.168.7.30 [--api-key KEY] [--write] [-
 
 # Bambu (MQTT; LAN or Bambu's cloud) — see "Bambu MQTT contract suite" below
 python protocol_verification/run_bambu.py lan 192.168.7.20 --serial 01P00A... --access-code 12345678 [--write] [--motion] [--print] [--slow]
-python protocol_verification/run_bambu.py cloud --serial 01P00A... --login you@example.com [--write] [--motion] [--print --print-file F]
+python protocol_verification/run_bambu.py cloud --serial 01P00A... --login you@example.com [--write] [--motion] [--print --motion --print-file F]
 ```
 
 Use `-s` to see what each test observed (raw LIST lines, raw SDCP responses) — when a test fails, that output is the
@@ -247,7 +247,7 @@ python protocol_verification/run_bambu.py lan <printer-ip> --serial <SN> --acces
 python protocol_verification/run_bambu.py lan <printer-ip> --serial <SN> --access-code <code> --write --motion --print --slow
 python protocol_verification/run_bambu.py cloud --serial <SN> --login <email>                                     # read-only
 python protocol_verification/run_bambu.py cloud --serial <SN> --token <token> [--uid <uid>] --write
-python protocol_verification/run_bambu.py cloud --serial <SN> --login <email> --print --print-file <file-on-printer>
+python protocol_verification/run_bambu.py cloud --serial <SN> --login <email> --print --motion --print-file <file-on-printer>
 python protocol_verification/run_bambu.py lan ... --print -k b41     # one check (extra args go to pytest)
 # Windows: .venv\Scripts\python protocol_verification\run_bambu.py ...
 ```
@@ -257,10 +257,10 @@ Studio/Handy if the LAN connection is refused (B-09 records whether a second ses
 
 | Tier | Flag / env | Does | Needs |
 |---|---|---|---|
-| read-only | — | connect, `pushall`, `get_version`, one connect with a wrong password, one second session; cloud: the account's device list | printer on |
+| read-only | — | connect, `pushall`, `get_version`, one second session; LAN: one connect with a wrong password; cloud: the account's device list | printer on |
 | write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | chamber light toggled and restored, pause/resume/stop on an idle printer, `M400`, an unknown command | idle |
 | motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | bed to 40 °C then 0 (skipped unless it starts at 0), part fan full then off; lets the print tier send the client's start payload unchanged (vibration calibration on: axes move) | idle, **bed clear** |
-| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | LAN: uploads a dwell-only `themis-contract-*.gcode.3mf` (`G4` only: no heat, no moves), starts it with the client's payload (bed levelling, flow calibration, timelapse, AMS off; vibration calibration off unless `--motion`), runs it to the end; then a 5 min one paused, resumed, stopped; deletes both. Cloud, or `--print-file`: the same with a file already on the printer — a **real print** | idle, **plate clear** |
+| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | LAN: uploads a dwell-only `themis-contract-*.gcode.3mf` (`G4` only, meant to neither heat nor move; the firmware may add its own start routine, which the run shows), starts it with the client's payload (bed levelling, flow calibration, timelapse, AMS off; vibration calibration off unless `--motion`), runs it to the end. With `--motion` too: a 5 min one paused, resumed, stopped (pause/stop may park the head). Deletes what it uploaded; a print a failed check leaves running is stopped first. Cloud, or `--print-file`: B-40 only, with a file already on the printer — a **real print**, so it also needs `--motion` | idle, **plate clear** |
 | slow | `--slow` / `THEMIS_VERIFY_SLOW=1` | 130 s idle link | ~3 min |
 
 If the firmware refuses the minimal archive (no slicer metadata), B-40 fails at the start with `print_error`/HMS noted: re-run with
@@ -274,11 +274,11 @@ its assumption (B-xx): fix the client **and** `fake_bambu_mqtt.py` together, the
 | ID | Tier | Assumption |
 |---|---|---|
 | B-01 | read | CONNACK 0 for the transport's credentials; `device/<serial>/report` subscription granted |
-| B-02 | read | a wrong password is refused (CONNACK 4/5 or closed), never accepted |
+| B-02 | read (LAN) | a wrong password is refused (CONNACK 4/5 or closed), never accepted. Not sent to the cloud broker (unknown lockout behaviour) |
 | B-03 | read | `pushall` → `print.push_status` with every field the client reads, decoding with `BambuReport` without a dropped field; key set noted for LAN/cloud diffing |
 | B-04 | read | `gcode_state` is one the client maps; an idle printer reads idle to the client |
 | B-05 | read | AMS unit/tray ids are integers, a loaded tray has `tray_type` and 8-hex RGBA `tray_color`; the client parses one filament per loaded tray |
-| B-06 | read | after `pushall` the printer sends deltas (changed keys only; counts noted); the client, fed every report, agrees with the merged report (state, temps, progress, fan, HMS, AMS) |
+| B-06 | read | after `pushall` the printer sends deltas (changed keys only; counts and keys noted); the client, fed every report, agrees with a fresh full report (state, temps, progress, fan, HMS, trays slot by slot) |
 | B-07 | read | every report is a single-section JSON object; sections, commands and idle cadence noted |
 | B-08 | read | `info.get_version` → `module[]` with `name`/`sw_ver` (firmware noted) |
 | B-09 | read | observation: a second session alongside — accepted? does the first survive? The first must still get reports |
@@ -290,7 +290,7 @@ its assumption (B-xx): fix the client **and** `fake_bambu_mqtt.py` together, the
 | B-30 | motion | `gcode_line` `M140 S40` → `bed_target_temper` 40; `M140 S0` → 0 |
 | B-31 | motion | `cooling_fan_speed` is a 0–15 gear (the client scales by /15): `M106 P1 S255` → 15, `S0` → 0 |
 | B-40 | print | the client's `project_file` start (`url: ftp://<name>`, plate 1) runs; never idle mid-print; client reads printing; ends FINISH. `subtask_name` vs file name noted (known gap above); cloud: whether an `ftp://` start is accepted at all |
-| B-41 | print | pause → PAUSE (client: printing), resume → RUNNING, stop → FAILED/IDLE, never FINISH; a second start while printing noted |
+| B-41 | print + motion | pause → PAUSE (client: printing), resume → RUNNING, stop → FAILED/IDLE, never FINISH; a second start while printing noted. Dwell archive only (never a real `--print-file`) |
 | B-50 | slow | an idle link stays open > 2 keepalive periods; longest report silence noted |
 
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)

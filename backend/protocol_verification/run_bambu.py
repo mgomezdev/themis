@@ -8,13 +8,14 @@
     # Cloud: Bambu's broker, signed in as your Bambu account (asks for the password, and the emailed code if Bambu sends one)
     python protocol_verification/run_bambu.py cloud --serial 01P00A... --login you@example.com
     python protocol_verification/run_bambu.py cloud --serial 01P00A... --token TOKEN --uid 1234567     # an existing token
-    python protocol_verification/run_bambu.py cloud --serial 01P00A... --login you@example.com --print --print-file Benchy.gcode.3mf
+    python protocol_verification/run_bambu.py cloud --serial 01P00A... --login you@example.com --print --motion --print-file Benchy.gcode.3mf
 
 Tiers add up: --write toggles the chamber light (restored), sends pause/resume/stop to an idle printer, a no-op G-code and an
 unknown command; --motion sets the bed to 40 °C and back and runs the part fan (printer idle, bed clear), and lets the print tier
 use the client's start payload unchanged (vibration calibration on: the axes move); --print (implies --write) uploads over FTPS and
-runs a dwell-only print to the end, then pauses, resumes and stops another (plate clear). The cloud cannot upload, so --print
-there needs --print-file: a file already on the printer, which is a REAL print. --slow adds a 130 s idle-link observation.
+runs a dwell-only print to the end, and with --motion too pauses, resumes and stops another (plate clear). The cloud cannot
+upload, so --print there needs --print-file: a file already on the printer, which is a REAL print, so it also needs --motion and
+runs once. --slow adds a 130 s idle-link observation.
 Before --write/--motion/--print, disable this printer (or turn its queue off) in any running Themis.
 
 Run the same printer both ways and diff the two findings files to see whether the cloud reports what the LAN does.
@@ -38,10 +39,10 @@ LAN_EXTRA = ["test_bambu_files.py", "test_bambu_ams.py", "test_alarms.py"]
 
 def _cloud_credentials(args) -> tuple[str, str]:
     from protocol_verification import bambu_cloud
-    token = args.token
+    token = args.token or os.environ.get("THEMIS_VERIFY_BAMBU_CLOUD_TOKEN")      # env keeps it out of shell history and ps
     if not token:
         if not args.login:
-            sys.exit("cloud needs --login EMAIL or --token TOKEN")
+            sys.exit("cloud needs --login EMAIL, --token TOKEN or THEMIS_VERIFY_BAMBU_CLOUD_TOKEN")
         password = getpass.getpass(f"Bambu password for {args.login}: ")
         token = bambu_cloud.login(args.region, args.login, password, lambda: input("Code Bambu emailed you: "))
     uid = args.uid or bambu_cloud.user_id(args.region, token)
@@ -55,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--serial", required=True, help="the printer's serial number (Settings > Device on the screen)")
     ap.add_argument("--access-code", help="lan: the LAN access code from the printer's screen")
     ap.add_argument("--login", metavar="EMAIL", help="cloud: sign in as this Bambu account (prompts for the password)")
-    ap.add_argument("--token", help="cloud: an existing Bambu access token instead of --login")
+    ap.add_argument("--token", help="cloud: an existing Bambu access token instead of --login (or set THEMIS_VERIFY_BAMBU_CLOUD_TOKEN, which stays out of shell history)")
     ap.add_argument("--uid", help="cloud: the account's user id (looked up from the token when omitted)")
     ap.add_argument("--region", choices=("us", "cn"), default="us", help="cloud: us (everywhere but China) or cn")
     ap.add_argument("--write", action="store_true", help="light (restored), commands on an idle printer, no-op G-code")
@@ -76,8 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         token, uid = _cloud_credentials(args)
         env.update(THEMIS_VERIFY_BAMBU_CLOUD_TOKEN=token, THEMIS_VERIFY_BAMBU_CLOUD_UID=uid, THEMIS_VERIFY_BAMBU_CLOUD_REGION=args.region)
-        if args.do_print and not args.print_file:
-            print("NOTE: the cloud has no file upload; without --print-file the print checks skip.")
+        if args.do_print and not (args.print_file and args.motion):
+            print("NOTE: the cloud has no file upload: the print check needs --print-file (a real print) and --motion, or it skips.")
     if args.print_file:
         env["THEMIS_VERIFY_BAMBU_PRINT_FILE"] = args.print_file
     for flag, var in ((args.write or args.do_print, "THEMIS_VERIFY_ALLOW_WRITE"), (args.motion, "THEMIS_VERIFY_ALLOW_MOTION"),

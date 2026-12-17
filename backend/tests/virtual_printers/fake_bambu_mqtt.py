@@ -6,7 +6,8 @@ P1-series printer, so CI can run that suite, both transports, against it:
 * credentials: LAN `bblp` + access code, cloud `u_<uid>` + token; anything else gets CONNACK 5. Only
   `device/<serial>/report` may be subscribed (anything else: SUBACK 0x80).
 * `pushing.pushall` → one full `print.push_status`; afterwards only changed keys (P1 firmware sends deltas): the nozzle
-  temperature drifts every tick, so a delta carrying only `nozzle_temper` arrives on its own.
+  temperature drifts every tick, so a delta carrying only `nozzle_temper` arrives on its own, and every other tick an `ams`
+  delta carries only `tray_now`.
 * fans as 0–15 gear strings, `tray_color` as 8-hex RGBA, ids as strings, `lights_report` per light node.
 * commands echo on the report topic with `sequence_id` and `result` (`info.get_version` with a module list); unknown ones are
   ignored. `print.gcode_line` understands M140 (bed target), M106 P1 (part fan), M400.
@@ -292,7 +293,8 @@ class VirtualBambu:
             self._print_command(cmd, req)
 
     def _print_command(self, cmd: Any, req: dict) -> None:
-        state = self.state["gcode_state"]
+        with self._lock:
+            state = self.state["gcode_state"]
         busy = state in ("PREPARE", "RUNNING", "PAUSE")
         if cmd == "gcode_line":
             for line in str(req.get("param") or "").splitlines():
@@ -348,6 +350,11 @@ class VirtualBambu:
         while not self._stop.wait(self.tick):
             self._drift ^= 1
             self._set(nozzle_temper=24.5 + 0.1 * self._drift)        # a delta with only the nozzle temperature
+            if self._drift:                                           # an `ams` delta with only `tray_now`, no unit list
+                with self._lock:
+                    now_tray = "0" if self.state["ams"]["tray_now"] == "255" else "255"
+                    self.state["ams"]["tray_now"] = now_tray
+                self._report({"print": {"command": "push_status", "msg": 1, "sequence_id": "0", "ams": {"tray_now": now_tray}}})
             job = self._job
             if job is None:
                 continue
@@ -355,7 +362,7 @@ class VirtualBambu:
             if job["phase"] == "PREPARE" and now - job["t"] > 0.3:
                 job["phase"], job["t"] = "RUNNING", now
                 self._set(gcode_state="RUNNING", stg_cur=0)
-            elif job["phase"] == "RUNNING":
+            elif job["phase"] == "RUNNING" and job is self._job:
                 job["elapsed"] += now - job["t"]
                 job["t"] = now
                 total = max(1.0, job["seconds"] * self.time_scale)

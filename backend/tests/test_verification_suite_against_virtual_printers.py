@@ -283,7 +283,7 @@ BAMBU_SLOW_ONLY = frozenset({"test_b50_an_idle_link_stays_open"})       # only w
 
 
 @pytest.mark.parametrize("transport", ["lan", "cloud"])
-def test_bambu_contract_suite_passes_against_the_virtual_printer(monkeypatch, transport):
+def test_bambu_contract_suite_passes_against_the_virtual_printer(monkeypatch, tmp_path, transport):
     """The whole Bambu MQTT contract suite, every tier, over a real socket against the virtual printer, once per transport: LAN
     (`bblp` + access code, prints uploaded over the fake FTPS) and cloud (`u_<uid>` + token, the bound-device list over the
     patched httpx, prints from a file already on the printer). If the virtual printer and the suite disagree, one is wrong."""
@@ -295,20 +295,23 @@ def test_bambu_contract_suite_passes_against_the_virtual_printer(monkeypatch, tr
     bambu_fake.install(monkeypatch, storage)
     printer = fake.VirtualBambu(storage=storage)
     monkeypatch.setattr(httpx, "get", printer.http_get)
-    monkeypatch.delenv("THEMIS_VERIFY_ALLOW_MOTION", raising=False)
-    if transport == "cloud":
-        printer.sd_files["Sliced.gcode.3mf"] = dwell_3mf(300)
+    if transport == "cloud":                   # a print file is a real print: it needs the motion tier, and only B-40 runs it
+        printer.sd_files["Sliced.gcode.3mf"] = dwell_3mf(60)
         monkeypatch.setenv("THEMIS_VERIFY_BAMBU_PRINT_FILE", "Sliced.gcode.3mf")
+        monkeypatch.setenv("THEMIS_VERIFY_ALLOW_MOTION", "1")
         user, password = f"u_{fake.UID}", fake.TOKEN
         cfg = {"transport": "cloud", "serial": fake.SERIAL, "region": "us", "token": fake.TOKEN}
         files_client = None
     else:
         monkeypatch.delenv("THEMIS_VERIFY_BAMBU_PRINT_FILE", raising=False)
+        monkeypatch.delenv("THEMIS_VERIFY_ALLOW_MOTION", raising=False)
         user, password = "bblp", fake.ACCESS_CODE
         cfg = {"transport": "lan", "serial": fake.SERIAL}
         files_client = bambu_fake.make_client()
     with printer.serve() as port:
-        probe = BambuProbe("127.0.0.1", fake.SERIAL, user, password, port=port, tls=None, transport=transport, scale=0.05)
+        capture, findings = tmp_path / "capture.jsonl", tmp_path / "findings.json"
+        probe = BambuProbe("127.0.0.1", fake.SERIAL, user, password, port=port, tls=None, transport=transport, scale=0.05,
+                           capture=capture, findings=findings)
         probe.connect()
         assert probe.pushall(timeout=20) is not None
         try:
@@ -316,24 +319,31 @@ def test_bambu_contract_suite_passes_against_the_virtual_printer(monkeypatch, tr
                 "protocol_verification.test_bambu_contract", skip=BAMBU_SLOW_ONLY, probe=probe, files_client=files_client,
                 bambu_contract_cfg=cfg, require_write=None, require_motion=None, require_print=None, require_slow=None)
         finally:
+            probe.write_findings()
             probe.close()
 
-    expected_skips = sorted(BAMBU_SLOW_ONLY | ({"test_b10_cloud_the_account_lists_the_printer_online"} if transport == "lan" else set()))
+    written = capture.read_text() + findings.read_text()
+    assert "b06.delta_reports" in written and fake.ACCESS_CODE not in written and fake.TOKEN not in written   # no credentials
+    per_transport = ({"test_b10_cloud_the_account_lists_the_printer_online"} if transport == "lan" else
+                     {"test_b02_wrong_credentials_are_refused_at_connect", "test_b41_pause_resume_and_stop_a_running_print"})
+    expected_skips = sorted(BAMBU_SLOW_ONLY | per_transport)
     assert skipped == expected_skips, f"skipped against the virtual printer: {skipped}"
     assert len(ran) == 19 - len(expected_skips)
     assert {"test_b40_a_print_started_with_the_clients_payload_runs_to_completion",
-            "test_b41_pause_resume_and_stop_a_running_print", "test_b06_the_client_fed_every_report_agrees_with_the_merged_report",
+            "test_b06_the_client_fed_every_report_agrees_with_a_fresh_full_report",
             "test_b31_the_part_fan_reports_in_gears_of_fifteen"} <= set(ran)
-    assert printer.rejected_connects == 1                                  # B-02's wrong password, nothing else
-    assert len(printer.started) == 2                                       # B-40, B-41 (B-41's second start is refused)
+    assert printer.rejected_connects == (transport == "lan")               # B-02's wrong password, LAN only
+    assert len(printer.started) == (2 if transport == "lan" else 1)        # B-40 (+ B-41 on LAN; its second start is refused)
     assert not [f for f in storage.files if "themis-contract" in f], "the suite left files on the printer"
     # everything the suite changed, it put back
     st = printer.state
     assert st["bed_target_temper"] == 0 and st["cooling_fan_speed"] == "0"
     assert st["lights_report"] == [{"node": "chamber_light", "mode": "off"}]
-    assert st["gcode_state"] == "FAILED"                                   # B-41 ended on a stop
+    assert st["gcode_state"] == ("FAILED" if transport == "lan" else "FINISH")   # LAN: B-41 ended on a stop
     starts = [r["print"] for r in printer.requests if r.get("print", {}).get("command") == "project_file"]
-    assert all(s["vibration_cali"] is False and s["bed_levelling"] is False for s in starts)   # no motion tier: no calibration
+    assert all(s["bed_levelling"] is False for s in starts)
+    # the client's vibration calibration moves the axes: sent only with the motion tier (on here for the cloud run)
+    assert all(s["vibration_cali"] is (transport == "cloud") for s in starts)
 
 
 def test_the_suite_skips_cleanly_without_a_printer_configured():

@@ -16,10 +16,11 @@ Tiers (each runs on its own; later ones assume the earlier ones passed):
   read-only (default)            connect, pushall, version, a wrong-credential and a second-session connect
   THEMIS_VERIFY_ALLOW_WRITE=1    chamber light (restored), pause/resume/stop on an idle printer, a no-op G-code, an unknown command
   THEMIS_VERIFY_ALLOW_MOTION=1   bed setpoint to 40 °C and back, part fan on and off — printer idle, bed clear
-  THEMIS_VERIFY_ALLOW_PRINT=1    (+ WRITE) a dwell-only print (no heat, no moves) started with the client's own payload, run to
-                                 the end; then one paused, resumed and stopped. LAN uploads it over FTPS; the cloud has no file
-                                 transfer, so there it needs THEMIS_VERIFY_BAMBU_PRINT_FILE (a file already on the printer: a REAL
-                                 print) — plate clear
+  THEMIS_VERIFY_ALLOW_PRINT=1    (+ WRITE) a dwell-only print (meant to neither heat nor move; the firmware may still run its own
+                                 start routine, which the run shows) started with the client's own payload, run to the end. With
+                                 MOTION too, a second one paused, resumed and stopped (pause/stop may park the head). LAN uploads
+                                 over FTPS; the cloud has no file transfer, so there it needs THEMIS_VERIFY_BAMBU_PRINT_FILE (a file
+                                 already on the printer: a REAL print, which also needs MOTION, and only B-40 runs it) — plate clear
   THEMIS_VERIFY_SLOW=1           a multi-minute idle-link observation
 
 Each run writes `captures/bambu-<transport>-<time>.jsonl` (every message, both directions) and `...-findings.json`. Run with
@@ -59,7 +60,7 @@ def _name(tag: str) -> str:
 
 
 def dwell_3mf(seconds: int) -> bytes:
-    """A print archive that does nothing physical: plate 1 is comments and G4 dwells only (no heating, no moves), with the
+    """A print archive meant to do nothing physical: plate 1 is comments and G4 dwells only (no heating, no moves), with the
     `.md5` Bambu Studio writes next to it. The printer may still refuse it for missing slicer metadata: B-40 then reports
     `print_error`/HMS, and THEMIS_VERIFY_BAMBU_PRINT_FILE prints a real sliced file instead."""
     gcode = ("; themis Bambu contract test - safe to delete. No heating, no moves: dwell only.\n"
@@ -197,7 +198,9 @@ def test_b01_connect_with_the_transports_credentials_and_subscribe_to_the_report
 
 def test_b02_wrong_credentials_are_refused_at_connect(probe):
     """B-02: a wrong password is refused with CONNACK 4/5 (or the connection is closed) — the client's 'check the access code'
-    warning path. Never accepted."""
+    warning path. Never accepted. LAN only: a wrong token against Bambu's production broker risks an account lockout."""
+    if probe.transport == "cloud":
+        pytest.skip("not sent to Bambu's cloud broker (unknown lockout behaviour)")
     out = probe.try_connect(probe.username, WRONG_PASSWORD)
     probe.note("b02.wrong_password", out)
     assert out["rc"] != 0, "B-02: a wrong password was accepted"
@@ -247,9 +250,9 @@ def test_b05_the_ams_report_has_the_ids_and_colours_the_client_parses(probe):
     probe.note("b05.tray_now", ams.get("tray_now"))
     loaded = 0
     for u in units:
-        int(u["id"])
+        assert str(u.get("id")).isdigit(), f"B-05: AMS unit id {u.get('id')!r} is not an integer"
         for t in u.get("tray") or []:
-            int(t["id"])
+            assert str(t.get("id")).isdigit(), f"B-05: tray id {t.get('id')!r} in unit {u['id']} is not an integer"
             if (t.get("tray_type") or "").strip():
                 loaded += 1
                 color = str(t.get("tray_color") or "")
@@ -263,26 +266,33 @@ def test_b05_the_ams_report_has_the_ids_and_colours_the_client_parses(probe):
     assert all(f["slot"] == 254 or 0 <= f["slot"] < 4 * max(1, len(units)) for f in parsed)
 
 
-def test_b06_the_client_fed_every_report_agrees_with_the_merged_report(probe):
+def test_b06_the_client_fed_every_report_agrees_with_a_fresh_full_report(probe):
     """B-06: the printer sends a full report on pushall and only the changed keys afterwards (P1/A1 firmware; X1 sends full
-    reports). The client keeps a reading until a report carries it again, so after every report so far it must agree with the
-    merged report: state, temperatures, progress, fans, HMS, AMS."""
-    probe.observe(8)                                  # let some delta reports arrive after the pushall
+    reports). The client keeps a reading until a report carries it again, so after the deltas it must agree with what a fresh
+    full report says: state, temperatures, progress, fans, HMS, and the trays slot by slot. The client is fed only the reports
+    from before that pushall, so a reading a delta wiped cannot be repaired by it."""
+    probe.observe(8)                                  # let some delta reports arrive after the fixture's pushall
+    before = probe.mark()
+    c = fed_client(probe)
     prints = [m for m in probe.reports() if m.section() == "print" and m.command == "push_status"]
     deltas = [m for m in prints if "gcode_state" not in m.body()]
     probe.note("b06.delta_reports", {"count": len(deltas), "full_report_keys": max((len(m.body()) for m in prints), default=0),
-                                     "largest_delta_keys": max((len(m.body()) for m in deltas), default=0)})
-    c = fed_client(probe)
-    merged = probe.report["print"]
-    assert c.state.state == merged["gcode_state"] or (c.state.state == "unknown" and merged["gcode_state"] not in KNOWN_STATES)
+                                     "largest_delta_keys": max((len(m.body()) for m in deltas), default=0),
+                                     "delta_keys": sorted({k for m in deltas for k in m.body()})})
+    fresh = probe.pushall(timeout=20)
+    assert fresh is not None, "B-06: no full report for the comparison"
+    full = fresh.body()
+    probe.note("b06.reports_during_compare", len(probe.reports(before)) - 1)
+    assert c.state.state == full["gcode_state"] or (c.state.state == "unknown" and full["gcode_state"] not in KNOWN_STATES)
     temps = c.state.temperatures
-    assert abs(temps.get("nozzle", -999) - float(merged["nozzle_temper"])) < 0.01, f"B-06: nozzle {temps} vs {merged['nozzle_temper']}"
-    assert abs(temps.get("bed", -999) - float(merged["bed_temper"])) < 0.01, f"B-06: bed {temps} vs {merged['bed_temper']}"
-    assert c.state.progress == float(merged.get("mc_percent") or 0)
-    assert c.state.fan_model == round(int(merged.get("cooling_fan_speed") or 0) / 15 * 100)
-    assert c.state.hms_errors == merged.get("hms")
-    assert len(c.state.ams_trays) == len(BambuMQTTClient._parse_ams(merged)), \
-        f"B-06: the client holds {len(c.state.ams_trays)} trays, the merged report has {len(BambuMQTTClient._parse_ams(merged))}"
+    for key, field in (("nozzle", "nozzle_temper"), ("bed", "bed_temper")):         # these drift: allow what a second moves
+        assert abs(temps.get(key, -999) - float(full[field])) < 3, f"B-06: client {key} {temps.get(key)} vs report {full[field]}"
+    assert c.state.progress == float(full.get("mc_percent") or 0)
+    assert c.state.fan_model == round(int(full.get("cooling_fan_speed") or 0) / 15 * 100)
+    assert c.state.hms_errors == full.get("hms")
+    held = sorted((f["slot"], f["type"], f["color"]) for f in c.state.ams_trays)
+    reported = sorted((f["slot"], f["type"], f["color"]) for f in BambuMQTTClient._parse_ams(full))
+    assert held == reported, f"B-06: the client holds trays {held}, the full report has {reported}"
 
 
 def test_b07_every_report_is_a_single_section_json_object(probe):
@@ -402,19 +412,22 @@ def test_b30_a_bed_setpoint_by_gcode_line_shows_in_the_report(probe, require_mot
     _idle(probe)
     if float(probe.get("bed_target_temper") or 0) != 0:
         pytest.skip(f"bed target is {probe.get('bed_target_temper')}, not 0")
+    restored = False
     try:
         _send(probe, client_payloads(lambda c: c.send_gcode("M140 S40"), probe.serial))
         assert probe.wait_report(lambda p: float(p.get("bed_target_temper") or 0) == 40, timeout=20), \
             f"B-30: bed_target_temper stayed {probe.get('bed_target_temper')}"
     finally:
         _send(probe, client_payloads(lambda c: c.send_gcode("M140 S0"), probe.serial))
-        assert probe.wait_report(lambda p: float(p.get("bed_target_temper") or 0) == 0, timeout=20), \
-            "B-30: the bed target did not go back to 0 — set it to 0 on the printer"
+        restored = probe.wait_report(lambda p: float(p.get("bed_target_temper") or 0) == 0, timeout=20)
+        probe.note("b30.restored", restored)
+    assert restored, "B-30: the bed target did not go back to 0 — set it to 0 on the printer"
 
 
 def test_b31_the_part_fan_reports_in_gears_of_fifteen(probe, require_motion):
     """B-31: `cooling_fan_speed` is a 0–15 gear (the client scales by /15). `M106 P1 S255` → 15, `M106 P1 S0` → 0."""
     _idle(probe)
+    restored = False
     try:
         _send(probe, client_payloads(lambda c: c.send_gcode("M106 P1 S255"), probe.serial))
         assert probe.wait_report(lambda p: int(p.get("cooling_fan_speed") or 0) > 0, timeout=20), "B-31: the fan never reported on"
@@ -423,7 +436,9 @@ def test_b31_the_part_fan_reports_in_gears_of_fifteen(probe, require_motion):
         assert int(probe.get("cooling_fan_speed")) == 15, f"B-31: full speed reads {probe.get('cooling_fan_speed')}, not gear 15"
     finally:
         _send(probe, client_payloads(lambda c: c.send_gcode("M106 P1 S0"), probe.serial))
-        assert probe.wait_report(lambda p: int(p.get("cooling_fan_speed") or 0) == 0, timeout=20), "B-31: the fan stayed on"
+        restored = probe.wait_report(lambda p: int(p.get("cooling_fan_speed") or 0) == 0, timeout=20)
+        probe.note("b31.restored", restored)
+    assert restored, "B-31: the fan stayed on — turn it off on the printer"
 
 
 # -------------------------------------------------------------------------------------------------------------------- print
@@ -432,6 +447,8 @@ def _print_file(probe: BambuProbe, files_client, seconds: int, tag: str) -> tupl
     """(the name to start, whether the suite uploaded it). LAN uploads a dwell archive; otherwise the configured print file."""
     configured = os.environ.get("THEMIS_VERIFY_BAMBU_PRINT_FILE")
     if configured:
+        if os.environ.get("THEMIS_VERIFY_ALLOW_MOTION") != "1":
+            pytest.skip("THEMIS_VERIFY_BAMBU_PRINT_FILE is a real print (it heats and moves): needs THEMIS_VERIFY_ALLOW_MOTION=1 too")
         return configured, False
     if files_client is None:
         pytest.skip("the cloud has no file transfer: set THEMIS_VERIFY_BAMBU_PRINT_FILE to a file already on the printer "
@@ -451,6 +468,15 @@ def _start(probe: BambuProbe, name: str) -> int:
         payloads[0]["print"]["vibration_cali"] = False
     probe.note(f"start.{name}", payloads[0])
     return _send(probe, payloads)
+
+
+def _cleanup(probe: BambuProbe, files_client, name: str, uploaded: bool) -> None:
+    """Stop a print the check left running (a failure, a timeout, Ctrl-C), then delete the file the suite uploaded."""
+    if _state(probe) in ACTIVE:
+        _send(probe, client_payloads(lambda c: c.stop_print(), probe.serial))
+        probe.note(f"cleanup.{name}.stopped", probe.wait_report(lambda p: p.get("gcode_state") not in ACTIVE, timeout=90))
+    if uploaded and files_client is not None:
+        probe.note(f"cleanup.{name}.deleted", files_client.delete_file(name))
 
 
 def _states_since(probe: BambuProbe, mark: int) -> list[str]:
@@ -491,13 +517,15 @@ def test_b40_a_print_started_with_the_clients_payload_runs_to_completion(probe, 
         assert "IDLE" not in states, f"B-40: the job went IDLE mid-print ({states})"
         assert _state(probe) == "FINISH", f"B-40: ended {_state(probe)} (print_error {probe.get('print_error')!r})"
     finally:
-        if uploaded and files_client is not None:
-            files_client.delete_file(name)
+        _cleanup(probe, files_client, name, uploaded)
 
 
-def test_b41_pause_resume_and_stop_a_running_print(probe, files_client, require_write, require_print):
+def test_b41_pause_resume_and_stop_a_running_print(probe, files_client, require_write, require_print, require_motion):
     """B-41: on a running print the client's pause → PAUSE, resume → RUNNING, stop → FAILED (or straight to IDLE), never FINISH.
-    Notes the answer to a second start while printing."""
+    Needs the motion tier (pause and stop park the head). Notes the answer to a second start while printing. Only on the
+    suite's own dwell archive: a real print file would start onto the part B-40 just printed."""
+    if os.environ.get("THEMIS_VERIFY_BAMBU_PRINT_FILE"):
+        pytest.skip("a real print file prints only once per run (B-40): the plate now holds that part")
     _idle(probe)
     name, uploaded = _print_file(probe, files_client, 300, "b41")
     try:
@@ -518,11 +546,7 @@ def test_b41_pause_resume_and_stop_a_running_print(probe, files_client, require_
         probe.note("b41.states", states)
         assert "FINISH" not in states, f"B-41: a stopped print reported FINISH ({states})"
     finally:
-        if _state(probe) in ACTIVE:
-            _send(probe, client_payloads(lambda c: c.stop_print(), probe.serial))
-            probe.wait_report(lambda p: p.get("gcode_state") not in ACTIVE, timeout=90)
-        if uploaded and files_client is not None:
-            files_client.delete_file(name)
+        _cleanup(probe, files_client, name, uploaded)
 
 
 # --------------------------------------------------------------------------------------------------------------------- slow

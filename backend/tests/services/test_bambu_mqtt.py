@@ -196,7 +196,6 @@ def test_handle_message_fires_on_filament_change_once():
     assert len(client.state.ams_trays) == 3
 
 
-
 def test_a_delta_report_keeps_the_temperatures_it_does_not_carry():
     """P1/A1 firmware sends only changed keys after a pushall: a delta with just the nozzle must not drop the bed reading."""
     client = _make_client()
@@ -215,6 +214,8 @@ def test_a_delta_report_with_only_the_ams_keeps_the_external_spool_and_vice_vers
     trays = {f["slot"]: f["type"] for f in client.state.ams_trays}
     assert trays == {0: "PLA", 1: "PETG", 254: "PLA"}, "a vt_tray-only delta dropped the AMS trays"
     assert client.state.ams_tray_now == 0
+    client._handle_message({"print": {"ams": {"tray_now": "1"}}})            # no unit list: only the active tray changed
+    assert sorted(f["slot"] for f in client.state.ams_trays) == [0, 1, 254] and client.state.ams_tray_now == 1
 
 def test_start_print_includes_ams_mapping_and_per_printer_flags():
     client = _connected_client(use_ams="1", bed_leveling="0", flow_cali="1", timelapse="1")
