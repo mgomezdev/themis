@@ -240,8 +240,12 @@ def test_b04_gcode_state_is_one_the_client_maps_and_an_idle_printer_reads_idle(p
 
 def test_b05_the_ams_report_has_the_ids_and_colours_the_client_parses(probe):
     """B-05: `ams.ams[].id` and `tray[].id` are integers (global slot = unit*4 + tray, external spool 254), a loaded tray has
-    `tray_type` and an 8-hex RGBA `tray_color`; the client parses one filament per loaded tray."""
-    ams, vt = probe.get("ams") or {}, probe.get("vt_tray")
+    `tray_type` and an 8-hex RGBA `tray_color`; the client parses one filament per loaded tray. Read from a fresh full report:
+    an `ams` delta may carry only `tray_now`."""
+    full = probe.pushall(timeout=20)
+    assert full is not None, "B-05: no full report"
+    body = full.body()
+    ams, vt = body.get("ams") or {}, body.get("vt_tray")
     units = ams.get("ams") or []
     probe.note("b05.units", [{"id": u.get("id"), "trays": [{k: t.get(k) for k in ("id", "tray_type", "tray_color",
                                                                                      "tray_info_idx", "remain")}
@@ -260,7 +264,8 @@ def test_b05_the_ams_report_has_the_ids_and_colours_the_client_parses(probe):
                     f"B-05: tray {u['id']}/{t['id']} colour {color!r} is not 8-hex RGBA"
     if vt and (vt.get("tray_type") or "").strip():
         loaded += 1
-    parsed = BambuMQTTClient._parse_ams(probe.report["print"])
+    probe.note("b05.loaded_trays", loaded)
+    parsed = BambuMQTTClient._parse_ams(body)
     probe.note("b05.client_slots", [(f["slot"], f["type"], f["color"]) for f in parsed])
     assert len(parsed) == loaded, f"B-05: {loaded} loaded trays, the client parsed {len(parsed)}"
     assert all(f["slot"] == 254 or 0 <= f["slot"] < 4 * max(1, len(units)) for f in parsed)
@@ -271,6 +276,8 @@ def test_b06_the_client_fed_every_report_agrees_with_a_fresh_full_report(probe):
     reports). The client keeps a reading until a report carries it again, so after the deltas it must agree with what a fresh
     full report says: state, temperatures, progress, fans, HMS, and the trays slot by slot. The client is fed only the reports
     from before that pushall, so a reading a delta wiped cannot be repaired by it."""
+    if _state(probe) in ACTIVE:
+        pytest.skip(f"printer is busy ({_state(probe)}): progress and fans move between the deltas and the full report")
     probe.observe(8)                                  # let some delta reports arrive after the fixture's pushall
     before = probe.mark()
     c = fed_client(probe)

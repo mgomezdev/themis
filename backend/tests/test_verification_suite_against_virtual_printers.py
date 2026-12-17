@@ -324,6 +324,7 @@ def test_bambu_contract_suite_passes_against_the_virtual_printer(monkeypatch, tm
 
     written = capture.read_text() + findings.read_text()
     assert "b06.delta_reports" in written and fake.ACCESS_CODE not in written and fake.TOKEN not in written   # no credentials
+    assert probe.notes["b05.loaded_trays"] == 3                            # B-05 checked the fake's three loaded trays
     per_transport = ({"test_b10_cloud_the_account_lists_the_printer_online"} if transport == "lan" else
                      {"test_b02_wrong_credentials_are_refused_at_connect", "test_b41_pause_resume_and_stop_a_running_print"})
     expected_skips = sorted(BAMBU_SLOW_ONLY | per_transport)
