@@ -696,7 +696,8 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         if present(pm, "chamber_temper"):
             temps["chamber"] = pm.chamber_temper
         if temps:
-            self.state.temperatures = temps
+            # P1/A1 firmware reports only the keys that changed: a reading this message omits keeps its last value.
+            self.state.temperatures = {**self.state.temperatures, **temps}
         # Fans report as 0–15 gears; scale to a 0–100 percentage.
         if present(pm, "cooling_fan_speed"):
             self.state.fan_model = round(pm.cooling_fan_speed / 15 * 100)
@@ -708,7 +709,8 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         # AMS: parse trays into loaded-filament dicts and notify on change.
         ams_changed = False
         if "ams" in p or "vt_tray" in p:
-            new_trays = self._parse_ams(p)
+            with self._topology_lock:                 # AMS and external spool merged across delta reports (see above)
+                new_trays = self._parse_ams(deepcopy(self._topology_report))
             if new_trays != self.state.ams_trays:
                 self.state.ams_trays = new_trays
                 ams_changed = True

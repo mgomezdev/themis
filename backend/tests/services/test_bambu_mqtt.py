@@ -196,6 +196,26 @@ def test_handle_message_fires_on_filament_change_once():
     assert len(client.state.ams_trays) == 3
 
 
+
+def test_a_delta_report_keeps_the_temperatures_it_does_not_carry():
+    """P1/A1 firmware sends only changed keys after a pushall: a delta with just the nozzle must not drop the bed reading."""
+    client = _make_client()
+    client._handle_message({"print": {"gcode_state": "IDLE", "nozzle_temper": 24.5, "bed_temper": 60.0, "chamber_temper": 30.0}})
+    client._handle_message({"print": {"command": "push_status", "nozzle_temper": 25.0}})
+    assert client.state.temperatures == {"nozzle": 25.0, "bed": 60.0, "chamber": 30.0}
+
+
+def test_a_delta_report_with_only_the_ams_keeps_the_external_spool_and_vice_versa():
+    client = _make_client()
+    client._handle_message(_AMS_REPORT)
+    assert sorted(f["slot"] for f in client.state.ams_trays) == [0, 1, 254]
+    client._handle_message({"print": {"ams": {"tray_now": "0", "ams": _AMS_REPORT["print"]["ams"]["ams"]}}})
+    assert sorted(f["slot"] for f in client.state.ams_trays) == [0, 1, 254], "an AMS-only delta dropped the external spool"
+    client._handle_message({"print": {"vt_tray": {"id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF"}}})
+    trays = {f["slot"]: f["type"] for f in client.state.ams_trays}
+    assert trays == {0: "PLA", 1: "PETG", 254: "PLA"}, "a vt_tray-only delta dropped the AMS trays"
+    assert client.state.ams_tray_now == 0
+
 def test_start_print_includes_ams_mapping_and_per_printer_flags():
     client = _connected_client(use_ams="1", bed_leveling="0", flow_cali="1", timelapse="1")
     opts = StartPrintOptions(plate_id=2, gcode_path="Metadata/plate_2.gcode", slot_plan=[{'model_filament': None, 'slot': 0}], loaded_filaments=[{'ams_tray_id': 1}])

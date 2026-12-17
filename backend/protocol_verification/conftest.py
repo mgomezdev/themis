@@ -82,6 +82,32 @@ def bambu_cfg():
 
 
 @pytest.fixture(scope="session")
+def bambu_contract_cfg():
+    """Where the Bambu contract suite connects: the printer itself (`lan`) or Bambu's cloud broker (`cloud`). See bambu_probe.py."""
+    transport = (_env("THEMIS_VERIFY_BAMBU_TRANSPORT") or "lan").lower()
+    serial = _env("THEMIS_VERIFY_BAMBU_SERIAL")
+    if transport == "lan":
+        host, code = _env("THEMIS_VERIFY_BAMBU_HOST"), _env("THEMIS_VERIFY_BAMBU_ACCESS_CODE")
+        if not (host and code and serial):
+            pytest.skip("set THEMIS_VERIFY_BAMBU_HOST, THEMIS_VERIFY_BAMBU_ACCESS_CODE and THEMIS_VERIFY_BAMBU_SERIAL")
+        return {"transport": "lan", "host": host, "port": 8883, "username": "bblp", "password": code, "tls": "insecure",
+                "serial": serial, "access_code": code}
+    if transport == "cloud":
+        from protocol_verification.bambu_cloud import REGIONS
+        token, uid = _env("THEMIS_VERIFY_BAMBU_CLOUD_TOKEN"), _env("THEMIS_VERIFY_BAMBU_CLOUD_UID")
+        region = (_env("THEMIS_VERIFY_BAMBU_CLOUD_REGION") or "us").lower()
+        if not (token and uid and serial):
+            pytest.skip("set THEMIS_VERIFY_BAMBU_CLOUD_TOKEN, THEMIS_VERIFY_BAMBU_CLOUD_UID and THEMIS_VERIFY_BAMBU_SERIAL "
+                        "(run_bambu.py cloud --login fetches the first two)")
+        if region not in REGIONS:
+            pytest.fail(f"THEMIS_VERIFY_BAMBU_CLOUD_REGION must be one of {sorted(REGIONS)}")
+        host = _env("THEMIS_VERIFY_BAMBU_CLOUD_BROKER") or REGIONS[region][1]
+        return {"transport": "cloud", "host": host, "port": 8883, "username": f"u_{uid}", "password": token, "tls": "verify",
+                "serial": serial, "region": region, "token": token}
+    pytest.fail(f"THEMIS_VERIFY_BAMBU_TRANSPORT must be lan or cloud, not {transport!r}")
+
+
+@pytest.fixture(scope="session")
 def moonraker_cfg():
     url = _env("THEMIS_VERIFY_MOONRAKER_URL")
     if not url:

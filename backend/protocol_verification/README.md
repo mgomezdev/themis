@@ -30,6 +30,10 @@ python protocol_verification/run_elegoo.py 192.168.7.40 [--write] [--motion] [--
 
 # Snapmaker U1 (Moonraker, port 7125) — see "Snapmaker U1 contract suite" below
 python protocol_verification/run_u1.py 192.168.7.30 [--api-key KEY] [--write] [--motion] [--print] [--slow]
+
+# Bambu (MQTT; LAN or Bambu's cloud) — see "Bambu MQTT contract suite" below
+python protocol_verification/run_bambu.py lan 192.168.7.20 --serial 01P00A... --access-code 12345678 [--write] [--motion] [--print] [--slow]
+python protocol_verification/run_bambu.py cloud --serial 01P00A... --login you@example.com [--write] [--motion] [--print --print-file F]
 ```
 
 Use `-s` to see what each test observed (raw LIST lines, raw SDCP responses) — when a test fails, that output is the
@@ -56,10 +60,10 @@ When a feature relies on a vendor protocol we can't exercise in CI:
 ## Known gaps (need a printer *and* a sacrificial print — not automated)
 
 * Bambu HMS severity nibble (`code >> 16`: 1 fatal … 4 info), the module table, the wiki URL pattern (`https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/AAAA_BBBB_CCCC_DDDD` — open one to confirm), and the SDCP `ErrorNumber` table (1–5): only provable by provoking real faults.
-* Bambu `start_print` payload for a stored file (`param`, `url` for root vs `/cache` files).
+* Bambu `start_print` for a `/cache` file (`url`): B-40 covers a root file only.
 * Elegoo delete / start on a listed id, and how SDCP marks directories (`type`) — start/delete now covered by the contract suite's print/write tiers.
 * Skip objects (BIZ-396): that `EXCLUDE_OBJECT NAME=<name>` on a running print stops that object and the rest continues, and that `excluded_objects` then lists it. Needs a sacrificial multi-object print: skip one object from the Fleet card and watch it.
-* Whether Bambu reports `subtask_name` with or without the extension while printing (the delete guard compares stems).
+* Whether Bambu reports `subtask_name` with or without the extension while printing (the delete guard compares stems): B-40 records it (`b40.while_printing`) — read it off a `--print` run and update the guard if needed.
 
 ## What is verified today
 
@@ -75,6 +79,7 @@ When a feature relies on a vendor protocol we can't exercise in CI:
 | `test_moonraker_recordings.py` | `/server/files/list?root=timelapse` entry shape (`path/size/modified`; 400/404 when moonraker-timelapse is absent); videos have a same-stem `.jpg` preview; a recording streams and honours `Range` with 206 + `Content-Range` |
 | `test_elegoo_contract.py` | the whole SDCP contract behind `ElegooCentauriClient` — see the next section |
 | `test_u1_contract.py` | the whole Moonraker contract behind `SnapmakerExtendedClient` — see "Snapmaker U1 contract suite" |
+| `test_bambu_contract.py` | the whole MQTT contract behind `BambuMQTTClient`, over the LAN or Bambu's cloud — see "Bambu MQTT contract suite" |
 | `test_elegoo_recordings.py` | SDCP Cmd 320/321 `HistoryDetailList` carries the fields the client reads (`TaskId`, `TimeLapseVideoStatus`, `TimeLapseVideoUrl`, `BeginTime`/`EndTime`); task ids pass the client's id check; a ready timelapse downloads as video (Range honoured or not — seeking degrades only); a reported thumbnail is an image |
 | `test_moonraker_exclude_object.py` | (BIZ-396) `exclude_object` is reported only with `[exclude_object]` configured; it carries `objects[].name` and `excluded_objects`; names are upper-cased single G-code tokens; the client parses the same names |
 | `test_spoolman_weight.py` | `GET /spool/{id}` carries `remaining_weight`/`used_weight` and remaining = initial − used; (write; target derived from the spool, original `used_weight` restored and verified — a failed restore fails loudly with the value to put back) `PATCH {remaining_weight: N}` reads back exactly N with `used_weight = initial − N` (not recomputed later); sending it twice is a no-op; sending both weights is a 400. Backs the deduction model's absolute set (BIZ-202 D6) |
@@ -215,11 +220,84 @@ together, then re-run.
 | U-41 | print + motion | a second start while printing is refused; pause → paused, resume → printing, cancel → cancelled, client follows |
 | U-50 | slow | an idle link stays open past the 75 s stale timeout, no traffic gap that long, client never reconnects |
 
+## Bambu MQTT contract suite
+
+`test_bambu_contract.py` checks, at the wire level and with its own probe (`bambu_probe.py`: paho-mqtt with its own connection,
+not the client's), every assumption `BambuMQTTClient` (`app/plugins/bambu/client.py`) and `tests/virtual_printers/fake_bambu_mqtt.py`
+make about a Bambu printer's MQTT. The commands it sends are the client's own payloads (captured from the client, not copied), and
+the client's reading of the printer is checked by feeding it every report the probe received. It runs over either transport:
+
+| Transport | Broker | Credentials | Notes |
+|---|---|---|---|
+| `lan` | the printer, `<ip>:8883`, self-signed TLS | `bblp` + the access code on the printer's screen | what Themis uses today; LAN runs also run `test_bambu_files.py` (FTPS), `test_bambu_ams.py`, `test_alarms.py` |
+| `cloud` | `us.mqtt.bambulab.com:8883` (`cn.` in China), TLS verified | `u_<user id>` + a Bambu account token (`--login` fetches both; nothing is stored) | Themis has no cloud transport yet: this run says whether one would see the same reports. No file transfer, so `--print` needs `--print-file`. Endpoints from community docs (`bambu_cloud.py`), confirmed by B-01/B-10 |
+
+Run the same printer both ways and diff the two `-findings.json` files (`b03.print_keys`, `b03.values`, `b07.sections`, the
+echoes): that answers whether cloud MQTT carries the LAN payloads. Old firmware allows LAN control while cloud-bound; on newer
+firmware with authorization control, LAN commands may need Developer Mode — a LAN `--write` run shows it (B-20's light does not
+follow, while B-01..B-08 pass). B-08 records the firmware versions for that question.
+
+CI runs the same suite, every tier, both transports, against the virtual printer (a minimal MQTT broker on a real socket, the fake
+FTPS for uploads, the cloud's device list through patched httpx; `tests/test_verification_suite_against_virtual_printers.py`), so
+suite and fake cannot drift apart.
+
+```bash
+cd backend
+python protocol_verification/run_bambu.py lan <printer-ip> --serial <SN> --access-code <code>                    # read-only
+python protocol_verification/run_bambu.py lan <printer-ip> --serial <SN> --access-code <code> --write --motion --print --slow
+python protocol_verification/run_bambu.py cloud --serial <SN> --login <email>                                     # read-only
+python protocol_verification/run_bambu.py cloud --serial <SN> --token <token> [--uid <uid>] --write
+python protocol_verification/run_bambu.py cloud --serial <SN> --login <email> --print --print-file <file-on-printer>
+python protocol_verification/run_bambu.py lan ... --print -k b41     # one check (extra args go to pytest)
+# Windows: .venv\Scripts\python protocol_verification\run_bambu.py ...
+```
+
+Before any write/motion/print run, **disable the printer (or turn its queue off) in any running Themis**, and close Bambu
+Studio/Handy if the LAN connection is refused (B-09 records whether a second session is allowed).
+
+| Tier | Flag / env | Does | Needs |
+|---|---|---|---|
+| read-only | — | connect, `pushall`, `get_version`, one connect with a wrong password, one second session; cloud: the account's device list | printer on |
+| write | `--write` / `THEMIS_VERIFY_ALLOW_WRITE=1` | chamber light toggled and restored, pause/resume/stop on an idle printer, `M400`, an unknown command | idle |
+| motion | `--motion` / `THEMIS_VERIFY_ALLOW_MOTION=1` | bed to 40 °C then 0 (skipped unless it starts at 0), part fan full then off; lets the print tier send the client's start payload unchanged (vibration calibration on: axes move) | idle, **bed clear** |
+| print | `--print` / `THEMIS_VERIFY_ALLOW_PRINT=1` (+ write) | LAN: uploads a dwell-only `themis-contract-*.gcode.3mf` (`G4` only: no heat, no moves), starts it with the client's payload (bed levelling, flow calibration, timelapse, AMS off; vibration calibration off unless `--motion`), runs it to the end; then a 5 min one paused, resumed, stopped; deletes both. Cloud, or `--print-file`: the same with a file already on the printer — a **real print** | idle, **plate clear** |
+| slow | `--slow` / `THEMIS_VERIFY_SLOW=1` | 130 s idle link | ~3 min |
+
+If the firmware refuses the minimal archive (no slicer metadata), B-40 fails at the start with `print_error`/HMS noted: re-run with
+`--print-file` naming a sliced file on the printer. `--print-timeout` (default 900 s) bounds the wait.
+
+**Output.** Each run writes `backend/protocol_verification/captures/bambu-<transport>-<time>.jsonl` (every MQTT message both ways,
+timestamped; the credentials travel in the MQTT CONNECT, which is not captured, and the device list's access code is redacted) and
+`bambu-<transport>-<time>-findings.json`. `THEMIS_VERIFY_CAPTURE_DIR` / `THEMIS_VERIFY_CAPTURE=0` as above. A failing check names
+its assumption (B-xx): fix the client **and** `fake_bambu_mqtt.py` together, then re-run.
+
+| ID | Tier | Assumption |
+|---|---|---|
+| B-01 | read | CONNACK 0 for the transport's credentials; `device/<serial>/report` subscription granted |
+| B-02 | read | a wrong password is refused (CONNACK 4/5 or closed), never accepted |
+| B-03 | read | `pushall` → `print.push_status` with every field the client reads, decoding with `BambuReport` without a dropped field; key set noted for LAN/cloud diffing |
+| B-04 | read | `gcode_state` is one the client maps; an idle printer reads idle to the client |
+| B-05 | read | AMS unit/tray ids are integers, a loaded tray has `tray_type` and 8-hex RGBA `tray_color`; the client parses one filament per loaded tray |
+| B-06 | read | after `pushall` the printer sends deltas (changed keys only; counts noted); the client, fed every report, agrees with the merged report (state, temps, progress, fan, HMS, AMS) |
+| B-07 | read | every report is a single-section JSON object; sections, commands and idle cadence noted |
+| B-08 | read | `info.get_version` → `module[]` with `name`/`sw_ver` (firmware noted) |
+| B-09 | read | observation: a second session alongside — accepted? does the first survive? The first must still get reports |
+| B-10 | read (cloud) | the account's bound devices include the serial, online (record noted, access code redacted) |
+| B-20 | write | the client's `ledctrl` switches `chamber_light`; `lights_report` follows; restored |
+| B-21 | write | the client's pause/resume/stop on an idle printer change nothing, link stays (echoes noted) |
+| B-22 | write | the client's `gcode_line` (`M400`) is accepted, link stays (echo noted) |
+| B-23 | write | an unknown command does not drop the link |
+| B-30 | motion | `gcode_line` `M140 S40` → `bed_target_temper` 40; `M140 S0` → 0 |
+| B-31 | motion | `cooling_fan_speed` is a 0–15 gear (the client scales by /15): `M106 P1 S255` → 15, `S0` → 0 |
+| B-40 | print | the client's `project_file` start (`url: ftp://<name>`, plate 1) runs; never idle mid-print; client reads printing; ends FINISH. `subtask_name` vs file name noted (known gap above); cloud: whether an `ftp://` start is accepted at all |
+| B-41 | print | pause → PAUSE (client: printing), resume → RUNNING, stop → FAILED/IDLE, never FINISH; a second start while printing noted |
+| B-50 | slow | an idle link stays open > 2 keepalive periods; longest report silence noted |
+
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)
 
 The Bambu plugin translates the neutral `StartPrintOptions.slot_plan` and `loaded_filaments` into the wire-level `ams_mapping`, sent as a list indexed by **model filament** (entry N-1 = the global tray id for filament N,
 `-1` for a project filament the plate does not use). `test_bambu_ams.py` checks the tray ids read-only; whether firmware honours the
-list (order, `-1` for unused) can only be seen by starting a print, which this suite never does. Verify by hand: queue a 2-colour
+list (order, `-1` for unused) can only be seen by starting a multi-colour print, which the contract suite's print tier does not (it starts with AMS off). Verify by hand: queue a 2-colour
 plate with the colours in different trays than the 3MF's defaults (and one with filaments 1 and 3 of a 3-filament project), and
 confirm each colour prints from the mapped tray. Record the result here.
 
