@@ -148,7 +148,6 @@ export function EditJobScreen() {
     }
   }
 
-
   if (loadError) {
     return (
       <div className="col gap-3">

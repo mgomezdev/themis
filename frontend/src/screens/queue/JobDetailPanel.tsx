@@ -72,7 +72,6 @@ export function JobDetailPanel({
     return () => { alive = false; };
   }, [verifyOpen, job.rawId, verifyConfigs, setVerifyPrinterId]);
 
-
   return (
     <div className="card" style={{ position: 'sticky', top: 0, padding: 0, height: 'fit-content', overflow: 'hidden' }}>
       {/* Thumbnail header */}
