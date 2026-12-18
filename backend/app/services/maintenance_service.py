@@ -89,10 +89,6 @@ def _amount(value: float) -> str:
     return f"{value:.0f}" if abs(value - round(value)) < 0.05 else f"{value:.1f}"
 
 
-def _trigger_due(trigger: MaintenanceTrigger, printer: Printer, state: PrinterMaintenanceState) -> bool:
-    return _elapsed(trigger, printer, state, datetime.now(timezone.utc)) >= trigger.amount
-
-
 @dataclass(frozen=True)
 class ItemVerdict:
     """One (printer, item) evaluation. `overdue` is the most-overdue trigger in words ("3 jobs past due"); `escalated` =

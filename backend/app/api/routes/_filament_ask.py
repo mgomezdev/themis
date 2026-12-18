@@ -73,12 +73,6 @@ def row_tuple(row: _AskRow) -> FilamentTuple:
     return FilamentTuple(row.ask_manufacturer, row.ask_type, row.ask_subtype, row.ask_color)
 
 
-def entry_tuple(entry: dict) -> FilamentTuple:
-    """The ask of a `filament_map` entry (dict with the four `filament_*` keys)."""
-    return FilamentTuple(entry.get("filament_manufacturer"), entry.get("filament_type"), entry.get("filament_subtype"),
-                         entry.get("filament_color"))
-
-
 def type_labels(rows: Iterable[_AskRow]) -> list[str]:
     """Sorted distinct "PLA" / "PLA silk" labels of the rows' type asks (the job list's `materials` chips); `any` and `standard`
     subtypes add nothing to the label."""

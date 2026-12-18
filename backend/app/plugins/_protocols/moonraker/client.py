@@ -302,9 +302,6 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         """Apply vendor-only parts of a status update (caller holds the lock). True = loaded filaments changed."""
         return False
 
-    def _discovery_model(self) -> str:
-        return "Moonraker / Klipper"
-
     # ---- standard subscription ----
     def _subscribe_objects(self) -> dict:
         objs = {"configfile": None, "print_stats": None, "webhooks": None, "display_status": None, "heater_bed": None, "toolhead": None, "fan": None,

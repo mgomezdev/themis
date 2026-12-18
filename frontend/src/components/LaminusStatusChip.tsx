@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { OrcaCatalogStatus } from '../api/orca';
 import { apiFetch } from '../api/client';
+import { StatusChip } from './StatusChip';
 
 const DOT_COLORS: Record<string, string> = {
   online: 'var(--ok)',
@@ -19,7 +20,6 @@ function relativeTime(ts: number | null): string {
 
 export function LaminusStatusChip() {
   const [data, setData] = useState<OrcaCatalogStatus | null>(null);
-  const [expanded, setExpanded] = useState(false);
 
   const load = () => {
     apiFetch('/api/v1/laminus/catalog/status')
@@ -40,25 +40,9 @@ export function LaminusStatusChip() {
   const dotColor = DOT_COLORS[status] ?? 'var(--idle)';
 
   return (
-    <div style={{ padding: '4px 8px', fontSize: 13 }}>
-      <button
-        onClick={() => setExpanded(e => !e)}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 6,
-          background: 'none', border: 'none', cursor: 'pointer',
-          color: 'inherit', padding: 0, width: '100%',
-        }}
-      >
-        <span style={{
-          width: 8, height: 8, borderRadius: '50%',
-          background: dotColor, flexShrink: 0,
-          boxShadow: status === 'online' ? `0 0 4px ${dotColor}` : 'none',
-        }} />
-        <span>Laminus</span>
-        <span style={{ color: 'var(--text-3)', marginLeft: 'auto' }}>{status}</span>
-      </button>
-      {expanded && (
-        <div style={{ marginTop: 6, paddingLeft: 14, fontSize: 12, color: 'var(--text-3)' }}>
+    <StatusChip dotColor={dotColor} glow={status === 'online'} name="Laminus" status={status}
+      details={
+        <>
           {data.catalog_counts ? (
             <>
               <div>{data.catalog_counts.machine} machines</div>
@@ -69,8 +53,7 @@ export function LaminusStatusChip() {
             <div>Catalog not loaded</div>
           )}
           <div style={{ marginTop: 4 }}>Fetched: {relativeTime(data.fetched_at)}</div>
-        </div>
-      )}
-    </div>
+        </>
+      } />
   );
 }

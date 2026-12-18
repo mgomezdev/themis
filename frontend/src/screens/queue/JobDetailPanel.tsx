@@ -7,16 +7,17 @@ import { Icons } from '../../components/icons';
 import {
   getSliceFailures,
   getJobDetails,
-  verifySlice,
   plateThumbnailUrl,
   type ApiSliceFailure,
   type ApiJobPrinterConfig,
 } from '../../api/queue';
 import { JobProjectControl } from '../../components/JobProjectControl';
 import { JobDispatchExplainer } from '../../components/DispatchExplainer';
+import { VerifySliceResult } from '../../components/VerifySlice';
+import { useVerifySlice } from '../../lib/verifySlice';
 import type { StatusKey } from '../../data/types';
 import { DisplayJob } from './model';
-import type { JobId, PrinterId } from '../../api/ids';
+import type { JobId } from '../../api/ids';
 import { asPrinterId } from '../../api/ids';
 
 // ---- JobDetailPanel ----
@@ -55,9 +56,8 @@ export function JobDetailPanel({
   const [whyOpen, setWhyOpen] = React.useState(false);
   const [verifyOpen, setVerifyOpen] = React.useState(false);
   const [verifyConfigs, setVerifyConfigs] = React.useState<ApiJobPrinterConfig[] | null>(null);
-  const [verifyPrinterId, setVerifyPrinterId] = React.useState<PrinterId | null>(null);
-  const [verifyRunning, setVerifyRunning] = React.useState(false);
-  const [verifyResult, setVerifyResult] = React.useState<{ ok: boolean; error: string | null } | null>(null);
+  const verify = useVerifySlice(job.rawId);
+  const setVerifyPrinterId = verify.setPrinterId;
 
   React.useEffect(() => {
     if (!verifyOpen || verifyConfigs !== null) return;
@@ -70,21 +70,8 @@ export function JobDetailPanel({
       })
       .catch(() => {});
     return () => { alive = false; };
-  }, [verifyOpen, job.rawId, verifyConfigs]);
+  }, [verifyOpen, job.rawId, verifyConfigs, setVerifyPrinterId]);
 
-  const runVerify = async () => {
-    if (verifyPrinterId === null) return;
-    setVerifyRunning(true);
-    setVerifyResult(null);
-    try {
-      const result = await verifySlice(job.rawId, verifyPrinterId);
-      setVerifyResult(result);
-    } catch (e: unknown) {
-      setVerifyResult({ ok: false, error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setVerifyRunning(false);
-    }
-  };
 
   return (
     <div className="card" style={{ position: 'sticky', top: 0, padding: 0, height: 'fit-content', overflow: 'hidden' }}>
@@ -258,7 +245,7 @@ export function JobDetailPanel({
             <button
               className="btn ghost sm"
               style={{ width: '100%', marginBottom: verifyOpen ? 8 : 0, textAlign: 'left' }}
-              onClick={() => { setVerifyOpen(o => !o); setVerifyResult(null); }}
+              onClick={() => { setVerifyOpen(o => !o); verify.setResult(null); }}
             >
               {Icons.refresh} Verify slicing…
             </button>
@@ -266,9 +253,9 @@ export function JobDetailPanel({
               <div className="col gap-2" style={{ marginBottom: 8 }}>
                 <select
                   className="select"
-                  value={verifyPrinterId ?? ''}
-                  onChange={e => { setVerifyPrinterId(asPrinterId(Number(e.target.value))); setVerifyResult(null); }}
-                  disabled={verifyRunning}
+                  value={verify.printerId ?? ''}
+                  onChange={e => { verify.setPrinterId(asPrinterId(Number(e.target.value))); verify.setResult(null); }}
+                  disabled={verify.running}
                 >
                   {verifyConfigs === null
                     ? <option value="">Loading…</option>
@@ -280,36 +267,22 @@ export function JobDetailPanel({
                 <button
                   className="btn sm primary"
                   style={{ width: '100%' }}
-                  disabled={verifyRunning || verifyPrinterId === null}
-                  onClick={() => void runVerify()}
+                  disabled={verify.running || verify.printerId === null}
+                  onClick={() => void verify.run()}
                 >
-                  <span style={verifyRunning ? { display: 'inline-flex', animation: 'spin 1s linear infinite' } : undefined}>
+                  <span style={verify.running ? { display: 'inline-flex', animation: 'spin 1s linear infinite' } : undefined}>
                     {Icons.refresh}
                   </span>
-                  {verifyRunning ? ' Slicing…' : ' Run test slice'}
+                  {verify.running ? ' Slicing…' : ' Run test slice'}
                 </button>
-                {verifyRunning && (
+                {verify.running && (
                   <div className="tone-warn tint" style={{ padding: '8px 12px', borderRadius: 0, animation: 'pulse-soft 1.5s ease-in-out infinite' }}>
                     <div className="tiny" style={{ color: 'var(--warn)', fontWeight: 500 }}>
                       Slicing in progress — this can take 30–90 seconds…
                     </div>
                   </div>
                 )}
-                {verifyResult && (
-                  <div className={`tint tone-${verifyResult.ok ? 'ok' : 'err'}`} style={{ padding: '10px 12px', borderRadius: 0 }}>
-                    <div className="tiny tone-text" style={{ fontWeight: 600, marginBottom: verifyResult.error ? 4 : 0 }}>
-                      {verifyResult.ok ? '✓ Sliced OK' : '✗ Slice failed'}
-                    </div>
-                    {verifyResult.error && (
-                      <div className="mono tiny" style={{
-                        color: 'var(--text-1)', whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-all', maxHeight: 160, overflowY: 'auto',
-                      }}>
-                        {verifyResult.error}
-                      </div>
-                    )}
-                  </div>
-                )}
+                {verify.result && <VerifySliceResult result={verify.result} radius={0} />}
               </div>
             )}
           </>

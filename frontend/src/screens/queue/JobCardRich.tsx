@@ -187,74 +187,29 @@ export function JobCardRich({
 
       {/* Error / Blocked strip — visible without opening the panel */}
       {isBlocked && job.blockReason && (
-        <div className="tone-warn tint-bg edge-top"
-          style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}
-        >
-          <div
-            className="row gap-1"
-            style={{
-              color: 'var(--warn)',
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              alignItems: 'center',
-            }}
-          >
-            <span style={{ display: 'inline-flex', color: 'var(--warn)' }}>{Icons.alert}</span>
-            <span>Blocked / Waiting</span>
-          </div>
-          <span className="tiny" style={{ color: 'var(--text-1)', lineHeight: 1.4, wordBreak: 'break-word' }}>
-            {job.blockReason}
-          </span>
-        </div>
+        <AlertStrip tone="warn" title="Blocked / Waiting" message={job.blockReason} />
       )}
       {isFailed && (
-        <div className="tone-err tint-bg edge-top"
-          style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}
-        >
-          <div
-            className="row gap-1"
-            style={{
-              color: 'var(--err)',
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              alignItems: 'center',
-            }}
-          >
-            <span style={{ display: 'inline-flex', color: 'var(--err)' }}>{Icons.alert}</span>
-            <span>{getErrorCategory(job.blockReason)}</span>
-          </div>
-          <span className="tiny" style={{ color: 'var(--text-1)', lineHeight: 1.4, wordBreak: 'break-word' }}>
-            {getErrorMessage(job.blockReason)}
-          </span>
-        </div>
+        <AlertStrip tone="err" title={getErrorCategory(job.blockReason)} message={getErrorMessage(job.blockReason)} />
       )}
       {!isBlocked && !isFailed && job.lowStockWarning && (
-        <div className="tone-warn tint-bg edge-top"
-          style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}
-        >
-          <div
-            className="row gap-1"
-            style={{
-              color: 'var(--warn)',
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              alignItems: 'center',
-            }}
-          >
-            <span style={{ display: 'inline-flex', color: 'var(--warn)' }}>{Icons.alert}</span>
-            <span>Low filament</span>
-          </div>
-          <span className="tiny" style={{ color: 'var(--text-1)', lineHeight: 1.4, wordBreak: 'break-word' }}>
-            {job.lowStockWarning.message}
-          </span>
-        </div>
+        <AlertStrip tone="warn" title="Low filament" message={job.lowStockWarning.message} />
       )}
+    </div>
+  );
+}
+
+/** The coloured strip under a card that explains a blocked/failed/low-stock job without opening the panel. */
+function AlertStrip({ tone, title, message }: { tone: 'warn' | 'err'; title: string; message: React.ReactNode }) {
+  return (
+    <div className={`tone-${tone} tint-bg edge-top`} style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div className="row gap-1" style={{
+        color: `var(--${tone})`, fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', alignItems: 'center',
+      }}>
+        <span style={{ display: 'inline-flex', color: `var(--${tone})` }}>{Icons.alert}</span>
+        <span>{title}</span>
+      </div>
+      <span className="tiny" style={{ color: 'var(--text-1)', lineHeight: 1.4, wordBreak: 'break-word' }}>{message}</span>
     </div>
   );
 }
