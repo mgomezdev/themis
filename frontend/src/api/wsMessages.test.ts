@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The /ws frame types are generated from the backend models; `tsc -b` (npm run build) is the guard for the `@ts-expect-error` lines:
 // they fail the build if the generated union stops narrowing `data` by `type`.
 import { describe, expect, it } from 'vitest';

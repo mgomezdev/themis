@@ -9,7 +9,7 @@ from app.eventing.hub import hub
 from app.models import IdempotencyKey, Job, Project
 from app.services import idempotency, webhook_service
 from tests.api.test_customer_flows import _create_customer, _login, admin  # noqa: F401  (admin is a fixture)
-from tests.api.test_projects_api import _make_3mf_bytes, _setup_project_with_stl
+from tests.project_files import _make_3mf_bytes, _setup_project_with_stl
 from tests.fake_providers import fake_packer
 from tests.webhook_helpers import destination, install_wire, verify_signature
 
@@ -252,7 +252,7 @@ async def test_job_events_carry_the_projects_source_app_and_external_ref(client,
     pid = (await client.post("/api/v1/projects", json=SRC)).json()["id"]
     await _settle()
     wire.requests.clear()
-    from tests.services.test_queue_engine import _seed_job
+    from tests.queue_helpers import _seed_job
     job_id = await _seed_job(session_factory, 1)
     async with session_factory() as s:
         (await s.get(Job, job_id)).project_id = pid

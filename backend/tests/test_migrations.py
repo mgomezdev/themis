@@ -13,75 +13,53 @@ from app.migrations import v012_api_keys, v013_filament_any_keyword, v014_api_ke
 from app.migrations.runner import _MIGRATIONS, rollback_last, run_migrations
 
 
-@pytest.mark.asyncio
-async def test_migrate_adds_tool_index_idempotently():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent — second run must not raise
-        cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(job_printer_configs)"))).fetchall()}
-    assert "tool_index" in cols
-    await engine.dispose()
+_TWICE: dict | None = None
 
 
-@pytest.mark.asyncio
-async def test_migrate_adds_overrides_to_jobs():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent
-        cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(jobs)"))).fetchall()}
-    assert "overrides" in cols
-    await engine.dispose()
+async def _schema_after_create_all_and_two_migration_runs() -> dict:
+    """create_all, then the whole chain twice (the second run must not raise): built once, every check below reads it."""
+    global _TWICE
+    if _TWICE is None:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            await run_migrations(conn)
+            await run_migrations(conn)  # idempotent — second run must not raise
+            tables = {r[0] for r in (await conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))).fetchall()}
+            cols = {t: {r[1] for r in (await conn.execute(text(f'PRAGMA table_info("{t}")'))).fetchall()} for t in tables}
+            notification_row = (await conn.execute(text(
+                "SELECT id, ntfy_enabled, ntfy_events, discord_enabled, discord_events, "
+                "email_enabled, email_to_addrs, email_events FROM notification_config WHERE id = 1"
+            ))).fetchone()
+        await engine.dispose()
+        _TWICE = {"tables": tables, "cols": cols, "notification_row": notification_row}
+    return _TWICE
 
 
-@pytest.mark.asyncio
-async def test_migrate_adds_operator_name_to_queue_config():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent — second run must not raise
-        cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(queue_config)"))).fetchall()}
-    assert "operator_name" in cols
-    await engine.dispose()
+@pytest.mark.parametrize("table,expected", [
+    ("job_printer_configs", {"tool_index"}),
+    ("jobs", {"overrides"}),
+    ("queue_config", {"operator_name"}),
+    ("jobs", {"actual_filament_grams", "actual_seconds", "actual_filament_breakdown",                          # v008
+              "deduction_skipped", "estimate_token", "estimate_status", "estimate_seconds",
+              "estimate_filament_grams", "estimate_filament_breakdown", "estimate_preset_label"}),
+    ("queue_config", {"estimates_enabled"}),                                                                   # v008
+    ("printers", {"lifetime_job_count", "lifetime_print_seconds"}),                                            # v011
+    ("notification_config", {"id", "ntfy_enabled", "ntfy_server_url", "ntfy_topic", "ntfy_priority", "ntfy_events",   # v017
+                             "discord_enabled", "discord_webhook_url", "discord_events",
+                             "email_enabled", "email_host", "email_port", "email_username",
+                             "email_password", "email_from_addr", "email_to_addrs", "email_events"}),
+    ("projects", {"share_token", "share_token_created_at"}),
+], ids=["tool_index", "job_overrides", "operator_name", "v008_jobs", "v008_queue_config", "v011_printer_counters",
+        "v017_notification_config", "share_token"])
+async def test_migrated_schema_has_the_columns(table, expected):
+    assert expected <= (await _schema_after_create_all_and_two_migration_runs())["cols"].get(table, set())
 
 
-@pytest.mark.asyncio
-async def test_v008_adds_estimate_columns():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent second run
-        job_cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(jobs)"))).fetchall()}
-        qc_cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(queue_config)"))).fetchall()}
-    expected_job = {
-        "actual_filament_grams", "actual_seconds", "actual_filament_breakdown",
-        "deduction_skipped", "estimate_token", "estimate_status", "estimate_seconds",
-        "estimate_filament_grams", "estimate_filament_breakdown", "estimate_preset_label",
-    }
-    assert expected_job <= job_cols
-    assert "estimates_enabled" in qc_cols
-    await engine.dispose()
-
-
-@pytest.mark.asyncio
-async def test_v011_adds_maintenance_tables_and_printer_counters():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent second run
-        printer_cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(printers)"))).fetchall()}
-        tables = {r[0] for r in (await conn.execute(
-            text("SELECT name FROM sqlite_master WHERE type='table'")
-        )).fetchall()}
-    assert {"lifetime_job_count", "lifetime_print_seconds"} <= printer_cols
-    assert {"maintenance_items", "maintenance_triggers", "printer_maintenance_state"} <= tables
-    await engine.dispose()
+async def test_migrated_schema_has_the_maintenance_and_notification_tables_and_the_seeded_notification_row():
+    schema = await _schema_after_create_all_and_two_migration_runs()
+    assert {"maintenance_items", "maintenance_triggers", "printer_maintenance_state", "notification_config"} <= schema["tables"]  # v011, v017
+    assert schema["notification_row"] == (1, 0, "[]", 0, "[]", 0, "[]", "[]")                                 # v017 singleton
 
 
 @pytest.mark.asyncio
@@ -230,35 +208,6 @@ async def test_v016_clears_stored_path_only_for_indexed_files():
 
 
 @pytest.mark.asyncio
-async def test_v017_creates_notification_config_table_with_seeded_row():
-    """v017 creates the notification_config singleton table (id=1, same pattern
-    as webhook_config) with per-channel enabled flags and JSON event-list columns."""
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent second run
-
-        tables = {r[0] for r in (await conn.execute(
-            text("SELECT name FROM sqlite_master WHERE type='table'")
-        )).fetchall()}
-        cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(notification_config)"))).fetchall()}
-        row = (await conn.execute(text(
-            "SELECT id, ntfy_enabled, ntfy_events, discord_enabled, discord_events, "
-            "email_enabled, email_to_addrs, email_events FROM notification_config WHERE id = 1"
-        ))).fetchone()
-    assert "notification_config" in tables
-    assert {
-        "id", "ntfy_enabled", "ntfy_server_url", "ntfy_topic", "ntfy_priority", "ntfy_events",
-        "discord_enabled", "discord_webhook_url", "discord_events",
-        "email_enabled", "email_host", "email_port", "email_username",
-        "email_password", "email_from_addr", "email_to_addrs", "email_events",
-    } <= cols
-    assert row == (1, 0, "[]", 0, "[]", 0, "[]", "[]")
-    await engine.dispose()
-
-
-@pytest.mark.asyncio
 async def test_v017_up_down_roundtrip():
     """v017.down() drops the table cleanly (mirrors webhook_config's down())."""
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -274,19 +223,6 @@ async def test_v017_up_down_roundtrip():
             text("SELECT name FROM sqlite_master WHERE type='table'")
         )).fetchall()}
         assert "notification_config" not in tables
-    await engine.dispose()
-
-
-@pytest.mark.asyncio
-async def test_migrate_adds_share_token_to_projects_idempotently():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await run_migrations(conn)
-        await run_migrations(conn)  # idempotent — second run must not raise
-        cols = {r[1] for r in (await conn.execute(text("PRAGMA table_info(projects)"))).fetchall()}
-    assert "share_token" in cols
-    assert "share_token_created_at" in cols
     await engine.dispose()
 
 

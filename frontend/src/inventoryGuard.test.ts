@@ -1,3 +1,4 @@
+// @vitest-environment node
 /// <reference types="vite/client" />
 // Architecture guard (BIZ-202 §6), frontend half: UI code must not name a specific inventory provider. A screen branches on
 // the capabilities the active provider declares (`useInventory().has(...)`, `useCapability`), never on a plugin id.

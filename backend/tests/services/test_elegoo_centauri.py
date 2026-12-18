@@ -96,40 +96,14 @@ def test_camera_rtsp_url_is_none():
 # is_idle / is_printing
 # ---------------------------------------------------------------------------
 
-def test_is_idle_when_standby():
+@pytest.mark.parametrize("print_state,idle,printing", [
+    ("standby", True, False), ("complete", True, False), ("printing", False, True), ("warming_up", False, True),
+    ("paused", False, False),
+])
+def test_idle_and_printing_follow_the_print_state(print_state, idle, printing):
     client = _make_client()
-    client.state.print_state = "standby"
-    assert client.is_idle is True
-
-
-def test_is_idle_when_complete():
-    client = _make_client()
-    client.state.print_state = "complete"
-    assert client.is_idle is True
-
-
-def test_is_idle_false_when_printing():
-    client = _make_client()
-    client.state.print_state = "printing"
-    assert client.is_idle is False
-
-
-def test_is_printing_when_printing():
-    client = _make_client()
-    client.state.print_state = "printing"
-    assert client.is_printing is True
-
-
-def test_is_printing_when_warming_up():
-    client = _make_client()
-    client.state.print_state = "warming_up"
-    assert client.is_printing is True
-
-
-def test_is_printing_false_when_paused():
-    client = _make_client()
-    client.state.print_state = "paused"
-    assert client.is_printing is False
+    client.state.print_state = print_state
+    assert (client.is_idle, client.is_printing) == (idle, printing)
 
 
 # ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ from app.services.inventory import subscribers, tasks
 from app.services.job_reporter import REPORT_FIELD
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import spool, use_provider
-from tests.services.test_queue_engine import _seed_completing_job
+from tests.queue_helpers import _seed_completing_job
 from tests.waiting import settle_events
 
 

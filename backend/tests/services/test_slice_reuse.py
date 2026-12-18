@@ -10,9 +10,7 @@ from sqlalchemy import select
 
 from app.models import GcodeFile, Job, Printer, QueueConfig, SlicedVersion, UploadedFile
 from app.services import slice_cache
-from tests.services.test_slice_save import (  # noqa: F401 — `env` is a fixture
-    FINGERPRINT, GCODE, MACHINE, _engine, _run_to_printing, _seed, env,
-)
+from tests.slice_save_env import FINGERPRINT, GCODE, MACHINE, _engine, _run_to_printing, _seed, env  # noqa: F401 (fixtures)
 
 CACHED = b"; cached\n; filament used [g] = 3.0\n; estimated printing time (normal mode) = 10m 0s\nG28\n"
 INPUTS = slice_cache.CacheKeyInputs(

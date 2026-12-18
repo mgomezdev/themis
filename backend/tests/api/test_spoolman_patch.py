@@ -1,22 +1,12 @@
-import copy
 import json
 
 import httpx
-import pytest
 from httpx import AsyncClient
 
 from app.plugins.capabilities.filament_inventory import InvMaterial, InventoryProviderError
 from tests import spoolman_mock
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
-
-
-@pytest.fixture(autouse=True)
-def _restore_spoolman_mock():
-    saved = (copy.deepcopy(spoolman_mock._FILAMENTS), copy.deepcopy(spoolman_mock._SPOOLS))
-    yield
-    spoolman_mock._FILAMENTS[:] = saved[0]
-    spoolman_mock._SPOOLS[:] = saved[1]
 
 
 async def _seed_spoolman(client: AsyncClient) -> None:

@@ -1,85 +1,20 @@
 """BIZ-362: a pool group is one queue entry; each idle printer packs the remaining parts that fit its own bed into its next plate."""
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
 
 from app.models import Job, JobItemFailure, JobPrinterConfig, Printer
 from app.services.providers import contract as c
-from app.services.queue_engine import QueueEngine, _monotonic as qe_monotonic
+from app.services.queue_engine import _monotonic as qe_monotonic
 from tests.fake_providers import FakeProjectConstructor, FakeSlicingProvider
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
 from tests.slicing_env import slicing_provider
+from tests.project_scenarios import PoolPacker, _claim, _engine, _pool_jobs, _pool_project
 
 # These tests exercise packing at generate: pin new groups to "fixed" (the shipped default is "pool").
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
-
-
-class PoolPacker(FakeProjectConstructor):
-    """`next_plate` fits bed_x // 100 parts (nothing below 100 mm), taken from the inputs in order."""
-    def __init__(self, fail_times: int = 0, no_fit_refs: frozenset = frozenset()):
-        super().__init__()
-        self.next_calls: list = []
-        self.fail_times = fail_times
-        self.no_fit_refs = no_fit_refs            # inputs (by ref) that never fit any bed
-
-    def next_plate(self, request, output_dir, *, max_parts=None, timeout=c.DEFAULT_PRODUCE_TIMEOUT_S, cancel=None):
-        self.next_calls.append(request)
-        if self.fail_times:
-            self.fail_times -= 1
-            raise c.ProviderError(c.ErrorCode.FAILED, "sidecar hiccup")
-        room = int(request.target.bed_mm[0] // 100)
-        if max_parts:
-            room = min(room, max_parts)
-        if room == 0 or all(inp.ref in self.no_fit_refs for inp in request.inputs):
-            raise c.NothingFits("nothing fits this bed")
-        consumed = {}
-        for i, inp in enumerate(request.inputs):
-            take = min(room, inp.quantity)
-            if take:
-                consumed[i] = take
-                room -= take
-        out = output_dir / "next.3mf"
-        out.write_bytes(b"PK-next")
-        return c.Artifact(out, c.ArtifactKind.PROJECT_3MF, self.identity), consumed
-
-
-async def _pool_project(client, upload_3mf, printers, tmp_path, packer, qty=10):
-    pid = (await client.post("/api/v1/projects", json={"name": "Pool"})).json()["id"]
-    (g,) = (await client.get(f"/api/v1/projects/{pid}/groups")).json()
-    r = await client.patch(f"/api/v1/projects/{pid}/groups/{g['id']}", json={
-        "strategy": "pool", "targets": [{"target_key": str(p), "process_profile": "0.2"} for p in printers]})
-    assert r.status_code == 200, r.text
-    fid = await upload_3mf(filename="part.stl", data=b"solid part\nendsolid\n")
-    item = (await client.post(f"/api/v1/projects/{pid}/items", json={"file_id": fid, "quantity": qty})).json()["id"]
-    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
-         patch("app.api.routes.projects.get_project_constructor", return_value=packer):
-        r = await client.post(f"/api/v1/projects/{pid}/generate", json={})
-    assert r.status_code == 200, r.text
-    assert r.json()["jobs"] == []                                   # a pool is a queue entry, not jobs
-    return pid, g["id"], item
-
-
-async def _claim(session_factory, qe, printer_id, tmp_path, packer, slice_only=False):
-    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
-         patch("app.services.providers.construction.get_project_constructor", return_value=packer), \
-         slicing_provider(FakeSlicingProvider()):
-        async with session_factory() as s:
-            await qe._try_claim_for_printer(s, printer_id, slice_only=slice_only)
-        await qe.settle_pool_packs()
-
-
-def _engine(session_factory, printers):
-    qe = QueueEngine(session_factory, _make_mock_printer_manager(printers), MagicMock())
-    _install_fake_put(qe)
-    return qe
-
-
-async def _pool_jobs(session_factory, group_id):
-    async with session_factory() as s:
-        return (await s.execute(select(Job).where(Job.pool_group_id == group_id).order_by(Job.id))).scalars().all()
 
 
 async def test_pool_group_overrides_are_copied_into_claimed_jobs(client, upload_3mf, create_printer, session_factory, tmp_path):

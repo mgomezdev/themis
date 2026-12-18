@@ -1,29 +1,17 @@
 """The provider-neutral `/api/v1/inventory/*` API (BIZ-215): shapes, capability gating (409 `capability_unavailable`),
 scoping of low-stock state per provider, and scope enforcement. `raw` provider payloads must never leak."""
-import copy
 
 import httpx
 import pytest
-from httpx import ASGITransport, AsyncClient
 
 from app.auth import SCOPES
-from app.main import app
-from app.models import ApiKey, InventoryConfig
+from app.models import InventoryConfig
 from app.plugins.capabilities.filament_inventory import (
     LABEL_SCAN, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, REMOTE, TRACKS_WEIGHT, WRITE_WEIGHT, InvMaterial,
 )
-from app.services.api_key_service import generate_key, hash_key
-from tests import spoolman_mock
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import enable_spoolman, spool, use_provider
-
-
-@pytest.fixture(autouse=True)
-def _restore_spoolman_mock():
-    saved = (copy.deepcopy(spoolman_mock._FILAMENTS), copy.deepcopy(spoolman_mock._SPOOLS))
-    yield
-    spoolman_mock._FILAMENTS[:] = saved[0]
-    spoolman_mock._SPOOLS[:] = saved[1]
+from tests.api_clients import _client_with
 
 
 def _fake(caps=frozenset({TRACKS_WEIGHT, WRITE_WEIGHT, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE})) -> FakeInventoryProvider:
@@ -194,15 +182,6 @@ async def test_invalid_thresholds_are_422_and_change_nothing(client, low_stock):
 
 
 # --- scopes ----------------------------------------------------------------------------------------------------------------
-
-async def _client_with(session_factory, scopes: list[str]) -> AsyncClient:
-    raw, prefix = generate_key()
-    async with session_factory() as s:
-        s.add(ApiKey(name="probe", key_prefix=prefix, key_hash=hash_key(raw), scopes=scopes, enabled=True,
-                     created_at="2026-01-01T00:00:00"))
-        await s.commit()
-    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-Api-Key": raw})
-
 
 async def test_inventory_routes_need_the_inventory_scopes_not_the_spoolman_ones(client, session_factory):
     await use_provider(_fake())

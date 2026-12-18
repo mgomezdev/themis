@@ -334,9 +334,10 @@ def test_inject_thumbnail_prepends_header_to_gcode(tmp_path):
     assert "G28" in content
 
 
-def test_inject_thumbnail_falls_back_to_thumbnail_png(tmp_path):
+@pytest.mark.parametrize("name", ["thumbnail.png", "preview.png"])
+def test_inject_thumbnail_falls_back_to_a_generic_thumbnail(tmp_path, name):
     svc = _make_service(tmp_path)
-    three_mf = _3mf_with_thumb(tmp_path, name="thumbnail.png")
+    three_mf = _3mf_with_thumb(tmp_path, name=name)
     gcode = tmp_path / "out.gcode"
     gcode.write_text("G28\n")
 
@@ -345,38 +346,15 @@ def test_inject_thumbnail_falls_back_to_thumbnail_png(tmp_path):
     assert "; thumbnail begin" in gcode.read_text()
 
 
-def test_inject_thumbnail_falls_back_to_preview_png(tmp_path):
-    svc = _make_service(tmp_path)
-    three_mf = _3mf_with_thumb(tmp_path, name="preview.png")
-    gcode = tmp_path / "out.gcode"
-    gcode.write_text("G28\n")
-
-    svc._inject_thumbnail(str(gcode), str(three_mf), plate_number=1)
-
-    assert "; thumbnail begin" in gcode.read_text()
-
-
-def test_inject_thumbnail_noop_when_no_thumbnail_in_zip(tmp_path):
+@pytest.mark.parametrize("entry,data", [("Metadata/model_settings.config", "<config/>"), ("Metadata/plate_1.png", b"not-a-png-at-all")],
+                         ids=["no_thumbnail_in_zip", "invalid_png_magic"])
+def test_inject_thumbnail_is_a_noop(tmp_path, entry, data):
     svc = _make_service(tmp_path)
     path = tmp_path / "model.3mf"
     with _zipfile.ZipFile(path, "w") as z:
-        z.writestr("Metadata/model_settings.config", "<config/>")
+        z.writestr(entry, data)
     gcode = tmp_path / "out.gcode"
     original = "G28\nG1 X0\n"
-    gcode.write_text(original)
-
-    svc._inject_thumbnail(str(gcode), str(path), plate_number=1)
-
-    assert gcode.read_text() == original
-
-
-def test_inject_thumbnail_noop_for_invalid_png_magic(tmp_path):
-    svc = _make_service(tmp_path)
-    path = tmp_path / "model.3mf"
-    with _zipfile.ZipFile(path, "w") as z:
-        z.writestr("Metadata/plate_1.png", b"not-a-png-at-all")
-    gcode = tmp_path / "out.gcode"
-    original = "G28\n"
     gcode.write_text(original)
 
     svc._inject_thumbnail(str(gcode), str(path), plate_number=1)

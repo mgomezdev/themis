@@ -12,7 +12,7 @@ import pytest_asyncio
 from app.models import Job, JobPrinterConfig, Printer, PrinterModelRecord, PrinterModelSlicerProfile, UploadedFile
 from app.services.queue_engine import QueueEngine
 from app.services.slicer_service import SlicerService
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import settle_background_tasks
 
 @pytest_asyncio.fixture

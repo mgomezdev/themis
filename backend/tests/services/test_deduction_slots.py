@@ -9,7 +9,7 @@ from app.models import Job, JobPrinterConfig, Printer
 from app.services.inventory import deduction, tasks as inventory_tasks
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import spool, use_provider
-from tests.services.test_queue_engine import _outbox_rows, _seed_completing_job, _snapshot
+from tests.queue_helpers import _outbox_rows, _seed_completing_job, _snapshot
 from tests.waiting import settle_events
 
 

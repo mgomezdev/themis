@@ -1,8 +1,6 @@
 """BIZ-356: project items are STLs, 3MF objects, 3MF plates (bundles) or gcode plates × qty, each with a packing rule. Packable
 items go to the 3mf.construct provider with their selection and rule; Locked plates and gcode become one fixed job per copy."""
-import io
 import json
-import zipfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -11,23 +9,13 @@ from sqlalchemy import select
 from app.api.routes.projects import _plate_item_quantities
 from app.models import Job, Printer, ProjectItem, UploadedFile
 from app.services.providers.contract import PlateManifest
-from tests.conftest import slice_info_xml
 from tests.fake_providers import FakeProjectConstructor
 import pytest
+from tests.project_files import _two_plate_3mf
 
 # These tests exercise packing at generate: pin new groups to "fixed" (the shipped default is "pool").
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
-
-
-def _two_plate_3mf(tag: str = "a") -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr(zipfile.ZipInfo("Metadata/slice_info.config", date_time=(2026, 1, 1, 0, 0, 0)), slice_info_xml([(1, 60, 5.0), (2, 60, 5.0)]))
-        for n in (1, 2):
-            zf.writestr(zipfile.ZipInfo(f"Metadata/plate_{n}.png", date_time=(2026, 1, 1, 0, 0, 0)), b"\x89PNG")
-        zf.writestr(zipfile.ZipInfo("Metadata/tag.txt", date_time=(2026, 1, 1, 0, 0, 0)), tag)
-    return buf.getvalue()
 
 
 async def _project(client) -> int:

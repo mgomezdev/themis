@@ -4,7 +4,6 @@ Parametrized over the in-memory fakes, the Spoolman plugin (backed by the real t
 inventory plugin (backed by the real test database)."""
 from __future__ import annotations
 
-import copy
 import json
 
 import httpx
@@ -23,14 +22,6 @@ from app.plugins.spoolman.provider import SpoolmanProvider
 from app.plugins.spoolman.settings import SpoolmanSettings
 from tests import spoolman_mock
 from tests.fake_providers import FakeInventoryProvider, FakeLibraryProvider
-
-
-@pytest.fixture(autouse=True)
-def _restore_spoolman_mock():
-    saved = (copy.deepcopy(spoolman_mock._FILAMENTS), copy.deepcopy(spoolman_mock._SPOOLS))
-    yield
-    spoolman_mock._FILAMENTS[:] = saved[0]
-    spoolman_mock._SPOOLS[:] = saved[1]
 
 
 def _fake() -> FakeInventoryProvider:

@@ -3,6 +3,7 @@ from tests.catalog_helpers import prime_catalog
 from tests.fake_providers import FakeInventoryProvider
 from app.services import catalog_service
 from unittest.mock import patch
+import pytest
 from httpx import AsyncClient
 
 
@@ -61,16 +62,45 @@ async def test_estimates_enabled_get_put(client: AsyncClient):
     assert get_resp2.json()["estimates_enabled"] is True
 
 
-async def test_webhook_config_get_never_returns_raw_secret(client: AsyncClient):
-    await client.put("/api/v1/settings/webhook", json={"secret": "s3cr3t-value"})
+# Each settings secret: (route, secret field, the has_* flag, another field and value to PUT alone).
+SECRET_FIELDS = [
+    ("/api/v1/settings/webhook", "secret", "has_secret", "url", "https://example.com/hook"),
+    ("/api/v1/settings/spoolman", "api_key", "has_api_key", "url", "http://spoolman.test"),
+]
 
-    resp = await client.get("/api/v1/settings/webhook")
+
+@pytest.mark.parametrize("route,field,flag,_other,_value", SECRET_FIELDS, ids=["webhook", "spoolman"])
+async def test_config_get_never_returns_the_raw_secret(client: AsyncClient, route, field, flag, _other, _value):
+    await client.put(route, json={field: "s3cr3t-value"})
+
+    resp = await client.get(route)
 
     assert resp.status_code == 200
     body = resp.json()
-    assert "secret" not in body
-    assert body["has_secret"] is True
+    assert field not in body
+    assert body[flag] is True
     assert "s3cr3t-value" not in resp.text
+
+
+@pytest.mark.parametrize("route,field,flag,other,value", SECRET_FIELDS, ids=["webhook", "spoolman"])
+async def test_config_put_omitting_the_secret_leaves_it_unchanged(client: AsyncClient, route, field, flag, other, value):
+    await client.put(route, json={field: "s3cr3t-value"})
+
+    resp = await client.put(route, json={other: value})
+
+    assert resp.status_code == 200
+    assert resp.json()[flag] is True
+    assert resp.json()[other] == value
+
+
+@pytest.mark.parametrize("route,field,flag,_other,_value", SECRET_FIELDS, ids=["webhook", "spoolman"])
+async def test_config_put_empty_secret_clears_it(client: AsyncClient, route, field, flag, _other, _value):
+    await client.put(route, json={field: "s3cr3t-value"})
+
+    resp = await client.put(route, json={field: ""})
+
+    assert resp.status_code == 200
+    assert resp.json()[flag] is False
 
 
 async def test_webhook_config_put_response_also_never_returns_raw_secret(client: AsyncClient):
@@ -85,56 +115,6 @@ async def test_webhook_config_has_secret_false_when_unset(client: AsyncClient):
     resp = await client.get("/api/v1/settings/webhook")
 
     assert resp.json()["has_secret"] is False
-
-
-async def test_webhook_config_put_omitting_secret_leaves_it_unchanged(client: AsyncClient):
-    await client.put("/api/v1/settings/webhook", json={"secret": "s3cr3t-value"})
-
-    resp = await client.put("/api/v1/settings/webhook", json={"url": "https://example.com/hook"})
-
-    assert resp.status_code == 200
-    assert resp.json()["has_secret"] is True
-    assert resp.json()["url"] == "https://example.com/hook"
-
-
-async def test_webhook_config_put_empty_secret_clears_it(client: AsyncClient):
-    await client.put("/api/v1/settings/webhook", json={"secret": "s3cr3t-value"})
-
-    resp = await client.put("/api/v1/settings/webhook", json={"secret": ""})
-
-    assert resp.status_code == 200
-    assert resp.json()["has_secret"] is False
-
-
-async def test_spoolman_config_get_never_returns_raw_api_key(client: AsyncClient):
-    await client.put("/api/v1/settings/spoolman", json={"api_key": "sm-key-value"})
-
-    resp = await client.get("/api/v1/settings/spoolman")
-
-    assert resp.status_code == 200
-    body = resp.json()
-    assert "api_key" not in body
-    assert body["has_api_key"] is True
-    assert "sm-key-value" not in resp.text
-
-
-async def test_spoolman_config_put_omitting_api_key_leaves_it_unchanged(client: AsyncClient):
-    await client.put("/api/v1/settings/spoolman", json={"api_key": "sm-key-value"})
-
-    resp = await client.put("/api/v1/settings/spoolman", json={"url": "http://spoolman.test"})
-
-    assert resp.status_code == 200
-    assert resp.json()["has_api_key"] is True
-    assert resp.json()["url"] == "http://spoolman.test"
-
-
-async def test_spoolman_config_put_empty_api_key_clears_it(client: AsyncClient):
-    await client.put("/api/v1/settings/spoolman", json={"api_key": "sm-key-value"})
-
-    resp = await client.put("/api/v1/settings/spoolman", json={"api_key": ""})
-
-    assert resp.status_code == 200
-    assert resp.json()["has_api_key"] is False
 
 
 async def test_spoolman_test_falls_back_to_saved_api_key_when_omitted(client: AsyncClient, spoolman_upstream):

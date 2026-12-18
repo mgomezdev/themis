@@ -221,7 +221,7 @@ async def test_a_pre_sliced_job_cannot_be_flagged(client, library, upload_3mf, c
 
 
 async def test_generate_can_flag_every_job_and_gives_the_pack_a_real_hash(client, tmp_path, session_factory):
-    from tests.api.test_projects_api import _make_3mf_bytes, _setup_project_with_stl
+    from tests.project_files import _make_3mf_bytes, _setup_project_with_stl
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
     lib = tmp_path / "library"
     packed = _make_3mf_bytes(plate_count=2)
@@ -461,7 +461,7 @@ async def test_a_cached_version_is_accepted_for_a_model_target_whose_mapping_nam
 
 
 async def _generate(client, tmp_path, project_id, body):
-    from tests.api.test_projects_api import _make_3mf_bytes
+    from tests.project_files import _make_3mf_bytes
     lib = tmp_path / "library"
     with (
         patch("app.config.get_library_dir", return_value=lib),
@@ -476,7 +476,7 @@ async def _generate(client, tmp_path, project_id, body):
 
 async def test_regenerating_an_identical_project_reuses_its_pack(client, tmp_path, session_factory, caplog):
     import logging
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     caplog.set_level(logging.INFO, logger="app.services.slice_cache")
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
 
@@ -500,7 +500,7 @@ def _cache_line(caplog, event) -> str:
 
 
 async def test_regenerating_without_the_cache_always_repacks(client, tmp_path, session_factory):
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
 
     first, _ = await _generate(client, tmp_path, project_id, {"allow_cached": False})
@@ -514,7 +514,7 @@ async def test_regenerating_without_the_cache_always_repacks(client, tmp_path, s
 
 async def test_changing_a_quantity_makes_a_new_pack(client, tmp_path, session_factory):
     from app.models import ProjectItem
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
     first, _ = await _generate(client, tmp_path, project_id, {})
     async with session_factory() as s:
@@ -530,7 +530,7 @@ async def test_changing_a_quantity_makes_a_new_pack(client, tmp_path, session_fa
 
 async def test_the_legacy_cleanup_never_deletes_a_reusable_pack(client, tmp_path, session_factory):
     from app.models import Project
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
     first, _ = await _generate(client, tmp_path, project_id, {})
     pack_id = first["files"][0]["id"]
@@ -550,7 +550,7 @@ async def test_the_legacy_cleanup_never_deletes_a_reusable_pack(client, tmp_path
 
 async def test_the_legacy_cleanup_removes_an_unneeded_old_result_pack_through_the_store(client, tmp_path, session_factory):
     from app.models import Project
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, stl_id = await _setup_project_with_stl(client, tmp_path)
     first, _ = await _generate(client, tmp_path, project_id, {})
     pack_id = first["files"][0]["id"]
@@ -615,7 +615,7 @@ async def test_the_version_count_ignores_versions_whose_file_is_missing(client, 
 
 
 async def test_rewriting_an_stl_without_a_rescan_makes_a_new_pack(client, tmp_path, session_factory):
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, stl_id = await _setup_project_with_stl(client, tmp_path)
     first, _ = await _generate(client, tmp_path, project_id, {})
     stl = await _stl_path(session_factory, tmp_path, stl_id)
@@ -633,7 +633,7 @@ async def _stl_path(session_factory, tmp_path, stl_id):
 
 
 async def test_a_pack_edited_on_disk_is_not_reused(client, tmp_path, session_factory):
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
     first, _ = await _generate(client, tmp_path, project_id, {})
     pack = await _stl_path(session_factory, tmp_path, first["files"][0]["id"])
@@ -648,7 +648,7 @@ async def test_a_pack_edited_on_disk_is_not_reused(client, tmp_path, session_fac
 
 
 async def test_a_smaller_bed_makes_a_new_pack(client, tmp_path, session_factory, create_printer):
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     project_id, _ = await _setup_project_with_stl(client, tmp_path)
     small = await create_printer(name="mini", bed_x_mm=180, bed_y_mm=180)
     await _generate(client, tmp_path, project_id, {})

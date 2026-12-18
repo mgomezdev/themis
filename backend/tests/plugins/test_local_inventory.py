@@ -138,7 +138,7 @@ async def test_non_numeric_refs_are_unknown_not_errors_from_the_database(local):
 # ---- the plugin's own route --------------------------------------------------------------------------------------------
 
 async def test_the_weight_log_route_lists_newest_first_filters_by_spool_and_needs_the_inventory_scope(client, session_factory, local):
-    from tests.api.test_inventory_api import _client_with
+    from tests.api_clients import _client_with
     m = await local.create_material(MaterialDraft(name="PLA"))
     a = await local.create_spool(SpoolDraft(material_ref=m.ref, initial_g=500.0))
     b = await local.create_spool(SpoolDraft(material_ref=m.ref, initial_g=300.0))

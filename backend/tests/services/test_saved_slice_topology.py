@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from app.api.routes.jobs import PrinterConfigInput, _check_version_printers
 from app.models import Job, JobPrinterConfig, Printer, SlicedVersion
 from tests.services.test_slice_reuse import _add_version
-from tests.services.test_slice_save import env, _engine, _seed  # noqa: F401 -- shared isolated library fixture
+from tests.slice_save_env import env, _engine, _seed  # noqa: F401 -- shared isolated library fixture
 from tests.waiting import settle_background_tasks, wait_until
 
 

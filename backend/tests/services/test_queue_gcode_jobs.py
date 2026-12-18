@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.models import GcodeFile, Job, JobPrinterConfig, Printer, UploadedFile
 from app.services.queue_engine import QueueEngine
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import settle_background_tasks, wait_until
 
 GCODE = b"; filament used [g] = 3.5\n; estimated printing time (normal mode) = 10m 5s\nG28\n"

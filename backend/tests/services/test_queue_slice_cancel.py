@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.models import GcodeFile, Job, JobPrinterConfig, Printer
 from app.services.queue_engine import QueueEngine
 from app.services.slicer_service import SliceCancelled, SlicerService
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager, _seed_job
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager, _seed_job
 
 
 async def _engine_with_a_blocking_slice(db, tmp_path):

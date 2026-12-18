@@ -8,6 +8,7 @@ scope *snapshots*). `FIXTURE_FACTS` states what was seeded so tests assert again
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 from sqlalchemy import text
@@ -117,9 +118,44 @@ async def _build(path: Path) -> None:
 
 async def build_v032_fixture_db(path: Path) -> Path:
     """Create the fixture at `path` (must not exist) and return it. Use `tmp_path / "v032.db"`."""
+    return await v032_db_at(path, max_version=32)
+
+
+async def migrate_to(conn, max_version: int | None = None) -> None:
+    """Apply every registered migration up to `max_version` (all of them when None) that `conn` has not applied yet: what
+    `run_migrations` does, stopped at a version so a migration can be tested in the schema it first ran against."""
+    await conn.execute(text(_CREATE_TABLE))
+    applied = {r[0] for r in (await conn.execute(text("SELECT version FROM schema_migrations"))).fetchall()}
+    for m in _MIGRATIONS:
+        if (max_version is None or m.version <= max_version) and m.version not in applied:
+            await m.up(conn)
+            await conn.execute(text("INSERT INTO schema_migrations (version, name) VALUES (:v, :n)"), {"v": m.version, "n": m.name})
+
+
+# Built databases, per schema version, in a per-process scratch dir: the fixture is deterministic and migrations are
+# pure functions of it, so each version is built once and every caller gets its own copy of the file.
+_BUILT: dict[int | None, Path] = {}
+
+
+async def v032_db_at(path: Path, max_version: int | None = None) -> Path:
+    """The v032 fixture migrated up to `max_version` (every migration when None), copied to `path` (must not exist)."""
     path = Path(path)
     assert not path.exists(), f"{path} already exists"
-    await _build(path)
+    if max_version not in _BUILT:
+        import tempfile
+        built = Path(tempfile.mkdtemp(prefix="themis-v032-")) / f"v{max_version or 'head'}.db"
+        if max_version == 32:
+            await _build(built)
+        else:
+            shutil.copyfile(await v032_db_at(built.with_suffix(".base"), 32), built)
+            engine = create_async_engine(f"sqlite+aiosqlite:///{built}")
+            try:
+                async with engine.begin() as conn:
+                    await migrate_to(conn, max_version)
+            finally:
+                await engine.dispose()
+        _BUILT[max_version] = built
+    shutil.copyfile(_BUILT[max_version], path)
     return path
 
 

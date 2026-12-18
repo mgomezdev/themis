@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ConnectionField, DiscoveredPrinter } from '../api/printers';
 import { IP_FIELD, printerType } from '../test/printerTypes';

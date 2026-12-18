@@ -1,4 +1,5 @@
 # backend/tests/api/test_jobs_api.py
+import pytest
 from unittest.mock import patch
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import spool, use_provider
@@ -496,8 +497,9 @@ async def test_job_details_returns_live_fields(client, upload_3mf, create_printe
     assert "estimated_seconds" not in detail
 
 
-async def test_reorder_front_gives_lowest_position(client, session_factory):
-    """POST /jobs/{id}/reorder with action='front' moves job ahead of all others."""
+@pytest.mark.parametrize("action", ["front", "promote"])
+async def test_reorder_moves_the_second_job_ahead_of_the_first(client, session_factory, action):
+    """POST /jobs/{id}/reorder: 'front' moves the job ahead of all others, 'promote' one step up (with two jobs, both land first)."""
     from app.models import UploadedFile
 
     async with session_factory() as session:
@@ -517,36 +519,7 @@ async def test_reorder_front_gives_lowest_position(client, session_factory):
         j1_pos = j1.queue_position
 
     with patch("app.api.routes.jobs.queue_engine"):
-        resp = await client.post(f"/api/v1/jobs/{j2_id}/reorder", json={"action": "front"})
-    assert resp.status_code == 200
-
-    async with session_factory() as session2:
-        j2_refreshed = await session2.get(Job, j2_id)
-        assert j2_refreshed.queue_position < j1_pos
-
-
-async def test_reorder_promote_moves_ahead_of_previous(client, session_factory):
-    """POST /jobs/{id}/reorder with action='promote' moves job one step up."""
-    from app.models import UploadedFile
-
-    async with session_factory() as session:
-        f = UploadedFile(original_filename="x.3mf", stored_path="/t/x.3mf",
-                         plates=[], uploaded_at="2026-01-01T00:00:00")
-        session.add(f)
-        await session.flush()
-        j1 = Job(uploaded_file_id=f.id, plate_number=1, status="queued",
-                 queue_position=1.0, created_at="2026-01-01T00:00:00",
-                 updated_at="2026-01-01T00:00:00")
-        j2 = Job(uploaded_file_id=f.id, plate_number=1, status="queued",
-                 queue_position=2.0, created_at="2026-01-01T00:00:00",
-                 updated_at="2026-01-01T00:00:00")
-        session.add_all([j1, j2])
-        await session.commit()
-        j2_id = j2.id
-        j1_pos = j1.queue_position
-
-    with patch("app.api.routes.jobs.queue_engine"):
-        resp = await client.post(f"/api/v1/jobs/{j2_id}/reorder", json={"action": "promote"})
+        resp = await client.post(f"/api/v1/jobs/{j2_id}/reorder", json={"action": action})
     assert resp.status_code == 200
 
     async with session_factory() as session2:

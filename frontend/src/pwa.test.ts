@@ -1,3 +1,4 @@
+// @vitest-environment node
 /// <reference types="vite/client" />
 // Home-screen install (BIZ-156): index.html must point at a manifest whose icons exist and cover the sizes
 // browsers require for installability.

@@ -8,7 +8,7 @@ from tests.webhook_helpers import destination
 from app.models import InventoryPendingWrite, InventorySpoolStatus, Job, Printer, UploadedFile
 from app.plugins.capabilities.filament_inventory import InventoryProviderError, TRACKS_WEIGHT
 from app.services.inventory import deduction, outbox
-from tests.api.test_inventory_api import _client_with
+from tests.api_clients import _client_with
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import spool, use_provider
 

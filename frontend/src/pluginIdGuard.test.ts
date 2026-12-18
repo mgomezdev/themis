@@ -1,3 +1,4 @@
+// @vitest-environment node
 /// <reference types="vite/client" />
 // Architecture guard (BIZ-301), frontend half: shared UI never branches on a plugin id. A screen asks what the active provider
 // declares (`useInventory().has(...)`, `useFeature`, a plugin's `ui` / `provides`), never "is this plugin X?". Display strings

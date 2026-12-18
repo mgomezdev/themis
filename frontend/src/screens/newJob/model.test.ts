@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { platesToLocal } from './model';
 import { asFileId } from '../../api/ids';

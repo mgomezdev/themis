@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.models import AvailabilitySchedule, Job, Printer, Project
 from app.services import forecast
-from tests.services.test_queue_ordering import seed
+from tests.queue_world import seed
 
 UTC = timezone.utc
 NOW = datetime(2026, 12, 1, 7, 0, tzinfo=UTC)

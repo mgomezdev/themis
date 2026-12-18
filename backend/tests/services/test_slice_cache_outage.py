@@ -19,7 +19,7 @@ from tests.slicing_env import slicing_provider
 from tests.services.test_slice_reuse import (  # noqa: F401 — `env` is a fixture
     INPUTS, _add_version, _cache_lines, _job, _seed_allowing, env,
 )
-from tests.services.test_slice_save import MACHINE, _engine, _run_to_printing, _seed
+from tests.slice_save_env import MACHINE, _engine, _run_to_printing, _seed
 from tests.waiting import settle_background_tasks
 
 UNREACHABLE = "Laminus is unreachable — slicing paused"

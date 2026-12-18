@@ -164,7 +164,7 @@ async def _put(client, gcode, *links):
 
 async def test_a_3mf_link_names_a_plate_or_object_and_one_file_can_link_several_parts(client, lib, session_factory):
     from unittest.mock import patch
-    from tests.api.test_mixed_project_items import _two_plate_3mf
+    from tests.project_files import _two_plate_3mf
     gcode = await _upload(client, "kit.gcode", GCODE)
     kit = await _upload(client, "kit.3mf", _two_plate_3mf())
     cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
@@ -191,7 +191,7 @@ async def test_a_3mf_link_names_a_plate_or_object_and_one_file_can_link_several_
 ])
 async def test_a_3mf_link_without_a_valid_part_is_refused(client, lib, target, detail):
     from unittest.mock import patch
-    from tests.api.test_mixed_project_items import _two_plate_3mf
+    from tests.project_files import _two_plate_3mf
     gcode = await _upload(client, "kit.gcode", GCODE)
     kit = await _upload(client, "kit.3mf", _two_plate_3mf())
     with patch("app.services.providers.construction.get_project_constructor", return_value=_gear_builder()):
@@ -209,7 +209,7 @@ async def test_an_stl_cannot_name_a_part(client, lib):
 
 async def test_without_a_project_builder_an_object_link_keeps_its_id_as_the_label(client, lib):
     from unittest.mock import patch
-    from tests.api.test_mixed_project_items import _two_plate_3mf
+    from tests.project_files import _two_plate_3mf
     gcode = await _upload(client, "kit.gcode", GCODE)
     kit = await _upload(client, "kit.3mf", _two_plate_3mf())
     with patch("app.services.providers.construction.get_project_constructor", return_value=None):
@@ -219,7 +219,7 @@ async def test_without_a_project_builder_an_object_link_keeps_its_id_as_the_labe
 
 async def test_a_whole_file_3mf_link_from_before_parts_is_kept_while_sent_back(client, lib, session_factory):
     from app.models import FileLink
-    from tests.api.test_mixed_project_items import _two_plate_3mf
+    from tests.project_files import _two_plate_3mf
     gcode = await _upload(client, "kit.gcode", GCODE)
     kit = await _upload(client, "kit.3mf", _two_plate_3mf())
     cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
@@ -237,7 +237,7 @@ async def test_a_whole_file_3mf_link_from_before_parts_is_kept_while_sent_back(c
 
 async def test_suggestions_say_when_linking_needs_a_part(client, lib):
     gcode = await _upload(client, "Gear_kit.gcode", GCODE)
-    from tests.api.test_mixed_project_items import _two_plate_3mf
+    from tests.project_files import _two_plate_3mf
     gear = await _upload(client, "Gear.3mf", _two_plate_3mf())
     hull = await _upload(client, "Benchy_Hull.stl", b"solid hull\nendsolid\n")
     out = {s["file_id"]: s["needs_part"] for s in (await client.get(f"/api/v1/files/{gcode}/link-suggestions")).json()}

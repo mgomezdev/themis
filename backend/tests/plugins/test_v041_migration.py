@@ -1,23 +1,7 @@
 """v041 adds the conflict-guard columns to `inventory_pending_writes` (BIZ-198): idempotent, reversible, ORM-compatible."""
-import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v041_pending_write_conflict
-from app.migrations.runner import run_migrations
-from tests.v032_fixture import build_v032_fixture_db
-
-
-@pytest.fixture
-async def migrated(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
-    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
-    async with engine.begin() as conn:
-        await run_migrations(conn)
-    conn = await engine.connect()
-    yield conn
-    await conn.close()
-    await engine.dispose()
 
 
 async def _cols(conn) -> set[str]:

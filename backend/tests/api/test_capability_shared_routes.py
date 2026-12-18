@@ -50,7 +50,7 @@ async def test_low_stock_validates_like_the_neutral_settings(client, active):
 
 
 async def test_low_stock_needs_the_neutral_inventory_scopes(client, active, session_factory):
-    from tests.api.test_inventory_api import _client_with
+    from tests.api_clients import _client_with
     reader = await _client_with(session_factory, ["inventory:read"])
     spoolman_only = await _client_with(session_factory, ["spoolman:read", "spoolman:write"])
     async with reader, spoolman_only:

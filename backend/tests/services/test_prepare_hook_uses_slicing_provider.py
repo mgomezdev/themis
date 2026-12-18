@@ -11,7 +11,7 @@ from app.models import JobPrinterConfig
 from app.services.queue_engine import QueueEngine
 from app.services.slicer_service import SlicerService
 from tests.fake_providers import FakeSlicingProvider
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager, _seed_job
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager, _seed_job
 from sqlalchemy import select
 from app.models import Printer
 

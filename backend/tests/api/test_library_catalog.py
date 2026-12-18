@@ -66,7 +66,7 @@ async def test_catalog_sync_list_detail_and_disabled_source_keep_metadata(client
 
 
 async def test_catalog_read_and_sync_have_separate_file_scopes(client, session_factory):
-    from tests.api.test_inventory_api import _client_with
+    from tests.api_clients import _client_with
 
     reader = await _client_with(session_factory, ["files:read"])
     unrelated = await _client_with(session_factory, ["inventory:read"])

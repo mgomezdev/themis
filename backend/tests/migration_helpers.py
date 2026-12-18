@@ -1,9 +1,33 @@
-"""Rollback test fixtures to an explicit schema version, independent of newer migrations."""
-from sqlalchemy import text
+"""Migration test fixtures: rollback to an explicit schema version, and a fresh database at head built once per process."""
+import shutil
+import tempfile
+from pathlib import Path
 
-from app.migrations.runner import rollback_last
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.migrations.runner import rollback_last, run_migrations
 
 
 async def rollback_to(conn, version):
     while (await conn.execute(text("SELECT max(version) FROM schema_migrations"))).scalar() > version:
         await rollback_last(conn)
+
+
+_FRESH: Path | None = None
+
+
+async def fresh_db_at_head(path: Path) -> Path:
+    """An empty database with every migration applied, copied to `path` (built once per process: same result, no rebuild)."""
+    global _FRESH
+    if _FRESH is None:
+        built = Path(tempfile.mkdtemp(prefix="themis-fresh-")) / "head.db"
+        engine = create_async_engine(f"sqlite+aiosqlite:///{built}")
+        try:
+            async with engine.begin() as conn:
+                await run_migrations(conn)
+        finally:
+            await engine.dispose()
+        _FRESH = built
+    shutil.copyfile(_FRESH, path)
+    return Path(path)

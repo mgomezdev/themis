@@ -13,11 +13,9 @@ from sqlalchemy import select
 
 from app.models import Job, JobItemFailure, JobPrinterConfig, Printer, ProjectItem
 from app.services.queue_engine import QueueEngine
-from tests.api import test_part_waivers as waivers
-from tests.api import test_pools as pools
-from tests.api import test_print_results as results
+from tests import project_scenarios as sc
 from tests.fake_providers import FakeProjectConstructor
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager
 
 # New groups pack at generate ("fixed"); the pool plates below switch their group to "pool" explicitly.
 pytestmark = pytest.mark.usefixtures("fixed_groups")
@@ -38,16 +36,16 @@ def _builder(tmp_path, packer=None):
 async def _plate(kind, client, upload_3mf, create_printer, session_factory, tmp_path, qty=3):
     """One plate of `qty` parts claimed for printer A (B is also eligible). Fixed: a generated job; pool: a plate packed at claim."""
     if kind == "fixed":
-        pid, item, job_id, a, b = await results._setup(client, upload_3mf, create_printer, tmp_path, qty=qty)
+        pid, item, job_id, a, b = await sc._setup(client, upload_3mf, create_printer, tmp_path, qty=qty)
         return SimpleNamespace(kind=kind, pid=pid, item=item, job=job_id, a=a, b=b, gid=None, packer=None, qe=None,
                                tmp_path=tmp_path, sf=session_factory, client=client)
     a = await create_printer(name="A", bed_x_mm=350.0, bed_y_mm=350.0)         # PoolPacker fits bed_x // 100 = 3 parts
     b = await create_printer(name="B", bed_x_mm=350.0, bed_y_mm=350.0)
-    packer = pools.PoolPacker()
-    pid, gid, item = await pools._pool_project(client, upload_3mf, [a, b], tmp_path, packer, qty=qty)
-    qe = pools._engine(session_factory, [a, b])
-    await pools._claim(session_factory, qe, a, tmp_path, packer)
-    (job,) = await pools._pool_jobs(session_factory, gid)
+    packer = sc.PoolPacker()
+    pid, gid, item = await sc._pool_project(client, upload_3mf, [a, b], tmp_path, packer, qty=qty)
+    qe = sc._engine(session_factory, [a, b])
+    await sc._claim(session_factory, qe, a, tmp_path, packer)
+    (job,) = await sc._pool_jobs(session_factory, gid)
     assert json.loads(job.project_item_quantities) == {str(item): qty}
     return SimpleNamespace(kind=kind, pid=pid, item=item, job=job.id, a=a, b=b, gid=gid, packer=packer, qe=qe,
                            tmp_path=tmp_path, sf=session_factory, client=client)
@@ -82,7 +80,7 @@ async def _counts(session_factory, item):
 
 
 async def _project_jobs(session_factory, pid):
-    return await results._project_jobs(session_factory, pid)
+    return await sc._project_jobs(session_factory, pid)
 
 
 async def _pool_stats(p):
@@ -196,11 +194,11 @@ async def test_a_failed_pool_plate_cleared_without_results_puts_its_parts_back_i
     assert r.json()["assumed"] == [{"job_id": p.job, "result": "assumed_failed", "requeued_job_ids": []}]
     assert await _outcome(session_factory, p.job) == "assumed_failed"
     assert await _counts(session_factory, p.item) == (0, 3, 0)
-    assert len(await pools._pool_jobs(session_factory, p.gid)) == 1                  # no new job until a printer claims
+    assert len(await sc._pool_jobs(session_factory, p.gid)) == 1                  # no new job until a printer claims
     assert await _pool_stats(p) == {"done": 0, "printing": 0, "left": 3}
 
-    await pools._claim(session_factory, p.qe, p.b, p.tmp_path, p.packer)             # the next idle printer packs them again
-    jobs = await pools._pool_jobs(session_factory, p.gid)
+    await sc._claim(session_factory, p.qe, p.b, p.tmp_path, p.packer)             # the next idle printer packs them again
+    jobs = await sc._pool_jobs(session_factory, p.gid)
     assert len(jobs) == 2
     assert json.loads(jobs[1].project_item_quantities) == {str(p.item): 3}
     assert await _pool_stats(p) == {"done": 0, "printing": 3, "left": 0}
@@ -245,8 +243,8 @@ async def test_with_ask_a_failed_plate_cleared_without_results_keeps_its_parts_r
         assert [j.id for j in await _project_jobs(session_factory, p.pid)] == [p.job]          # nothing reprinted
     else:
         assert await _pool_stats(p) == stats_before                                  # left unchanged: the parts stay reserved
-        await pools._claim(session_factory, p.qe, p.b, p.tmp_path, p.packer)
-        assert len(await pools._pool_jobs(session_factory, p.gid)) == 1              # another printer packs nothing
+        await sc._claim(session_factory, p.qe, p.b, p.tmp_path, p.packer)
+        assert len(await sc._pool_jobs(session_factory, p.gid)) == 1              # another printer packs nothing
 
 
 @pytest.mark.parametrize("setting,status", [("plate_clear_complete", "failed"), ("plate_clear_failed", "complete")])
@@ -265,8 +263,8 @@ async def test_one_plain_clear_settles_every_stacked_plate_by_its_own_default(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     a = await create_printer(name="A")
     b = await create_printer(name="B")
-    pid1, item1, job1 = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, name="One", qty=2)
-    pid2, item2, job2 = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, name="Two", qty=2)
+    pid1, item1, job1 = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name="One", qty=2)
+    pid2, item2, job2 = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name="Two", qty=2)
     await _finish(session_factory, job1, a, "complete")
     await _finish(session_factory, job2, a, "failed")
     p = SimpleNamespace(client=client, tmp_path=tmp_path, packer=None, a=a)
@@ -288,12 +286,12 @@ async def test_a_reported_clear_also_applies_the_default_to_an_older_unreported_
         older_status, client, upload_3mf, create_printer, session_factory, tmp_path):
     a = await create_printer(name="A")
     b = await create_printer(name="B")
-    pid1, item1, older = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, name="Older", qty=2)
-    pid2, item2, latest = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, name="Latest", qty=2)
+    pid1, item1, older = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name="Older", qty=2)
+    pid2, item2, latest = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name="Latest", qty=2)
     await _finish(session_factory, older, a, older_status)
     await _finish(session_factory, latest, a, "complete")
 
-    r = await results._clear(client, tmp_path, a, latest, {})                        # the dialog, for the latest plate
+    r = await sc._clear(client, tmp_path, a, latest, {})                        # the dialog, for the latest plate
     assert r.status_code == 200, r.text
 
     assert await _outcome(session_factory, latest) == "reviewed"                     # a person's report is not overwritten
@@ -315,8 +313,8 @@ async def test_a_reported_clear_also_applies_the_default_to_an_older_unreported_
 @pytest.mark.parametrize("status", ["complete", "failed"])
 async def test_a_test_print_is_never_given_an_assumed_result_by_a_plain_clear(
         status, client, upload_3mf, create_printer, session_factory, tmp_path):
-    a, b, wid = await waivers._waive(client, upload_3mf, create_printer, session_factory, tmp_path)
-    x, y = waivers._patches(tmp_path)
+    a, b, wid = await sc._waive(client, upload_3mf, create_printer, session_factory, tmp_path)
+    x, y = sc._patches(tmp_path)
     with x, y:
         test_job = (await client.post(f"/api/v1/printers/{a}/waivers/{wid}/test-print")).json()["job_id"]
     async with session_factory() as s:
@@ -354,14 +352,14 @@ async def test_assumed_failures_never_waive_a_printer_but_the_same_reported_ones
     a = await create_printer(name="A")
     b = await create_printer(name="B")
     for name in ("P1", "P2"):
-        _, _, job = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, name=name)
+        _, _, job = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name=name)
         await _fail_assumed(client, session_factory, tmp_path, job, a)
     assert (await client.get(f"/api/v1/printers/{a}/waivers")).json() == []
 
     # control: the same two failures, reported, waive the printer
     for name in ("P3", "P4"):
-        _, item, job = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, name=name)
-        await waivers._fail_on(client, session_factory, tmp_path, job, a, item)
+        _, item, job = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name=name)
+        await sc._fail_on(client, session_factory, tmp_path, job, a, item)
     (w,) = (await client.get(f"/api/v1/printers/{a}/waivers")).json()
     assert w["failures"] == 2                                                        # only the reported ones counted
 
@@ -369,10 +367,10 @@ async def test_assumed_failures_never_waive_a_printer_but_the_same_reported_ones
 async def test_an_assumed_failure_does_not_add_to_a_reported_one(client, upload_3mf, create_printer, session_factory, tmp_path):
     await _set_queue(client, part_retry_limit=5)
     a = await create_printer(name="A")
-    _, _, job = await waivers._project_job(client, upload_3mf, [a], tmp_path, name="P1")
+    _, _, job = await sc._project_job(client, upload_3mf, [a], tmp_path, name="P1")
     await _fail_assumed(client, session_factory, tmp_path, job, a)
-    _, item, job = await waivers._project_job(client, upload_3mf, [a], tmp_path, name="P2")
-    await waivers._fail_on(client, session_factory, tmp_path, job, a, item)          # waive_after is 2: only this one counts
+    _, item, job = await sc._project_job(client, upload_3mf, [a], tmp_path, name="P2")
+    await sc._fail_on(client, session_factory, tmp_path, job, a, item)          # waive_after is 2: only this one counts
     assert (await client.get(f"/api/v1/printers/{a}/waivers")).json() == []
 
 
@@ -381,7 +379,7 @@ async def test_a_part_assumed_failed_on_two_printers_is_not_held_and_a_later_rep
     assert (await client.get(QUEUE)).json()["part_retry_limit"] == 2
     a = await create_printer(name="A")
     b = await create_printer(name="B")
-    pid, item, job1 = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, qty=1)
+    pid, item, job1 = await sc._project_job(client, upload_3mf, [a, b], tmp_path, qty=1)
     first = await _fail_assumed(client, session_factory, tmp_path, job1, a)
     job2 = first["requeued_job_ids"][0]
     second = await _fail_assumed(client, session_factory, tmp_path, job2, b)         # a second printer: still not held
@@ -406,8 +404,8 @@ async def test_an_assumed_failure_after_a_reported_one_on_another_printer_is_not
         client, upload_3mf, create_printer, session_factory, tmp_path):
     a = await create_printer(name="A")
     b = await create_printer(name="B")
-    pid, item, job1 = await waivers._project_job(client, upload_3mf, [a, b], tmp_path, qty=1)
-    reported = await waivers._fail_on(client, session_factory, tmp_path, job1, a, item)        # a person: failed on A
+    pid, item, job1 = await sc._project_job(client, upload_3mf, [a, b], tmp_path, qty=1)
+    reported = await sc._fail_on(client, session_factory, tmp_path, job1, a, item)        # a person: failed on A
     assert reported["requeued_job_ids"] and reported["held"] == []
     second = await _fail_assumed(client, session_factory, tmp_path, reported["requeued_job_ids"][0], b)   # nobody said: on B
     assert second["requeued_job_ids"]                                                          # a default never holds a part
@@ -444,7 +442,7 @@ async def test_a_plate_awaiting_results_can_be_reported_late(kind, client, uploa
         assert sorted(j.id for j in new) == sorted(r.json()["requeued_job_ids"])
     else:
         assert r.json()["requeued_job_ids"] == []
-        assert len(await pools._pool_jobs(session_factory, p.gid)) == 1
+        assert len(await sc._pool_jobs(session_factory, p.gid)) == 1
         assert await _pool_stats(p) == {"done": 2, "printing": 0, "left": 1}         # the failed part is back in the pool
 
 

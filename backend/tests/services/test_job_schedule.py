@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.services import scheduling
-from tests.services.test_queue_ordering import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
+from tests.queue_world import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
 
 
 def _iso(delta: timedelta) -> str:

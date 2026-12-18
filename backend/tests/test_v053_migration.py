@@ -7,25 +7,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v053_filament_tuple as mig
-from app.migrations.runner import _CREATE_TABLE, _MIGRATIONS
-from tests.v032_fixture import build_v032_fixture_db
-
-
-async def _migrate_to(conn, max_version: int) -> None:
-    await conn.execute(text(_CREATE_TABLE))
-    applied = {r[0] for r in (await conn.execute(text("SELECT version FROM schema_migrations"))).fetchall()}
-    for m in _MIGRATIONS:
-        if m.version <= max_version and m.version not in applied:
-            await m.up(conn)
-            await conn.execute(text("INSERT INTO schema_migrations (version, name) VALUES (:v, :n)"), {"v": m.version, "n": m.name})
+from tests.v032_fixture import v032_db_at
 
 
 @pytest.fixture
 async def db(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
+    path = await v032_db_at(tmp_path / "v032.db", 52)
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
-    async with engine.begin() as conn:
-        await _migrate_to(conn, 52)
     yield engine
     await engine.dispose()
 

@@ -107,7 +107,7 @@ async def old_route_gone(c):
 
 
 async def test_the_plugin_routes_need_the_settings_scopes(client, session_factory):
-    from tests.api.test_inventory_api import _client_with
+    from tests.api_clients import _client_with
     reader = await _client_with(session_factory, ["settings:read"])
     inventory_only = await _client_with(session_factory, ["inventory:read", "inventory:write"])
     async with reader, inventory_only:
@@ -203,7 +203,7 @@ def test_a_schema_tab_without_a_schema_provider_is_rejected_at_registration():
 
 
 async def test_a_schema_tab_needs_the_settings_read_scope(client, session_factory):
-    from tests.api.test_inventory_api import _client_with
+    from tests.api_clients import _client_with
     _schema_plugin(lambda tab: {"blocks": []})
     narrow = await _client_with(session_factory, ["inventory:read"])
     async with narrow:

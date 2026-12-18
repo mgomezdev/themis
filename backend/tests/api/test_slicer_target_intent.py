@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models import Job, JobPrinterConfig, Printer
 from app.services.queue_engine import QueueEngine, _slice_params
 from app.services.slicer_service import SlicerService
-from tests.services.test_queue_engine import _make_mock_printer_manager
+from tests.queue_helpers import _make_mock_printer_manager
 
 
 async def test_target_overrides_survive_materialization_and_win_only_for_their_target(client,upload_3mf,create_printer,session_factory):

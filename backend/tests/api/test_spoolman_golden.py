@@ -3,7 +3,6 @@
 Each test drives today's code against the mock Spoolman and pins `{status, body}` (or the outgoing payload) in
 `tests/golden/spoolman/`. Phase 1c+ replays the same calls through the plugin's alias routes and compares against
 these files. Regenerate deliberately with `UPDATE_GOLDEN=1`. Timestamps are masked; everything else is exact."""
-import copy
 from unittest.mock import patch
 
 import pytest
@@ -11,7 +10,6 @@ import pytest
 from app.models import InventoryConfig
 from app.services import webhook_service
 from app.services.inventory.sync import record_sync
-from tests import spoolman_mock
 from tests.api.test_jobs_api import _seed_spool_warning_fixture
 from tests.api.test_queue_api import _seed_queue_spool_warning_fixture
 from tests.fake_providers import FakeInventoryProvider
@@ -20,14 +18,6 @@ from tests.golden import assert_golden, mask
 from tests.waiting import wait_until
 
 _TIMESTAMPS = {"last_sync_at", "last_attempt_at", "timestamp", "event_id"}
-
-
-@pytest.fixture(autouse=True)
-def _restore_spoolman_mock():
-    saved = (copy.deepcopy(spoolman_mock._FILAMENTS), copy.deepcopy(spoolman_mock._SPOOLS))
-    yield
-    spoolman_mock._FILAMENTS[:] = saved[0]
-    spoolman_mock._SPOOLS[:] = saved[1]
 
 
 def _rec(resp) -> dict:

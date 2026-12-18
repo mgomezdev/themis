@@ -1,63 +1,18 @@
 """BIZ-365: a printer that fails the same part `waive_after` times is waived for that part in every project; waived printers
 skip jobs carrying it; per-printer flag / stop thresholds; a test print jumps the queue and its results can clear the waiver."""
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from sqlalchemy import select
 
 from app.models import Job, JobPrinterConfig, PartWaiver, Printer
 from app.services.queue_engine import QueueEngine
-from tests.fake_providers import FakeProjectConstructor
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import cancel_background_tasks
 import pytest
+from tests.project_scenarios import _fail_on, _patches, _project_job, _waive
 
 # These tests exercise packing at generate: pin new groups to "fixed" (the shipped default is "pool").
 pytestmark = pytest.mark.usefixtures("fixed_groups")
-
-
-STL = b"solid part\nendsolid\n"
-
-
-def _patches(tmp_path):
-    return (patch("app.config.get_library_dir", return_value=tmp_path / "library"),
-            patch("app.api.routes.projects.get_project_constructor", return_value=FakeProjectConstructor()))
-
-
-async def _project_job(client, upload_3mf, printers, tmp_path, name="P", qty=1):
-    pid = (await client.post("/api/v1/projects", json={"name": name})).json()["id"]
-    fid = await upload_3mf(filename="part.stl", data=STL)                # same bytes in every project: the same part
-    item = (await client.post(f"/api/v1/projects/{pid}/items", json={"file_id": fid, "quantity": qty})).json()["id"]
-    a, b = _patches(tmp_path)
-    with a, b:
-        r = await client.post(f"/api/v1/projects/{pid}/generate", json={"eligible_printer_ids": printers, "process_preset": "0.2"})
-    assert r.status_code == 200, r.text
-    return pid, item, r.json()["jobs"][0]["id"]
-
-
-async def _fail_on(client, session_factory, tmp_path, job_id, printer_id, item):
-    async with session_factory() as s:
-        job = await s.get(Job, job_id)
-        job.status, job.assigned_printer_id = "complete", printer_id
-        (await s.get(Printer, printer_id)).awaiting_plate_clear = True
-        await s.commit()
-    a, b = _patches(tmp_path)
-    with a, b:
-        r = await client.post(f"/api/v1/printers/{printer_id}/plate-cleared", json={
-            "job_id": job_id, "results": [{"project_item_id": item, "quantity_failed": 1}]})
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-async def _waive(client, upload_3mf, create_printer, session_factory, tmp_path):
-    """Printer A fails the part in two different projects → waived. Returns (a, b, waiver_id)."""
-    await client.put("/api/v1/settings/queue", json={"part_retry_limit": 5})          # keep it requeueing, never held
-    a = await create_printer(name="A")
-    b = await create_printer(name="B")
-    for n in ("P1", "P2"):
-        _, item, job = await _project_job(client, upload_3mf, [a, b], tmp_path, name=n)
-        await _fail_on(client, session_factory, tmp_path, job, a, item)
-    (w,) = (await client.get(f"/api/v1/printers/{a}/waivers")).json()
-    return a, b, w["id"]
 
 
 async def test_two_failures_of_a_part_on_one_printer_waive_it_in_every_project(

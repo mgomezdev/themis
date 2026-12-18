@@ -17,7 +17,7 @@ from app.services.providers.laminus.connection import PLUGIN_VERSION, LaminusCon
 from app.services.providers.laminus.producer import LaminusGcodeProducer
 from app.services.providers.laminus.translation import Translation, TranslationRule, parse_rules, translate
 from tests.services.test_laminus_producer import MAPPED, _sent_extra_config, primed  # noqa: F401  (fixture)
-from tests.services.test_slicing_provider_contract import URL, sidecar  # noqa: F401  (fixture)
+from tests.laminus_sidecar import URL, sidecar  # noqa: F401  (fixture)
 
 
 def R(**kw) -> TranslationRule:

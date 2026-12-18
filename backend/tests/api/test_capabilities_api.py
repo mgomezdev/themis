@@ -80,7 +80,7 @@ async def test_the_old_extension_slots_route_is_gone(client):
 
 
 async def test_capability_routes_need_the_settings_scopes(client, session_factory):
-    from tests.api.test_inventory_api import _client_with
+    from tests.api_clients import _client_with
     reader = await _client_with(session_factory, ["settings:read"])
     nothing = await _client_with(session_factory, ["inventory:read"])
     async with reader, nothing:
