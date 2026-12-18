@@ -318,16 +318,6 @@ input, textarea, select { font-family: inherit; color: inherit; }
   font-size: 12.5px;
 }
 .topbar .search input { background: none; border: none; outline: none; flex: 1; font-size: inherit; color: var(--text-1); }
-.topbar .kbd {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-3);
-  background: var(--bg-2);
-  border: 1px solid var(--border-1);
-  border-bottom-width: 2px;
-  border-radius: 0;
-  padding: 1px 5px;
-}
 
 /* ---------- buttons ---------- */
 .btn {
@@ -392,7 +382,6 @@ input, textarea, select { font-family: inherit; color: inherit; }
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
 .card.flat { background: transparent; }
-.card.raised { box-shadow: var(--shadow-1); }
 
 /* ---------- pill ---------- */
 .pill {
@@ -615,27 +604,12 @@ input, textarea, select { font-family: inherit; color: inherit; }
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }
 }
-.live-dot {
-  display: inline-block;
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--err);
-  box-shadow: 0 0 8px var(--err);
-  animation: pulse-soft 1.5s ease-in-out infinite;
-}
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
-.shimmer-bar {
-  background: linear-gradient(90deg, transparent 0%, color-mix(in oklch, var(--accent) 50%, transparent) 50%, transparent 100%);
-  background-size: 200% 100%;
-  animation: shimmer 2.4s linear infinite;
-}
 
 /* tweaks panel positioning */
-.tweaks-panel {
-  font-family: var(--font-sans);
-}
 
 /* eligibility chips */
 .elig {
@@ -834,8 +808,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
     display: flex;
   }
   .topbar .crumb,
-  .topbar .search,
-  .topbar .kbd {
+  .topbar .search {
     display: none;
   }
 }
