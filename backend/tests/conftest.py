@@ -48,11 +48,13 @@ def _bundled_registered() -> bool:
     """True when every bundled plugin's MANIFEST is already the registered one, as `session_factory`'s teardown leaves it:
     `load_bundled()` would change nothing and costs ~8 ms a test (toml parse + UI-schema inspection per plugin)."""
     import sys
+    from pathlib import Path
     from app import plugins as registry
     for dotted in registry.BUNDLED_MODULES:
         module = sys.modules.get(dotted)
         if module is None or registry._REGISTRY.get(module.MANIFEST.id) is not module.MANIFEST \
-                or module.MANIFEST.id not in registry._UI_REPORTS:
+                or module.MANIFEST.id not in registry._UI_REPORTS \
+                or registry._ROOTS.get(module.MANIFEST.id) != Path(module.__file__).parent:
             return False
     return True
 
@@ -198,11 +200,14 @@ _DRY_RUN_RESULTS: dict[str, dict] = {}
 
 
 @pytest.fixture(autouse=True)
-def _memoized_plugin_dry_run(monkeypatch):
+def _memoized_plugin_dry_run(request, monkeypatch):
     """`installer.dry_run` imports the staged package in a fresh interpreter (~0.35 s). Its result is a function of the package's
     bytes (Themis's own code is fixed for the run), and many tests install byte-identical archives: replay a successful result
     for the same bytes instead of starting another interpreter. A package seen for the first time, and every failure, runs the
-    real subprocess, so the import check's own tests are unaffected."""
+    real subprocess, and tests of the import check itself are marked `real_dry_run` and always start the interpreter (a
+    replayed result would hide an in-process import or a `sys.path` leak)."""
+    if request.node.get_closest_marker("real_dry_run") is not None:
+        return
     import hashlib
     from app.plugins import installer
     real = installer.dry_run

@@ -8,7 +8,9 @@ scope *snapshots*). `FIXTURE_FACTS` states what was seeded so tests assert again
 from __future__ import annotations
 
 import json
+import atexit
 import shutil
+import tempfile
 from pathlib import Path
 
 from sqlalchemy import text
@@ -39,6 +41,13 @@ FIXTURE_FACTS = {
                  "Read-only key": ["jobs:read"]},
 }
 
+
+
+def _scratch_dir() -> Path:
+    """A per-process temp dir for cached DBs, removed when the worker exits."""
+    d = tempfile.mkdtemp(prefix="themis-v032-")
+    atexit.register(shutil.rmtree, d, True)
+    return Path(d)
 
 async def _seed(conn) -> None:
     async def run(sql: str, **params) -> None:
@@ -142,8 +151,7 @@ async def v032_db_at(path: Path, max_version: int | None = None) -> Path:
     path = Path(path)
     assert not path.exists(), f"{path} already exists"
     if max_version not in _BUILT:
-        import tempfile
-        built = Path(tempfile.mkdtemp(prefix="themis-v032-")) / f"v{max_version or 'head'}.db"
+        built = _scratch_dir() / f"v{max_version or 'head'}.db"
         if max_version == 32:
             await _build(built)
         else:

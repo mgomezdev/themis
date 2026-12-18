@@ -206,6 +206,7 @@ async def test_a_header_that_lies_about_size_cannot_bypass_the_cap(data_dir, mon
     assert_clean(data_dir)
 
 
+@pytest.mark.real_dry_run
 async def test_dry_run_does_not_touch_this_process(data_dir, session_factory):
     import sys
     before = list(sys.path)
@@ -213,6 +214,7 @@ async def test_dry_run_does_not_touch_this_process(data_dir, session_factory):
     assert sys.path == before and "acme_inv" not in sys.modules
 
 
+@pytest.mark.real_dry_run
 async def test_a_preview_runs_none_of_the_packages_code_only_the_confirmed_commit_does(data_dir, session_factory):
     """Previews (and update checks) must not execute code the admin has not agreed to trust yet."""
     marker = data_dir / "ran.txt"
@@ -224,6 +226,7 @@ async def test_a_preview_runs_none_of_the_packages_code_only_the_confirmed_commi
     assert marker.exists()                                      # the import check at commit is the first execution
 
 
+@pytest.mark.real_dry_run
 async def test_a_package_that_fails_its_import_check_at_commit_is_dropped(data_dir, session_factory):
     staged = await stage(pb.make_zip(pb.files(code="raise RuntimeError('boom')\n")))     # statically fine, so the preview shows
     async with session_factory() as s:
@@ -232,6 +235,7 @@ async def test_a_package_that_fails_its_import_check_at_commit_is_dropped(data_d
     assert_clean(data_dir)
 
 
+@pytest.mark.real_dry_run
 async def test_vendor_dir_is_on_the_dry_run_path(data_dir, session_factory):
     code = "import vendored_lib\n" + pb.CODE.format(id="acme_inv", name="A", mversion="1.0.0", mhost=1, mprov=1, tab="default", extra="")
     row = await stage_commit(pb.make_zip({**pb.files(code=code), "vendor/vendored_lib.py": "X = 1\n"}), session_factory)

@@ -39,6 +39,7 @@ markers = [
     "shipped_defaults: keep the real plugin defaults.toml (the suite blanks the Laminus URL default so slicing is unconfigured unless a test configures it)",
     "auto_test: run the real background connection test a printer create/edit schedules (the suite records it instead)",
     "admin_session: the `client` fixture's key is a signed-in admin session (routes behind require_admin_session)",
+    "real_dry_run: always run the plugin installer's import check in a fresh interpreter (the suite replays results; see tests/conftest.py)",
     "production_password_rounds: keep the production PBKDF2 round count (the suite lowers it; see tests/conftest.py)",
     "real_protocol: manual checks against a real printer (backend/protocol_verification); never part of the normal gates",
 ]
