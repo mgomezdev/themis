@@ -56,7 +56,6 @@
   --r-1: 0px;
   --r-2: 2px;
   --r-3: 4px;
-  --shadow-1: 0 1px 0 color-mix(in oklch, var(--accent) 5%, transparent) inset, 0 1px 2px oklch(0% 0 0 / 0.6);
   --shadow-2: 0 20px 40px -20px oklch(0% 0 0 / 0.8), 0 1px 0 var(--accent-tint) inset;
 
   /* Sidebar */
