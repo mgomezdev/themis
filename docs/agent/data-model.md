@@ -530,7 +530,7 @@ Item `can_hold: bool` (v092, BIZ-413): when on, the item holds the printer's que
 ### maintenance_triggers
 `id, maintenance_item_id FK (CASCADE), trigger_type` (`"calendar"` | `"job_time"` | `"job_count"`),
 `amount: float, unit: str?` (`"hours"|"days"|"weeks"|"months"`, calendar-only — `null` otherwise).
-- One item has 0+ triggers; due-ness is `any()` across them (`maintenance_service._trigger_due`) — the
+- One item has 0+ triggers; due-ness is `any()` across them (`maintenance_service.evaluate`) — the
   item is due the moment the *first* trigger crosses its threshold, not all of them. Replaced wholesale
   (delete-all/recreate-all) via `PUT /api/v1/maintenance/items/{id}/triggers`, not diffed in place.
 

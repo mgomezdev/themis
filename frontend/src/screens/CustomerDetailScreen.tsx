@@ -120,46 +120,57 @@ function FinancialSummaryCard({ financials }: { financials: CustomerDetail['fina
   );
 }
 
-function ProjectsCard({ customerId, projects }: { customerId: CustomerId; projects: CustomerProject[] }) {
-  const navigate = useNavigate();
-  const current = projects.filter(p => p.status !== 'completed');
-  const past = projects.filter(p => p.status === 'completed');
+/** A card listing items under current / past / all tabs (opens on "current" unless only past items exist). */
+function TabbedListCard<T>({ title, noun, items, isPast, action, testId, head, row }: {
+  title: string; noun: string; items: T[]; isPast: (item: T) => boolean; action?: React.ReactNode; testId?: string;
+  head: React.ReactNode; row: (item: T) => React.ReactNode;
+}) {
+  const current = items.filter(i => !isPast(i));
+  const past = items.filter(isPast);
   const [tab, setTab] = useState<ProjectTab>(current.length > 0 || past.length === 0 ? 'current' : 'past');
-  const visible = tab === 'current' ? current : tab === 'past' ? past : projects;
-  const counts: Record<ProjectTab, number> = { current: current.length, past: past.length, all: projects.length };
-
+  const visible = tab === 'current' ? current : tab === 'past' ? past : items;
+  const counts: Record<ProjectTab, number> = { current: current.length, past: past.length, all: items.length };
   return (
-    <div className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} data-testid={testId}>
       <div className="row gap-2 wrap">
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', marginRight: 8 }}>Projects</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', marginRight: 8 }}>{title}</div>
         {(['current', 'past', 'all'] as ProjectTab[]).map(t => (
           <button key={t} className={`btn sm ${tab === t ? 'primary' : 'ghost'}`}
                   onClick={() => setTab(t)} style={{ textTransform: 'capitalize' }}>
             {t}<span style={{ marginLeft: 5, opacity: 0.7 }}>({counts[t]})</span>
           </button>
         ))}
-        <div className="grow" />
-        <button className="btn sm" onClick={() => navigate(`/projects/new?customer=${customerId}`)}>
-          {Icons.plus} New project
-        </button>
+        {action && <><div className="grow" />{action}</>}
       </div>
       {visible.length === 0 ? (
         <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-4)', fontSize: 13 }}>
-          {projects.length === 0 ? 'No projects for this customer yet.' : `No ${tab} projects.`}
+          {items.length === 0 ? `No ${noun} for this customer yet.` : `No ${tab} ${noun}.`}
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="tbl">
-            <thead>
+            <thead>{head}</thead>
+            <tbody>{visible.map(row)}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProjectsCard({ customerId, projects }: { customerId: CustomerId; projects: CustomerProject[] }) {
+  const navigate = useNavigate();
+  return (
+    <TabbedListCard title="Projects" noun="projects" items={projects} isPast={p => p.status === 'completed'}
+      action={<button className="btn sm" onClick={() => navigate(`/projects/new?customer=${customerId}`)}>{Icons.plus} New project</button>}
+      head={
               <tr>
                 <th>Project</th><th>Status</th><th>Progress</th><th>Due</th>
                 <th className="text-right">Price</th>
                 <th className="text-right">Paid</th>
                 <th className="text-right">Outstanding</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map(p => (
+              </tr>}
+      row={p => (
                 <tr key={p.id} onClick={() => navigate(`/projects/${p.id}`)}>
                   <td>
                     <Link to={`/projects/${p.id}`} onClick={e => e.stopPropagation()}
@@ -182,12 +193,7 @@ function ProjectsCard({ customerId, projects }: { customerId: CustomerId; projec
                     {p.outstanding > 0 ? fmtMoney(p.outstanding) : <span className="muted">—</span>}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+      )} />
   );
 }
 
@@ -200,32 +206,10 @@ const PAST_JOB = new Set(['complete', 'failed', 'cancelled']);
 /** The customer's jobs (BIZ-423): project jobs and standalone jobs linked to them, current first, then past. */
 function JobsCard({ jobs }: { jobs: CustomerJob[] }) {
   const navigate = useNavigate();
-  const current = jobs.filter(j => !PAST_JOB.has(j.status));
-  const past = jobs.filter(j => PAST_JOB.has(j.status));
-  const [tab, setTab] = useState<ProjectTab>(current.length > 0 || past.length === 0 ? 'current' : 'past');
-  const visible = tab === 'current' ? current : tab === 'past' ? past : jobs;
-  const counts: Record<ProjectTab, number> = { current: current.length, past: past.length, all: jobs.length };
   return (
-    <div className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="customer-jobs">
-      <div className="row gap-2 wrap">
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', marginRight: 8 }}>Jobs</div>
-        {(['current', 'past', 'all'] as ProjectTab[]).map(t => (
-          <button key={t} className={`btn sm ${tab === t ? 'primary' : 'ghost'}`}
-                  onClick={() => setTab(t)} style={{ textTransform: 'capitalize' }}>
-            {t}<span style={{ marginLeft: 5, opacity: 0.7 }}>({counts[t]})</span>
-          </button>
-        ))}
-      </div>
-      {visible.length === 0 ? (
-        <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-4)', fontSize: 13 }}>
-          {jobs.length === 0 ? 'No jobs for this customer yet.' : `No ${tab} jobs.`}
-        </div>
-      ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="tbl">
-            <thead><tr><th>Job</th><th>Status</th><th>Project</th><th>Printer</th><th>Created</th><th>Finished</th></tr></thead>
-            <tbody>
-              {visible.map(j => (
+    <TabbedListCard title="Jobs" noun="jobs" items={jobs} isPast={j => PAST_JOB.has(j.status)} testId="customer-jobs"
+      head={<tr><th>Job</th><th>Status</th><th>Project</th><th>Printer</th><th>Created</th><th>Finished</th></tr>}
+      row={j => (
                 <tr key={j.id} onClick={() => navigate(`/jobs/${j.id}`)}>
                   <td>
                     <div className="fw-500">{j.file_name ?? <span className="muted">Missing file</span>}</div>
@@ -240,12 +224,7 @@ function JobsCard({ jobs }: { jobs: CustomerJob[] }) {
                   <td className="nowrap">{fmtDate(j.created_at)}</td>
                   <td className="nowrap">{j.completed_at ? fmtDate(j.completed_at) : <span className="muted">—</span>}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+      )} />
   );
 }
 

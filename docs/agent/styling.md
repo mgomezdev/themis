@@ -26,7 +26,7 @@ Everything references tokens — never hard-code a hex/px when a token exists.
 | Type | `--font-sans` (IBM Plex Sans), `--font-mono` (IBM Plex Mono) | base body 13.5px |
 | Spacing | `--pad-1`…`--pad-6`, `--row-h`, `--card-pad`, `--gap-stack` | **density-dependent** (see below) |
 | Radii | `--r-1` (0), `--r-2` (2px), `--r-3` (4px, max) | the system is square |
-| Shadow | `--shadow-1` (subtle), `--shadow-2` (elevated/modal) | |
+| Shadow | `--shadow-2` (elevated/modal) | |
 | Sidebar | `--sb-collapsed` (64px), `--sb-expanded` (232px), runtime `--sb-w` | |
 
 ### Runtime theming (data-attributes on ancestors, no JS recompute)
@@ -48,11 +48,11 @@ Reach for these before inventing classes. Composable via space-separated `classN
 | `.progress` (+`.warn`/`.err`/`.lg`, inner `.bar`) | progress bar — **use `<Progress>`** |
 | `.btn` (+`.primary`/`.ghost`/`.sm`/`.icon`, inner `.ico`) | buttons; `:disabled` dims it, so new code needs no inline `opacity` (a few older call sites still set one, which wins) |
 | `.notice` + tone `.ok/.warn/.err/.info` | inline message box (failed save, warning above a form) |
-| `.card` (+`.flat`/`.raised`) | panel surface — **use `<Card>`** |
+| `.card` (+`.flat`) | panel surface — **use `<Card>`** |
 | `.input`, `.textarea`, `.select`, `.label` | form controls |
 | `.tbl` (`th`/`td`, `tr.selected`, hover) | data tables |
 | `.video` (+`.live`), `.feed-scene`, `.swatch`(+`.lg`) | camera tile, color swatch |
-| `.elig`(+`.on`/`.off`), `.tweaks-panel`, `.tag-key`, `.live-dot`, `.shimmer-bar` | domain bits |
+| `.elig`(+`.on`/`.off`), `.tag-key` | domain bits |
 | **Layout/util**: `.app`, `.main`, `.sidebar`, `.topbar`, `.content`, `.screen-grid`, `.layout-main-sidebar` | shells |
 | `.row`(+`.between`), `.col`, `.divider` | flex helpers |
 | `.muted`, `.tiny`, `.small`, `.mono`, `.num` | text helpers (`.num` = tabular mono figures) |

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { SectionHeader } from '../components/ui';
 import type { ApiPrinter } from '../api/printers';
-import { getJobDetails, updateJobConfigs, getModelFilaments, getEmbeddedSettings, verifySlice, type ApiJobDetails, type ModelFilament, type EmbeddedSetting } from '../api/queue';
+import { getJobDetails, updateJobConfigs, getModelFilaments, getEmbeddedSettings, type ApiJobDetails, type ModelFilament, type EmbeddedSetting } from '../api/queue';
 import { PerPrinterConfig, defaultPerPrinterCfg, type PerPrinterCfg } from '../components/PerPrinterConfig';
 import { OverridePanel } from '../components/OverridePanel';
 import { SliceOverridesEditor } from '../components/SliceOverridesEditor';
@@ -12,8 +12,9 @@ import { isPresliced } from '../lib/fileKind';
 import { buildEligibility, isModelKey, modelConfigSource, modelKey, modelLabelOf } from '../components/ModelTargets';
 import { PrinterTargetPicker } from '../components/PrinterTargetPicker';
 import { apiFetch } from '../api/client';
+import { VerifySliceResult } from '../components/VerifySlice';
+import { useVerifySlice } from '../lib/verifySlice';
 import { asJobId, asPrinterId } from '../api/ids';
-import type { PrinterId } from '../api/ids';
 
 // ---- hooks ----
 
@@ -45,9 +46,8 @@ export function EditJobScreen() {
   const [modelFilaments, setModelFilaments] = useState<ModelFilament[]>([]);
   const [embeddedSettings, setEmbeddedSettings] = useState<EmbeddedSetting[]>([]);
   const [confirmedOverrides, setConfirmedOverrides] = useState<Record<string, string>>({});
-  const [verifyPrinterId, setVerifyPrinterId] = useState<PrinterId | null>(null);
-  const [verifyRunning, setVerifyRunning] = useState(false);
-  const [verifyResult, setVerifyResult] = useState<{ ok: boolean; error: string | null } | null>(null);
+  const verify = useVerifySlice(jobId);
+  const setVerifyPrinterId = verify.setPrinterId;
 
   useEffect(() => {
     if (jobId == null) return;
@@ -101,7 +101,7 @@ export function EditJobScreen() {
       }
     }).catch(e => { if (alive) setLoadError(String(e)); });
     return () => { alive = false; };
-  }, [jobId]);
+  }, [jobId, setVerifyPrinterId]);
 
   function togglePrinter(sid: string) {
     setSelectedPrinters(prev => {
@@ -145,20 +145,6 @@ export function EditJobScreen() {
       setSaveError(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function runVerify() {
-    if (!jobId || verifyPrinterId === null) return;
-    setVerifyRunning(true);
-    setVerifyResult(null);
-    try {
-      const result = await verifySlice(jobId, verifyPrinterId);
-      setVerifyResult(result);
-    } catch (e) {
-      setVerifyResult({ ok: false, error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setVerifyRunning(false);
     }
   }
 
@@ -320,9 +306,9 @@ export function EditJobScreen() {
                 {job.printer_configs.length > 1 && (
                   <select
                     className="select"
-                    value={verifyPrinterId ?? ''}
-                    onChange={e => { setVerifyPrinterId(asPrinterId(Number(e.target.value))); setVerifyResult(null); }}
-                    disabled={verifyRunning}
+                    value={verify.printerId ?? ''}
+                    onChange={e => { verify.setPrinterId(asPrinterId(Number(e.target.value))); verify.setResult(null); }}
+                    disabled={verify.running}
                   >
                     <option value="" disabled>Pick a printer…</option>
                     {job.printer_configs.map(c => (
@@ -333,26 +319,12 @@ export function EditJobScreen() {
                 <button
                   className="btn ghost sm"
                   style={{ width: '100%' }}
-                  disabled={verifyRunning || verifyPrinterId === null}
-                  onClick={() => void runVerify()}
+                  disabled={verify.running || verify.printerId === null}
+                  onClick={() => void verify.run()}
                 >
-                  {verifyRunning ? 'Slicing…' : <>{Icons.refresh} Run test slice</>}
+                  {verify.running ? 'Slicing…' : <>{Icons.refresh} Run test slice</>}
                 </button>
-                {verifyResult && (
-                  <div className={`tint tone-${verifyResult.ok ? 'ok' : 'err'}`} style={{ padding: '10px 12px', borderRadius: 8 }}>
-                    <div className="tiny tone-text" style={{ fontWeight: 600, marginBottom: verifyResult.error ? 4 : 0 }}>
-                      {verifyResult.ok ? '✓ Sliced OK' : '✗ Slice failed'}
-                    </div>
-                    {verifyResult.error && (
-                      <div className="mono tiny" style={{
-                        color: 'var(--text-1)', whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-all', maxHeight: 160, overflowY: 'auto',
-                      }}>
-                        {verifyResult.error}
-                      </div>
-                    )}
-                  </div>
-                )}
+                {verify.result && <VerifySliceResult result={verify.result} radius={8} />}
                 <div className="tiny muted" style={{ lineHeight: 1.5 }}>
                   Runs a real slice against the saved settings. Save first to test your latest changes.
                 </div>

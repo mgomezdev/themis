@@ -337,9 +337,6 @@ class PluginHost:
         d = capability_catalog().get(cap)
         return d.mode if d else None
 
-    def _is_routed(self, cap: str) -> bool:
-        return self._mode(cap) == "routed"
-
     def _builds_all(self, cap: str) -> bool:
         return self._mode(cap) in BUILDS_ALL
 

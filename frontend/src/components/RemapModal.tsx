@@ -154,26 +154,10 @@ export function RemapModal({ payload, onDone, onCancel }: Props) {
                 const printerQuery = printerSelections[key] ?? '';
                 const isValid = optList.includes(printerQuery);
                 return (
-                  <div key={key} style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 13, color: 'var(--text-3)' }}>
-                      <s>{entry.stale_value}</s>{' → '}
-                      <span style={{ fontSize: 12 }}>{countBadge(entry.affected_printer_names, 'printers')}</span>
-                    </div>
-                    <input
-                      type="text"
-                      list={listId}
-                      value={printerQuery}
-                      onChange={e => setPrinterSelections(s => ({ ...s, [key]: e.target.value }))}
-                      placeholder="Search or select a replacement…"
-                      style={{ width: '100%', marginTop: 4, padding: '4px 8px', boxSizing: 'border-box' }}
-                    />
-                    <datalist id={listId}>
-                      {filterOpts(optList, printerQuery).map(o => <option key={o} value={o} />)}
-                    </datalist>
-                    {entry.required && !isValid && (
-                      <div style={{ color: 'var(--err)', fontSize: 12, marginTop: 2 }}>Required — choose from the list</div>
-                    )}
-                  </div>
+                  <RemapRow key={key} stale={entry.stale_value} badge={countBadge(entry.affected_printer_names, 'printers')}
+                    listId={listId} value={printerQuery} options={filterOpts(optList, printerQuery)}
+                    onChange={v => setPrinterSelections(s => ({ ...s, [key]: v }))} placeholder="Search or select a replacement…"
+                    error={entry.required && !isValid ? 'Required — choose from the list' : null} />
                 );
               })}
             </section>
@@ -188,23 +172,9 @@ export function RemapModal({ payload, onDone, onCancel }: Props) {
                 const optList = entry.options_kind === 'process' ? options.process : options.filament;
                 const jobQuery = jobSelections[key] ?? '';
                 return (
-                  <div key={key} style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 13, color: 'var(--text-3)' }}>
-                      <s>{entry.stale_value}</s>{' → '}
-                      <span style={{ fontSize: 12 }}>{countBadge(entry.affected_file_names, 'jobs')}</span>
-                    </div>
-                    <input
-                      type="text"
-                      list={listId}
-                      value={jobQuery}
-                      onChange={e => setJobSelections(s => ({ ...s, [key]: e.target.value }))}
-                      placeholder="Search or leave blank to clear…"
-                      style={{ width: '100%', marginTop: 4, padding: '4px 8px', boxSizing: 'border-box' }}
-                    />
-                    <datalist id={listId}>
-                      {filterOpts(optList, jobQuery).map(o => <option key={o} value={o} />)}
-                    </datalist>
-                  </div>
+                  <RemapRow key={key} stale={entry.stale_value} badge={countBadge(entry.affected_file_names, 'jobs')}
+                    listId={listId} value={jobQuery} options={filterOpts(optList, jobQuery)}
+                    onChange={v => setJobSelections(s => ({ ...s, [key]: v }))} placeholder="Search or leave blank to clear…" error={null} />
                 );
               })}
             </section>
@@ -307,6 +277,24 @@ export function RemapModal({ payload, onDone, onCancel }: Props) {
         </div>
 
       </div>
+    </div>
+  );
+}
+
+/** One stale value with a searchable replacement input (and its required-field error, if any). */
+function RemapRow({ stale, badge, listId, value, options, onChange, placeholder, error }: {
+  stale: string; badge: React.ReactNode; listId: string; value: string; options: string[];
+  onChange: (value: string) => void; placeholder: string; error: string | null;
+}) {
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ fontSize: 13, color: 'var(--text-3)' }}>
+        <s>{stale}</s>{' → '}<span style={{ fontSize: 12 }}>{badge}</span>
+      </div>
+      <input type="text" list={listId} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+        style={{ width: '100%', marginTop: 4, padding: '4px 8px', boxSizing: 'border-box' }} />
+      <datalist id={listId}>{options.map(o => <option key={o} value={o} />)}</datalist>
+      {error && <div style={{ color: 'var(--err)', fontSize: 12, marginTop: 2 }}>{error}</div>}
     </div>
   );
 }
