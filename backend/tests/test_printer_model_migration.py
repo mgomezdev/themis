@@ -7,8 +7,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.migrations.runner import _CREATE_TABLE, _MIGRATIONS
-from tests.v032_fixture import build_v032_fixture_db
+from app.migrations.runner import _MIGRATIONS
+from tests.v032_fixture import v032_db_at
 
 LEGACY = {
     101: ("bambu", ("bambu", "bambu", "p1s")),
@@ -17,17 +17,6 @@ LEGACY = {
     104: ("mock", ("mock", "mock", "mock")),
 }
 IDENTITY_COLS = {"plugin_id", "manufacturer_id", "model_id"}
-
-
-async def _migrate_to(conn, max_version: int) -> None:
-    """Apply registered migrations up to and including `max_version` (the runner always runs to the end)."""
-    await conn.execute(text(_CREATE_TABLE))
-    applied = {r[0] for r in (await conn.execute(text("SELECT version FROM schema_migrations"))).fetchall()}
-    for m in _MIGRATIONS:
-        if m.version <= max_version and m.version not in applied:
-            await m.up(conn)
-            await conn.execute(text("INSERT INTO schema_migrations (version, name) VALUES (:v, :n)"),
-                               {"v": m.version, "n": m.name})
 
 
 def _v042():
@@ -43,10 +32,9 @@ async def _printers(conn) -> list[dict]:
 
 @pytest.fixture
 async def v041_db(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
+    path = await v032_db_at(tmp_path / "v032.db", 41)
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     async with engine.begin() as conn:
-        await _migrate_to(conn, 41)
         for pid, (ptype, _) in LEGACY.items():
             await conn.execute(text(
                 "INSERT INTO printers (id, name, printer_type, connection_config, loaded_filaments, orca_printer_profiles,"

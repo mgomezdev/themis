@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.api.routes.projects import _construct_in_thread, _construct_stored_models, _stored_plate_nums
 from app.services.providers import contract as c
 from app.models import UploadedFile
-from tests.api.test_projects_api import _make_3mf_bytes, _make_stl_bytes, _setup_project_with_stl
+from tests.project_files import _make_3mf_bytes, _make_stl_bytes, _setup_project_with_stl
 from tests.fake_artifact_store import InMemoryArtifactStore
 from tests.fake_providers import FakeProjectConstructor, fake_packer
 import pytest
@@ -159,7 +159,7 @@ async def test_a_stl_missing_from_the_store_is_a_422_naming_the_file(client, tmp
 
 
 async def test_packing_with_an_unreadable_stl_key_is_a_422_not_a_500(client, tmp_path, session_factory):
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     from tests.fake_providers import fake_packer
     project_id, file_id = await _setup_project_with_stl(client, tmp_path)
     store = InMemoryArtifactStore()
@@ -181,7 +181,7 @@ async def test_packing_with_an_unreadable_stl_key_is_a_422_not_a_500(client, tmp
 
 
 async def test_a_stl_row_with_an_empty_key_is_reported_missing_not_a_500(client, tmp_path, session_factory):
-    from tests.api.test_projects_api import _setup_project_with_stl
+    from tests.project_files import _setup_project_with_stl
     from tests.fake_providers import fake_packer
     project_id, file_id = await _setup_project_with_stl(client, tmp_path)
     async with session_factory() as s:

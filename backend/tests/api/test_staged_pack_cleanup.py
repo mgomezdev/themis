@@ -120,7 +120,7 @@ async def test_a_requeue_that_lost_its_claim_discards_its_staged_pack(client, up
     """The lost-claim path catches the exception and keeps using its session after the guard's rollback."""
     from app.models import JobItemFailure, ProjectItem
     from app.services import print_results
-    from tests.api.test_print_results import _interrupted_clear, _project_jobs
+    from tests.project_scenarios import _interrupted_clear, _project_jobs
     pid, item, job_id, _, real = await _interrupted_clear(client, upload_3mf, create_printer, session_factory, tmp_path)
 
     async def other_repack_won(session, source, parts, **kwargs):

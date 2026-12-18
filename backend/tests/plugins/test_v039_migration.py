@@ -2,23 +2,8 @@
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v039_plugin_install
-from app.migrations.runner import run_migrations
-from tests.v032_fixture import build_v032_fixture_db
-
-
-@pytest.fixture
-async def migrated(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
-    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
-    async with engine.begin() as conn:
-        await run_migrations(conn)
-    conn = await engine.connect()
-    yield conn
-    await conn.close()
-    await engine.dispose()
 
 
 async def _tables(conn) -> set[str]:

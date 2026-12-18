@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The brands are type-level only, so the guard is `tsc -b` (npm run build): each `@ts-expect-error` below fails the build if the
 // brand stops distinguishing the ID kinds (e.g. the generator stops emitting them, or a field falls back to `number`).
 import { describe, expect, it } from 'vitest';

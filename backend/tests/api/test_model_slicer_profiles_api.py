@@ -15,7 +15,7 @@ from app.api.routes import printer_model_slicer_profiles as mapping_routes
 from app.plugins import get_plugin, register_plugin
 from app.services import slice_resolution, slicer_profiles
 from tests.fake_providers import FakeGcodeProducer, FakeSlicingProvider, make_catalog
-from tests.services.test_slicing_provider_contract import sidecar  # noqa: F401  (fixture)
+from tests.laminus_sidecar import sidecar  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.asyncio
 

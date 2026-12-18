@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The plate map is a neutral component: it knows a bed, labelled footprints and caller-supplied states, nothing about
 // what the objects are. BIZ-404 (closeout) and BIZ-396 (skip objects) convert their own data into a Plate.
 import { describe, expect, it } from 'vitest';

@@ -11,7 +11,7 @@ from app.eventing import EventEnvelope
 from app.eventing.hub import hub
 from app.models import EventDelivery, EventOutbox, Job, Printer
 from app.services import completion_events
-from tests.services.test_queue_engine import _make_mock_printer_manager, _outbox_rows, _seed_completing_job, _seed_job, _snapshot
+from tests.queue_helpers import _make_mock_printer_manager, _outbox_rows, _seed_completing_job, _seed_job, _snapshot
 from tests.waiting import settle_events
 
 SUBSCRIBERS = {"core:job_complete.maintenance", "core:job_complete.inventory", "core:job_complete.notices"}
@@ -29,7 +29,8 @@ async def db(session_factory):
 
 async def _engine(db, grams=None):
     from app.services.queue_engine import QueueEngine
-    from tests.services.test_queue_engine import MagicMock, SlicerService
+    from unittest.mock import MagicMock
+    from app.services.slicer_service import SlicerService
     printer_id = 1
     job_id = await _seed_job(db, printer_id, status="printing")
     async with db() as s:

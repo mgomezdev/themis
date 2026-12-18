@@ -9,7 +9,7 @@ from app.services.providers import contract as c
 from app.services.providers.laminus.adapter import LaminusSlicingProvider, catalog_from_legacy
 from app.services.providers.laminus.connection import PLUGIN_VERSION, LaminusConnection, LaminusSettings
 from app.services.providers.laminus.producer import ENGINE_ID, PROVIDER_ID, LaminusGcodeProducer
-from tests.services.test_slicing_provider_contract import _RAW_CATALOG, URL, _orca_catalog, sidecar  # noqa: F401  (fixture)
+from tests.laminus_sidecar import _RAW_CATALOG, URL, _orca_catalog, sidecar  # noqa: F401  (fixture)
 
 BED = (256.0, 256.0, 256.0)
 TARGET = c.TargetPrinter(BED, "uuid-x1c")

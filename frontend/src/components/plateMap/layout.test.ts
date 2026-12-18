@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { PATTERNS, clientToView, computePlateLayout, formatNum, hitTest, pickLabel, truncateLabel, validatePlate } from './layout';
 import type { Point } from './layout';

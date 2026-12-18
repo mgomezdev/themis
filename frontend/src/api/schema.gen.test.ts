@@ -1,3 +1,4 @@
+// @vitest-environment node
 /// <reference types="vite/client" />
 // `schema.gen.ts` and `schema.request.gen.ts` are generated from the repo-root openapi.json (`npm run gen:api`); a route or model
 // change that updates openapi.json without regenerating them would leave the frontend typed against a stale API. Regenerate in

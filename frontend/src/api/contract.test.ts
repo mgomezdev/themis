@@ -1,3 +1,4 @@
+// @vitest-environment node
 /// <reference types="vite/client" />
 // Contract check for the calls that are NOT made through the typed client. `api.GET('/api/v1/...')` (client.ts) is checked by `tsc`
 // against schema.request.gen.ts: path, method, params and body. What is left are the routes that stay on `apiFetch` (multipart

@@ -7,7 +7,7 @@ import pytest
 from app.services.providers.laminus.adapter import LaminusSlicingProvider
 from app.services.providers.slicing import SlicingProviderError
 from tests.fake_providers import FakeSlicingProvider
-from tests.services.test_slicing_provider_contract import sidecar  # noqa: F401  (fixture)
+from tests.laminus_sidecar import sidecar  # noqa: F401  (fixture)
 
 CANDIDATES = {"catalog_version": "0123456789abcdef", "candidates": [
     {"ref": "machine:bambu-lab-p1s-0.4-nozzle", "uuid": "u1", "name": "Bambu Lab P1S 0.4 nozzle", "nozzle_diameter_mm": 0.4,

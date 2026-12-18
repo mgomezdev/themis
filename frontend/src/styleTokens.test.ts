@@ -1,3 +1,4 @@
+// @vitest-environment node
 /// <reference types="vite/client" />
 // Style guard: colours live in one place. `styles/app.css` `:root` defines the design tokens (docs/agent/styling.md);
 // components reference them as `var(--token)`. CSS is not type-checked, so three mistakes are otherwise silent:

@@ -11,7 +11,7 @@ from app.models import Job, Printer
 from app.services import slice_cache, slice_overrides
 from app.services.providers.laminus.overrides import embedded_process_overrides
 from app.services.slicer_service import SliceRequest, _settings_of
-from tests.services.test_slice_save import _engine, _run_to_printing, _seed, env  # noqa: F401  (env is a fixture)
+from tests.slice_save_env import _engine, _run_to_printing, _seed, env  # noqa: F401  (env is a fixture)
 
 
 def _orca_3mf(settings: dict, process_diff: list[str], filament_diff: list[str] = (), printer_diff: list[str] = ()) -> bytes:

@@ -10,15 +10,14 @@ from app.database import Base
 from app.migrations import v035_inventory_core
 from app.migrations.runner import run_migrations
 from tests.plugins.legacy_shape import restore_pre_040_shape
-from tests.v032_fixture import FIXTURE_FACTS, build_v032_fixture_db
+from tests.v032_fixture import FIXTURE_FACTS, v032_db_at
 
 
 @pytest.fixture
 async def migrated(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
+    path = await v032_db_at(tmp_path / "v032.db")      # v033 .. latest on top of the v032 database
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     async with engine.begin() as conn:
-        await run_migrations(conn)                       # v033 .. latest on top of the v032 database
         await restore_pre_040_shape(conn)       # v035 is tested in the shape it ran in (before slots became selections)
     conn = await engine.connect()
     yield conn

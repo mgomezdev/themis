@@ -44,6 +44,21 @@ def _schema_template(tmp_path_factory):
     return path
 
 
+def _bundled_registered() -> bool:
+    """True when every bundled plugin's MANIFEST is already the registered one, as `session_factory`'s teardown leaves it:
+    `load_bundled()` would change nothing and costs ~8 ms a test (toml parse + UI-schema inspection per plugin)."""
+    import sys
+    from pathlib import Path
+    from app import plugins as registry
+    for dotted in registry.BUNDLED_MODULES:
+        module = sys.modules.get(dotted)
+        if module is None or registry._REGISTRY.get(module.MANIFEST.id) is not module.MANIFEST \
+                or module.MANIFEST.id not in registry._UI_REPORTS \
+                or registry._ROOTS.get(module.MANIFEST.id) != Path(module.__file__).parent:
+            return False
+    return True
+
+
 @pytest_asyncio.fixture
 async def session_factory(tmp_path, _schema_template) -> AsyncGenerator[async_sessionmaker[AsyncSession], None]:
     """Session factory bound to a per-test SQLite FILE (the same DB the `client` fixture serves), set up the
@@ -61,7 +76,8 @@ async def session_factory(tmp_path, _schema_template) -> AsyncGenerator[async_se
     from app import plugins as plugins_registry
     from app.plugins import load_bundled
     from app.plugins.host import plugin_host
-    load_bundled()
+    if not _bundled_registered():
+        load_bundled()
     registry_before = dict(plugins_registry._REGISTRY)         # tests may register fake providers; undo that afterwards
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     plugin_host._reset()
@@ -178,6 +194,47 @@ def _job_history_per_test(tmp_path, monkeypatch):
         root.mkdir(parents=True, exist_ok=True)
         return root
     monkeypatch.setattr("app.config.get_job_history_dir", per_test)
+
+
+_DRY_RUN_RESULTS: dict[str, dict] = {}
+
+
+@pytest.fixture(autouse=True)
+def _memoized_plugin_dry_run(request, monkeypatch):
+    """`installer.dry_run` imports the staged package in a fresh interpreter (~0.35 s). Its result is a function of the package's
+    bytes (Themis's own code is fixed for the run), and many tests install byte-identical archives: replay a successful result
+    for the same bytes instead of starting another interpreter. A package seen for the first time, and every failure, runs the
+    real subprocess, and tests of the import check itself are marked `real_dry_run` and always start the interpreter (a
+    replayed result would hide an in-process import or a `sys.path` leak)."""
+    if request.node.get_closest_marker("real_dry_run") is not None:
+        return
+    import hashlib
+    from app.plugins import installer
+    real = installer.dry_run
+
+    def memoized(root, t):
+        digest = hashlib.sha256(f"{t.module}:{t.attr}".encode())
+        for f in sorted(p for p in root.rglob("*") if p.is_file()):
+            digest.update(str(f.relative_to(root)).encode() + b"\0" + f.read_bytes() + b"\0")
+        key = digest.hexdigest()
+        if key in _DRY_RUN_RESULTS:
+            (root.parent / "scratch").mkdir(exist_ok=True)                 # what the real one leaves for cleanup to remove
+            return dict(_DRY_RUN_RESULTS[key])
+        info = real(root, t)
+        _DRY_RUN_RESULTS[key] = dict(info)
+        return info
+
+    monkeypatch.setattr(installer, "dry_run", memoized)
+
+
+@pytest.fixture(autouse=True)
+def _cheap_password_hashing(request, monkeypatch):
+    """Production PBKDF2 rounds cost ~45 ms per hash. `verify_password` reads the round count from the stored hash, so fewer
+    rounds under test change no behaviour; `tests/services/test_password.py` (marked `production_password_rounds`) pins the
+    real count."""
+    if request.node.get_closest_marker("production_password_rounds") is None:
+        from app.services import password
+        monkeypatch.setattr(password, "_ITERATIONS", 1_000)
 
 
 @pytest.fixture(autouse=True)

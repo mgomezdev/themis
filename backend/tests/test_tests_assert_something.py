@@ -6,6 +6,7 @@ no `assert`, no `pytest.raises`/`warns`/`fail`, and no assert-style call (`mock.
 It cannot judge whether an assertion is a *good* one; that stays with review (docs/agent/backend-review.md). No exceptions
 today: one goes in ALLOWLIST with its reason, and a stale entry fails."""
 import ast
+import functools
 from pathlib import Path
 
 TESTS = Path(__file__).parent
@@ -44,13 +45,14 @@ def assertion_free(source: str) -> list[str]:
     return [fn.name for fn in _test_functions(ast.parse(source)) if not _checks(fn)]
 
 
-def _scan() -> tuple[list[str], int]:
+@functools.cache                                  # the three suite-wide checks below read one scan, not three
+def _scan() -> tuple[tuple[str, ...], int]:
     found, files = [], 0
     for path in sorted(TESTS.rglob("test_*.py")):
         files += 1
         rel = path.relative_to(TESTS).as_posix()
         found += [f"{rel}::{name}" for name in assertion_free(path.read_text(encoding="utf-8"))]
-    return found, files
+    return tuple(found), files
 
 
 def test_every_test_asserts_something():

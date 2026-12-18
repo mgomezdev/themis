@@ -97,40 +97,17 @@ def test_is_printing_false_by_default():
     assert client.is_printing is False
 
 
-def test_validate_file_id_rejects_path_traversal():
-    client = MinimalClient()
+@pytest.mark.parametrize("file_id", ["../../etc/passwd", "file\x00name", "/absolute/path", "C:/windows/system32", "\\\\server\\share\\file"],
+                         ids=["path_traversal", "null_byte", "absolute_path", "windows_drive", "unc_path"])
+def test_validate_file_id_rejects(file_id):
     with pytest.raises(ValueError):
-        client._validate_file_id("../../etc/passwd")
-
-
-def test_validate_file_id_rejects_null_byte():
-    client = MinimalClient()
-    with pytest.raises(ValueError):
-        client._validate_file_id("file\x00name")
-
-
-def test_validate_file_id_rejects_absolute_path():
-    client = MinimalClient()
-    with pytest.raises(ValueError):
-        client._validate_file_id("/absolute/path")
-
-
-def test_validate_file_id_rejects_windows_drive():
-    client = MinimalClient()
-    with pytest.raises(ValueError):
-        client._validate_file_id("C:/windows/system32")
+        MinimalClient()._validate_file_id(file_id)
 
 
 @pytest.mark.parametrize("name", ["my_model.3mf", "Plate 1 (v2).gcode", "sub-dir/model.3mf", "100%25 done.3mf", "modèle.3mf"])
 def test_validate_file_id_accepts_ordinary_filenames(name):
-    """Companion to the rejection tests below: a validator that rejects everything would pass those."""
+    """Companion to the rejection test above: a validator that rejects everything would pass those."""
     assert MinimalClient()._validate_file_id(name) is None
-
-
-def test_validate_file_id_rejects_unc_path():
-    client = MinimalClient()
-    with pytest.raises(ValueError):
-        client._validate_file_id("\\\\server\\share\\file")
 
 
 def test_connection_fields_default_empty():

@@ -9,7 +9,7 @@ import pytest
 
 from app.services import slice_resolution as sr
 from app.services.providers.contract import Action
-from tests.services.test_slicing_provider_contract import sidecar  # noqa: F401  (fixture)
+from tests.laminus_sidecar import sidecar  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.asyncio
 

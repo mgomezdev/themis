@@ -1,6 +1,6 @@
 """A job's planned printer (BIZ-397): the queue gives the job only to it while it holds."""
 from app.models import Job, Printer
-from tests.services.test_queue_ordering import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
+from tests.queue_world import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
 
 
 import pytest

@@ -9,49 +9,11 @@ from sqlalchemy import select
 from app.models import Job, JobPrinterConfig, Printer, ProjectItem
 from tests.fake_providers import FakeProjectConstructor
 import pytest
+from tests.project_scenarios import _clear, _generate, _interrupted_clear, _printed, _project_jobs, _setup
 
 # These tests exercise packing at generate: pin new groups to "fixed" (the shipped default is "pool").
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
-
-
-async def _setup(client, upload_3mf, create_printer, tmp_path, qty=3):
-    """A project with one STL × qty generated onto printer A (and B eligible). Returns (project_id, item_id, job_id, a, b)."""
-    a = await create_printer(name="A")
-    b = await create_printer(name="B")
-    pid = (await client.post("/api/v1/projects", json={"name": "Results"})).json()["id"]
-    fid = await upload_3mf(filename="part.stl", data=b"solid part\nendsolid\n")
-    item = (await client.post(f"/api/v1/projects/{pid}/items", json={"file_id": fid, "quantity": qty})).json()["id"]
-    r = await _generate(client, pid, tmp_path, eligible_printer_ids=[a, b], process_preset="0.20mm")
-    return pid, item, r.json()["jobs"][0]["id"], a, b
-
-
-async def _generate(client, pid, tmp_path, **body):
-    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
-         patch("app.api.routes.projects.get_project_constructor", return_value=FakeProjectConstructor()):
-        r = await client.post(f"/api/v1/projects/{pid}/generate", json=body)
-    assert r.status_code == 200, r.text
-    return r
-
-
-async def _printed(session_factory, job_id, printer_id):
-    async with session_factory() as s:
-        job = await s.get(Job, job_id)
-        job.status, job.assigned_printer_id = "complete", printer_id
-        (await s.get(Printer, printer_id)).awaiting_plate_clear = True
-        await s.commit()
-
-
-async def _clear(client, tmp_path, printer_id, job_id, failures: dict[int, int]):
-    with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
-         patch("app.api.routes.projects.get_project_constructor", return_value=FakeProjectConstructor()):
-        return await client.post(f"/api/v1/printers/{printer_id}/plate-cleared", json={
-            "job_id": job_id, "results": [{"project_item_id": k, "quantity_failed": v} for k, v in failures.items()]})
-
-
-async def _project_jobs(session_factory, pid):
-    async with session_factory() as s:
-        return (await s.execute(select(Job).where(Job.project_id == pid).order_by(Job.id))).scalars().all()
 
 
 async def test_clearing_with_a_partial_failure_records_it_and_requeues_exactly_the_failed_parts(
@@ -235,23 +197,6 @@ async def test_after_a_reprint_failures_count_afresh(client, upload_3mf, create_
 
 class _ProcessDied(BaseException):
     """Process loss: not an application error, so nothing in the request turns it into a hold."""
-
-
-class _Interrupted(RuntimeError):
-    """The request is cut off as the repack starts (a BaseException would not survive the ASGI test transport)."""
-
-
-async def _interrupted_clear(client, upload_3mf, create_printer, session_factory, tmp_path, failed=2):
-    """Clear with `failed` parts failed, the process dying as the repack starts (the results and the clear are committed)."""
-    from app.services import print_results
-    pid, item, job_id, a, _ = await _setup(client, upload_3mf, create_printer, tmp_path)
-    await _printed(session_factory, job_id, a)
-    real = print_results.requeue_parts
-    with patch.object(print_results, "requeue_reported", side_effect=_Interrupted):
-        with pytest.raises(_Interrupted):
-            await _clear(client, tmp_path, a, job_id, {item: failed})
-    assert len(await _project_jobs(session_factory, pid)) == 1                 # the gap: no replacement yet
-    return pid, item, job_id, a, real
 
 
 async def _pending(session_factory, job_id) -> int:

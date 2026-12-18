@@ -4,7 +4,7 @@ from sqlalchemy import select
 from app.models import Job, JobPrinterConfig, Printer, UploadedFile
 from app.services import job_details, print_snapshot
 from app.services.filament_tuple import FilamentTuple
-from tests.services.test_queue_engine import _seed_completing_job
+from tests.queue_helpers import _seed_completing_job
 
 SILVER = {"slot": 0, "manufacturer": "Polymaker", "type": "PLA", "subtype": "silk", "color": "#C0C0C0"}
 BLACK = {"slot": 1, "manufacturer": "Elegoo", "type": "PETG", "subtype": "standard", "color": "#000000"}

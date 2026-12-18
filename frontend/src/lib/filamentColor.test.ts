@@ -1,3 +1,4 @@
+// @vitest-environment node
 // contracts/filament-color-cases.json is also run by backend/tests/services/test_filament_color.py: both must reproduce every case.
 import { describe, expect, it } from 'vitest';
 import corpusRaw from '../../../contracts/filament-color-cases.json?raw';

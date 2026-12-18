@@ -7,7 +7,7 @@ import pytest
 from app.services.providers import contract as c
 from app.services.providers.laminus.connection import PLUGIN_VERSION, LaminusConnection, LaminusSettings
 from app.services.providers.laminus.constructor import LaminusProjectConstructor
-from tests.services.test_slicing_provider_contract import URL, sidecar  # noqa: F401  (fixture)
+from tests.laminus_sidecar import URL, sidecar  # noqa: F401  (fixture)
 
 BED = (120.0, 130.0, 140.0)
 

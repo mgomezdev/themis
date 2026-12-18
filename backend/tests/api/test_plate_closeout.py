@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import Job, JobItemFailure, PartWaiver, Printer, ProjectItem
-from tests.api.test_print_results import _generate, _printed, _project_jobs
+from tests.project_scenarios import _generate, _printed, _project_jobs
 from tests.fake_providers import FakeProjectConstructor
 
 pytestmark = pytest.mark.usefixtures("fixed_groups")

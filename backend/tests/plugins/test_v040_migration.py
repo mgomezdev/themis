@@ -1,24 +1,11 @@
 """v040: capability_selections replaces extension_slots; installed_plugins.kind is dropped."""
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v040_capability_selections
 from app.migrations.runner import run_migrations
 from tests.plugins.legacy_shape import restore_pre_040_shape
-from tests.v032_fixture import build_v032_fixture_db
-
-
-@pytest.fixture
-async def migrated(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
-    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
-    async with engine.begin() as conn:
-        await run_migrations(conn)
-    conn = await engine.connect()
-    yield conn
-    await conn.close()
-    await engine.dispose()
+from tests.v032_fixture import v032_db_at
 
 
 async def _tables(conn) -> set[str]:
@@ -61,10 +48,9 @@ async def test_down_only_removes_the_selection_table_and_up_restores_it(migrated
 
 async def test_rolling_back_past_v035_and_migrating_up_again_boots(tmp_path):
     from tests.migration_helpers import rollback_to
-    path = await build_v032_fixture_db(tmp_path / "v032.db")          # carries a Spoolman URL, so v035 selects spoolman
+    path = await v032_db_at(tmp_path / "v032.db")                     # carries a Spoolman URL, so v035 selects spoolman
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     async with engine.begin() as conn:
-        await run_migrations(conn)
         await rollback_to(conn, 34)
         await run_migrations(conn)                                      # must not crash on the missing slot / selection tables
         assert (await conn.execute(text("SELECT plugin_id FROM capability_selections WHERE capability='inventory.filament'"))).scalar() == "spoolman"

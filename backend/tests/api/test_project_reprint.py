@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.models import Job, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectGroupTarget, ProjectItem
 from app.services import job_details, print_snapshot
-from tests.api.test_print_results import _printed, _setup
+from tests.project_scenarios import _printed, _setup
 
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
@@ -330,7 +330,7 @@ async def test_a_real_print_start_is_what_the_reprint_prefills(client, upload_3m
     """End to end: the queue's own print start writes the snapshot; the reprint reads it back."""
     from app.services.queue_engine import QueueEngine
     from app.services.slicer_service import SlicerService
-    from tests.services.test_queue_engine import _make_mock_printer_manager
+    from tests.queue_helpers import _make_mock_printer_manager
     from unittest.mock import MagicMock
 
     pid, item, job_id, a, _ = await _setup(client, upload_3mf, create_printer, tmp_path)
@@ -356,7 +356,7 @@ async def test_a_real_two_colour_print_start_records_each_items_ask_so_each_repr
         client, upload_3mf, create_printer, session_factory, tmp_path):
     from app.services.queue_engine import QueueEngine
     from app.services.slicer_service import SlicerService
-    from tests.services.test_queue_engine import _make_mock_printer_manager
+    from tests.queue_helpers import _make_mock_printer_manager
     from unittest.mock import MagicMock
 
     pid, item, job_id, a, _ = await _setup(client, upload_3mf, create_printer, tmp_path)

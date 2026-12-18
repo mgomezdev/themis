@@ -5,7 +5,8 @@ import pytest
 
 from app.models import Job, Timeblock, UploadedFile
 from app.services import timeblocks
-from tests.services.test_queue_ordering import PETG, cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
+from tests.services.test_queue_ordering import PETG  # noqa: F401 (fixtures)
+from tests.queue_world import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
 
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 

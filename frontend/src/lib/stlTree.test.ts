@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { buildStlTree, filesInView, isPickableModel, normalizeFolder } from './stlTree';
 import type { FolderNode } from '../data/types';

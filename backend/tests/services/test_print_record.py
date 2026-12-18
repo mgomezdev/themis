@@ -5,7 +5,7 @@ from app.models import GcodeFile, Job, JobPrinterConfig, Printer, UploadedFile
 from app.services import print_record, slice_cache
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import spool, use_provider
-from tests.services.test_queue_engine import _seed_completing_job
+from tests.queue_helpers import _seed_completing_job
 from tests.waiting import settle_events
 
 LOADED = [
@@ -132,7 +132,7 @@ async def test_a_retry_replaces_the_record_with_the_new_attempts(session_factory
     from app.enums import JobStatus
     from app.services.queue_engine import QueueEngine
     from app.services.slicer_service import SlicerService
-    from tests.services.test_queue_engine import _make_mock_printer_manager
+    from tests.queue_helpers import _make_mock_printer_manager
     printer_id, job_id, _, first = await _start(session_factory)
     async with session_factory() as s:
         job = await s.get(Job, job_id)

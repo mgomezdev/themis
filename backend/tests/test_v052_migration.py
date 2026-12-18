@@ -7,21 +7,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v052_model_slicer_profiles as mig
-from app.migrations.runner import _CREATE_TABLE, _MIGRATIONS, run_migrations
+from app.migrations.runner import _MIGRATIONS, run_migrations
 from tests.migration_helpers import rollback_to
-from tests.v032_fixture import build_v032_fixture_db
+from tests.v032_fixture import v032_db_at
 
 M_P1S, M_X1C = "model-p1s", "model-x1c"
 P04, P06, HF = "Bambu Lab P1S 0.4 nozzle", "Bambu Lab P1S 0.6 nozzle", "Bambu Lab P1S 0.4 high flow nozzle"
-
-
-async def _migrate_to(conn, max_version: int) -> None:
-    await conn.execute(text(_CREATE_TABLE))
-    applied = {r[0] for r in (await conn.execute(text("SELECT version FROM schema_migrations"))).fetchall()}
-    for m in _MIGRATIONS:
-        if m.version <= max_version and m.version not in applied:
-            await m.up(conn)
-            await conn.execute(text("INSERT INTO schema_migrations (version, name) VALUES (:v, :n)"), {"v": m.version, "n": m.name})
 
 
 async def _printer(conn, pid, model, profile, preferred=None):
@@ -36,10 +27,9 @@ async def _printer(conn, pid, model, profile, preferred=None):
 @pytest.fixture
 async def v051_db(tmp_path):
     """The v032 fixture migrated to v051 (so printers still have current_orca_printer_profile), with two registry models."""
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
+    path = await v032_db_at(tmp_path / "v032.db", 51)
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     async with engine.begin() as conn:
-        await _migrate_to(conn, 51)
         await conn.execute(text("DELETE FROM job_model_targets"))
         await conn.execute(text("DELETE FROM job_printer_configs"))
         await conn.execute(text("DELETE FROM printers"))

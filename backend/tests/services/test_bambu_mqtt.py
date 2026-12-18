@@ -1,4 +1,6 @@
 import json
+
+import pytest
 from unittest.mock import MagicMock
 from app.plugins.bambu.client import BambuMQTTClient
 from app.services.abstract_printer_client import StartPrintOptions
@@ -47,10 +49,11 @@ def test_connected_false_initially():
     assert client.connected is False
 
 
-def test_is_idle_when_state_idle():
+@pytest.mark.parametrize("state,idle,printing", [("IDLE", True, False), ("RUNNING", False, True)])
+def test_idle_and_printing_follow_the_state(state, idle, printing):
     client = _make_client()
-    client.state.state = "IDLE"
-    assert client.is_idle is True
+    client.state.state = state
+    assert (client.is_idle, client.is_printing) == (idle, printing)
 
 
 def test_is_idle_when_finish_and_stg_255():
@@ -58,24 +61,6 @@ def test_is_idle_when_finish_and_stg_255():
     client.state.state = "FINISH"
     client.state.stg_cur = 255
     assert client.is_idle is True
-
-
-def test_is_idle_false_when_running():
-    client = _make_client()
-    client.state.state = "RUNNING"
-    assert client.is_idle is False
-
-
-def test_is_printing_when_running():
-    client = _make_client()
-    client.state.state = "RUNNING"
-    assert client.is_printing is True
-
-
-def test_is_printing_false_when_idle():
-    client = _make_client()
-    client.state.state = "IDLE"
-    assert client.is_printing is False
 
 
 def test_get_capabilities():

@@ -8,7 +8,7 @@ from app.models import Job, JobPrinterConfig, Printer
 from app.services import bed_requirement, model_targets
 from app.services.queue_engine import QueueEngine
 from app.services.slicer_service import SlicerService
-from tests.services.test_queue_engine import _make_mock_printer_manager
+from tests.queue_helpers import _make_mock_printer_manager
 
 
 async def test_oversize_plate_never_materializes_on_a_small_or_new_small_printer(

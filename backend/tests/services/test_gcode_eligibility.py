@@ -14,7 +14,7 @@ from app.services import gcode_eligibility as eligibility
 from app.services import printer_model_registry as registry
 from app.services.queue_engine import QueueEngine
 from tests.plugins.dummy_plugin import make_manifest
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import settle_background_tasks, wait_until
 
 GCODE = b"; filament used [g] = 3.5\n; estimated printing time (normal mode) = 10m 5s\nG28\n"

@@ -41,7 +41,7 @@ async def _add_printer(session: AsyncSession, **kwargs) -> Printer:
     defaults.update(kwargs)
     p = Printer(**defaults)
     session.add(p)
-    await session.flush()
+    await session.commit()      # not flush: a held write lock makes the plugin host's own state write wait out busy_timeout (5 s)
     return p
 
 
@@ -327,6 +327,10 @@ async def test_compute_drift_spoolman_fetch_failure_sets_error(drift_session):
     assert result["inventory_error"] == "connection refused"
     # Printer hit should still appear
     assert len(result["pending"]["printers"]) == 1
+    # ...and the plugin host recorded the failure (its state is written to the DB first, then memory: a write lock held by
+    # this test's session used to make that write wait out busy_timeout and give up)
+    from app.plugins.host import plugin_host
+    assert "connection refused" in (plugin_host.state("spoolman").get("last_error") or "")
 
 
 @pytest.mark.asyncio

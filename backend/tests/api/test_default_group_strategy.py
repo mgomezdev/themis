@@ -4,7 +4,7 @@ from unittest.mock import patch
 from sqlalchemy import select
 
 from app.models import Job
-from tests.api.test_pools import PoolPacker, _claim, _engine
+from tests.project_scenarios import PoolPacker, _claim, _engine
 
 
 async def _groups(client, pid):

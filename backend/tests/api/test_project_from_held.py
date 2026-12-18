@@ -3,7 +3,7 @@ their print group's settings); on the source they are released as `moved`, and t
 from sqlalchemy import select
 
 from app.models import JobItemFailure, Project, ProjectGroup, ProjectGroupTarget, ProjectItem
-from tests.api.test_print_results import _clear, _printed, _setup
+from tests.project_scenarios import _clear, _printed, _setup
 import pytest
 
 pytestmark = pytest.mark.usefixtures("fixed_groups")

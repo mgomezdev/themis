@@ -26,6 +26,18 @@ def _fresh_load_report(monkeypatch):
 
 
 @pytest.fixture
+async def migrated(tmp_path):
+    """A connection to the v032 fixture with every migration applied (the plugin-era migrations' tests run on it)."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from tests.v032_fixture import v032_db_at
+    engine = create_async_engine(f"sqlite+aiosqlite:///{await v032_db_at(tmp_path / 'v032.db')}")
+    conn = await engine.connect()
+    yield conn
+    await conn.close()
+    await engine.dispose()
+
+
+@pytest.fixture
 def host(session_factory):
     h = PluginHost()
     h.configure(session_factory)

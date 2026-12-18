@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { toFleetPrinter } from './fleet';
 import { fleetPrinter } from '../test/apiFixtures';

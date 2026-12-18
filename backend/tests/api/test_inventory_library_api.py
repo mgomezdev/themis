@@ -3,7 +3,7 @@ capability-gated (409 for providers that do not own their library, e.g. Spoolman
 import pytest
 
 from app.plugins.capabilities.filament_inventory import MANAGE_MATERIALS, MANAGE_SPOOLS, TRACKS_WEIGHT, WRITE_WEIGHT
-from tests.api.test_inventory_api import _client_with
+from tests.api_clients import _client_with
 from tests.fake_providers import FakeInventoryProvider, FakeLibraryProvider
 from tests.inventory_helpers import use_provider
 

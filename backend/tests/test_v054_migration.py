@@ -4,17 +4,8 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v054_jobs_autoincrement as mig
-from app.migrations.runner import _CREATE_TABLE, _MIGRATIONS, run_migrations
-from tests.v032_fixture import build_v032_fixture_db
-
-
-async def _migrate_to(conn, max_version: int) -> None:
-    await conn.execute(text(_CREATE_TABLE))
-    applied = {r[0] for r in (await conn.execute(text("SELECT version FROM schema_migrations"))).fetchall()}
-    for m in _MIGRATIONS:
-        if m.version <= max_version and m.version not in applied:
-            await m.up(conn)
-            await conn.execute(text("INSERT INTO schema_migrations (version, name) VALUES (:v, :n)"), {"v": m.version, "n": m.name})
+from app.migrations.runner import run_migrations
+from tests.v032_fixture import migrate_to, v032_db_at
 
 
 async def _ddl(conn) -> str:
@@ -54,10 +45,9 @@ async def _to_plain_pk(conn) -> None:
 
 @pytest.fixture
 async def v053_db(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
+    path = await v032_db_at(tmp_path / "v032.db", 53)
     engine = _fk_on(create_async_engine(f"sqlite+aiosqlite:///{path}"))
     async with engine.begin() as conn:
-        await _migrate_to(conn, 53)
         await _to_plain_pk(conn)       # the production shape before v054 (create_all now emits AUTOINCREMENT)
     yield engine
     await engine.dispose()
@@ -73,7 +63,7 @@ async def test_the_rewrite_keeps_every_row_and_every_child_row_and_stops_id_reus
         idx_before = {r[0] for r in (await conn.execute(text("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='jobs'"))).fetchall()}
         assert before and counts["job_printer_configs"] > 0, "the fixture must contain jobs and child rows"
         assert len(children) >= 4                                              # several tables hang off jobs; the CASCADE ones are the dangerous ones
-        await _migrate_to(conn, 54)  # test this rewrite independently of later schema additions
+        await migrate_to(conn, 54)  # test this rewrite independently of later schema additions
     async with v053_db.begin() as conn:
         assert "AUTOINCREMENT" in (await _ddl(conn)).upper()
         after = [dict(r) for r in (await conn.execute(text("SELECT * FROM jobs ORDER BY id"))).mappings().all()]

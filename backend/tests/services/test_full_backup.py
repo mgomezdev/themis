@@ -261,14 +261,21 @@ def test_schedule_is_due_after_the_interval():
     assert not backup_schedule.due(cfg, now)
 
 
-async def test_a_scheduled_run_writes_prunes_and_records(tmp_path, session_factory, install):
+async def test_a_scheduled_run_writes_prunes_and_records(tmp_path, session_factory, install, monkeypatch):
     data, library = install
+    clock = [datetime.now(timezone.utc)]            # archive names have one-second resolution: step the clock between runs
+
+    class _SteppedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+    monkeypatch.setattr(backup_schedule, "datetime", _SteppedClock)
     async with session_factory() as s:
         s.add(BackupConfig(id=1, enabled=True, keep=2, include_library=False))
         await s.commit()
     for _ in range(3):
         await backup_schedule.run_backup(session_factory, db_path=_db_of(session_factory), data_dir=data, library_dir=library)
-        await _bump_name()
+        clock[0] += timedelta(seconds=1)
     archives = full_backup.list_archives(data / "backups")
     assert len(archives) == 2
     async with session_factory() as s:
@@ -276,12 +283,6 @@ async def test_a_scheduled_run_writes_prunes_and_records(tmp_path, session_facto
         assert cfg.last_run_at is not None and cfg.last_error is None
     # the backups folder is never archived inside a backup
     assert not any(n.startswith("data/backups/") for n in zipfile.ZipFile(archives[0]).namelist())
-
-
-async def _bump_name():
-    import asyncio
-    await asyncio.sleep(1.05)          # archive names have one-second resolution
-
 
 
 def _archived_db(tmp_path: Path, archive: Path) -> Path:

@@ -4,14 +4,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v058_any_printer_target as mig
-from app.migrations.runner import run_migrations
+from tests.migration_helpers import fresh_db_at_head
 
 
 @pytest.fixture
 async def db(tmp_path):
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'm.db'}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{await fresh_db_at_head(tmp_path / 'm.db')}")
     async with engine.begin() as conn:
-        await run_migrations(conn)
         await mig.down(conn)                      # back to the v057 shape (NOT NULL) to exercise up() on real data
     yield engine
     await engine.dispose()

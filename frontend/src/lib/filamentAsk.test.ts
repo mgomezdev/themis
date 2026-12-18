@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   ANY, NO_ASK, STANDARD, askFromMaterial, askIsUndefined, describeAsk, firstMatchingSlot, normalizeAsk, slotIsLoaded, slotSatisfies, splitType,

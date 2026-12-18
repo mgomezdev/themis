@@ -6,7 +6,7 @@ import pytest
 
 from app.models import AvailabilitySchedule, Printer, QueueConfig
 from app.services import schedules
-from tests.services.test_queue_ordering import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
+from tests.queue_world import cycle, engine, job_state, seed, world  # noqa: F401 (fixtures)
 
 UTC = timezone.utc
 

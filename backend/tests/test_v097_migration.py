@@ -4,16 +4,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.migrations import v097_backup_no_credentials as v097
-from app.migrations.runner import run_migrations
-from tests.v032_fixture import build_v032_fixture_db
+from tests.v032_fixture import v032_db_at
 
 
 @pytest.fixture
 async def conn(tmp_path):
-    path = await build_v032_fixture_db(tmp_path / "v032.db")
-    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
-    async with engine.begin() as c:
-        await run_migrations(c)
+    engine = create_async_engine(f"sqlite+aiosqlite:///{await v032_db_at(tmp_path / 'v032.db')}")
     c = await engine.connect()
     yield c
     await c.close()

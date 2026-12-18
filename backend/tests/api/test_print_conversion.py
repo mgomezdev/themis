@@ -16,7 +16,7 @@ from app.services.queue_engine import build_slice_request, _slice_params
 from app.services.slice_resolution import PrinterView, resolve_slicing
 from app.services.slicer_service import SliceError, SliceRequest, SlicerService
 from tests.fake_providers import FakeGcodeProducer
-from tests.services.test_slice_save import _engine, _seed, env  # noqa: F401 — env is a pytest fixture
+from tests.slice_save_env import _engine, _seed, env  # noqa: F401 — env is a pytest fixture
 from tests.waiting import settle_background_tasks
 
 ENDPOINT = "/api/v1/settings/print-conversion"

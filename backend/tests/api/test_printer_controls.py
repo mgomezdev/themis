@@ -176,46 +176,18 @@ async def test_jog_z_503_when_not_connected(client, printer_id):
 
 # ── Fan ──────────────────────────────────────────────────────────────────────
 
-async def test_fan_ok_changes_model_fan_preserves_others(client, printer_id):
+@pytest.mark.parametrize("current,fan,speed,sent", [
+    ({"fan_model": 50, "fan_aux": 60, "fan_box": 40}, "model", 100, (100, 60, 40)),
+    ({"fan_model": 80, "fan_aux": 60, "fan_box": 40}, "auxiliary", 0, (80, 0, 40)),
+    ({"fan_model": 80, "fan_aux": 60, "fan_box": 40}, "box", 100, (80, 60, 100)),
+], ids=["model", "auxiliary", "box"])
+async def test_fan_ok_changes_only_that_fan_and_preserves_the_others(client, printer_id, current, fan, speed, sent):
     mock = _mock_connected_client()
     printer_manager._clients[printer_id] = mock
-    with patch.object(printer_manager, "get_normalized_state", return_value={
-        "fan_model": 50, "fan_aux": 60, "fan_box": 40,
-    }):
-        resp = await client.post(
-            f"/api/v1/printers/{printer_id}/fan",
-            json={"fan": "model", "speed_pct": 100},
-        )
+    with patch.object(printer_manager, "get_normalized_state", return_value=current):
+        resp = await client.post(f"/api/v1/printers/{printer_id}/fan", json={"fan": fan, "speed_pct": speed})
     assert resp.status_code == 200
-    mock.set_fan_speeds.assert_called_once_with(100, 60, 40)
-
-
-async def test_fan_ok_changes_aux_fan(client, printer_id):
-    mock = _mock_connected_client()
-    printer_manager._clients[printer_id] = mock
-    with patch.object(printer_manager, "get_normalized_state", return_value={
-        "fan_model": 80, "fan_aux": 60, "fan_box": 40,
-    }):
-        resp = await client.post(
-            f"/api/v1/printers/{printer_id}/fan",
-            json={"fan": "auxiliary", "speed_pct": 0},
-        )
-    assert resp.status_code == 200
-    mock.set_fan_speeds.assert_called_once_with(80, 0, 40)
-
-
-async def test_fan_ok_changes_box_fan(client, printer_id):
-    mock = _mock_connected_client()
-    printer_manager._clients[printer_id] = mock
-    with patch.object(printer_manager, "get_normalized_state", return_value={
-        "fan_model": 80, "fan_aux": 60, "fan_box": 40,
-    }):
-        resp = await client.post(
-            f"/api/v1/printers/{printer_id}/fan",
-            json={"fan": "box", "speed_pct": 100},
-        )
-    assert resp.status_code == 200
-    mock.set_fan_speeds.assert_called_once_with(80, 60, 100)
+    mock.set_fan_speeds.assert_called_once_with(*sent)
 
 
 async def test_fan_422_on_invalid_fan_name(client, printer_id):

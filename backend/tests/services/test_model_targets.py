@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.models import Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelRecord, UploadedFile
 from app.services import model_targets
 from app.services.queue_engine import QueueEngine
-from tests.services.test_queue_engine import _make_mock_printer_manager
+from tests.queue_helpers import _make_mock_printer_manager
 from tests.waiting import settle_background_tasks
 
 P1S = "model-p1s"      # printer-model UUIDs (BIZ-294: targets are keyed by model, not by machine profile)

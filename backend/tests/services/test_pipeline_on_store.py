@@ -23,7 +23,7 @@ from tests.catalog_helpers import prime_catalog
 from tests.fake_artifact_store import InMemoryArtifactStore
 from tests.fake_providers import FakeSlicingProvider
 from tests.slicing_env import slicing_provider
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager
 from tests.waiting import wait_until
 
 GCODE = b"; filament used [g] = 12.5\n; estimated printing time (normal mode) = 1h 2m 3s\nG28\n"

@@ -9,7 +9,7 @@ from tests.fake_topology import declared_topology
 from app.models import Job, JobPrinterConfig, Printer
 from app.services import filament_matching
 from app.services.queue_engine import QueueEngine
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager, _seed_job
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager, _seed_job
 from tests.waiting import cancel_background_tasks
 
 SLOTS = [{"slot": 0, "type": "PLA", "color": "#FF0000", "filament_profile": "PLA"},

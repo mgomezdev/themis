@@ -11,7 +11,7 @@ import pytest
 from app.models import Job, JobPrinterConfig, Printer
 from app.services.queue_engine import QueueEngine, _slice_params, effective_process_profile, missing_process_reason
 from app.services.slicer_service import SlicerService
-from tests.services.test_queue_engine import _install_fake_put, _make_mock_printer_manager, _seed_job
+from tests.queue_helpers import _install_fake_put, _make_mock_printer_manager, _seed_job
 from tests.waiting import wait_until
 
 
