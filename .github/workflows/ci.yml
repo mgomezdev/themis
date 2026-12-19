@@ -28,8 +28,8 @@ jobs:
   #
   # REQUIRED CHECKS: a skipped job reports "skipped", which a branch ruleset accepts for that job's own check. A check
   # produced INSIDE a called workflow (e.g. "e2e-core / e2e") is never created when its caller is skipped, so a ruleset
-  # that requires it would leave a docs-only pull request waiting forever. Require the `gate` job at the bottom of
-  # this file instead: it always runs, and is green only when every job it needs succeeded or was skipped.
+  # that requires it would leave a docs-only pull request waiting forever. Require the gate job at the bottom of this
+  # file instead (`gate` for develop, `release-gate` for main): it always runs, and decides per tier (scripts/ci_gate.py).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -451,11 +451,12 @@ jobs:
     # On a push every job runs (e2e-push and e2e-full included), so publishing needs every one of them to succeed: no
     # image ships that failed the real-OrcaSlicer stack. `needs` alone would skip publish on any failure too, but the
     # explicit list documents the contract. Hyphenated job ids need bracket notation (`needs.frontend-e2e` is a subtraction).
-    needs: [backend, frontend, frontend-lint, frontend-e2e, spec, image, e2e-core, e2e-push, e2e-full]
+    needs: [backend, mcp-server, frontend, frontend-lint, frontend-e2e, spec, image, e2e-core, e2e-push, e2e-full]
     if: >-
       !cancelled()
       && github.event_name == 'push'
       && needs.backend.result == 'success'
+      && needs['mcp-server'].result == 'success'
       && needs.frontend.result == 'success'
       && needs['frontend-lint'].result == 'success'
       && needs['frontend-e2e'].result == 'success'

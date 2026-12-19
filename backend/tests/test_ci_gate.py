@@ -61,10 +61,13 @@ def test_the_gate_always_runs_and_reports_a_release_specific_name():
 
 @pytest.mark.parametrize("job", ["e2e-push", "e2e-full"])
 def test_the_release_jobs_run_on_every_push_manual_run_and_release_pull_request(job):
-    condition = JOBS[job]["if"]
-    for clause in ("github.event_name == 'push'", "github.event_name == 'workflow_dispatch'",
-                   "github.event.pull_request.base.ref == 'main'"):
-        assert clause in condition
+    """Each trigger is its own top-level `||` alternative, so any one of them alone runs the job."""
+    alternatives = [part.strip() for part in JOBS[job]["if"].split("||")]
+    assert "&&" not in JOBS[job]["if"].replace("(github.event_name == 'pull_request' && ", "(")
+    for clause in ("github.event_name == 'push'", "github.event_name == 'workflow_dispatch'"):
+        assert clause in alternatives
+    assert any(alt.endswith("github.event.pull_request.base.ref == 'main')") or
+               alt == "github.event.pull_request.base.ref == 'main'" for alt in alternatives)
 
 
 def test_the_backend_suite_runs_as_three_shards_and_the_floor_is_enforced_on_their_combined_coverage():
@@ -78,8 +81,11 @@ def test_the_backend_suite_runs_as_three_shards_and_the_floor_is_enforced_on_the
 
 
 def test_publish_needs_every_test_job_to_have_succeeded():
+    """Every job but the filter, the gate and the two the combining `backend` job already needs (a failure there skips
+    `backend`, which is not success)."""
     publish = JOBS["publish"]
-    for job in ("backend", "frontend", "frontend-lint", "frontend-e2e", "spec", "image", "e2e-core", "e2e-push", "e2e-full"):
-        assert job in publish["needs"]
+    expected = sorted(set(JOBS) - {"changes", "gate", "publish", "backend-lint", "backend-tests"})
+    assert sorted(publish["needs"]) == expected
+    for job in expected:
         key = f"needs.{job}" if "-" not in job else f"needs['{job}']"
         assert f"{key}.result == 'success'" in publish["if"]

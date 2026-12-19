@@ -27,7 +27,8 @@ Simplified Gitflow: `main` (releases only) + `develop` (integration) + `feature/
   backend + coverage floor, frontend unit/lint/build, mocked Playwright, spec, image + `e2e-core`; `e2e-push` only when the
   Ordinus surface moved) and reports `gate`. A PR into `main` and every push also run `e2e-push` and `e2e-full` (real
   OrcaSlicer), nothing may skip, and the PR check is named `release-gate`. A red push run on `develop` is a regression to fix
-  before the next release: nothing blocks on it, so check it after your merge lands.
+  before the next release: nothing blocks on it, so check it after your merge lands (a cancelled one only means a
+  newer push superseded it while queued; that newer run covers your commit).
 - `develop` merges to `main` only to cut a release. No `release/*` or `hotfix/*` branches — this repo
   doesn't carry enough concurrent in-flight work to justify them; revisit if that changes.
 - Before deleting any branch, confirm it's actually merged (`git merge-base --is-ancestor <branch>
