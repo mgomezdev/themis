@@ -23,6 +23,12 @@ Simplified Gitflow: `main` (releases only) + `develop` (integration) + `feature/
 - **Linear sync:** when working off a Linear issue (tracker ID in the request or branch name), keep its status
   current via the Linear MCP (`save_issue`) following `docs/agent/linear-sync.md`. Skip if the issue has no
   matching workflow state; say so instead of guessing.
+- **CI tiers** (`.github/workflows/ci.yml`, `scripts/ci_gate.py`): a PR into `develop` runs the fast set (lint, types, sharded
+  backend + coverage floor, frontend unit/lint/build, mocked Playwright, spec, image + `e2e-core`; `e2e-push` only when the
+  Ordinus surface moved) and reports `gate`. A PR into `main` and every push also run `e2e-push` and `e2e-full` (real
+  OrcaSlicer), nothing may skip, and the PR check is named `release-gate`. A red push run on `develop` is a regression to fix
+  before the next release: nothing blocks on it, so check it after your merge lands (a cancelled one only means a
+  newer push superseded it while queued; that newer run covers your commit).
 - `develop` merges to `main` only to cut a release. No `release/*` or `hotfix/*` branches — this repo
   doesn't carry enough concurrent in-flight work to justify them; revisit if that changes.
 - Before deleting any branch, confirm it's actually merged (`git merge-base --is-ancestor <branch>
@@ -42,7 +48,8 @@ pip install -e ".[dev]"
 # Run dev server (auto-reload)
 uvicorn app.main:app --reload --port 8001
 
-# Run all tests (CI runs `pytest -ra -n auto --cov`: parallel, and enforces the coverage floor)
+# Run all tests (local equivalent of CI: `pytest -ra -n auto --cov` enforces the coverage floor; CI runs it as 3
+# `THEMIS_TEST_SHARD=i/3` shards and enforces the floor on their combined coverage — tests/sharding.py)
 pytest -n auto
 
 # Lint (CI runs it; rules in pyproject.toml [tool.ruff])

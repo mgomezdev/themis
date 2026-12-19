@@ -22,6 +22,18 @@ from app.services.printer_manager import printer_manager
 from app.services.api_key_service import generate_key, hash_key
 from tests.response_recorder import recording_hooks
 
+
+def pytest_collection_modifyitems(config, items):
+    """CI runs the suite as N parallel shards (`THEMIS_TEST_SHARD=i/N`, see tests/sharding.py); unset runs everything."""
+    spec = os.environ.get("THEMIS_TEST_SHARD")
+    if not spec:
+        return
+    from tests.sharding import split
+    kept, dropped = split(items, spec)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = kept
+
 @pytest.fixture(scope="session")
 def _schema_template(tmp_path_factory):
     """A migrated-schema SQLite file created once per run; each test gets its own copy (cheap)."""

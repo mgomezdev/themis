@@ -67,10 +67,11 @@ def test_the_workflow_lists_both_ends_of_a_rename():
 
 
 def test_jobs_run_unless_the_verdict_is_explicitly_docs_only():
-    """An empty or garbled filter output must run the pipeline, not skip it."""
+    """An empty or garbled filter output must run the pipeline, not skip it. 8 jobs: backend-lint, backend-tests, mcp-server,
+    frontend, frontend-lint, frontend-e2e, spec, image (`backend` and the e2e jobs follow from their needs)."""
     workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     conditions = [line.split("#")[0].strip() for line in workflow.splitlines() if "needs.changes.outputs.code" in line]
-    assert len(conditions) == 6 and set(conditions) == {"if: needs.changes.outputs.code != 'false'"}
+    assert len(conditions) == 8 and set(conditions) == {"if: needs.changes.outputs.code != 'false'"}
 
 
 def test_every_listed_path_exists():

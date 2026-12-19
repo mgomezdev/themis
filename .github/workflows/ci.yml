@@ -28,8 +28,8 @@ jobs:
   #
   # REQUIRED CHECKS: a skipped job reports "skipped", which a branch ruleset accepts for that job's own check. A check
   # produced INSIDE a called workflow (e.g. "e2e-core / e2e") is never created when its caller is skipped, so a ruleset
-  # that requires it would leave a docs-only pull request waiting forever. Require the `gate` job at the bottom of
-  # this file instead: it always runs, and is green only when every job it needs succeeded or was skipped.
+  # that requires it would leave a docs-only pull request waiting forever. Require the gate job at the bottom of this
+  # file instead (`gate` for develop, `release-gate` for main): it always runs, and decides per tier (scripts/ci_gate.py).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -58,11 +58,11 @@ jobs:
           code="$(printf '%s\n' "$files" | python3 scripts/ci_changed_code.py)"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-  backend:
+  backend-lint:
     needs: [changes]
     if: needs.changes.outputs.code != 'false'      # anything but an explicit docs-only verdict runs the job
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -83,16 +83,72 @@ jobs:
         working-directory: backend
         run: pyright --pythonpath "$(which python)"
 
-      # No services needed: backend/tests/conftest.py runs against a per-test SQLite
-      # file over an ASGI transport, so there is no DB server, network or sidecar.
-      # --cov enforces the `fail_under` floor in backend/pyproject.toml ([tool.coverage.report]).
-      # -n auto (pytest-xdist): one worker per core. Every test has its own database file and
-      # tmp_path, so they are independent; measured 7m05s serial -> 2m33s on 4 cores with the
-      # same 4001 passes and the same coverage. -v is off: 4000 PASSED lines bury the failure
-      # that -ra already lists in full.
-      - name: Run backend tests
+  # The suite in 3 parallel shards, whole test files each, balanced by test count (backend/tests/sharding.py; every
+  # test runs in exactly one shard). No services needed: each test has its own SQLite file over an ASGI transport.
+  # Each shard records coverage without enforcing it; the `backend` job below combines the three and enforces the
+  # floor. -n auto (pytest-xdist): one worker per core. -v is off: thousands of PASSED lines bury what -ra lists.
+  backend-tests:
+    needs: [changes]
+    if: needs.changes.outputs.code != 'false'      # anything but an explicit docs-only verdict runs the job
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - run: pip install -e "backend[dev]"
+
+      - name: Run backend tests (shard ${{ matrix.shard }}/3)
         working-directory: backend
-        run: pytest -ra -n auto --cov
+        env:
+          THEMIS_TEST_SHARD: ${{ matrix.shard }}/3
+          COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
+        run: pytest -ra -n auto --cov --cov-report= --cov-fail-under=0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-${{ matrix.shard }}
+          path: backend/.coverage.shard${{ matrix.shard }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # Combines the shards' coverage and enforces the `fail_under` floor in backend/pyproject.toml
+  # ([tool.coverage.report]) on the whole suite, as the single-job run did.
+  backend:
+    needs: [backend-lint, backend-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - run: pip install -e "backend[dev]"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: backend-coverage-*
+          path: backend
+          merge-multiple: true
+
+      - name: Combine coverage and enforce the floor
+        working-directory: backend
+        run: |
+          test "$(ls .coverage.shard* | wc -l)" -eq 3
+          coverage combine
+          coverage report
 
   mcp-server:
     needs: [changes]
@@ -132,6 +188,29 @@ jobs:
 
       - run: npm ci
 
+      # Fails if coverage drops below the floors in vitest.config.ts.
+      - name: Run unit tests
+        run: npm run test:cov
+
+  # Lint and the type-checked build, in parallel with the unit tests above.
+  frontend-lint:
+    needs: [changes]
+    if: needs.changes.outputs.code != 'false'      # anything but an explicit docs-only verdict runs the job
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
       # Errors fail the job. Warnings (react-refresh, exhaustive-deps) are a ratchet: `--max-warnings` in
       # package.json is the count on develop, so a new one fails; lower the number when you fix some.
       - name: Lint
@@ -140,10 +219,6 @@ jobs:
       # `tsc -b` inside the build is the type gate.
       - name: Type-check and build
         run: npm run build
-
-      # Fails if coverage drops below the floors in vitest.config.ts.
-      - name: Run unit tests
-        run: npm run test:cov
 
   frontend-e2e:
     needs: [changes]
@@ -328,12 +403,15 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  # The Ordinus->Themis edge: only when this change can actually affect it.
-  # Not a required check, because a skipped required check is an awkward gate;
-  # a failure here still turns the whole run red.
+  # The Ordinus->Themis edge. On a pull request into develop only when this change can actually affect it; always on
+  # a release pull request into main and on pushes (the release gate fails if it was skipped there).
   e2e-push:
     needs: [image, spec]
-    if: needs.spec.outputs.ordinus_changed == 'true'
+    if: >-
+      needs.spec.outputs.ordinus_changed == 'true'
+      || github.event_name == 'push'
+      || github.event_name == 'workflow_dispatch'
+      || github.event.pull_request.base.ref == 'main'
     permissions:
       contents: read
       packages: read
@@ -346,16 +424,14 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  # The release gate: real Laminus, real OrcaSlicer, no mocks. Only runs on a
-  # pull request targeting main -- i.e. a develop -> main release PR -- never
-  # on a develop-targeting PR and never on push (or manually via workflow_dispatch,
-  # which a ruleset never sees as a PR check). That is deliberate: it is what
-  # lets a ruleset on this repo's main branch require this check without ever
-  # seeing it skipped, which a check gated any other way would be.
+  # The release tier: real Laminus, real OrcaSlicer, no mocks. Runs on a pull request into main (a develop -> main
+  # release), on every push (develop: the post-merge signal; main and v* tags: before publish) and on manual runs;
+  # never on a pull request into develop. The release gate fails if it was skipped on a release pull request or push.
   e2e-full:
     needs: [image]
     if: >-
       github.event_name == 'workflow_dispatch'
+      || github.event_name == 'push'
       || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main')
     permissions:
       contents: read
@@ -372,23 +448,23 @@ jobs:
   # depend on the tests. As two separate workflows there was no edge between
   # them, and a red suite still shipped an image.
   publish:
-    needs: [backend, frontend, frontend-e2e, spec, image, e2e-core, e2e-push]
-    # e2e-push is skipped whenever the Ordinus surface did not move, so this
-    # cannot use a plain `needs` success gate. Tolerate `skipped`, reject
-    # `failure`. Naming a status function here drops the implicit success()
-    # on every other need, so each one is listed explicitly.
-    # Hyphenated job ids must use bracket notation: `needs.frontend-e2e` parses
-    # as a subtraction, not a property lookup.
+    # On a push every job runs (e2e-push and e2e-full included), so publishing needs every one of them to succeed: no
+    # image ships that failed the real-OrcaSlicer stack. `needs` alone would skip publish on any failure too, but the
+    # explicit list documents the contract. Hyphenated job ids need bracket notation (`needs.frontend-e2e` is a subtraction).
+    needs: [backend, mcp-server, frontend, frontend-lint, frontend-e2e, spec, image, e2e-core, e2e-push, e2e-full]
     if: >-
       !cancelled()
       && github.event_name == 'push'
       && needs.backend.result == 'success'
+      && needs['mcp-server'].result == 'success'
       && needs.frontend.result == 'success'
+      && needs['frontend-lint'].result == 'success'
       && needs['frontend-e2e'].result == 'success'
       && needs.spec.result == 'success'
       && needs.image.result == 'success'
       && needs['e2e-core'].result == 'success'
-      && needs['e2e-push'].result != 'failure'
+      && needs['e2e-push'].result == 'success'
+      && needs['e2e-full'].result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -472,26 +548,23 @@ jobs:
         with:
           files: openapi.json
 
-  # The one check a branch ruleset should require (see the note on `changes`). Always runs; fails if any job it needs
-  # failed or was cancelled, passes when each succeeded or was skipped (a docs-only pull request, an unchanged Ordinus
-  # surface, e2e-full outside a release pull request).
+  # The one check each branch ruleset requires (see the note on `changes`). Always runs. scripts/ci_gate.py: on a pull
+  # request into develop every job must have succeeded or been skipped (a docs-only change, an unchanged Ordinus surface,
+  # e2e-full); on a pull request into main and on every push, every job must have succeeded. On a pull request into main
+  # it reports as `release-gate`, which "main release gate" requires, so a lax `gate` left on a commit (a develop PR
+  # retargeted to main) can never satisfy it; a retargeted PR needs a push or reopen to produce `release-gate`.
   gate:
-    needs: [changes, backend, mcp-server, frontend, frontend-e2e, spec, image, e2e-core, e2e-push, e2e-full]
+    name: ${{ github.event.pull_request.base.ref == 'main' && 'release-gate' || 'gate' }}
+    needs: [changes, backend-lint, backend-tests, backend, mcp-server, frontend, frontend-lint, frontend-e2e, spec, image,
+            e2e-core, e2e-push, e2e-full]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every required job succeeded or was skipped
+      - uses: actions/checkout@v4
+      - name: Every job this tier needs passed
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS"
-          python3 - <<'PY'
-          import json, os, sys
-          needs = json.loads(os.environ["RESULTS"])
-          bad = {job: n["result"] for job, n in needs.items() if n["result"] not in ("success", "skipped")}
-          if needs["changes"]["result"] != "success":
-              bad["changes"] = needs["changes"]["result"]     # the filter itself may never be skipped
-          print("failed:", bad or "none")
-          sys.exit(1 if bad else 0)
-          PY
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python3 scripts/ci_gate.py
