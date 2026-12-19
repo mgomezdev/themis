@@ -113,7 +113,8 @@ def test_recording_is_wired_through_conftest_under_xdist(tmp_path):
     env = {**os.environ, "THEMIS_RECORD_DURATIONS": str(out)}
     env.pop("THEMIS_TEST_SHARD", None)
     run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "2", "-p", "no:cacheprovider", "--no-cov",
-                          "tests/test_ci_gate.py"], cwd=BACKEND, env=env, capture_output=True, text=True)
+                          "tests/test_ci_gate.py"], cwd=BACKEND, env=env, capture_output=True, text=True,
+                         timeout=180)
     assert run.returncode == 0, run.stdout + run.stderr
     data = json.loads(out.read_text())
     assert list(data) == ["tests/test_ci_gate.py"] and data["tests/test_ci_gate.py"]["tests"] > 10
@@ -124,3 +125,11 @@ def test_merge_unions_the_shard_files(tmp_path):
     (tmp_path / "2.json").write_text(json.dumps({"tests/a.py": {"seconds": 1.0, "tests": 3}}))
     merge(tmp_path / "out.json", [tmp_path / "1.json", tmp_path / "2.json"])
     assert list(json.loads((tmp_path / "out.json").read_text())) == ["tests/a.py", "tests/b.py"]
+
+
+def test_split_defaults_to_the_committed_durations(monkeypatch):
+    seen = []
+    recorded = {f: {"seconds": float(c), "tests": c} for f, c in COUNTS.items()} | {"tests/f.py": {"seconds": 1e6, "tests": 1}}
+    monkeypatch.setattr("tests.sharding.load_durations", lambda: seen.append(1) or recorded)
+    shards = [split(_items(COUNTS), f"{i}/3")[0] for i in (1, 2, 3)]
+    assert seen and any([i.name for i in s] == ["tests/f.py::0"] for s in shards)
