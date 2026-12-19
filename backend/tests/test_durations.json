@@ -1,0 +1,1502 @@
+{
+ "tests/api/test_admin_account.py": {
+  "seconds": 1.92,
+  "tests": 18
+ },
+ "tests/api/test_admin_response_models.py": {
+  "seconds": 0.05,
+  "tests": 19
+ },
+ "tests/api/test_alarms_api.py": {
+  "seconds": 0.8,
+  "tests": 10
+ },
+ "tests/api/test_any_printer_target.py": {
+  "seconds": 1.08,
+  "tests": 8
+ },
+ "tests/api/test_attempt_ended_events.py": {
+  "seconds": 0.33,
+  "tests": 3
+ },
+ "tests/api/test_backups_api.py": {
+  "seconds": 0.39,
+  "tests": 5
+ },
+ "tests/api/test_camera_snapshot.py": {
+  "seconds": 0.77,
+  "tests": 12
+ },
+ "tests/api/test_camera_stream.py": {
+  "seconds": 1.53,
+  "tests": 16
+ },
+ "tests/api/test_camera_via_client.py": {
+  "seconds": 0.56,
+  "tests": 10
+ },
+ "tests/api/test_capabilities_api.py": {
+  "seconds": 0.79,
+  "tests": 11
+ },
+ "tests/api/test_capabilities_hide_unprovided_routed.py": {
+  "seconds": 0.26,
+  "tests": 3
+ },
+ "tests/api/test_capabilities_modes_listing.py": {
+  "seconds": 0.57,
+  "tests": 5
+ },
+ "tests/api/test_capability_dispatch.py": {
+  "seconds": 2.24,
+  "tests": 15
+ },
+ "tests/api/test_capability_shared_routes.py": {
+  "seconds": 0.84,
+  "tests": 9
+ },
+ "tests/api/test_complete_manually.py": {
+  "seconds": 2.15,
+  "tests": 12
+ },
+ "tests/api/test_customer_accounts.py": {
+  "seconds": 0.93,
+  "tests": 16
+ },
+ "tests/api/test_customer_contact_rules.py": {
+  "seconds": 0.54,
+  "tests": 10
+ },
+ "tests/api/test_customer_details.py": {
+  "seconds": 1.28,
+  "tests": 11
+ },
+ "tests/api/test_customer_flows.py": {
+  "seconds": 1.21,
+  "tests": 10
+ },
+ "tests/api/test_customer_order_response_models.py": {
+  "seconds": 1.07,
+  "tests": 12
+ },
+ "tests/api/test_default_group_strategy.py": {
+  "seconds": 1.11,
+  "tests": 8
+ },
+ "tests/api/test_dispatch_explainer_api.py": {
+  "seconds": 0.15,
+  "tests": 2
+ },
+ "tests/api/test_events_api.py": {
+  "seconds": 0.6,
+  "tests": 6
+ },
+ "tests/api/test_filament_ask_writers.py": {
+  "seconds": 2.38,
+  "tests": 18
+ },
+ "tests/api/test_filament_map_plumbing.py": {
+  "seconds": 1.46,
+  "tests": 15
+ },
+ "tests/api/test_file_links_api.py": {
+  "seconds": 1.75,
+  "tests": 21
+ },
+ "tests/api/test_file_response_models.py": {
+  "seconds": 0.06,
+  "tests": 9
+ },
+ "tests/api/test_files_api.py": {
+  "seconds": 0.47,
+  "tests": 10
+ },
+ "tests/api/test_files_library.py": {
+  "seconds": 2.08,
+  "tests": 28
+ },
+ "tests/api/test_files_store_routes.py": {
+  "seconds": 1.13,
+  "tests": 17
+ },
+ "tests/api/test_fleet_analytics.py": {
+  "seconds": 1.5,
+  "tests": 20
+ },
+ "tests/api/test_fleet_backup_schedules.py": {
+  "seconds": 0.95,
+  "tests": 4
+ },
+ "tests/api/test_fleet_import.py": {
+  "seconds": 1.02,
+  "tests": 18
+ },
+ "tests/api/test_fleet_import_identity.py": {
+  "seconds": 0.45,
+  "tests": 5
+ },
+ "tests/api/test_fleet_import_queue_gate.py": {
+  "seconds": 0.16,
+  "tests": 2
+ },
+ "tests/api/test_fleet_response_model.py": {
+  "seconds": 0.0,
+  "tests": 1
+ },
+ "tests/api/test_gcode_eligibility_api.py": {
+  "seconds": 1.5,
+  "tests": 13
+ },
+ "tests/api/test_gcode_jobs.py": {
+  "seconds": 1.6,
+  "tests": 12
+ },
+ "tests/api/test_inventory_api.py": {
+  "seconds": 1.69,
+  "tests": 24
+ },
+ "tests/api/test_inventory_deduction_api.py": {
+  "seconds": 1.23,
+  "tests": 11
+ },
+ "tests/api/test_inventory_library_api.py": {
+  "seconds": 2.87,
+  "tests": 41
+ },
+ "tests/api/test_inventory_refs_writers.py": {
+  "seconds": 0.58,
+  "tests": 8
+ },
+ "tests/api/test_inventory_response_models.py": {
+  "seconds": 0.22,
+  "tests": 14
+ },
+ "tests/api/test_inventory_weight_conflict.py": {
+  "seconds": 2.16,
+  "tests": 18
+ },
+ "tests/api/test_job_costs.py": {
+  "seconds": 1.51,
+  "tests": 23
+ },
+ "tests/api/test_job_customer.py": {
+  "seconds": 1.24,
+  "tests": 6
+ },
+ "tests/api/test_job_model_targets.py": {
+  "seconds": 2.17,
+  "tests": 13
+ },
+ "tests/api/test_job_outcome.py": {
+  "seconds": 2.11,
+  "tests": 11
+ },
+ "tests/api/test_job_overrides.py": {
+  "seconds": 3.6,
+  "tests": 30
+ },
+ "tests/api/test_job_project_link.py": {
+  "seconds": 1.65,
+  "tests": 11
+ },
+ "tests/api/test_job_response_models.py": {
+  "seconds": 0.24,
+  "tests": 9
+ },
+ "tests/api/test_job_schedule_api.py": {
+  "seconds": 0.61,
+  "tests": 5
+ },
+ "tests/api/test_jobs_api.py": {
+  "seconds": 4.42,
+  "tests": 31
+ },
+ "tests/api/test_jobs_queue_ops.py": {
+  "seconds": 2.68,
+  "tests": 35
+ },
+ "tests/api/test_laminus_api.py": {
+  "seconds": 2.21,
+  "tests": 29
+ },
+ "tests/api/test_laminus_catalog_cache.py": {
+  "seconds": 0.27,
+  "tests": 19
+ },
+ "tests/api/test_library_cached_versions.py": {
+  "seconds": 1.88,
+  "tests": 23
+ },
+ "tests/api/test_library_catalog.py": {
+  "seconds": 0.74,
+  "tests": 6
+ },
+ "tests/api/test_maintenance_api.py": {
+  "seconds": 0.79,
+  "tests": 16
+ },
+ "tests/api/test_mixed_project_items.py": {
+  "seconds": 1.92,
+  "tests": 9
+ },
+ "tests/api/test_model_slicer_profiles_api.py": {
+  "seconds": 4.14,
+  "tests": 37
+ },
+ "tests/api/test_moonraker_plugin_api.py": {
+  "seconds": 0.55,
+  "tests": 10
+ },
+ "tests/api/test_orders_api.py": {
+  "seconds": 1.86,
+  "tests": 19
+ },
+ "tests/api/test_pack_move_failure.py": {
+  "seconds": 0.52,
+  "tests": 2
+ },
+ "tests/api/test_pack_on_store.py": {
+  "seconds": 0.74,
+  "tests": 9
+ },
+ "tests/api/test_part_waivers.py": {
+  "seconds": 8.31,
+  "tests": 15
+ },
+ "tests/api/test_planned_printer_api.py": {
+  "seconds": 1.13,
+  "tests": 8
+ },
+ "tests/api/test_plate_clear_defaults.py": {
+  "seconds": 17.51,
+  "tests": 58
+ },
+ "tests/api/test_plate_closeout.py": {
+  "seconds": 5.36,
+  "tests": 20
+ },
+ "tests/api/test_plate_gate.py": {
+  "seconds": 0.18,
+  "tests": 3
+ },
+ "tests/api/test_plate_item_quantities.py": {
+  "seconds": 0.69,
+  "tests": 9
+ },
+ "tests/api/test_plugin_response_models.py": {
+  "seconds": 0.32,
+  "tests": 23
+ },
+ "tests/api/test_plugins_api.py": {
+  "seconds": 1.28,
+  "tests": 27
+ },
+ "tests/api/test_pools.py": {
+  "seconds": 11.42,
+  "tests": 33
+ },
+ "tests/api/test_portal_quote.py": {
+  "seconds": 3.01,
+  "tests": 20
+ },
+ "tests/api/test_power_budget_api.py": {
+  "seconds": 0.54,
+  "tests": 5
+ },
+ "tests/api/test_print_conversion.py": {
+  "seconds": 1.11,
+  "tests": 4
+ },
+ "tests/api/test_print_results.py": {
+  "seconds": 8.5,
+  "tests": 27
+ },
+ "tests/api/test_printer_controls.py": {
+  "seconds": 5.22,
+  "tests": 80
+ },
+ "tests/api/test_printer_create_requires_enabled_plugin.py": {
+  "seconds": 0.56,
+  "tests": 8
+ },
+ "tests/api/test_printer_delete_forgets_plugin.py": {
+  "seconds": 0.06,
+  "tests": 1
+ },
+ "tests/api/test_printer_discovery_api.py": {
+  "seconds": 1.25,
+  "tests": 23
+ },
+ "tests/api/test_printer_dormancy.py": {
+  "seconds": 0.29,
+  "tests": 3
+ },
+ "tests/api/test_printer_files_api.py": {
+  "seconds": 2.65,
+  "tests": 30
+ },
+ "tests/api/test_printer_holds_api.py": {
+  "seconds": 0.33,
+  "tests": 4
+ },
+ "tests/api/test_printer_image.py": {
+  "seconds": 0.18,
+  "tests": 10
+ },
+ "tests/api/test_printer_models_api.py": {
+  "seconds": 1.79,
+  "tests": 13
+ },
+ "tests/api/test_printer_ownership.py": {
+  "seconds": 0.62,
+  "tests": 10
+ },
+ "tests/api/test_printer_recordings_api.py": {
+  "seconds": 1.87,
+  "tests": 19
+ },
+ "tests/api/test_printer_slicing_defaults.py": {
+  "seconds": 0.36,
+  "tests": 6
+ },
+ "tests/api/test_printer_topology_api.py": {
+  "seconds": 1.25,
+  "tests": 15
+ },
+ "tests/api/test_printer_types_and_identity.py": {
+  "seconds": 0.56,
+  "tests": 14
+ },
+ "tests/api/test_printers_api.py": {
+  "seconds": 1.88,
+  "tests": 23
+ },
+ "tests/api/test_printers_lifecycle.py": {
+  "seconds": 1.81,
+  "tests": 28
+ },
+ "tests/api/test_printers_profiles.py": {
+  "seconds": 0.34,
+  "tests": 7
+ },
+ "tests/api/test_printers_quick_add.py": {
+  "seconds": 1.32,
+  "tests": 18
+ },
+ "tests/api/test_project_from_held.py": {
+  "seconds": 5.07,
+  "tests": 8
+ },
+ "tests/api/test_project_generate_no_constructor.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/api/test_project_groups.py": {
+  "seconds": 3.3,
+  "tests": 16
+ },
+ "tests/api/test_project_hooks.py": {
+  "seconds": 4.46,
+  "tests": 42
+ },
+ "tests/api/test_project_item_progress.py": {
+  "seconds": 0.2,
+  "tests": 2
+ },
+ "tests/api/test_project_payments.py": {
+  "seconds": 2.17,
+  "tests": 24
+ },
+ "tests/api/test_project_reprint.py": {
+  "seconds": 5.95,
+  "tests": 18
+ },
+ "tests/api/test_project_response_models.py": {
+  "seconds": 0.26,
+  "tests": 9
+ },
+ "tests/api/test_project_review.py": {
+  "seconds": 2.12,
+  "tests": 12
+ },
+ "tests/api/test_project_share.py": {
+  "seconds": 0.67,
+  "tests": 9
+ },
+ "tests/api/test_projects_api.py": {
+  "seconds": 5.27,
+  "tests": 39
+ },
+ "tests/api/test_projects_children.py": {
+  "seconds": 4.93,
+  "tests": 18
+ },
+ "tests/api/test_public_projects.py": {
+  "seconds": 0.72,
+  "tests": 8
+ },
+ "tests/api/test_queue_api.py": {
+  "seconds": 1.12,
+  "tests": 11
+ },
+ "tests/api/test_response_literals.py": {
+  "seconds": 2.63,
+  "tests": 57
+ },
+ "tests/api/test_response_literals_db.py": {
+  "seconds": 0.76,
+  "tests": 9
+ },
+ "tests/api/test_routes_have_response_models.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/api/test_schedules_api.py": {
+  "seconds": 2.02,
+  "tests": 20
+ },
+ "tests/api/test_settings_routes.py": {
+  "seconds": 0.85,
+  "tests": 21
+ },
+ "tests/api/test_skip_objects.py": {
+  "seconds": 1.04,
+  "tests": 10
+ },
+ "tests/api/test_slice_cache_api.py": {
+  "seconds": 6.62,
+  "tests": 37
+ },
+ "tests/api/test_sliced_archive_jobs.py": {
+  "seconds": 1.3,
+  "tests": 28
+ },
+ "tests/api/test_slicer_bed_requirement.py": {
+  "seconds": 0.79,
+  "tests": 10
+ },
+ "tests/api/test_slicer_sends.py": {
+  "seconds": 0.98,
+  "tests": 9
+ },
+ "tests/api/test_slicer_target_intent.py": {
+  "seconds": 0.95,
+  "tests": 7
+ },
+ "tests/api/test_slicer_versions_api.py": {
+  "seconds": 0.23,
+  "tests": 3
+ },
+ "tests/api/test_spoolman_golden.py": {
+  "seconds": 0.64,
+  "tests": 8
+ },
+ "tests/api/test_spoolman_low_stock.py": {
+  "seconds": 0.29,
+  "tests": 9
+ },
+ "tests/api/test_spoolman_patch.py": {
+  "seconds": 0.51,
+  "tests": 9
+ },
+ "tests/api/test_spoolman_routes.py": {
+  "seconds": 0.49,
+  "tests": 8
+ },
+ "tests/api/test_staged_pack_cleanup.py": {
+  "seconds": 0.98,
+  "tests": 6
+ },
+ "tests/api/test_tags.py": {
+  "seconds": 0.43,
+  "tests": 8
+ },
+ "tests/api/test_timeblocks_api.py": {
+  "seconds": 0.44,
+  "tests": 11
+ },
+ "tests/api/test_verify_slice_provider.py": {
+  "seconds": 0.02,
+  "tests": 4
+ },
+ "tests/api/test_webhook_url_masking.py": {
+  "seconds": 0.31,
+  "tests": 24
+ },
+ "tests/api/test_webhooks_api.py": {
+  "seconds": 0.37,
+  "tests": 10
+ },
+ "tests/api/test_websocket.py": {
+  "seconds": 1.65,
+  "tests": 14
+ },
+ "tests/eventing/test_envelope_and_registry.py": {
+  "seconds": 0.07,
+  "tests": 22
+ },
+ "tests/eventing/test_hub_best_effort.py": {
+  "seconds": 0.86,
+  "tests": 18
+ },
+ "tests/eventing/test_hub_durable.py": {
+  "seconds": 2.46,
+  "tests": 22
+ },
+ "tests/notify/test_channels.py": {
+  "seconds": 0.11,
+  "tests": 16
+ },
+ "tests/notify/test_migration_and_bundled.py": {
+  "seconds": 0.37,
+  "tests": 10
+ },
+ "tests/notify/test_notify.py": {
+  "seconds": 0.85,
+  "tests": 14
+ },
+ "tests/plugins/test_bambu_camera.py": {
+  "seconds": 0.07,
+  "tests": 13
+ },
+ "tests/plugins/test_bambu_rfid.py": {
+  "seconds": 0.03,
+  "tests": 10
+ },
+ "tests/plugins/test_bambu_snapmaker_models.py": {
+  "seconds": 0.01,
+  "tests": 3
+ },
+ "tests/plugins/test_capability_catalog.py": {
+  "seconds": 0.04,
+  "tests": 12
+ },
+ "tests/plugins/test_capability_modes.py": {
+  "seconds": 1.18,
+  "tests": 14
+ },
+ "tests/plugins/test_filament_inventory_contract.py": {
+  "seconds": 1.73,
+  "tests": 97
+ },
+ "tests/plugins/test_host.py": {
+  "seconds": 2.06,
+  "tests": 30
+ },
+ "tests/plugins/test_host_capabilities.py": {
+  "seconds": 1.28,
+  "tests": 22
+ },
+ "tests/plugins/test_init_db_wiring.py": {
+  "seconds": 1.02,
+  "tests": 4
+ },
+ "tests/plugins/test_installer.py": {
+  "seconds": 6.05,
+  "tests": 64
+ },
+ "tests/plugins/test_laminus_plugin.py": {
+  "seconds": 2.9,
+  "tests": 37
+ },
+ "tests/plugins/test_library_source_contract.py": {
+  "seconds": 0.28,
+  "tests": 4
+ },
+ "tests/plugins/test_live_printer_topology.py": {
+  "seconds": 0.02,
+  "tests": 7
+ },
+ "tests/plugins/test_local_inventory.py": {
+  "seconds": 1.18,
+  "tests": 37
+ },
+ "tests/plugins/test_manifest_and_registry.py": {
+  "seconds": 0.14,
+  "tests": 21
+ },
+ "tests/plugins/test_manufacturer_manifest.py": {
+  "seconds": 0.03,
+  "tests": 11
+ },
+ "tests/plugins/test_manyfold_source.py": {
+  "seconds": 0.37,
+  "tests": 78
+ },
+ "tests/plugins/test_moonraker_mmu.py": {
+  "seconds": 0.04,
+  "tests": 11
+ },
+ "tests/plugins/test_plugin_context_and_defaults.py": {
+  "seconds": 0.23,
+  "tests": 16
+ },
+ "tests/plugins/test_plugin_install_routes.py": {
+  "seconds": 5.16,
+  "tests": 26
+ },
+ "tests/plugins/test_plugin_lifecycle.py": {
+  "seconds": 5.22,
+  "tests": 17
+ },
+ "tests/plugins/test_plugin_loader.py": {
+  "seconds": 0.26,
+  "tests": 20
+ },
+ "tests/plugins/test_plugin_matrix.py": {
+  "seconds": 0.66,
+  "tests": 5
+ },
+ "tests/plugins/test_plugin_matrix_doc.py": {
+  "seconds": 0.6,
+  "tests": 69
+ },
+ "tests/plugins/test_plugin_migrations.py": {
+  "seconds": 0.72,
+  "tests": 14
+ },
+ "tests/plugins/test_provider_conformance.py": {
+  "seconds": 3.5,
+  "tests": 37
+ },
+ "tests/plugins/test_routed_capability.py": {
+  "seconds": 0.6,
+  "tests": 9
+ },
+ "tests/plugins/test_slicing_selection.py": {
+  "seconds": 0.1,
+  "tests": 1
+ },
+ "tests/plugins/test_spoolman_client.py": {
+  "seconds": 0.07,
+  "tests": 18
+ },
+ "tests/plugins/test_spoolman_material_split.py": {
+  "seconds": 0.04,
+  "tests": 13
+ },
+ "tests/plugins/test_ui_schema.py": {
+  "seconds": 0.22,
+  "tests": 66
+ },
+ "tests/plugins/test_v035_migration.py": {
+  "seconds": 1.6,
+  "tests": 10
+ },
+ "tests/plugins/test_v036_migration.py": {
+  "seconds": 0.41,
+  "tests": 6
+ },
+ "tests/plugins/test_v037_migration.py": {
+  "seconds": 0.34,
+  "tests": 4
+ },
+ "tests/plugins/test_v038_migration.py": {
+  "seconds": 0.48,
+  "tests": 3
+ },
+ "tests/plugins/test_v039_migration.py": {
+  "seconds": 0.04,
+  "tests": 2
+ },
+ "tests/plugins/test_v040_migration.py": {
+  "seconds": 1.1,
+  "tests": 5
+ },
+ "tests/plugins/test_v041_migration.py": {
+  "seconds": 0.04,
+  "tests": 2
+ },
+ "tests/services/snapmaker/test_paint_remap.py": {
+  "seconds": 0.1,
+  "tests": 28
+ },
+ "tests/services/snapmaker/test_remap.py": {
+  "seconds": 0.06,
+  "tests": 15
+ },
+ "tests/services/snapmaker/test_remap_hook.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/services/test_3mf_ownership_characterization.py": {
+  "seconds": 0.1,
+  "tests": 22
+ },
+ "tests/services/test_3mf_thumbnail_behavior.py": {
+  "seconds": 0.24,
+  "tests": 14
+ },
+ "tests/services/test_abstract_client.py": {
+  "seconds": 0.1,
+  "tests": 26
+ },
+ "tests/services/test_alarm_codes.py": {
+  "seconds": 0.12,
+  "tests": 33
+ },
+ "tests/services/test_alarms_service.py": {
+  "seconds": 2.63,
+  "tests": 24
+ },
+ "tests/services/test_ams_merge.py": {
+  "seconds": 0.04,
+  "tests": 2
+ },
+ "tests/services/test_api_key_service.py": {
+  "seconds": 0.01,
+  "tests": 3
+ },
+ "tests/services/test_apply_tool_mapping.py": {
+  "seconds": 0.03,
+  "tests": 7
+ },
+ "tests/services/test_artifact_store_contract.py": {
+  "seconds": 0.47,
+  "tests": 52
+ },
+ "tests/services/test_availability_schedules.py": {
+  "seconds": 0.88,
+  "tests": 30
+ },
+ "tests/services/test_bambu_mqtt.py": {
+  "seconds": 0.14,
+  "tests": 24
+ },
+ "tests/services/test_camera_hub.py": {
+  "seconds": 0.58,
+  "tests": 17
+ },
+ "tests/services/test_camera_proxy.py": {
+  "seconds": 0.31,
+  "tests": 6
+ },
+ "tests/services/test_catalog_utils.py": {
+  "seconds": 0.43,
+  "tests": 15
+ },
+ "tests/services/test_client_camera_contract.py": {
+  "seconds": 0.04,
+  "tests": 7
+ },
+ "tests/services/test_client_serialize_state.py": {
+  "seconds": 0.01,
+  "tests": 3
+ },
+ "tests/services/test_completion_events.py": {
+  "seconds": 2.07,
+  "tests": 13
+ },
+ "tests/services/test_config_dirs.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/services/test_deduction_slots.py": {
+  "seconds": 1.03,
+  "tests": 9
+ },
+ "tests/services/test_discovery.py": {
+  "seconds": 9.61,
+  "tests": 67
+ },
+ "tests/services/test_discovery_uses_enabled_plugins.py": {
+  "seconds": 0.15,
+  "tests": 2
+ },
+ "tests/services/test_dispatch_explainer.py": {
+  "seconds": 0.49,
+  "tests": 7
+ },
+ "tests/services/test_elegoo_centauri.py": {
+  "seconds": 0.22,
+  "tests": 59
+ },
+ "tests/services/test_elegoo_virtual_printer.py": {
+  "seconds": 0.97,
+  "tests": 48
+ },
+ "tests/services/test_event_bus.py": {
+  "seconds": 0.12,
+  "tests": 12
+ },
+ "tests/services/test_event_bus_timeouts.py": {
+  "seconds": 0.72,
+  "tests": 3
+ },
+ "tests/services/test_factory.py": {
+  "seconds": 0.05,
+  "tests": 12
+ },
+ "tests/services/test_filament_color.py": {
+  "seconds": 0.25,
+  "tests": 46
+ },
+ "tests/services/test_filament_dispatch.py": {
+  "seconds": 0.09,
+  "tests": 22
+ },
+ "tests/services/test_filament_matching.py": {
+  "seconds": 0.17,
+  "tests": 29
+ },
+ "tests/services/test_filament_tuple.py": {
+  "seconds": 0.17,
+  "tests": 47
+ },
+ "tests/services/test_filament_usage.py": {
+  "seconds": 0.1,
+  "tests": 26
+ },
+ "tests/services/test_forecast.py": {
+  "seconds": 1.07,
+  "tests": 20
+ },
+ "tests/services/test_full_backup.py": {
+  "seconds": 1.54,
+  "tests": 20
+ },
+ "tests/services/test_gcode_eligibility.py": {
+  "seconds": 1.75,
+  "tests": 15
+ },
+ "tests/services/test_inventory_alerts.py": {
+  "seconds": 0.53,
+  "tests": 19
+ },
+ "tests/services/test_inventory_deduction.py": {
+  "seconds": 1.6,
+  "tests": 18
+ },
+ "tests/services/test_inventory_offline.py": {
+  "seconds": 1.39,
+  "tests": 15
+ },
+ "tests/services/test_inventory_preflight.py": {
+  "seconds": 0.02,
+  "tests": 6
+ },
+ "tests/services/test_inventory_provider_access.py": {
+  "seconds": 0.09,
+  "tests": 3
+ },
+ "tests/services/test_inventory_refs.py": {
+  "seconds": 0.14,
+  "tests": 17
+ },
+ "tests/services/test_inventory_sync.py": {
+  "seconds": 0.8,
+  "tests": 15
+ },
+ "tests/services/test_inventory_tasks_drain.py": {
+  "seconds": 0.02,
+  "tests": 3
+ },
+ "tests/services/test_job_details.py": {
+  "seconds": 0.45,
+  "tests": 10
+ },
+ "tests/services/test_job_history.py": {
+  "seconds": 0.95,
+  "tests": 27
+ },
+ "tests/services/test_job_reporter.py": {
+  "seconds": 1.82,
+  "tests": 22
+ },
+ "tests/services/test_job_schedule.py": {
+  "seconds": 0.44,
+  "tests": 5
+ },
+ "tests/services/test_laminus_constructor.py": {
+  "seconds": 0.17,
+  "tests": 36
+ },
+ "tests/services/test_laminus_contract.py": {
+  "seconds": 0.06,
+  "tests": 16
+ },
+ "tests/services/test_laminus_plate_objects.py": {
+  "seconds": 0.07,
+  "tests": 17
+ },
+ "tests/services/test_laminus_producer.py": {
+  "seconds": 0.15,
+  "tests": 34
+ },
+ "tests/services/test_laminus_profile_suggestions.py": {
+  "seconds": 0.03,
+  "tests": 8
+ },
+ "tests/services/test_laminus_sidecar_client.py": {
+  "seconds": 0.1,
+  "tests": 23
+ },
+ "tests/services/test_laminus_translation.py": {
+  "seconds": 0.19,
+  "tests": 34
+ },
+ "tests/services/test_legacy_migration.py": {
+  "seconds": 0.1,
+  "tests": 1
+ },
+ "tests/services/test_library_catalog.py": {
+  "seconds": 1.3,
+  "tests": 24
+ },
+ "tests/services/test_library_materialization.py": {
+  "seconds": 2.1,
+  "tests": 29
+ },
+ "tests/services/test_library_scan_on_store.py": {
+  "seconds": 0.43,
+  "tests": 21
+ },
+ "tests/services/test_library_scanner.py": {
+  "seconds": 0.14,
+  "tests": 6
+ },
+ "tests/services/test_library_store.py": {
+  "seconds": 0.03,
+  "tests": 4
+ },
+ "tests/services/test_library_sync.py": {
+  "seconds": 0.21,
+  "tests": 12
+ },
+ "tests/services/test_local_artifact_store.py": {
+  "seconds": 0.14,
+  "tests": 18
+ },
+ "tests/services/test_maintenance_holds.py": {
+  "seconds": 0.4,
+  "tests": 13
+ },
+ "tests/services/test_maintenance_service.py": {
+  "seconds": 0.69,
+  "tests": 12
+ },
+ "tests/services/test_measured_filament_deduction.py": {
+  "seconds": 2.0,
+  "tests": 8
+ },
+ "tests/services/test_mock_printer_client.py": {
+  "seconds": 0.02,
+  "tests": 4
+ },
+ "tests/services/test_model_filaments.py": {
+  "seconds": 0.01,
+  "tests": 3
+ },
+ "tests/services/test_model_targets.py": {
+  "seconds": 0.82,
+  "tests": 13
+ },
+ "tests/services/test_moonraker_client.py": {
+  "seconds": 0.19,
+  "tests": 41
+ },
+ "tests/services/test_moonraker_u1_backlog.py": {
+  "seconds": 0.5,
+  "tests": 46
+ },
+ "tests/services/test_orca_fixtures.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/services/test_override_inspector.py": {
+  "seconds": 0.02,
+  "tests": 4
+ },
+ "tests/services/test_password.py": {
+  "seconds": 0.36,
+  "tests": 6
+ },
+ "tests/services/test_payload_decode.py": {
+  "seconds": 0.17,
+  "tests": 31
+ },
+ "tests/services/test_pipeline_on_store.py": {
+  "seconds": 0.5,
+  "tests": 17
+ },
+ "tests/services/test_planned_printer.py": {
+  "seconds": 1.73,
+  "tests": 12
+ },
+ "tests/services/test_plate_map.py": {
+  "seconds": 0.51,
+  "tests": 102
+ },
+ "tests/services/test_power_budget.py": {
+  "seconds": 0.84,
+  "tests": 22
+ },
+ "tests/services/test_prepare_hook_uses_slicing_provider.py": {
+  "seconds": 0.26,
+  "tests": 5
+ },
+ "tests/services/test_print_record.py": {
+  "seconds": 0.98,
+  "tests": 7
+ },
+ "tests/services/test_print_snapshot.py": {
+  "seconds": 0.33,
+  "tests": 12
+ },
+ "tests/services/test_print_start_invariants.py": {
+  "seconds": 3.6,
+  "tests": 23
+ },
+ "tests/services/test_printer_client_factory_plugins.py": {
+  "seconds": 0.02,
+  "tests": 4
+ },
+ "tests/services/test_printer_event_wiring.py": {
+  "seconds": 0.0,
+  "tests": 1
+ },
+ "tests/services/test_printer_file_clients.py": {
+  "seconds": 0.2,
+  "tests": 28
+ },
+ "tests/services/test_printer_holds.py": {
+  "seconds": 1.75,
+  "tests": 16
+ },
+ "tests/services/test_printer_liveness.py": {
+  "seconds": 0.71,
+  "tests": 14
+ },
+ "tests/services/test_printer_manager.py": {
+  "seconds": 0.2,
+  "tests": 12
+ },
+ "tests/services/test_printer_manager_configured.py": {
+  "seconds": 0.13,
+  "tests": 7
+ },
+ "tests/services/test_printer_model_registry.py": {
+  "seconds": 0.26,
+  "tests": 10
+ },
+ "tests/services/test_printer_recording_clients.py": {
+  "seconds": 0.27,
+  "tests": 47
+ },
+ "tests/services/test_printer_setup.py": {
+  "seconds": 2.57,
+  "tests": 24
+ },
+ "tests/services/test_printer_topology.py": {
+  "seconds": 0.06,
+  "tests": 14
+ },
+ "tests/services/test_queue_engine.py": {
+  "seconds": 5.86,
+  "tests": 67
+ },
+ "tests/services/test_queue_gcode_jobs.py": {
+  "seconds": 2.72,
+  "tests": 6
+ },
+ "tests/services/test_queue_model_profiles.py": {
+  "seconds": 0.6,
+  "tests": 5
+ },
+ "tests/services/test_queue_ordering.py": {
+  "seconds": 1.38,
+  "tests": 8
+ },
+ "tests/services/test_queue_printer_default_process.py": {
+  "seconds": 0.66,
+  "tests": 8
+ },
+ "tests/services/test_queue_reconcile.py": {
+  "seconds": 0.44,
+  "tests": 10
+ },
+ "tests/services/test_queue_slice_cancel.py": {
+  "seconds": 0.45,
+  "tests": 6
+ },
+ "tests/services/test_queue_slicer_resolution.py": {
+  "seconds": 1.83,
+  "tests": 10
+ },
+ "tests/services/test_queue_unmatched_block.py": {
+  "seconds": 1.48,
+  "tests": 19
+ },
+ "tests/services/test_queue_upload_start.py": {
+  "seconds": 0.96,
+  "tests": 13
+ },
+ "tests/services/test_reported_filament_deduction.py": {
+  "seconds": 4.92,
+  "tests": 15
+ },
+ "tests/services/test_saved_slice_topology.py": {
+  "seconds": 0.64,
+  "tests": 8
+ },
+ "tests/services/test_single_colour_only.py": {
+  "seconds": 0.37,
+  "tests": 4
+ },
+ "tests/services/test_slice_cache.py": {
+  "seconds": 0.46,
+  "tests": 58
+ },
+ "tests/services/test_slice_cache_outage.py": {
+  "seconds": 2.28,
+  "tests": 14
+ },
+ "tests/services/test_slice_overrides.py": {
+  "seconds": 0.35,
+  "tests": 17
+ },
+ "tests/services/test_slice_prepare_hook.py": {
+  "seconds": 0.02,
+  "tests": 3
+ },
+ "tests/services/test_slice_resolution.py": {
+  "seconds": 0.12,
+  "tests": 19
+ },
+ "tests/services/test_slice_reuse.py": {
+  "seconds": 4.68,
+  "tests": 22
+ },
+ "tests/services/test_slice_save.py": {
+  "seconds": 5.96,
+  "tests": 27
+ },
+ "tests/services/test_slice_settings_fingerprint.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/services/test_slicer_profiles.py": {
+  "seconds": 0.07,
+  "tests": 15
+ },
+ "tests/services/test_slicer_service.py": {
+  "seconds": 0.15,
+  "tests": 25
+ },
+ "tests/services/test_slicer_version_pin.py": {
+  "seconds": 0.1,
+  "tests": 10
+ },
+ "tests/services/test_slicing_provider_contract.py": {
+  "seconds": 0.32,
+  "tests": 51
+ },
+ "tests/services/test_snapmaker_client.py": {
+  "seconds": 0.16,
+  "tests": 14
+ },
+ "tests/services/test_snapmaker_registry.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/services/test_snapmaker_serialize.py": {
+  "seconds": 0.01,
+  "tests": 2
+ },
+ "tests/services/test_startup_dormancy.py": {
+  "seconds": 0.2,
+  "tests": 3
+ },
+ "tests/services/test_three_mf_parser.py": {
+  "seconds": 0.11,
+  "tests": 18
+ },
+ "tests/services/test_timeblocks.py": {
+  "seconds": 1.59,
+  "tests": 24
+ },
+ "tests/services/test_topology_dispatch.py": {
+  "seconds": 0.24,
+  "tests": 4
+ },
+ "tests/services/test_webhook_delivery.py": {
+  "seconds": 0.24,
+  "tests": 8
+ },
+ "tests/services/test_webhook_service.py": {
+  "seconds": 0.2,
+  "tests": 14
+ },
+ "tests/test_api_keys.py": {
+  "seconds": 3.41,
+  "tests": 15
+ },
+ "tests/test_auth.py": {
+  "seconds": 2.26,
+  "tests": 21
+ },
+ "tests/test_autoconnect.py": {
+  "seconds": 0.23,
+  "tests": 2
+ },
+ "tests/test_camera_boundary.py": {
+  "seconds": 0.03,
+  "tests": 2
+ },
+ "tests/test_ci_docs_filter.py": {
+  "seconds": 0.24,
+  "tests": 27
+ },
+ "tests/test_ci_gate.py": {
+  "seconds": 0.17,
+  "tests": 18
+ },
+ "tests/test_database.py": {
+  "seconds": 0.03,
+  "tests": 2
+ },
+ "tests/test_db_fixture.py": {
+  "seconds": 0.13,
+  "tests": 4
+ },
+ "tests/test_embedded_settings.py": {
+  "seconds": 0.09,
+  "tests": 7
+ },
+ "tests/test_enums.py": {
+  "seconds": 0.35,
+  "tests": 7
+ },
+ "tests/test_factories.py": {
+  "seconds": 0.56,
+  "tests": 7
+ },
+ "tests/test_fleet.py": {
+  "seconds": 0.52,
+  "tests": 8
+ },
+ "tests/test_fleet_backup.py": {
+  "seconds": 0.65,
+  "tests": 8
+ },
+ "tests/test_health.py": {
+  "seconds": 0.02,
+  "tests": 3
+ },
+ "tests/test_job_fields_api.py": {
+  "seconds": 0.32,
+  "tests": 6
+ },
+ "tests/test_main_lifespan.py": {
+  "seconds": 0.85,
+  "tests": 12
+ },
+ "tests/test_migrations.py": {
+  "seconds": 11.42,
+  "tests": 34
+ },
+ "tests/test_models.py": {
+  "seconds": 0.49,
+  "tests": 5
+ },
+ "tests/test_no_provider_in_core.py": {
+  "seconds": 0.32,
+  "tests": 9
+ },
+ "tests/test_open_string_boundaries.py": {
+  "seconds": 1.04,
+  "tests": 22
+ },
+ "tests/test_openapi_contract.py": {
+  "seconds": 1.87,
+  "tests": 4
+ },
+ "tests/test_plugin_id_boundary.py": {
+  "seconds": 2.03,
+  "tests": 4
+ },
+ "tests/test_plugins_do_not_read_environment.py": {
+  "seconds": 0.09,
+  "tests": 3
+ },
+ "tests/test_printer_model_migration.py": {
+  "seconds": 0.8,
+  "tests": 7
+ },
+ "tests/test_printer_protocol_boundary.py": {
+  "seconds": 0.75,
+  "tests": 5
+ },
+ "tests/test_project_group_override_migration.py": {
+  "seconds": 0.01,
+  "tests": 1
+ },
+ "tests/test_provider_boundary.py": {
+  "seconds": 3.38,
+  "tests": 28
+ },
+ "tests/test_response_parity_script.py": {
+  "seconds": 0.17,
+  "tests": 18
+ },
+ "tests/test_route_auth.py": {
+  "seconds": 2.95,
+  "tests": 8
+ },
+ "tests/test_sharding.py": {
+  "seconds": 0.16,
+  "tests": 12
+ },
+ "tests/test_slice_resolution_e2e.py": {
+  "seconds": 0.01,
+  "tests": 1
+ },
+ "tests/test_slicer_contract_migrations.py": {
+  "seconds": 0.13,
+  "tests": 3
+ },
+ "tests/test_spa_serving.py": {
+  "seconds": 0.17,
+  "tests": 16
+ },
+ "tests/test_spool_deduction_end_to_end.py": {
+  "seconds": 5.83,
+  "tests": 14
+ },
+ "tests/test_start_script.py": {
+  "seconds": 0.01,
+  "tests": 3
+ },
+ "tests/test_tests_assert_something.py": {
+  "seconds": 2.72,
+  "tests": 4
+ },
+ "tests/test_tool_mapping_boundary.py": {
+  "seconds": 0.02,
+  "tests": 3
+ },
+ "tests/test_v032_fixture.py": {
+  "seconds": 0.1,
+  "tests": 5
+ },
+ "tests/test_v047_migration.py": {
+  "seconds": 0.11,
+  "tests": 6
+ },
+ "tests/test_v049_migration.py": {
+  "seconds": 0.04,
+  "tests": 3
+ },
+ "tests/test_v049_runner.py": {
+  "seconds": 1.09,
+  "tests": 2
+ },
+ "tests/test_v051_migration.py": {
+  "seconds": 2.27,
+  "tests": 3
+ },
+ "tests/test_v052_migration.py": {
+  "seconds": 2.99,
+  "tests": 9
+ },
+ "tests/test_v053_migration.py": {
+  "seconds": 0.79,
+  "tests": 13
+ },
+ "tests/test_v054_migration.py": {
+  "seconds": 0.47,
+  "tests": 5
+ },
+ "tests/test_v055_migration.py": {
+  "seconds": 0.03,
+  "tests": 2
+ },
+ "tests/test_v056_migration.py": {
+  "seconds": 0.04,
+  "tests": 1
+ },
+ "tests/test_v057_printer_slicing_defaults_migration.py": {
+  "seconds": 0.04,
+  "tests": 1
+ },
+ "tests/test_v058_any_printer_target_migration.py": {
+  "seconds": 0.47,
+  "tests": 1
+ },
+ "tests/test_v059_project_groups_migration.py": {
+  "seconds": 0.06,
+  "tests": 1
+ },
+ "tests/test_v061_project_item_kinds_migration.py": {
+  "seconds": 0.09,
+  "tests": 1
+ },
+ "tests/test_v065_unmatched_filaments_migration.py": {
+  "seconds": 0.02,
+  "tests": 1
+ },
+ "tests/test_v066_migration.py": {
+  "seconds": 0.04,
+  "tests": 1
+ },
+ "tests/test_v067_printer_configured_migration.py": {
+  "seconds": 0.02,
+  "tests": 1
+ },
+ "tests/test_v072_migration.py": {
+  "seconds": 0.04,
+  "tests": 1
+ },
+ "tests/test_v073_fleet_waiver_thresholds_migration.py": {
+  "seconds": 0.02,
+  "tests": 1
+ },
+ "tests/test_v074_plate_clear_defaults_migration.py": {
+  "seconds": 0.04,
+  "tests": 2
+ },
+ "tests/test_v075_library_catalog_migration.py": {
+  "seconds": 0.02,
+  "tests": 2
+ },
+ "tests/test_v076_library_source_revisions_migration.py": {
+  "seconds": 0.01,
+  "tests": 1
+ },
+ "tests/test_v077_library_catalog_schedule_migration.py": {
+  "seconds": 0.02,
+  "tests": 1
+ },
+ "tests/test_v086_migration.py": {
+  "seconds": 0.11,
+  "tests": 4
+ },
+ "tests/test_v089_migration.py": {
+  "seconds": 0.05,
+  "tests": 2
+ },
+ "tests/test_v097_migration.py": {
+  "seconds": 0.43,
+  "tests": 2
+ },
+ "tests/test_v098_migration.py": {
+  "seconds": 0.08,
+  "tests": 3
+ },
+ "tests/test_vendor_extraction_boundary.py": {
+  "seconds": 1.4,
+  "tests": 12
+ },
+ "tests/test_verification_suite_against_virtual_printers.py": {
+  "seconds": 13.85,
+  "tests": 16
+ },
+ "tests/test_workflow_end_to_end.py": {
+  "seconds": 0.67,
+  "tests": 1
+ },
+ "tests/test_ws_messages.py": {
+  "seconds": 1.14,
+  "tests": 25
+ }
+}

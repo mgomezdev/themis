@@ -49,7 +49,7 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload --port 8001
 
 # Run all tests (local equivalent of CI: `pytest -ra -n auto --cov` enforces the coverage floor; CI runs it as 3
-# `THEMIS_TEST_SHARD=i/3` shards and enforces the floor on their combined coverage — tests/sharding.py)
+# `THEMIS_TEST_SHARD=i/3` shards and enforces the floor on their combined coverage — tests/sharding.py, balanced by tests/test_durations.json)
 pytest -n auto
 
 # Lint (CI runs it; rules in pyproject.toml [tool.ruff])

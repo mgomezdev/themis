@@ -23,6 +23,15 @@ from app.services.api_key_service import generate_key, hash_key
 from tests.response_recorder import recording_hooks
 
 
+def pytest_configure(config):
+    """`THEMIS_RECORD_DURATIONS=<file>` records per-file run times for the shard balancer (tests/sharding.py)."""
+    out = os.environ.get("THEMIS_RECORD_DURATIONS")
+    if out and getattr(config, "workerinput", None) is None:
+        from pathlib import Path
+        from tests.sharding import DurationRecorder
+        config.pluginmanager.register(DurationRecorder(Path(out).resolve()), "themis-duration-recorder")
+
+
 def pytest_collection_modifyitems(config, items):
     """CI runs the suite as N parallel shards (`THEMIS_TEST_SHARD=i/N`, see tests/sharding.py); unset runs everything."""
     spec = os.environ.get("THEMIS_TEST_SHARD")
