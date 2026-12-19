@@ -83,7 +83,7 @@ jobs:
         working-directory: backend
         run: pyright --pythonpath "$(which python)"
 
-  # The suite in 3 parallel shards, whole test files each, balanced by test count (backend/tests/sharding.py; every
+  # The suite in 3 parallel shards, whole test files each, balanced by recorded time (backend/tests/sharding.py; every
   # test runs in exactly one shard). No services needed: each test has its own SQLite file over an ASGI transport.
   # Each shard records coverage without enforcing it; the `backend` job below combines the three and enforces the
   # floor. -n auto (pytest-xdist): one worker per core. -v is off: thousands of PASSED lines bury what -ra lists.
@@ -111,6 +111,9 @@ jobs:
         env:
           THEMIS_TEST_SHARD: ${{ matrix.shard }}/3
           COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
+          # Per-file run times under CI conditions, kept a week; refresh tests/test_durations.json from them
+          # (tests/sharding.py docstring) when the shards drift apart.
+          THEMIS_RECORD_DURATIONS: durations-shard${{ matrix.shard }}.json
         run: pytest -ra -n auto --cov --cov-report= --cov-fail-under=0
 
       - uses: actions/upload-artifact@v4
@@ -120,6 +123,19 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+
+      # Also in the log, for when the artifact can't be fetched (`gh api .../jobs/<id>/logs`).
+      - name: Recorded durations (shard ${{ matrix.shard }}/3)
+        if: ${{ !cancelled() }}
+        run: python -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))" backend/durations-shard${{ matrix.shard }}.json
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: backend-durations-${{ matrix.shard }}
+          path: backend/durations-shard${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 7
 
   # Combines the shards' coverage and enforces the `fail_under` floor in backend/pyproject.toml
   # ([tool.coverage.report]) on the whole suite, as the single-job run did.
