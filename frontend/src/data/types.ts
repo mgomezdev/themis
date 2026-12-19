@@ -52,6 +52,9 @@ export interface Printer {
   /** Why setup is incomplete (last test failure / missing field). */
   configError?: string | null;
   awaitingPlateClear: boolean;
+  /** Telemetry reports IDLE or FINISH. `status` falls back to 'idle' when no state is reported, so plate-clear
+   *  prompts check this instead: a printer that hasn't said it stopped is never asked to have its plate cleared. */
+  confirmedIdle?: boolean;
   noSnapshotsWhileIdle: boolean;
   alarmCount?: number;
   alarmSeverity?: 'info' | 'warning' | 'error' | 'fatal' | null;

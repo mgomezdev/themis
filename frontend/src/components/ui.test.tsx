@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
-import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch } from './ui';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch, ResyncButton, ListState, LoadError } from './ui';
 import { Icons } from './icons';
 
 describe('StatusPill', () => {
@@ -161,5 +161,39 @@ describe('Swatch (BIZ-311 color kinds)', () => {
     const named = chip('Silk Gold');
     expect(named.style.getPropertyValue('--c')).toBe('');
     expect(named.title).toBe('Silk Gold');
+  });
+});
+
+describe('ResyncButton', () => {
+  it('asks every resource to refetch and acknowledges the click', async () => {
+    const heard = vi.fn();
+    window.addEventListener('themis:resync', heard);
+    render(<ResyncButton />);
+    const btn = screen.getByRole('button', { name: /Resync/ });
+    fireEvent.click(btn);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(btn).toBeDisabled();
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    window.removeEventListener('themis:resync', heard);
+  });
+});
+
+describe('ListState / LoadError', () => {
+  it('shows loading, nothing, or the empty node by status', () => {
+    const { rerender } = render(<ListState status="loading" what="jobs" empty={<p>none</p>} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading jobs');
+    rerender(<ListState status="error" what="jobs" empty={<p>none</p>} />);
+    expect(screen.queryByText('none')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(<ListState status="ready" what="jobs" empty={<p>none</p>} />);
+    expect(screen.getByText('none')).toBeInTheDocument();
+  });
+
+  it('LoadError names what failed and retries', () => {
+    const retry = vi.fn();
+    render(<LoadError what="orders" error="HTTP 500" onRetry={retry} />);
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load orders. HTTP 500");
+    fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

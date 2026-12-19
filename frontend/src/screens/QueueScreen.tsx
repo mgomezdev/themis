@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { fmtTime } from '../data/helpers';
-import { Empty } from '../components/ui';
+import { Empty, ListState, LoadError } from '../components/ui';
 import { Icons } from '../components/icons';
 import { useQueue, useFilePlates, cancelJob, unblockJob, reorderJob } from '../api/queue';
 import { useFleetData } from '../api/fleet';
@@ -9,7 +8,8 @@ import { useProjects } from '../api/projects';
 import { QueuePools } from '../components/QueuePools';
 import { ActiveTimeblockBanner } from './queue/ActiveTimeblockBanner';
 import { apiFetch } from '../api/client';
-import { DisplayJob } from './queue/model';
+import { DisplayJob, needsPlateClear, printersToClear, sortJobs, SORT_LABELS, type SortKey } from './queue/model';
+import { ReadyForWorkButton } from './fleet/PrinterTile';
 import { FilterChip, SummaryStat } from './queue/widgets';
 import { JobCardRich } from './queue/JobCardRich';
 import { JobDetailPanel } from './queue/JobDetailPanel';
@@ -19,14 +19,20 @@ import type { JobId } from '../api/ids';
 type FilterKey = 'all' | 'active' | 'queued' | 'done' | 'failed';
 
 export function QueueScreen() {
-  const navigate = useNavigate();
   const [filter, setFilter] = useState<FilterKey>('all');
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [laminusDown, setLaminusDown] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const { jobs: rawJobs, refetch } = useQueue();
-  const [printers] = useFleetData();
+  const [sortKey, setSortKey] = useState<SortKey>('queue');
+  const { jobs: rawJobs, refetch, status: loadStatus, error: loadError } = useQueue();
+  const [printers, refetchFleet] = useFleetData();
+  // Re-derive time-based state (the clear-plate grace window) even when no frame arrives.
+  const [now, setNow] = useState(() => Date.now());
+  React.useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   React.useEffect(() => {
     let alive = true;
@@ -51,7 +57,7 @@ export function QueueScreen() {
 
   // Map ApiJob → DisplayJob
   const jobs: DisplayJob[] = useMemo(() => {
-    return rawJobs.map(j => {
+    const mapped = rawJobs.map(j => {
       const plate = getPlate(j.uploaded_file_id, j.plate_number);
       const fileName = getFileName(j.uploaded_file_id);
 
@@ -70,8 +76,10 @@ export function QueueScreen() {
       let progress = 0;
       let layer: { now: number; total: number } | null = null;
       let printerName: string | null = null;
+      let clearPlate = false;
       if (j.status === 'printing' || j.status === 'paused') {
         const printer = printers.find(p => p.id === String(j.assigned_printer_id));
+        clearPlate = needsPlateClear(j, printer, now);
         if (printer) {
           progress = printer.progress ?? 0;
           layer = printer.layer ?? null;
@@ -113,19 +121,21 @@ export function QueueScreen() {
         thumbnailPath: plate?.thumbnail_path ?? null,
         printerName,
         lowStockWarning: j.low_stock_warning ?? null,
+        createdAt: j.created_at,
+        printerId: j.assigned_printer_id != null ? String(j.assigned_printer_id) : null,
+        clearPlate,
       };
-    }).sort((a, b) => {
-      const order: Record<string, number> = { printing: 0, paused: 0, slicing: 1, uploading: 1, queued: 2, blocked: 2, complete: 3, failed: 4 };
-      const sa = order[a.status] ?? 9;
-      const sb = order[b.status] ?? 9;
-      if (sa !== sb) return sa - sb;
-      return a.queuePosition - b.queuePosition;
-    }).map((job, _, arr) => {
-      const queueable = arr.filter(j => j.status === 'queued' || j.status === 'blocked');
+    });
+    // The rank is the job's place in the real queue, whatever display order is picked.
+    const queueable = sortJobs(mapped, 'queue').filter(j => j.status === 'queued' || j.status === 'blocked');
+    return sortJobs(mapped, sortKey).map(job => {
       const rank = queueable.findIndex(j => j.id === job.id);
       return { ...job, ordinalRank: rank >= 0 ? rank + 1 : 0 };
     });
-  }, [rawJobs, getPlate, getFileName, printers, poolNames]);
+  }, [rawJobs, getPlate, getFileName, printers, poolNames, now, sortKey, projectNames]);
+
+  const toClear = useMemo(() => printersToClear(printers, rawJobs), [printers, rawJobs]);
+  const afterClear = () => { refetchFleet(); refetch(); };
 
   const filtered = jobs.filter(j => {
     if (filter === 'all') return true;
@@ -149,6 +159,7 @@ export function QueueScreen() {
   const showStats = filter === 'all';
 
   const showStatusPill = (job: DisplayJob) => {
+    if (job.clearPlate) return true;
     if (filter === 'all') return job.status === 'printing' || job.status === 'paused';
     return true;
   };
@@ -210,6 +221,24 @@ export function QueueScreen() {
           </div>
         )}
 
+        {loadStatus === 'error' && <LoadError what="the queue" error={loadError} onRetry={refetch} />}
+
+        {toClear.length > 0 && (
+          <div className="notice warn plates-to-clear" data-testid="plates-to-clear">
+            <span className="small plates-to-clear-title">
+              <strong>{toClear.length === 1 ? '1 plate' : `${toClear.length} plates`} to clear</strong> before {toClear.length === 1 ? 'that printer takes' : 'those printers take'} more work
+            </span>
+            <div className="row gap-3 wrap">
+              {toClear.map(p => (
+                <span key={p.id} className="row gap-2">
+                  <span className="small plates-to-clear-name">{p.nickname}</span>
+                  <ReadyForWorkButton printerId={p.id} refetchFleet={afterClear} primary={false} />
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         <QueuePools refreshKey={rawJobs} onPools={ps => setPoolNames(new Map(ps.map(p => [p.group_id, p.name])))} />
 
         <ActiveTimeblockBanner />
@@ -260,14 +289,13 @@ export function QueueScreen() {
               </FilterChip>
             )}
           </div>
-          <div className="row gap-2">
-            <button className="btn sm">
-              <span style={{ display: 'inline-flex' }}>{Icons.sort}</span> Sort
-            </button>
-            <button className="btn primary sm mobile-redundant" onClick={() => navigate('/queue/new')}>
-              {Icons.plus} New job
-            </button>
-          </div>
+          <label className="row gap-2 small muted">
+            <span className="ico-wrap" aria-hidden>{Icons.sort}</span>
+            <select className="select sort-select" aria-label="Sort" value={sortKey}
+                    onChange={e => setSortKey(e.target.value as SortKey)}>
+              {(Object.keys(SORT_LABELS) as SortKey[]).map(k => <option key={k} value={k}>{SORT_LABELS[k]}</option>)}
+            </select>
+          </label>
         </div>
 
         {/* Job list */}
@@ -281,10 +309,12 @@ export function QueueScreen() {
               showStatus={showStatusPill(job)}
               onClick={() => setSelectedJobId(selectedJobId === job.rawId ? null : job.rawId)}
               onRemove={() => void handleCancel(job.rawId)}
+              onPlateCleared={afterClear}
             />
           ))}
           {filtered.length === 0 && (
-            <Empty title="Nothing here" sub="Try a different filter or add a new job." icon={Icons.queue} />
+            <ListState status={loadStatus} what="the queue"
+                       empty={<Empty title="Nothing here" sub="Try a different filter or add a new job." icon={Icons.queue} />} />
           )}
         </div>
       </div>

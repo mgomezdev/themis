@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icons } from '../components/icons';
-import { Empty } from '../components/ui';
+import { Empty, ListState, LoadError } from '../components/ui';
 import { ItemProgress } from '../components/ItemProgress';
 import { progressCounts } from '../lib/progress';
 import { HeldPartsCard } from '../components/HeldPartsCard';
@@ -144,7 +144,7 @@ function ProjectCard({
 
 export function ProjectsScreen() {
   const navigate = useNavigate();
-  const { projects, refetch } = useProjects();
+  const { projects, refetch, status: loadStatus, error: loadError } = useProjects();
   const [filter, setFilter] = useState<Filter>('all');
   const [customerFilter, setCustomerFilter] = useState('');
 
@@ -207,12 +207,14 @@ export function ProjectsScreen() {
         )}
       </div>
 
+      {loadStatus === 'error' && <LoadError what="projects" error={loadError} onRetry={refetch} />}
       {visible.length === 0 ? (
         projects.length === 0 ? (
-          <Empty
-            icon={Icons.layers}
-            title="No projects yet — create one to start batching parts."
-          />
+          <ListState status={loadStatus} what="projects" empty={
+            <Empty
+              icon={Icons.layers}
+              title="No projects yet — create one to start batching parts."
+            />} />
         ) : (
           <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-4)', fontSize: 13 }}>
             No {filter === 'all' ? '' : `${filter} `}projects{customerFilter ? ' for this customer' : ''}

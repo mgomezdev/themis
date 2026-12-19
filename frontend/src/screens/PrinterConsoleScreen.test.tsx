@@ -32,7 +32,7 @@ function printer(over: Partial<FleetPrinter> = {}): FleetPrinter {
 }
 
 function show(fleet: FleetPrinter[], path = '/fleet/1/console') {
-  vi.mocked(fleetApi.useFleetRaw).mockReturnValue([fleet, vi.fn()]);
+  vi.mocked(fleetApi.useFleetRaw).mockReturnValue([fleet, vi.fn(), { status: 'ready', error: null }]);
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>

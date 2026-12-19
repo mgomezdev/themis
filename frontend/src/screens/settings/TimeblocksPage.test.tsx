@@ -56,7 +56,6 @@ describe('TimeblocksPage (BIZ-402)', () => {
     const api = stubFetch({
       'GET /api/v1/timeblocks': [BLOCK], 'PATCH /api/v1/timeblocks/3': BLOCK, 'DELETE /api/v1/timeblocks/3': { deleted: 3 },
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<TimeblocksPage />);
     fireEvent.click(await screen.findByLabelText('Enable Overnight'));
     await waitFor(() => expect(api.to('PATCH', '/api/v1/timeblocks/3')[0]?.body).toEqual({ enabled: false }));
@@ -69,6 +68,8 @@ describe('TimeblocksPage (BIZ-402)', () => {
       name: 'Nights', days: [0, 1, 2, 3, 4], start_time: '22:00', end_time: '06:00', long_job_minutes: 240, enabled: true }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Overnight' }));
+    expect(api.to('DELETE', '/api/v1/timeblocks/3')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.to('DELETE', '/api/v1/timeblocks/3')).toHaveLength(1));
   });
 

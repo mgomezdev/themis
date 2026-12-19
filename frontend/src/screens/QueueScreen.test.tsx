@@ -66,22 +66,27 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
 );
 
+
+function mockQueue(v: { jobs: queueApi.ApiJob[]; refetch: () => void }) {
+  vi.mocked(queueApi.useQueue).mockReturnValue({ status: 'ready', error: null, ...v });
+}
+
 describe('QueueScreen', () => {
   beforeEach(() => {
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: mockJobs, refetch: vi.fn() });
+    mockQueue({ jobs: mockJobs, refetch: vi.fn() });
     vi.mocked(queueApi.useFilePlates).mockReturnValue({ getPlate: () => null, getFileName: () => null });
   });
 
   it('shows the linked project name on a job card', () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4) }, mockJobs[0]!], refetch: vi.fn() });
+    mockQueue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4) }, mockJobs[0]!], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getAllByText('Bracket run')).toHaveLength(1);   // only the linked job's card
   });
 
   it('shows the slice estimate and the not-before time that /queue sends on a queued card', () => {
     const notBefore = new Date(Date.now() + 3 * 3600_000).toISOString();
-    vi.mocked(queueApi.useQueue).mockReturnValue({
+    mockQueue({
       jobs: [{ ...mockJobs[1]!, estimate_status: 'done', estimate_seconds: 5400, estimate_filament_grams: 12.5, not_before: notBefore }],
       refetch: vi.fn(),
     });
@@ -97,7 +102,7 @@ describe('QueueScreen', () => {
     const refetch = vi.fn();
     const refetchProjects = vi.fn();
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: refetchProjects } as never);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4) }], refetch });
+    mockQueue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4) }], refetch });
     vi.mocked(queueApi.setJobProject).mockResolvedValue(apiJobOut({ ...mockJobs[1]!, project_id: null }));
     render(<QueueScreen />, { wrapper });
     await user.click(screen.getByText('Plate 2'));
@@ -111,7 +116,7 @@ describe('QueueScreen', () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
     vi.mocked(queueApi.getQueuePools).mockResolvedValue([{ group_id: asGroupId(9), name: 'Brackets', project_id: asProjectId(4), project_name: 'Bracket run',
       queue_position: 3, done: 2, printing: 3, left: 5, warning: 'Brackets: no eligible printer can take the remaining parts' }]);
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4), pool_group_id: asGroupId(9) }], refetch: vi.fn() });
+    mockQueue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4), pool_group_id: asGroupId(9) }], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     const row = await screen.findByTestId('queue-pool-9');
     expect(row.textContent).toContain('2 done · 3 printing · 5 left');
@@ -158,7 +163,7 @@ describe('QueueScreen', () => {
   });
 
   it('marks jobs whose gcode is being saved or that print a cached, stale version (BIZ-194)', () => {
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [
+    mockQueue({ jobs: [
       { ...mockJobs[1]!, save_slice: true },
       { ...mockJobs[1]!, id: asJobId(3), plate_number: 3, sliced_version_id: asSlicedVersionId(4),
         slice_cache_info: { decision: 'hit', stale: true, stale_reasons: ['slicer_version_changed'] } },
@@ -170,7 +175,7 @@ describe('QueueScreen', () => {
   });
 
   it('renders empty state when no jobs', () => {
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [], refetch: vi.fn() });
+    mockQueue({ jobs: [], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getByText(/Nothing here/i)).toBeTruthy();
   });
@@ -206,7 +211,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [failedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [failedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -231,7 +236,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [blockedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [blockedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -247,7 +252,7 @@ describe('QueueScreen', () => {
       queue_position: id, status: 'sliced', overrides: null, block_reason: null, waiting_reason: waiting,
       created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z', ...nullEstimate,
     });
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [job(5, 'Waiting for power slot'), job(6, null)], refetch: vi.fn() });
+    mockQueue({ jobs: [job(5, 'Waiting for power slot'), job(6, null)], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getAllByTestId('waiting-reason').map(e => e.textContent)).toEqual(['waiting for power slot']);
   });
@@ -267,7 +272,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [activeJob], refetch: vi.fn() });
+    mockQueue({ jobs: [activeJob], refetch: vi.fn() });
 
     // Mock printer 1 with 61 minutes remaining
     const mockPrinter = {
@@ -298,7 +303,7 @@ describe('QueueScreen', () => {
       awaitingPlateClear: false,
       noSnapshotsWhileIdle: false,
     };
-    vi.mocked(fleetApi.useFleetData).mockReturnValue([[mockPrinter], vi.fn()]);
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[mockPrinter], vi.fn(), { status: 'ready', error: null }]);
 
     // Mock useFilePlates to return estimated_time = 0
     vi.mocked(queueApi.useFilePlates).mockReturnValue({
@@ -327,7 +332,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [queuedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [queuedJob], refetch: vi.fn() });
     vi.mocked(queueApi.useFilePlates).mockReturnValue({
       getPlate: () => null,
       getFileName: () => 'my_model.3mf',
@@ -354,7 +359,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [blockedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [blockedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -380,7 +385,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [failedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [failedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -403,7 +408,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [queuedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [queuedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -425,12 +430,12 @@ describe('QueueScreen', () => {
       created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z', ...nullEstimate,
     };
     const inTwoHours = new Date(Date.now() + 2 * 3600_000 + 30_000).toISOString();
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [{ ...base, not_before: inTwoHours }], refetch: vi.fn() });
+    mockQueue({ jobs: [{ ...base, not_before: inTwoHours }], refetch: vi.fn() });
     const { unmount } = render(<QueueScreen />, { wrapper });
     expect(screen.getByText('in 2h 1m')).toBeTruthy();
     unmount();
 
-    vi.mocked(queueApi.useQueue).mockReturnValue({
+    mockQueue({
       jobs: [{ ...base, not_before: new Date(Date.now() - 60_000).toISOString() }], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.queryByText(/^in \d/)).toBeNull();
@@ -458,7 +463,7 @@ describe('QueueScreen', () => {
         message: 'project needs ~340g PLA, spool Black PLA #12 has ~220g remaining',
       }),
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [warnedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [warnedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -481,7 +486,7 @@ describe('QueueScreen', () => {
       updated_at: '2026-05-27T00:00:00Z',
       ...nullEstimate,
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [okJob], refetch: vi.fn() });
+    mockQueue({ jobs: [okJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 
@@ -511,7 +516,7 @@ describe('QueueScreen', () => {
         message: 'project needs ~340g PLA, spool Black PLA #12 has ~220g remaining',
       }),
     };
-    vi.mocked(queueApi.useQueue).mockReturnValue({ jobs: [warnedJob], refetch: vi.fn() });
+    mockQueue({ jobs: [warnedJob], refetch: vi.fn() });
 
     render(<QueueScreen />, { wrapper });
 

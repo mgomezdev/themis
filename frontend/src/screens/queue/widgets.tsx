@@ -32,9 +32,9 @@ export function FilterChip({
   return (
     <button
       aria-label={ariaLabel}
+      aria-pressed={active}
       onClick={onClick}
-      className={`btn sm ${active ? 'primary' : ''}`}
-      style={active ? undefined : { background: 'transparent', borderColor: 'var(--border-1)' }}
+      className="btn sm chip"
     >
       {children}
     </button>

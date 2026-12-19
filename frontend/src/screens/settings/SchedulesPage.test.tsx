@@ -75,12 +75,16 @@ describe('SchedulesPage (BIZ-403)', () => {
 
   it('deletes after confirming', async () => {
     const api = stubFetch({ 'GET /api/v1/schedules': [SCHED], 'GET /api/v1/printers': PRINTERS, 'DELETE /api/v1/schedules/2': { deleted: 2 } });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<SchedulesPage />);
+    // Keep backs out without deleting and puts focus back on the button
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Day shift' }));
+    expect(screen.getByRole('group', { name: /Delete the schedule "Day shift"\?/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(api.to('DELETE', '/api/v1/schedules/2')).toHaveLength(0);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Day shift' })).toHaveFocus());
+    // the second time, confirm
     fireEvent.click(screen.getByRole('button', { name: 'Delete Day shift' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.to('DELETE', '/api/v1/schedules/2')).toHaveLength(1));
-    expect(confirm).toHaveBeenCalledTimes(2);
   });
 });

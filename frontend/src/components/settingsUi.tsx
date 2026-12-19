@@ -1,17 +1,11 @@
 import React from 'react';
+import { SectionHeader } from './ui';
 
 // Layout helpers shared by the settings pages (core ones and plugin pages).
 
+/** A settings page's header: `SectionHeader` at page level (kept as a name so the plugin pages need no change). */
 export function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: React.ReactNode }) {
-  return (
-    <div className="row between settings-page-header" style={{ marginBottom: 18, alignItems: 'flex-start' }}>
-      <div className="settings-page-title min-0">
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' }}>{title}</h2>
-        {sub && <div className="muted small" style={{ marginTop: 4 }}>{sub}</div>}
-      </div>
-      {actions && <div className="row gap-2 settings-page-actions">{actions}</div>}
-    </div>
-  );
+  return <SectionHeader level="page" title={title} sub={sub} actions={actions} className="settings-page-header" />;
 }
 
 export function FieldRow({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {

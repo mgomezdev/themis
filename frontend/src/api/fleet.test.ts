@@ -35,6 +35,17 @@ describe('toFleetPrinter alarms', () => {
   });
 });
 
+describe('toFleetPrinter confirmedIdle', () => {
+  it('is true only when connected telemetry reports IDLE or FINISH', () => {
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'IDLE' }).confirmedIdle).toBe(true);
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'FINISH' }).confirmedIdle).toBe(true);
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'RUNNING' }).confirmedIdle).toBe(false);
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'unknown' }).confirmedIdle).toBe(false);
+    expect(toFleetPrinter({ ...BASE, connected: true, state: undefined }).confirmedIdle).toBe(false);
+    expect(toFleetPrinter({ ...BASE, connected: false, state: 'IDLE' }).confirmedIdle).toBe(false);
+  });
+});
+
 describe('toFleetPrinter', () => {
   it('converts numeric id to string', () => {
     expect(toFleetPrinter({ ...BASE, id: asPrinterId(42) }).id).toBe('42');

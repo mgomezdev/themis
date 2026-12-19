@@ -158,7 +158,7 @@ describe('FleetScreen', () => {
   it('shows correct printer count in header', async () => {
     mockFetch([PRINTER_1]);
     render(<FleetScreen />);
-    await waitFor(() => expect(screen.getByText(/1 printers/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^1 printer$/i)).toBeInTheDocument());
   });
 
   it('shows 0 printers when API returns empty list', async () => {
@@ -1038,5 +1038,37 @@ describe('FleetScreen — availability schedule (BIZ-403)', () => {
     expect(screen.queryByText(/On schedule/)).toBeNull();
     expect(screen.getByText('No schedule')).toBeTruthy();
     expect(calls.some(c => c.url === '/api/v1/schedules')).toBe(false);
+  });
+});
+
+describe('FleetScreen load states and chrome', () => {
+  beforeEach(() => { MockWS.instances = []; vi.stubGlobal('WebSocket', MockWS); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('says the fleet could not load, and Retry loads it', async () => {
+    let fleetUp = false;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.startsWith('/api/v1/fleet')) {
+        return Promise.resolve(fleetUp ? jsonResponse([PRINTER_1]) : new Response('down', { status: 502 }));
+      }
+      return Promise.resolve(jsonResponse([]));
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<FleetScreen />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load the fleet");
+    fleetUp = true;
+    await userEvent.click(within(alert).getByRole('button', { name: /Retry/ }));
+    await waitFor(() => expect(screen.getByText(/^1 printer$/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a printer card status once (no second pill over the camera) and no dead "Sync now"', async () => {
+    mockFetch([PRINTER_1]);
+    const { container } = render(<FleetScreen />);
+    await waitFor(() => expect(screen.getByText(/^1 printer$/)).toBeInTheDocument());
+    expect(container.querySelectorAll('.video .pill')).toHaveLength(0);
+    expect(container.querySelectorAll('.card .pill').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Sync now/ })).toBeNull();
   });
 });

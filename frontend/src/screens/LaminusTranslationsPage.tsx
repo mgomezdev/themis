@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ConfirmButton } from '../components/ui';
 import { fetchTranslationRules, saveTranslationRules, type TranslationRule, type TranslationRules } from '../api/laminus';
 
 /** BIZ-385: Settings -> Laminus -> Setting translations. Edits the ordered rules that rewrite the settings an uploaded 3MF
@@ -147,10 +148,10 @@ export function LaminusTranslationsPage() {
         <button className="btn ghost sm" onClick={() => setRows(rs => [...rs, toRow({ key: '', action: 'drop' })])}>Add rule</button>
         <span style={{ flex: 1 }} />
         {data?.customized && (
-          <button className="btn ghost sm" disabled={busy}
-                  onClick={() => { if (window.confirm('Replace your rules with the shipped defaults?')) void save(null, 'Defaults restored'); }}>
+          <ConfirmButton disabled={busy} prompt="Replace your rules with the shipped defaults?" confirmLabel="Reset"
+                         onConfirm={() => void save(null, 'Defaults restored')}>
             Reset to defaults
-          </button>
+          </ConfirmButton>
         )}
         <button className="btn primary sm" disabled={busy || !dirty} onClick={() => void save(rules, 'Saved')}>Save</button>
       </div>

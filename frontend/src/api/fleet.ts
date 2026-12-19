@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useResource, type LoadStatus } from './resource';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
 import { api, makeRequest, openLiveSocket } from './client';
@@ -100,6 +101,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     configured: p.configured ?? true,
     configError: p.config_error ?? null,
     awaitingPlateClear: p.awaiting_plate_clear ?? false,
+    confirmedIdle: !!p.connected && (p.state === 'IDLE' || p.state === 'FINISH'),
     noSnapshotsWhileIdle: p.no_snapshots_while_idle ?? false,
     alarmCount: p.alarm_count ?? 0,
     alarmSeverity: p.alarm_severity ?? null,
@@ -114,21 +116,13 @@ async function fetchFleetPrinters(): Promise<FleetPrinter[]> {
 }
 
 /** Live fleet in the API's own shape (raw temperatures + capability flags), kept fresh over the WebSocket. */
-export function useFleetRaw(): [FleetPrinter[], () => void] {
-  const [raw, setRaw] = useState<FleetPrinter[]>([]);
-  const [fetchTick, setFetchTick] = useState(0);
+/** How the fleet load went: the third element of `useFleetRaw`/`useFleetData`, for screens that show loading/error. */
+export interface FleetLoad { status: LoadStatus; error: string | null }
 
-  const refetch = useCallback(() => setFetchTick(t => t + 1), []);
+export function useFleetRaw(): [FleetPrinter[], () => void, FleetLoad] {
+  const { data: raw, setData: setRaw, refetch, status, error } = useResource<FleetPrinter[]>(fetchFleetPrinters, []);
   const knownIds = useRef(new Set<number>());
   knownIds.current = new Set(raw.map(p => p.id));
-
-  useEffect(() => {
-    let alive = true;
-    fetchFleetPrinters()
-      .then(data => { if (alive) setRaw(data); })
-      .catch(console.error);
-    return () => { alive = false; };
-  }, [fetchTick]);
 
   useEffect(() => {
     const requested = new Set<number>();   // unknown ids already refetched, so a chatty new printer can't storm /fleet
@@ -164,12 +158,12 @@ export function useFleetRaw(): [FleetPrinter[], () => void] {
         // ignore malformed frames
       }
     }, refetch);
-  }, [refetch]);
+  }, [refetch, setRaw]);
 
-  return [raw, refetch];
+  return [raw, refetch, { status, error }];
 }
 
-export function useFleetData(): [Printer[], () => void] {
-  const [raw, refetch] = useFleetRaw();
-  return [raw.map(toFleetPrinter), refetch];
+export function useFleetData(): [Printer[], () => void, FleetLoad] {
+  const [raw, refetch, load] = useFleetRaw();
+  return [raw.map(toFleetPrinter), refetch, load];
 }

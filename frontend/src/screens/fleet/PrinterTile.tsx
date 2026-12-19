@@ -36,16 +36,17 @@ export function ResumeHoldButton({ printer: p, refetchFleet }: { printer: Printe
   );
 }
 
-export function ReadyForWorkButton({ printerId, refetchFleet, block }: {
+export function ReadyForWorkButton({ printerId, refetchFleet, block, primary = true }: {
   printerId: string; refetchFleet: () => void; block?: boolean;
+  /** The filled accent button (Fleet, where it is the card's main action); outlined where something else is. */
+  primary?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<PlateResults | null>(null);
   return (
     <>
       <button
-        className="btn primary sm"
-        style={block ? { width: '100%' } : undefined}
+        className={`btn sm ${primary ? 'primary' : ''} ${block ? 'w-full' : ''}`}
         disabled={busy}
         onClick={(e) => void (async () => {
           e.stopPropagation();
@@ -123,6 +124,7 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
           : <VideoTile
               live={p.status !== 'offline'}
               status={p.status}
+              statusPill={false}
               printerId={p.id}
               intervalMs={snapshotIntervalMs}
               noSnapshotsWhileIdle={p.noSnapshotsWhileIdle}

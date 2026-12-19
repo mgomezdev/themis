@@ -1,5 +1,5 @@
 // frontend/src/api/maintenance.ts
-import { useCallback, useEffect, useState } from 'react';
+import { useResource } from './resource';
 import { fetchPrinters, fetchMachineCatalog, type ApiPrinter, type MachinePreset } from './printers';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, Schemas } from './schemaTypes';
@@ -51,16 +51,13 @@ export function resolveFleetVendorModels(
     a.vendor.localeCompare(b.vendor) || a.printer_model.localeCompare(b.printer_model));
 }
 
+async function loadFleetVendorModels(): Promise<FleetVendorModel[]> {
+  const [printers, catalog] = await Promise.all([fetchPrinters(), fetchMachineCatalog()]);
+  return resolveFleetVendorModels(printers, catalog);
+}
+
 export function useFleetVendorModels(): FleetVendorModel[] {
-  const [models, setModels] = useState<FleetVendorModel[]>([]);
-  useEffect(() => {
-    let alive = true;
-    Promise.all([fetchPrinters(), fetchMachineCatalog()])
-      .then(([printers, catalog]) => { if (alive) setModels(resolveFleetVendorModels(printers, catalog)); })
-      .catch(console.error);
-    return () => { alive = false; };
-  }, []);
-  return models;
+  return useResource<FleetVendorModel[]>(loadFleetVendorModels, []).data;
 }
 
 const request = makeRequest(statusAndText);
@@ -99,25 +96,11 @@ export const getMaintenanceHistory = (printerId: PrinterId) =>
   request<MaintenanceHistoryRow[]>(api.GET('/api/v1/maintenance/printers/{printer_id}/history', { params: { path: { printer_id: printerId } } }));
 
 export function useMaintenanceItems(): { items: MaintenanceItem[]; refetch: () => void } {
-  const [items, setItems] = useState<MaintenanceItem[]>([]);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-  useEffect(() => {
-    let alive = true;
-    getMaintenanceItems().then(d => { if (alive) setItems(d); }).catch(console.error);
-    return () => { alive = false; };
-  }, [tick]);
+  const { data: items, refetch } = useResource<MaintenanceItem[]>(getMaintenanceItems, []);
   return { items, refetch };
 }
 
 export function useMaintenanceStatus(): { rows: MaintenanceStatusRow[]; refetch: () => void } {
-  const [rows, setRows] = useState<MaintenanceStatusRow[]>([]);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-  useEffect(() => {
-    let alive = true;
-    getMaintenanceStatus().then(d => { if (alive) setRows(d); }).catch(console.error);
-    return () => { alive = false; };
-  }, [tick]);
+  const { data: rows, refetch } = useResource<MaintenanceStatusRow[]>(getMaintenanceStatus, []);
   return { rows, refetch };
 }

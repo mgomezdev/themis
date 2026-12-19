@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useResource, type LoadStatus } from './resource';
 import type { LibraryFile, FolderNode } from '../data/types';
 import { api, errorInfo, makeRequest, statusAndText, uploadForm, urlSearchQuery } from './client';
 import type { Refine, Schemas } from './schemaTypes';
@@ -102,17 +102,10 @@ export const getSlicedVersions = (fileId: FileId, plate?: number) =>
 
 export const fileThumbnailUrl = (f: LibraryFile) => f.thumbnail_url ?? undefined;
 
-export function useFiles(filter: FileFilter): { files: LibraryFile[]; refetch: () => void } {
-  const [files, setFiles] = useState<LibraryFile[]>([]);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
+export function useFiles(filter: FileFilter): { files: LibraryFile[]; refetch: () => void; status: LoadStatus; error: string | null } {
   const key = JSON.stringify(filter);
-  useEffect(() => {
-    let alive = true;
-    getFiles(JSON.parse(key) as FileFilter).then(d => { if (alive) setFiles(d); }).catch(console.error);
-    return () => { alive = false; };
-  }, [key, tick]);
-  return { files, refetch };
+  const { data: files, refetch, status, error } = useResource<LibraryFile[]>(() => getFiles(JSON.parse(key) as FileFilter), [], [key]);
+  return { files, refetch, status, error };
 }
 
 /** One object of a 3MF (BIZ-356), for picking a project item. */

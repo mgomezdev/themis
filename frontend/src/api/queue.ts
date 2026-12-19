@@ -1,5 +1,6 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useResource, type LoadStatus } from './resource';
 import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
 import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
@@ -242,21 +243,9 @@ export async function savePowerBudget(body: PowerBudgetIn): Promise<QueueConfig>
   return request(api.PUT('/api/v1/settings/queue', { body }));
 }
 
-export function useQueueConfig(): { config: QueueConfig | null; refetch: () => void } {
-  const [config, setConfig] = useState<QueueConfig | null>(null);
-  const [tick, setTick] = useState(0);
-
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-
-  useEffect(() => {
-    let alive = true;
-    getQueueConfig()
-      .then(data => { if (alive) setConfig(data); })
-      .catch(console.error);
-    return () => { alive = false; };
-  }, [tick]);
-
-  return { config, refetch };
+export function useQueueConfig(): { config: QueueConfig | null; refetch: () => void; status: LoadStatus; error: string | null } {
+  const { data: config, refetch, status, error } = useResource<QueueConfig | null>(getQueueConfig, null);
+  return { config, refetch, status, error };
 }
 
 export async function getQueue(): Promise<ApiJob[]> {
@@ -351,19 +340,8 @@ export async function reorderQueue(
   return request(api.PATCH('/api/v1/queue/reorder', { body: { positions } }));
 }
 
-export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
-  const [jobs, setJobs] = useState<ApiJob[]>([]);
-  const [tick, setTick] = useState(0);
-
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-
-  useEffect(() => {
-    let alive = true;
-    getQueue()
-      .then(data => { if (alive) setJobs(data); })
-      .catch(console.error);
-    return () => { alive = false; };
-  }, [tick]);
+export function useQueue(): { jobs: ApiJob[]; refetch: () => void; status: LoadStatus; error: string | null } {
+  const { data: jobs, setData: setJobs, refetch, status, error } = useResource<ApiJob[]>(getQueue, []);
 
   useEffect(() => {
     // After a reconnect, refetch: frames sent while the socket was down are gone.
@@ -393,9 +371,9 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void } {
         // ignore malformed frames
       }
     }, refetch);
-  }, [refetch]);
+  }, [refetch, setJobs]);
 
-  return { jobs, refetch };
+  return { jobs, refetch, status, error };
 }
 
 // Cache file plate metadata to avoid repeated fetches for the same file
