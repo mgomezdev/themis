@@ -101,7 +101,7 @@ export function toFleetPrinter(p: FleetPrinter): Printer {
     configured: p.configured ?? true,
     configError: p.config_error ?? null,
     awaitingPlateClear: p.awaiting_plate_clear ?? false,
-    confirmedIdle: !!p.connected && (p.state === 'IDLE' || p.state === 'FINISH'),
+    confirmedIdle: !!p.connected && p.idle === true,
     noSnapshotsWhileIdle: p.no_snapshots_while_idle ?? false,
     alarmCount: p.alarm_count ?? 0,
     alarmSeverity: p.alarm_severity ?? null,

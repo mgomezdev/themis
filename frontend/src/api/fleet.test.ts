@@ -36,13 +36,12 @@ describe('toFleetPrinter alarms', () => {
 });
 
 describe('toFleetPrinter confirmedIdle', () => {
-  it('is true only when connected telemetry reports IDLE or FINISH', () => {
-    expect(toFleetPrinter({ ...BASE, connected: true, state: 'IDLE' }).confirmedIdle).toBe(true);
-    expect(toFleetPrinter({ ...BASE, connected: true, state: 'FINISH' }).confirmedIdle).toBe(true);
-    expect(toFleetPrinter({ ...BASE, connected: true, state: 'RUNNING' }).confirmedIdle).toBe(false);
-    expect(toFleetPrinter({ ...BASE, connected: true, state: 'unknown' }).confirmedIdle).toBe(false);
-    expect(toFleetPrinter({ ...BASE, connected: true, state: undefined }).confirmedIdle).toBe(false);
-    expect(toFleetPrinter({ ...BASE, connected: false, state: 'IDLE' }).confirmedIdle).toBe(false);
+  it("follows the backend client's own idle verdict, not the state string", () => {
+    expect(toFleetPrinter({ ...BASE, connected: true, idle: true }).confirmedIdle).toBe(true);
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'FINISH', idle: false }).confirmedIdle).toBe(false);   // e.g. Bambu calibrating
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'FAILED', idle: true }).confirmedIdle).toBe(true);     // a failed plate needs clearing
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'IDLE' }).confirmedIdle).toBe(false);                  // no verdict reported
+    expect(toFleetPrinter({ ...BASE, connected: false, idle: true }).confirmedIdle).toBe(false);
   });
 });
 

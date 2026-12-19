@@ -218,8 +218,9 @@ export function ConfirmButton({ children, prompt, confirmLabel = 'Delete', onCon
       <span className="confirm-inline" role="group" aria-label={prompt} onClick={e => e.stopPropagation()}
             onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); keep(); } }}>
         <span className="small confirm-prompt">{prompt}</span>
-        <button className="btn sm text-err" autoFocus onClick={() => { setAsking(false); onConfirm(); }}>{confirmLabel}</button>
-        <button className="btn ghost sm" onClick={keep}>Keep</button>
+        <button className="btn sm text-err" onClick={() => { refocus.current = true; setAsking(false); onConfirm(); }}>{confirmLabel}</button>
+        {/* focus lands on the safe choice: a stray double Enter keeps, never deletes */}
+        <button className="btn ghost sm" autoFocus onClick={keep}>Keep</button>
       </span>
     );
   }

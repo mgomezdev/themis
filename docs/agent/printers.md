@@ -143,7 +143,7 @@ shared, vendor-neutral helper is `plugins/_protocols/payload.py` (`PayloadModel`
 
 Each client returns its normalized dict (module-level `serialize_bambu` / `serialize_elegoo` / `serialize_snapmaker` in the plugin's
 `client.py`, called by the method; the base default is `{id, printer_type, connected}`); `printer_manager.get_normalized_state` calls it and
-overlays `connected`, `capabilities`, `awaiting_plate_clear`. Consumed by `fleet.py` and the WS `printer_state` broadcast.
+overlays `connected`, `capabilities`, `awaiting_plate_clear` and `idle` (connected and the client's own `is_idle`: what `plate-cleared` checks; the UI gates its plate-clear prompts on it). Consumed by `fleet.py` and the WS `printer_state` broadcast.
 Normalized keys: `state, current_print, progress, remaining_time, layer_num, total_layers,
 temperatures, fan_model/aux/box, speed_factor, klippy_state, cover_url`. `loaded_filaments`/`awaiting_plate_clear`/`queue_on`/`enabled`
 come from the DB row in `fleet.py`, not the serializer.

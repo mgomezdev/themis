@@ -30,6 +30,8 @@ function message(err: unknown): string {
  * Loads `load()` on mount, whenever a value in `deps` changes, on `refetch()` and on `requestResync()`.
  * A response that arrives after a newer request started (or after unmount) is dropped, so a slow old answer can
  * never overwrite a newer one.
+ * `status` is `loading` only until the first answer: a later reload (deps change, refetch) keeps `ready` and the old data on
+ * screen until the new answer replaces it, as the hand-rolled hooks did.
  */
 export function useResource<T>(load: () => Promise<T>, initial: T, deps: readonly unknown[] = []): Resource<T> {
   const [data, setData] = useState<T>(initial);

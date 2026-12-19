@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch, ResyncButton, ListState, LoadError } from './ui';
+import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch, ResyncButton, ListState, LoadError, ConfirmButton } from './ui';
 import { Icons } from './icons';
 
 describe('StatusPill', () => {
@@ -195,5 +195,46 @@ describe('ListState / LoadError', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load orders. HTTP 500");
     fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConfirmButton', () => {
+  function setup() {
+    const onConfirm = vi.fn();
+    const parentClick = vi.fn();
+    render(<div onClick={parentClick}><ConfirmButton prompt="Delete order #3?" ariaLabel="Delete order" onConfirm={onConfirm}>x</ConfirmButton></div>);
+    return { onConfirm, parentClick, trigger: screen.getByRole('button', { name: 'Delete order' }) };
+  }
+
+  it('asks first: the first click only shows the prompt, with focus on Keep, and never reaches a clickable parent', () => {
+    const { onConfirm, parentClick, trigger } = setup();
+    fireEvent.click(trigger);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('group', { name: 'Delete order #3?' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep' }));
+    fireEvent.click(screen.getByRole('group'));
+    expect(parentClick).not.toHaveBeenCalled();
+  });
+
+  it('confirms once on Delete and returns focus to the trigger', () => {
+    const { onConfirm, parentClick, trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(parentClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete order' }));
+  });
+
+  it('Escape and Keep back out without confirming and return focus', () => {
+    const { onConfirm, trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('group'), { key: 'Escape' });
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete order' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete order' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete order' }));
   });
 });

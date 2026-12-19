@@ -340,6 +340,13 @@ export async function reorderQueue(
   return request(api.PATCH('/api/v1/queue/reorder', { body: { positions } }));
 }
 
+/** Merge a partial WS job frame over its row. The frames carry no `updated_at`, but a status change bumps it server-side and
+ *  the queue measures the start grace window (`needsPlateClear`) from it, so a changed (or new) status is stamped now. */
+export function mergeJobFrame(prev: ApiJob | undefined, update: Partial<ApiJob>, now: () => string = () => new Date().toISOString()): ApiJob {
+  const merged = { ...(prev ?? {} as ApiJob), ...update } as ApiJob;
+  return update.status !== undefined && update.status !== prev?.status ? { ...merged, updated_at: now() } : merged;
+}
+
 export function useQueue(): { jobs: ApiJob[]; refetch: () => void; status: LoadStatus; error: string | null } {
   const { data: jobs, setData: setJobs, refetch, status, error } = useResource<ApiJob[]>(getQueue, []);
 
@@ -354,7 +361,7 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void; status: LoadS
           const updates = msg.data.filter(u => typeof u === 'object' && u !== null);   // a stray entry must not throw inside the state update
           setJobs(prev => {
             const prevMap = new Map(prev.map(j => [j.id, j]));
-            return updates.map(u => ({ ...(prevMap.get(u.id) ?? {} as ApiJob), ...u }));
+            return updates.map(u => mergeJobFrame(prevMap.get(u.id), u));
           });
         } else if (msg.type === 'job_update' && typeof msg.data.id === 'number') {
           const update = msg.data as ApiJob;   // a partial job (id, status, printer, position, project): merged over the row, or added as sent if new
@@ -363,8 +370,8 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void; status: LoadS
             if (update.status === 'cancelled' || update.status === 'complete') {
               return prev.filter(j => j.id !== update.id);
             }
-            if (idx === -1) return [...prev, update];
-            return prev.map(j => (j.id === update.id ? { ...j, ...update } : j));
+            if (idx === -1) return [...prev, mergeJobFrame(undefined, update)];
+            return prev.map(j => (j.id === update.id ? mergeJobFrame(j, update) : j));
           });
         }
       } catch {

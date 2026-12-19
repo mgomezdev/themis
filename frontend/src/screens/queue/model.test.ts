@@ -64,6 +64,18 @@ describe('sortJobs', () => {
     j('d', 'queued', 3, 40, '2026-12-02'),
   ];
 
+  it('sorts a partial WS-only row (no created_at, no estimate) without throwing', () => {
+    const partial = { id: 'w', status: 'queued', queuePosition: 4, estTime: NaN, createdAt: undefined as unknown as string };
+    for (const key of ['queue', 'shortest', 'longest', 'newest'] as const) {
+      const out = sortJobs([...jobs, partial], key);
+      expect(out).toHaveLength(5);
+      expect(out.map(x => x.id)).toContain('w');
+    }
+    const newest = sortJobs([...jobs, partial], 'newest');
+    expect(newest[newest.length - 1]!.id).toBe('w');      // unknown age sorts last among the waiting
+    expect(sortJobs([...jobs, partial], 'shortest')[1]!.id).toBe('w');        // no estimate counts as 0
+  });
+
   it('keeps running work first whatever the key', () => {
     for (const key of ['queue', 'shortest', 'longest', 'newest'] as const) {
       expect(sortJobs(jobs, key)[0]!.id).toBe('c');

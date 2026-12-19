@@ -76,11 +76,15 @@ const STATUS_ORDER: Record<string, number> = {
 
 /** Running work first, then waiting, then finished (always); within a group, by `key`. */
 export function sortJobs<J extends Pick<DisplayJob, 'status' | 'queuePosition' | 'estTime' | 'createdAt'>>(jobs: J[], key: SortKey): J[] {
+  // A row added by a WS frame is partial (no created_at, no estimate yet): it must sort, never throw or yield NaN.
+  const est = (j: J) => j.estTime || 0;
+  const created = (j: J) => (j.createdAt as string | undefined) ?? '';
+  const pos = (j: J) => j.queuePosition || 0;
   const within = (a: J, b: J): number => {
-    if (key === 'shortest') return a.estTime - b.estTime || a.queuePosition - b.queuePosition;
-    if (key === 'longest') return b.estTime - a.estTime || a.queuePosition - b.queuePosition;
-    if (key === 'newest') return b.createdAt.localeCompare(a.createdAt) || a.queuePosition - b.queuePosition;
-    return a.queuePosition - b.queuePosition;
+    if (key === 'shortest') return est(a) - est(b) || pos(a) - pos(b);
+    if (key === 'longest') return est(b) - est(a) || pos(a) - pos(b);
+    if (key === 'newest') return created(b).localeCompare(created(a)) || pos(a) - pos(b);
+    return pos(a) - pos(b);
   };
   return [...jobs].sort((a, b) => ((STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9)) || within(a, b));
 }

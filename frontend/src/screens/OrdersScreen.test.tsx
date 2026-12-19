@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { OrdersScreen } from './OrdersScreen';
 import { jsonResponse } from '../test/fetchStub';
@@ -42,5 +42,21 @@ describe('OrdersScreen', () => {
     mockOk([]);
     render(<OrdersScreen />, { wrapper });
     await waitFor(() => expect(screen.getByText(/no orders/i)).toBeTruthy());
+  });
+
+  it('deletes an order only after the inline confirm', async () => {
+    mockOk([ORDER]);
+    render(<OrdersScreen />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'order-1' }));
+    const deletes = () => mockFetch.mock.calls.filter(([input, init]) => {
+      const method = input instanceof Request ? input.method : (init as RequestInit | undefined)?.method;
+      const url = input instanceof Request ? input.url : String(input);
+      return method === 'DELETE' && /\/orders\/1$/.test(url);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Delete/ }));
+    const group = screen.getByRole('group', { name: /Delete order for Vela Robotics\?/ });
+    expect(deletes()).toHaveLength(0);
+    fireEvent.click(within(group).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deletes()).toHaveLength(1));
   });
 });
