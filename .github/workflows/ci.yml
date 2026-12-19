@@ -124,6 +124,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # Also in the log, for when the artifact can't be fetched (`gh api .../jobs/<id>/logs`).
+      - name: Recorded durations (shard ${{ matrix.shard }}/3)
+        run: cat backend/durations-shard${{ matrix.shard }}.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: backend-durations-${{ matrix.shard }}
