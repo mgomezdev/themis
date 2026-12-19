@@ -119,6 +119,24 @@ async def test_fleet_serves_live_telemetry_for_a_connected_printer(client: Async
     assert p["capabilities"]["pause_resume"] is True and p["capabilities"]["camera"] is False
 
 
+async def test_fleet_reports_the_client_idle_verdict(client: AsyncClient) -> None:
+    # `idle` is the client's own is_idle (the UI's plate-clear prompts gate on it); an offline printer has none
+    busy_id = await _add_printer(client, "Busy")
+    idle_id = await _add_printer(client, "Done")
+    await _add_printer(client, "Cold")
+    busy, done = _FakeElegoo(), _FakeElegoo()
+    busy.is_idle = False   # type: ignore[attr-defined]
+    done.is_idle = True    # type: ignore[attr-defined]
+    printer_manager._clients[busy_id] = busy
+    printer_manager._clients[idle_id] = done
+
+    by_name = {p["name"]: p for p in (await client.get("/api/v1/fleet")).json()}
+
+    assert by_name["Busy"]["idle"] is False
+    assert by_name["Done"]["idle"] is True
+    assert "idle" not in by_name["Cold"]
+
+
 async def test_fleet_live_data_belongs_only_to_the_connected_printer(client: AsyncClient) -> None:
     live_id = await _add_printer(client, "Live")
     await _add_printer(client, "Cold")
