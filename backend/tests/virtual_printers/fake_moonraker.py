@@ -64,6 +64,7 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
             "filament_color_rgba": ["FF0000FF", "00FF00FF", "00000000", "FFFFFFFF"][:tools] + ["00000000"] * max(0, tools - 4),
         },
     }
+    objs["pause_resume"] = {"is_paused": False}
     for n in names:
         objs[n] = {"temperature": 24.0, "target": 0.0}
     for s in sensors:
@@ -71,6 +72,10 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
     if fan:
         objs["fan"] = {"speed": 0.0, "rpm": None}
     return objs
+
+
+U1_HOME_POSITION = (135.4879, 136.2194, 10.0)   # where a live U1's G28 ends (X, Y, Z)
+U1_CANCEL_Z = 200.0                              # where a live U1's cancel leaves Z (motors off: homed_axes "")
 
 
 class VirtualMoonraker:
@@ -90,7 +95,7 @@ class VirtualMoonraker:
         self.printer_info = {"state": "ready", "state_message": "Printer is ready", "hostname": "snapmaker-u1",
                              "software_version": "v0.12.0-snapmaker-u1", "cpu_info": "4 core ARM"}
         self.system_info: dict = {"product_info": {"machine_type": "Snapmaker U1", "device_name": "U1",
-                                                   "serial_number": "U1SN0001", "firmware_version": "1.0.2"},
+                                                   "serial_number": "U1SN0001", "firmware_version": "0.0.0"},
                                   "cpu_info": {"serial_number": "a1b2c3d4"}, "distribution": {"name": "Debian"}}
         self.klippy_state = "ready"
         self.disk_usage = {"total": 30_000_000_000, "used": 5_000_000_000, "free": 25_000_000_000}
@@ -117,6 +122,10 @@ class VirtualMoonraker:
         self.unknown_gcode: list[str] = []          # commands Klipper would answer with `// Unknown command`
 
     # ------------------------------------------------------------------ Klipper object model
+    @property
+    def _is_u1(self) -> bool:
+        return "print_task_config" in self.objects
+
     @property
     def print_state(self) -> str:
         return str((self.objects.get("print_stats") or {}).get("state") or "standby")
@@ -444,10 +453,16 @@ class VirtualMoonraker:
                        "/printer/print/cancel": (None, "cancelled")}
         if method == "POST" and path in transitions:
             needs, to = transitions[path]
+            if "pause_resume" in self.objects:       # Klipper's pause_resume: PAUSE sets it even on an idle printer (live U1)
+                self.update(pause_resume={"is_paused": path.endswith("/pause")})
             if self.print_state not in ("printing", "paused") or (needs is not None and self.print_state != needs):
                 # Klipper: PAUSE/RESUME/CANCEL_PRINT with nothing to act on answer 200 and leave print_stats alone
                 return self._resp(req, 200, {"result": "ok"})
             self.print_state = to
+            if to == "cancelled" and self._is_u1:    # the U1's cancel drops the bed to Z=200 and turns the motors off (live U1)
+                pos = list(self.objects.setdefault("toolhead", {}).get("position") or [0.0, 0.0, 0.0, 0.0])
+                pos[2] = U1_CANCEL_Z
+                self.update(toolhead={"homed_axes": "", "position": pos})
             return self._resp(req, 200, {"result": "ok"})
         if method == "GET" and path == "/server/files/metadata":
             f = self.files.get((params or {}).get("filename", ""))
@@ -495,8 +510,8 @@ class VirtualMoonraker:
         if cmd == "G28":
             axes = [a for a in "XYZ" if a in words] or list("XYZ")
             homed = "".join(a for a in "xyz" if a in th.get("homed_axes", "") or a.upper() in axes)
-            for a in axes:
-                pos["XYZ".index(a)] = 0.0
+            for a in axes:      # a U1 homes Z with the probe over the bed centre and ends there at Z=10 (live U1)
+                pos["XYZ".index(a)] = U1_HOME_POSITION["XYZ".index(a)] if self._is_u1 else 0.0
             self.update(toolhead={"homed_axes": homed, "position": pos})
         elif cmd in ("G90", "G91"):
             self.update(gcode_move={"absolute_coordinates": cmd == "G90"})
