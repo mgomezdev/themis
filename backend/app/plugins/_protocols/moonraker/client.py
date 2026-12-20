@@ -83,6 +83,18 @@ def extruder_names(count: int) -> tuple[str, ...]:
     return tuple("extruder" if i == 0 else f"extruder{i}" for i in range(count))
 
 
+def _refusal(r: httpx.Response) -> str | None:
+    """The message of a refusal sent with a 2xx: a U1 answers a start it will not run with HTTP 200 and
+    `{"result": {"state": "error", "message": ...}}` (seen on a live U1). None when the reply is a success."""
+    try:
+        result = r.json().get("result")
+    except (ValueError, AttributeError):
+        return None
+    if isinstance(result, dict) and result.get("state") == "error":
+        return str(result.get("message") or "error")
+    return None
+
+
 @dataclass
 class MoonrakerState:
     connected: bool = False
@@ -962,10 +974,14 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             r = httpx.post(f"{self._http_base}{path}", params=params, headers=self._headers(),
                            timeout=httpx.Timeout(timeout, connect=10))
             r.raise_for_status()
-            return True
         except Exception:
             logger.exception("%s %s: POST %s failed", self.label, self._ip, path)
             return False
+        refusal = _refusal(r)
+        if refusal is not None:
+            logger.warning("%s %s: POST %s refused: %s", self.label, self._ip, path, refusal)
+            return False
+        return True
 
     def upload_file(self, data: bytes, filename: str) -> bool:
         try:
@@ -1072,8 +1088,14 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         with self._lock:
+            before = self._usage_file, self._usage_seen
             self._usage_file, self._usage_seen = file_name, False
-        return self._post("/printer/print/start", params={"filename": file_name})
+        if self._post("/printer/print/start", params={"filename": file_name}):
+            return True
+        with self._lock:      # refused: the print already running (maybe ours) keeps its usage tracking
+            if self._usage_file == file_name and not self._usage_seen:
+                self._usage_file, self._usage_seen = before
+        return False
 
     def stop_print(self) -> bool:
         return self._post("/printer/print/cancel", timeout=SCRIPT_TIMEOUT)

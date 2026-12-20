@@ -439,6 +439,15 @@ def test_a_script_outlasting_30_s_is_waited_for(monkeypatch):
     assert all(t.connect == 10 for t in waits.values())     # an unreachable printer still fails fast
 
 
+def test_a_start_the_u1_refuses_with_a_200_is_a_failure(monkeypatch):
+    """A busy U1 answers a start with HTTP 200 and `{"result": {"state": "error"}}`: that is a refusal, not a started job."""
+    server, c = u1(monkeypatch)
+    server.files.update({"a.gcode": {"data": b"G4 P1", "modified": 0.0}, "b.gcode": {"data": b"G4 P1", "modified": 0.0}})
+    assert c.start_print("a.gcode")
+    assert c.start_print("b.gcode") is False and server.started == ["a.gcode"]
+    assert c._usage_file == "a.gcode"                     # the running print keeps its usage tracking
+
+
 def test_extended_slot_macros_alone_do_not_offer_tool_select(monkeypatch):
     objs = {k: v for k, v in fm.u1_objects(tools=2, sensors=()).items() if k != "print_task_config"}      # macros T2..T31 only
     _server, c = generic(monkeypatch, objs, toolheads=2)

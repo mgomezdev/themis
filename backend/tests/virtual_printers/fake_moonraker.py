@@ -431,6 +431,9 @@ class VirtualMoonraker:
         if method == "POST" and path == "/printer/print/start":
             name = (params or {}).get("filename", "")
             if self.print_state in ("printing", "paused"):      # Klipper's virtual_sdcard refuses a second file
+                if "print_task_config" in self.objects:           # a U1 refuses it with a 200 (seen on a live U1)
+                    return self._resp(req, 200, {"result": {"state": "error",
+                                                            "message": "Printer is not ready to start a new print job."}})
                 return self._resp(req, 400, {"error": {"code": 400, "message": "SD busy"}})
             if name not in self.files:
                 return self._resp(req, 400, {"error": {"code": 400, "message": f"Unable to open file \"{name}\""}})
