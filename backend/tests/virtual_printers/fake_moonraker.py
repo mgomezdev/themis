@@ -510,8 +510,10 @@ class VirtualMoonraker:
         if cmd == "G28":
             axes = [a for a in "XYZ" if a in words] or list("XYZ")
             homed = "".join(a for a in "xyz" if a in th.get("homed_axes", "") or a.upper() in axes)
-            for a in axes:      # a U1 homes Z with the probe over the bed centre and ends there at Z=10 (live U1)
-                pos["XYZ".index(a)] = U1_HOME_POSITION["XYZ".index(a)] if self._is_u1 else 0.0
+            # a full G28 on a U1 ends over the bed centre at Z=10 (live U1, U-30); a partial one is unverified there, so it keeps 0
+            full_u1 = self._is_u1 and len(axes) == 3
+            for a in axes:
+                pos["XYZ".index(a)] = U1_HOME_POSITION["XYZ".index(a)] if full_u1 else 0.0
             self.update(toolhead={"homed_axes": homed, "position": pos})
         elif cmd in ("G90", "G91"):
             self.update(gcode_move={"absolute_coordinates": cmd == "G90"})
