@@ -446,6 +446,15 @@ def test_extended_slot_macros_alone_do_not_offer_tool_select(monkeypatch):
     assert not c.get_capabilities().tool_select and c.select_tool(0) is False
 
 
+def test_a_generic_printer_selects_the_tools_it_has_macros_for(monkeypatch):
+    objs = {k: v for k, v in fm.u1_objects(tools=2, sensors=()).items() if k != "print_task_config"}
+    objs["configfile"]["settings"].update({"gcode_macro t0": {}, "gcode_macro t1": {}})      # T0, T1 + the extended T2..T31
+    server, c = generic(monkeypatch, objs, toolheads=2)
+    assert c.get_capabilities().tool_select and c.select_tool(1) and server.gcode_scripts[-1] == "T1"
+    assert server.objects["toolhead"]["extruder"] == "extruder1"
+    assert c.select_tool(5) is False and server.gcode_scripts[-1] == "T1"           # a macro past the extruders is not a tool
+
+
 def test_tool_select_uses_the_native_tool_commands(monkeypatch):
     server, c = u1(monkeypatch)
     assert not any(f"gcode_macro t{i}" in server.objects["configfile"]["settings"] for i in range(4))
