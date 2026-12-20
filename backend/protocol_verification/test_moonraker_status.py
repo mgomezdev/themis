@@ -104,13 +104,16 @@ def test_the_u1_is_fingerprinted_and_identifies_itself(client):
     assert info.get("hostname") and info.get("software_version")
 
 
-def test_tool_select_macros_exist_for_every_tool(client):
-    """BIZ-438: `tool_select` needs >1 extruder and a `gcode_macro t<n>` per tool in the configfile (Klipper lower-cases section names)."""
+def test_every_tool_is_selectable(client):
+    """BIZ-438: `tool_select` needs >1 extruder and a `T<n>` per tool: a `gcode_macro t<n>` in the configfile (Klipper lower-cases
+    section names), or native commands on a U1, whose config only has macros for the extended slots past its extruders."""
     settings = _status(client, "configfile")["configfile"]["settings"]
     extruders = sorted(k for k in settings if k == "extruder" or (k.startswith("extruder") and k[8:].isdigit()))
     macros = sorted(k for k in settings if k.startswith("gcode_macro t") and k[13:].isdigit())
     print("extruders:", extruders, "tool macros:", macros)
-    assert len(extruders) > 1 and len(macros) >= len(extruders)
+    physical = {f"gcode_macro t{i}" for i in range(len(extruders))}
+    is_u1 = "print_task_config" in _get(client, "/printer/objects/list")["objects"]
+    assert len(extruders) > 1 and (not physical & set(macros) if is_u1 else physical <= set(macros))
 
 
 def test_filament_sensors_report_detected_and_enabled_flags(client):

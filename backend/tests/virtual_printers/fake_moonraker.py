@@ -34,12 +34,13 @@ JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16 + b"\xff\xd9"
 
 
 def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = ("e0_filament", "e1_filament", "e2_filament", "e3_filament")) -> dict:
-    """A Snapmaker U1-shaped Klipper object set: `tools` extruders with T0..Tn macros, `print_task_config` for each tool (T0 PLA red,
+    """A Snapmaker U1-shaped Klipper object set: `tools` extruders selected by native T0..Tn commands (as on a real U1, whose
+    only tool macros are the extended slots T4..T31), `print_task_config` for each tool (T0 PLA red,
     T1 PETG, T2 empty, T3 PLA), `gcode_move`, `exclude_object`, filament switch sensors. `fan` adds a part-cooling fan (unconfirmed on
     the real U1, BIZ-434)."""
     names = ["extruder" if i == 0 else f"extruder{i}" for i in range(tools)]
     settings: dict[str, Any] = {n: {"nozzle_diameter": 0.4} for n in names}
-    settings.update({f"gcode_macro t{i}": {"gcode": f"ACTIVATE_EXTRUDER EXTRUDER={names[i]}"} for i in range(tools)})
+    settings.update({f"gcode_macro t{i}": {"gcode": f"SWITCH_OF_EXTENDED_EXTRUDER INDEX={i}"} for i in range(tools, 32)})
     settings["exclude_object"] = {}
     settings["stepper_x"] = {"position_min": 0.0, "position_max": 270.0}
     settings["stepper_y"] = {"position_min": 0.0, "position_max": 270.0}
@@ -526,9 +527,9 @@ class VirtualMoonraker:
             self.update(**{heater: {"target": float(named.get("TARGET", 0) or 0)}})
         elif cmd == "M220":
             self.update(gcode_move={"speed_factor": float(words.get("S", 100) or 100) / 100})
-        elif re.fullmatch(r"T\d+", cmd) and f"gcode_macro {cmd.lower()}" in settings:
-            n = int(cmd[1:])
-            self.update(toolhead={"extruder": "extruder" if n == 0 else f"extruder{n}"})
+        elif re.fullmatch(r"T\d+", cmd) and ("extruder" if cmd == "T0" else f"extruder{cmd[1:]}") in self.objects and (
+                "print_task_config" in self.objects or f"gcode_macro {cmd.lower()}" in settings):     # native on the U1, else a macro
+            self.update(toolhead={"extruder": "extruder" if cmd == "T0" else f"extruder{cmd[1:]}"})
         elif cmd not in self._PASSIVE and f"gcode_macro {cmd.lower()}" not in settings:
             self.unknown_gcode.append(cmd)          # Klipper's cmd_default: `// Unknown command:"X"`, not an error
         return None

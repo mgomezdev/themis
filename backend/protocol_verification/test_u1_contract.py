@@ -31,7 +31,7 @@ import pytest
 import websocket
 from pydantic import ValidationError
 
-from app.plugins._protocols.moonraker.client import NORM_STATE, STALE_TIMEOUT
+from app.plugins._protocols.moonraker.client import NORM_STATE, SCRIPT_TIMEOUT, STALE_TIMEOUT
 from app.plugins._protocols.moonraker.status import Heater, RpcResult
 from app.plugins.snapmaker.client import SnapmakerExtendedClient, SnapmakerStatus, _trays_from_task_config, is_u1
 from protocol_verification.moonraker_probe import MoonrakerProbe, error_message
@@ -250,7 +250,7 @@ def test_u07_the_subscription_returns_every_object_in_the_shapes_the_client_deco
         assert isinstance(cfg.get(key), list) and len(cfg[key]) == 4, f"U-07: print_task_config.{key} = {cfg.get(key)!r}"
     macros = sorted(k for k in st["configfile"]["settings"] if k.startswith("gcode_macro t") and k[13:].isdigit())
     probe.note("u07.tool_macros", macros)
-    assert {f"gcode_macro t{i}" for i in range(4)} <= set(macros)
+    assert not {f"gcode_macro t{i}" for i in range(4)} & set(macros), "U-07: T0..T3 are macros, not native commands"
 
 
 def test_u08_status_updates_carry_only_the_changed_keys_of_subscribed_objects(probe):
@@ -436,16 +436,18 @@ def test_u23_starting_a_missing_file_is_refused(probe, require_write):
 
 def _home(probe: MoonrakerProbe) -> None:
     if probe.get("toolhead", "homed_axes", "") != "xyz":
-        r = httpx.post(f"{probe.url}/printer/gcode/script", params={"script": "G28"}, headers=probe.headers(), timeout=300)
+        r = probe.gcode("G28")
         assert _ok(r), f"G28 refused: {r.status_code} {error_message(r)}"
     assert probe.wait_status(lambda s: s["toolhead"]["homed_axes"] == "xyz", timeout=60), "homed_axes never became xyz"
 
 
-def test_u30_homing_sets_homed_axes_and_reports_the_position(probe, require_motion):
-    """U-30: after G28, `toolhead.homed_axes` is "xyz" (the console's homed flags) and `toolhead.position` is reported."""
+def test_u30_homing_sets_homed_axes_and_reports_the_position(probe, u1_client, require_motion):
+    """U-30: the client's home waits for the whole G28 (77 s on a U1: a script can't be interrupted, so a shorter timeout would
+    report a failure while the printer homes) and succeeds; then `toolhead.homed_axes` is "xyz" (the console's homed flags) and `toolhead.position` is reported."""
     _idle(probe)
     started = time.monotonic()
-    _home(probe)
+    assert u1_client.home(), f"U-30: the client saw a failure after {time.monotonic() - started:.0f} s"
+    assert probe.wait_status(lambda s: s["toolhead"]["homed_axes"] == "xyz", timeout=60), "homed_axes never became xyz"
     pos = probe.get("toolhead", "position")
     probe.note("u30.home", {"seconds": round(time.monotonic() - started, 1), "position": pos,
                             "axis_min": probe.get("toolhead", "axis_minimum"), "axis_max": probe.get("toolhead", "axis_maximum")})
@@ -500,7 +502,7 @@ def test_u33_each_nozzle_is_set_by_name(probe, u1_client, require_motion):
 
 
 def test_u34_tool_n_selects_extruder_n(probe, u1_client, require_motion):
-    """U-34 (BIZ-434's T2-vs-T3 question): the `T<n>` macro makes `toolhead.extruder` the n-th extruder, as the client maps
+    """U-34 (BIZ-434's T2-vs-T3 question): the native `T<n>` command makes `toolhead.extruder` the n-th extruder, as the client maps
     `extruderN` back to tool N. A tool change picks up a toolhead: bed clear. Ends on T0."""
     _idle(probe)
     _home(probe)
@@ -517,8 +519,8 @@ def test_u34_tool_n_selects_extruder_n(probe, u1_client, require_motion):
         if probe.get("toolhead", "extruder") != "extruder":
             probe.gcode("T0")
     for n in (1, 2, 3, 0):
-        assert seen[f"T{n}"]["accepted"], (f"U-34: T{n} failed after {seen[f'T{n}']['seconds']} s (the client's POST times out at "
-                                           f"30 s; a macro that primes/retracts a cold nozzle is refused with 'Extrude below "
+        assert seen[f"T{n}"]["accepted"], (f"U-34: T{n} failed after {seen[f'T{n}']['seconds']} s (the client waits up to "
+                                           f"{SCRIPT_TIMEOUT} s; a macro that primes/retracts a cold nozzle is refused with 'Extrude below "
                                            f"minimum temp' — see the Klipper log)")
         assert seen[f"T{n}"]["extruder"] == EXTRUDERS[n], f"U-34: T{n} selected {seen[f'T{n}']['extruder']!r}"
     assert _until(probe, lambda: u1_client.state.active_extruder == 0, timeout=10)

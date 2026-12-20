@@ -104,7 +104,7 @@ normalised `klipper_alarms`), `files.py` (gcodes-root helpers), `alarms.py`. A p
 * **Telemetry/console (BIZ-438/439):** `gcode_move.speed_factor`, `toolhead.homed_axes`, one chamber `temperature_sensor`/`heater_generic`
   (`temperatures.chamber`), `filament_switch_sensor`/`filament_motion_sensor` objects found via `printer.objects.list` →
   a `FILAMENT_RUNOUT` warning while printing. Multi-extruder: `set_nozzle_temp(c, tool)` = `SET_HEATER_TEMPERATURE` per heater;
-  `select_tool(n)` sends `T<n>` (capability `tool_select`: >1 extruder **and** `gcode_macro t<n>` seen; `POST /printers/{id}/tool`,
+  `select_tool(n)` sends `T<n>` (capability `tool_select`: >1 extruder **and** a `gcode_macro t<n>` for one of them; the U1 has native T0..T3, no macros; `POST /printers/{id}/tool`,
   refused while printing). `jog` sends `G91/G1/G90` as one script; `jog_z(force)` on an unhomed Z sets `SET_KINEMATIC_POSITION Z=0` first.
   Camera: webcam `snapshot_url` from `server.webcams.list` (absolute or relative), key header only to the printer's own host; job cover =
   largest thumbnail from `/server/files/metadata` (`cover_url`; skipped when an API key is set — the browser can't send it). Alarm

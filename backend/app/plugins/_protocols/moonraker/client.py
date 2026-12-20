@@ -51,6 +51,10 @@ DEFAULT_PORT = 7125
 PING_INTERVAL = 30
 # Moonraker pushes `notify_proc_stat_update` every second, so a link with nothing for this long is dead even when TCP says otherwise.
 STALE_TIMEOUT = 2.5 * PING_INTERVAL
+# Moonraker answers a G-code script, pause, resume or cancel only once Klipper has run it, after whatever script is already running
+# (a calibration, say). Nothing interrupts that, so giving up early reports a failure for a command the printer still carries out.
+# A U1's G28 takes 77 s.
+SCRIPT_TIMEOUT = 300
 _TICK = 5.0
 _JOIN_TIMEOUT = 5.0
 # Optional Klipper objects found with `printer.objects.list` and subscribed when present (BIZ-438/439).
@@ -395,7 +399,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             file_browser=True, file_delete=True, file_download=True,
             recordings=True, recording_delete=True,
             multi_nozzle=len(extruders) > 1, fan_control=self._fan_controllable(),
-            tool_select=len(extruders) > 1 and initialised and bool(self._tool_macros()),
+            tool_select=len(extruders) > 1 and initialised and bool(self._selectable_tools()),
             skip_objects=self._exclude_supported(),
         )
 
@@ -953,9 +957,10 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._ws_send("printer.objects.query", {"objects": self._subscribe_objects()})
 
     # ---- HTTP control (httpx) ----
-    def _post(self, path: str, params: dict | None = None) -> bool:
+    def _post(self, path: str, params: dict | None = None, timeout: float = 30) -> bool:
         try:
-            r = httpx.post(f"{self._http_base}{path}", params=params, headers=self._headers(), timeout=30)
+            r = httpx.post(f"{self._http_base}{path}", params=params, headers=self._headers(),
+                           timeout=httpx.Timeout(timeout, connect=10))
             r.raise_for_status()
             return True
         except Exception:
@@ -1071,16 +1076,16 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         return self._post("/printer/print/start", params={"filename": file_name})
 
     def stop_print(self) -> bool:
-        return self._post("/printer/print/cancel")
+        return self._post("/printer/print/cancel", timeout=SCRIPT_TIMEOUT)
 
     def pause_print(self) -> bool:
-        return self._post("/printer/print/pause")
+        return self._post("/printer/print/pause", timeout=SCRIPT_TIMEOUT)
 
     def resume_print(self) -> bool:
-        return self._post("/printer/print/resume")
+        return self._post("/printer/print/resume", timeout=SCRIPT_TIMEOUT)
 
     def send_gcode(self, gcode: str) -> bool:
-        return self._post("/printer/gcode/script", params={"script": gcode})
+        return self._post("/printer/gcode/script", params={"script": gcode}, timeout=SCRIPT_TIMEOUT)
 
     def set_bed_temp(self, celsius: int) -> bool:
         return self.send_gcode(f"M140 S{int(celsius)}")
@@ -1098,9 +1103,14 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 out.add(int(name[13:]))
         return out
 
+    def _selectable_tools(self) -> set[int]:
+        """The physical tools `T<n>` selects. A macro beyond the extruders (the U1 has T4..T31) is not one. A plugin whose firmware
+        has native `T<n>` commands overrides this."""
+        return self._tool_macros() & set(range(len(self._extruders)))
+
     def select_tool(self, tool: int) -> bool:
         tool = int(tool)
-        if tool not in self._tool_macros() or not 0 <= tool < len(self._extruders):
+        if tool not in self._selectable_tools():
             return False
         return self.send_gcode(f"T{tool}")
 

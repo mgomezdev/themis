@@ -67,7 +67,7 @@ When a feature relies on a vendor protocol we can't exercise in CI:
 |---|---|
 | `test_bambu_files.py` | implicit FTPS on :990 with `bblp` + access code and `PROT P`; `LIST` lines parse as `ls -l`; listed sizes equal `SIZE`; `/cache` presence; download = listed size and is a zip; (write) STOR → listed → DELE round trip |
 | `test_moonraker_files.py` | `/server/info` reachable; `/server/files/directory?extended=true` shape (`dirs[].dirname`, `files[].filename/size/modified`, metadata keys & units); client listing agrees with the raw API; download = listed size; (write) upload → listed → delete |
-| `test_moonraker_status.py` | live configured tools/nozzle sizes and filament positions satisfy `m >= n`, repeated reads preserve the same session/position IDs; `display_status.progress` is a 0..1 fraction; `print_stats`/`heater_bed`/`extruder`/`toolhead`/`webhooks` carry the keys the client reads; `camera_mjpeg_url` answers `multipart/x-mixed-replace` (the U1's `/webcam/stream` is a 404, `/webcam/stream.mjpg` is the stream); BIZ-435..439: `print_stats.filament_used`/`total_duration`, `gcode_move.speed_factor` + `toolhead.homed_axes`, the `is_u1` fingerprint + `printer.info` identity, a `gcode_macro t<n>` per extruder, filament sensor `filament_detected`/`enabled` bools, webcam `stream_url`/`snapshot_url`, gcodes `disk_usage` |
+| `test_moonraker_status.py` | live configured tools/nozzle sizes and filament positions satisfy `m >= n`, repeated reads preserve the same session/position IDs; `display_status.progress` is a 0..1 fraction; `print_stats`/`heater_bed`/`extruder`/`toolhead`/`webhooks` carry the keys the client reads; `camera_mjpeg_url` answers `multipart/x-mixed-replace` (the U1's `/webcam/stream` is a 404, `/webcam/stream.mjpg` is the stream); BIZ-435..439: `print_stats.filament_used`/`total_duration`, `gcode_move.speed_factor` + `toolhead.homed_axes`, the `is_u1` fingerprint + `printer.info` identity, a `T<n>` per extruder (a `gcode_macro t<n>`, native on the U1), filament sensor `filament_detected`/`enabled` bools, webcam `stream_url`/`snapshot_url`, gcodes `disk_usage` |
 | `test_discovery.py` | Bambu: MQTT 8883 + FTPS 990 open; unicast SSDP `M-SEARCH` on UDP 1990 answers with `USN`/`DevModel.bambu.com`/`DevName.bambu.com`; multicast NOTIFY parses. Elegoo: unicast `M99999` on UDP 3000 → SDCP JSON (`MainboardID`, `MachineName`, `Name`, `MainboardIP`). Moonraker: `/server/info` signature (200, or 401/403 when a key is required). Whole sweep of `THEMIS_VERIFY_DISCOVERY_RANGE` finds every configured printer |
 | `test_bambu_ams.py` | Bambu AMS RFID (`app/plugins/bambu/rfid.py`): a tagged spool reports a non-zero `tray_uuid`/`tag_uid` and a material code (`tray_info_idx`); prints each tray's decoded manufacturer so the `TAG_VENDORS` table can be checked against real spools (set `THEMIS_VERIFY_BAMBU_SERIAL` too; read-only) |
 | `test_alarms.py` | Bambu `print.hms` = list of `{attr:int, code:int}` and carries the full current list; entries decode to known modules + severities (set `THEMIS_VERIFY_BAMBU_SERIAL` too). Elegoo `Status.PrintInfo.ErrorNumber` is an int. Moonraker `webhooks.state/state_message` and `print_stats.state/message` exist and the client's alarms match them. Observational on a healthy printer — trigger a harmless fault to exercise decoding |
@@ -194,7 +194,7 @@ together, then re-run.
 | U-04 | read | `printer.info`: `state` in startup/ready/shutdown/error, `state_message`, `hostname`, `software_version` |
 | U-05 | read | `machine.system_info.product_info` names a Snapmaker U1 (`is_u1`) with serial and firmware |
 | U-06 | read | `printer.objects.list` has `extruder`..`extruder3` and `print_task_config`; notes sensors, chamber, fan objects |
-| U-07 | read | the subscription returns every object and decodes with the client's models without a dropped field; 4-entry `print_task_config` lists; `gcode_macro t0..t3` |
+| U-07 | read | the subscription returns every object and decodes with the client's models without a dropped field; 4-entry `print_task_config` lists; no `gcode_macro t0..t3` (native commands; only the extended slots T4..T31 are macros) |
 | U-08 | read | `notify_status_update` = `[diff, eventtime]`, subscribed objects only, changed keys only |
 | U-09 | read | `notify_proc_stat_update` about every second (the client's 75 s stale-link timeout relies on traffic) |
 | U-10 | read | an unknown method → an error reply with the id and an integer `code`; the link stays up |
@@ -206,11 +206,11 @@ together, then re-run.
 | U-21 | motion | pause/resume/cancel on an idle printer leave `print_stats` as it was (replies noted) |
 | U-22 | write | a G-code error (an unknown heater) → 400 with Klipper's message; nothing after it runs (the jog's G90 fallback relies on it). An unknown command is not an error in Klipper (`// Unknown command`); its reply is noted |
 | U-23 | write | starting a missing file fails and nothing starts |
-| U-30 | motion | `G28` → `toolhead.homed_axes` "xyz", `toolhead.position` reported (time noted) |
+| U-30 | motion | the client's home waits for the whole `G28` (77 s on a U1) → `toolhead.homed_axes` "xyz", `toolhead.position` reported (time noted) |
 | U-31 | motion | the client's `G91 / G1 X<d> / G90` moves X by d; a 10 m jog is refused, G90 resent, X unchanged |
 | U-32 | motion | `M140 S40` → `heater_bed.target` 40, `M140 S0` → 0 |
 | U-33 | motion | `SET_HEATER_TEMPERATURE HEATER=extruderN` sets that tool only, all four when no tool is named |
-| U-34 | motion | `T<n>` → `toolhead.extruder` = the n-th extruder (BIZ-434's T2-vs-T3); each change inside the client's 30 s POST timeout |
+| U-34 | motion | `T<n>` → `toolhead.extruder` = the n-th extruder (BIZ-434's T2-vs-T3); each change accepted by the client (it waits up to 300 s: a running script can't be interrupted) |
 | U-40 | print | the client's start runs the file: printing (filename set) → complete, durations counted; client follows; no usage reported for a file that extruded nothing |
 | U-41 | print + motion | a second start while printing is refused; pause → paused, resume → printing, cancel → cancelled, client follows |
 | U-50 | slow | an idle link stays open past the 75 s stale timeout, no traffic gap that long, client never reconnects |

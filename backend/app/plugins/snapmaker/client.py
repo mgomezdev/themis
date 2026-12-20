@@ -152,6 +152,10 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
         trays = _trays_from_task_config(cfg)
         return [{'id': str(i), 'filament': None if tray.get('empty') else tray, 'reported': True} for i, tray in enumerate(trays)]
 
+    def _selectable_tools(self) -> set[int]:
+        # Verified on a U1: T0..T3 are native firmware commands, so the config has no macro for them (only T4..T31, its extended slots).
+        return set(range(len(self._extruders)))
+
     def _fan_controllable(self) -> bool:
         return False        # the U1's fan objects are unverified until the hardware capture (BIZ-434)
 

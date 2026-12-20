@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 
+import httpx
 import pytest
 
 from app.plugins.moonraker.client import MoonrakerClient
@@ -426,9 +427,30 @@ def test_a_single_tool_printer_keeps_m104(monkeypatch):
     assert c.set_nozzle_temp(205) and server.gcode_scripts[-1] == "M104 S205"
 
 
-def test_tool_select_uses_the_tool_macros(monkeypatch):
+def test_a_script_outlasting_30_s_is_waited_for(monkeypatch):
+    """A U1's G28 takes 77 s, and a pause/cancel waits for the running script: none can be interrupted, so giving up early would
+    report a failure for a command the printer is carrying out."""
     server, c = u1(monkeypatch)
+    waits, post = {}, httpx.post
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: waits.update({url.rsplit("/", 1)[1]: kw["timeout"]}) or post(url, **kw))
+    assert c.home() and c.pause_print() and c.resume_print() and c.stop_print()
+    c.start_print("x.gcode")
+    assert {k: t.read for k, t in waits.items()} == {"script": 300, "pause": 300, "resume": 300, "cancel": 300, "start": 30}
+    assert all(t.connect == 10 for t in waits.values())     # an unreachable printer still fails fast
+
+
+def test_extended_slot_macros_alone_do_not_offer_tool_select(monkeypatch):
+    objs = {k: v for k, v in fm.u1_objects(tools=2, sensors=()).items() if k != "print_task_config"}      # macros T2..T31 only
+    _server, c = generic(monkeypatch, objs, toolheads=2)
+    assert len(c._extruders) == 2
+    assert not c.get_capabilities().tool_select and c.select_tool(0) is False
+
+
+def test_tool_select_uses_the_native_tool_commands(monkeypatch):
+    server, c = u1(monkeypatch)
+    assert not any(f"gcode_macro t{i}" in server.objects["configfile"]["settings"] for i in range(4))
     assert c.select_tool(3) and server.gcode_scripts[-1] == "T3"
+    assert server.objects["toolhead"]["extruder"] == "extruder3"
     assert c.select_tool(7) is False and server.gcode_scripts[-1] == "T3"
 
 
