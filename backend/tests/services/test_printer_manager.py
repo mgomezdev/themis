@@ -84,6 +84,21 @@ def test_get_normalized_state_bambu():
     assert "capabilities" in state
 
 
+def test_get_normalized_state_reports_client_idle_verdict():
+    # `idle` is the client's own is_idle, not derived from `state`: a FINISH that the client calls busy stays busy
+    mgr = PrinterManager()
+    busy = _make_mock_client(is_idle=False)
+    busy.state.state = "FINISH"
+    mgr._clients[1] = busy
+    mgr._clients[2] = _make_mock_client(is_idle=True)
+    gone = _make_mock_client(is_idle=True)
+    gone.connected = False
+    mgr._clients[3] = gone
+    assert mgr.get_normalized_state(1)["idle"] is False
+    assert mgr.get_normalized_state(2)["idle"] is True
+    assert mgr.get_normalized_state(3)["idle"] is False
+
+
 def test_get_all_printer_ids():
     mgr = PrinterManager()
     mgr._clients[1] = _make_mock_client()

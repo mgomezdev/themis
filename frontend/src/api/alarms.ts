@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useResource } from './resource';
 import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import { parseWsMessage } from './wsMessages';
 import type { Schemas } from './schemaTypes';
@@ -42,16 +43,7 @@ export function saveAlarmSettings(minSeverity: Severity): Promise<{ min_severity
 
 /** Re-runs `load` on mount, whenever the server says alarms changed (WebSocket `alarms_changed`) and after a reconnect. */
 export function useAlarmFeed<T>(load: () => Promise<T>, initial: T): [T, () => void] {
-  const [data, setData] = useState<T>(initial);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-
-  useEffect(() => {
-    let alive = true;
-    load().then(d => { if (alive) setData(d); }).catch(console.error);
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick]);
+  const { data, refetch } = useResource<T>(load, initial);
 
   useEffect(() => openLiveSocket((e) => {
     try {

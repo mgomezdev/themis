@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFleetData } from '../api/fleet';
 import { Icons } from '../components/icons';
+import { ListState, LoadError } from '../components/ui';
 import type { Printer } from '../data/types';
 import { fetchPrinterTypes, type PrinterType } from '../api/printers';
 import { CAP, useInventory } from '../api/inventory';
@@ -132,7 +133,7 @@ function FleetRows({ printers, expandedId, onToggle, onAdd, printerTypes, refetc
 
 // ── FleetScreen ───────────────────────────────────────────────────────────────
 export function FleetScreen() {
-  const [printers, refetchFleet] = useFleetData();
+  const [printers, refetchFleet, fleetLoad] = useFleetData();
   const [layout, setLayout] = useState<Layout>('cards');
   const [media, setMediaState] = useState<Media>(loadMedia);
   const setMedia = (m: Media) => { setMediaState(m); try { localStorage.setItem(MEDIA_KEY, m); } catch { /* storage blocked: the choice just won't persist */ } };
@@ -195,8 +196,8 @@ export function FleetScreen() {
         <div>
           <div className="tag-key" style={{ marginBottom: 2 }}>Workshop</div>
           <div className="row gap-3 wrap" style={{ alignItems: 'baseline' }}>
-            <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>
-              {printers.length} printers
+            <div className="fs-display fw-600">
+              {printers.length} {printers.length === 1 ? 'printer' : 'printers'}
             </div>
             <div className="muted small">{fleetSummary}</div>
           </div>
@@ -204,17 +205,18 @@ export function FleetScreen() {
         <div className="row gap-2 wrap">
           {(layout === 'cards' || narrow) && <MediaToggle value={media} onChange={setMedia} />}
           {!narrow && <LayoutToggle value={layout} onChange={setLayout} />}
-          <button className="btn sm nowrap mobile-redundant">{Icons.refresh} Sync now</button>
           {canScan && (
             <button className="btn sm nowrap" onClick={() => setScanning(true)}>
               {Icons.spool} Scan spool
             </button>
           )}
-          <button className="btn primary sm nowrap" onClick={() => setAdding(true)}>
+          <button className="btn sm nowrap" onClick={() => setAdding(true)}>
             {Icons.plus} Add printer
           </button>
         </div>
       </div>
+      {fleetLoad.status === 'error' && <LoadError what="the fleet" error={fleetLoad.error} onRetry={refetchFleet} />}
+      {fleetLoad.status === 'loading' && printers.length === 0 && <ListState status="loading" what="printers" empty={null} />}
       {scanning && <ScanSpoolModal onClose={() => setScanning(false)} onAssigned={refetchFleet} />}
 
       {(layout === 'cards' || narrow) && (

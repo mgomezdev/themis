@@ -24,6 +24,7 @@ Everything references tokens — never hard-code a hex/px when a token exists.
 | Status | `--ok`/`--warn`/`--err`/`--idle`/`--info` | drive `.pill`, `.progress`, `.notice`. No stored tints: a tinted box is **classes** — `tone-err tint` (see *Tinting by status* below). `--info` is also the link colour |
 | Overlay | `--scrim` | modal backdrop, and the dark plate behind text laid over a camera feed |
 | Type | `--font-sans` (IBM Plex Sans), `--font-mono` (IBM Plex Mono) | base body 13.5px |
+| Type scale | `--fs-xs` 11, `--fs-sm` 12, `--fs-base` 13.5, `--fs-md` 15, `--fs-lg` 17, `--fs-xl` 20, `--fs-display` 22 (+ `.fs-*` classes) | use these, not a literal `fontSize` (ratcheted, see *Ratchets*) |
 | Spacing | `--pad-1`…`--pad-6`, `--row-h`, `--card-pad`, `--gap-stack` | **density-dependent** (see below) |
 | Radii | `--r-1` (0), `--r-2` (2px), `--r-3` (4px, max) | the system is square |
 | Shadow | `--shadow-2` (elevated/modal) | |
@@ -61,9 +62,25 @@ Reach for these before inventing classes. Composable via space-separated `classN
 ## Shared components (`components/ui.tsx`) — prefer these over raw markup
 
 `StatusPill({status, label?})`, `Progress({value, tone?, large?})`, `Swatch({color, large?})`,
-`MaterialChip({material, color})`, `VideoTile(...)`, `Card(...HTMLAttributes)`,
-`PrinterBadge({printerId})`, `EligibilityChips({ids})`, `SectionHeader({title, sub?, actions?})`,
-`Empty({title, sub?, icon})`, `Kv({k, v})`. Icons: `components/icons.tsx` (`Icons.*`).
+`MaterialChip({material, color})`, `VideoTile({..., statusPill?})` (`statusPill={false}` where the card already shows
+the status), `Card(...HTMLAttributes)`, `PrinterBadge({printerId})`, `EligibilityChips({ids})`,
+`SectionHeader({title, sub?, actions?, level?: 'section'|'page'})` — the one header (`settingsUi.tsx` `PageHeader` is it
+at page level), `Empty({title, sub?, icon})`, `Kv({k, v})`. Icons: `components/icons.tsx` (`Icons.*`).
+
+- **Load states**: a list screen shows `<LoadError what onRetry error>` when its resource (`api/resource.ts`) is in
+  `error`, and wraps its empty state in `<ListState status what empty>` (loading line → nothing on error → the empty
+  node once the server answered). Never let a failed fetch render as "Nothing here".
+- **`ConfirmButton({prompt, confirmLabel?, onConfirm, ...})`**: destructive actions confirm in place (prompt + confirm /
+  Keep, Escape keeps, focus returns), not with `window.confirm`.
+- **`ResyncButton`**: topbar Resync; calls `requestResync()`, which refetches every mounted `useResource`.
+- **Toggles**: `settingsUi.tsx` `Toggle` for an on/off switch; don't hand-roll a `role="switch"` button.
+- **Buttons**: one filled `.btn.primary` per screen (its main action); filter chips are `.btn.sm.chip` with
+  `aria-pressed`, never `primary`. No glows: primary and progress are flat fills.
+
+## Ratchets (`src/uiRatchet.test.ts`)
+
+Budgets that only go down: inline `style={{` blocks, literal `fontSize: N`, native `window.confirm(`. Removing some
+fails the "tight" test once you are 5 under: lower the budget to the new count. Never raise one.
 
 ## Status → visual mapping (the `StatusKey` ↔ pill-tone bridge)
 

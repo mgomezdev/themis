@@ -60,11 +60,12 @@ describe('LaminusTranslationsPage', () => {
 
   it('resets customized rules to the defaults after confirming, by saving null', async () => {
     const api = stubFetch(routes(true, [{ key: 'k', action: 'drop' }]));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     render(<LaminusTranslationsPage />);
 
     await user.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    expect(api.to('PUT', '/api/v1/plugins/laminus')).toHaveLength(0);   // asks in place first
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
 
     await screen.findByText('Defaults restored');
     expect(api.to('PUT', '/api/v1/plugins/laminus')[0]!.body).toEqual({ settings: { translation_rules: null } });

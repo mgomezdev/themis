@@ -35,6 +35,16 @@ describe('toFleetPrinter alarms', () => {
   });
 });
 
+describe('toFleetPrinter confirmedIdle', () => {
+  it("follows the backend client's own idle verdict, not the state string", () => {
+    expect(toFleetPrinter({ ...BASE, connected: true, idle: true }).confirmedIdle).toBe(true);
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'FINISH', idle: false }).confirmedIdle).toBe(false);   // e.g. Bambu calibrating
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'FAILED', idle: true }).confirmedIdle).toBe(true);     // a failed plate needs clearing
+    expect(toFleetPrinter({ ...BASE, connected: true, state: 'IDLE' }).confirmedIdle).toBe(false);                  // no verdict reported
+    expect(toFleetPrinter({ ...BASE, connected: false, idle: true }).confirmedIdle).toBe(false);
+  });
+});
+
 describe('toFleetPrinter', () => {
   it('converts numeric id to string', () => {
     expect(toFleetPrinter({ ...BASE, id: asPrinterId(42) }).id).toBe('42');

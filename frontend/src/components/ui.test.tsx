@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
-import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch } from './ui';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch, ResyncButton, ListState, LoadError, ConfirmButton } from './ui';
 import { Icons } from './icons';
 
 describe('StatusPill', () => {
@@ -161,5 +161,80 @@ describe('Swatch (BIZ-311 color kinds)', () => {
     const named = chip('Silk Gold');
     expect(named.style.getPropertyValue('--c')).toBe('');
     expect(named.title).toBe('Silk Gold');
+  });
+});
+
+describe('ResyncButton', () => {
+  it('asks every resource to refetch and acknowledges the click', async () => {
+    const heard = vi.fn();
+    window.addEventListener('themis:resync', heard);
+    render(<ResyncButton />);
+    const btn = screen.getByRole('button', { name: /Resync/ });
+    fireEvent.click(btn);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(btn).toBeDisabled();
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    window.removeEventListener('themis:resync', heard);
+  });
+});
+
+describe('ListState / LoadError', () => {
+  it('shows loading, nothing, or the empty node by status', () => {
+    const { rerender } = render(<ListState status="loading" what="jobs" empty={<p>none</p>} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading jobs');
+    rerender(<ListState status="error" what="jobs" empty={<p>none</p>} />);
+    expect(screen.queryByText('none')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(<ListState status="ready" what="jobs" empty={<p>none</p>} />);
+    expect(screen.getByText('none')).toBeInTheDocument();
+  });
+
+  it('LoadError names what failed and retries', () => {
+    const retry = vi.fn();
+    render(<LoadError what="orders" error="HTTP 500" onRetry={retry} />);
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load orders. HTTP 500");
+    fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConfirmButton', () => {
+  function setup() {
+    const onConfirm = vi.fn();
+    const parentClick = vi.fn();
+    render(<div onClick={parentClick}><ConfirmButton prompt="Delete order #3?" ariaLabel="Delete order" onConfirm={onConfirm}>x</ConfirmButton></div>);
+    return { onConfirm, parentClick, trigger: screen.getByRole('button', { name: 'Delete order' }) };
+  }
+
+  it('asks first: the first click only shows the prompt, with focus on Keep, and never reaches a clickable parent', () => {
+    const { onConfirm, parentClick, trigger } = setup();
+    fireEvent.click(trigger);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('group', { name: 'Delete order #3?' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep' }));
+    fireEvent.click(screen.getByRole('group'));
+    expect(parentClick).not.toHaveBeenCalled();
+  });
+
+  it('confirms once on Delete and returns focus to the trigger', () => {
+    const { onConfirm, parentClick, trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(parentClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete order' }));
+  });
+
+  it('Escape and Keep back out without confirming and return focus', () => {
+    const { onConfirm, trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('group'), { key: 'Escape' });
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete order' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete order' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete order' }));
   });
 });

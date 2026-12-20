@@ -306,6 +306,9 @@ class PrinterManager:
         state["connected"] = client.connected
         state["capabilities"] = asdict(client.get_capabilities())
         state["awaiting_plate_clear"] = self.is_awaiting_plate_clear(printer_id)
+        # The client's own verdict (e.g. Bambu FINISH mid-calibration is busy, Moonraker FAILED is idle), so the UI never
+        # rebuilds "may the plate be cleared" from `state`; plate-cleared refuses a connected printer whose client is not idle.
+        state["idle"] = bool(client.connected) and bool(getattr(client, "is_idle", False))   # unknown = not idle
         return state
 
     async def on_state_change(self, printer_id: PrinterId, vendor_state: object) -> None:

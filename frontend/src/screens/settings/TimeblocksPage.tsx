@@ -1,4 +1,5 @@
 // Settings → Priority timeblocks (BIZ-402): recurring windows in which the queue starts long jobs first.
+import { ConfirmButton } from '../../components/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { createTimeblock, deleteTimeblock, getTimeblocks, updateTimeblock, type Timeblock, type TimeblockInput } from '../../api/timeblocks';
 import { PageHeader } from '../../components/settingsUi';
@@ -91,8 +92,8 @@ export function TimeblocksPage() {
                    onChange={e => void run(() => updateTimeblock(b.id, { enabled: e.target.checked }))} />On
           </label>
           <button className="btn ghost sm" disabled={editing !== null} onClick={() => setEditing(b.id)}>Edit</button>
-          <button className="btn ghost sm" aria-label={`Delete ${b.name}`} disabled={busy}
-                  onClick={() => { if (window.confirm(`Delete the timeblock "${b.name}"?`)) void run(() => deleteTimeblock(b.id)); }}>Delete</button>
+          <ConfirmButton ariaLabel={`Delete ${b.name}`} disabled={busy} prompt={`Delete the timeblock "${b.name}"?`}
+                         onConfirm={() => void run(() => deleteTimeblock(b.id))}>Delete</ConfirmButton>
         </div>
       ))}
     </div>

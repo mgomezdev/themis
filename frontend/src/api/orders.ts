@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect } from 'react';
+import { useResource, type LoadStatus } from './resource';
 import { api, makeRequest, openLiveSocket, statusAndText } from './client';
 import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
@@ -78,29 +79,16 @@ export async function deleteOrder(id: OrderId): Promise<void> {
 }
 
 /** Orders list that refetches when jobs change (so derived progress stays live). */
-export function useOrders(): { orders: ApiOrder[]; refetch: () => void } {
-  const [orders, setOrders] = useState<ApiOrder[]>([]);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
+export function useOrders(): { orders: ApiOrder[]; refetch: () => void; status: LoadStatus; error: string | null } {
+  const { data: orders, refetch, status, error } = useResource<ApiOrder[]>(getOrders, []);
 
-  useEffect(() => {
-    let alive = true;
-    getOrders().then(d => { if (alive) setOrders(d); }).catch(console.error);
-    return () => { alive = false; };
-  }, [tick]);
+  useEffect(() => openLiveSocket((e) => {
+    try {
+      const msg = parseWsMessage(e);
+      // Order progress is derived server-side, so refetch rather than patch locally.
+      if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) refetch();
+    } catch { /* ignore malformed frames */ }
+  }, refetch), [refetch]);   // and once more after a reconnect, for whatever changed while the socket was down
 
-  useEffect(() => {
-    let alive = true;
-    const reload = () => { getOrders().then(d => { if (alive) setOrders(d); }).catch(() => {}); };
-    const close = openLiveSocket((e) => {
-      try {
-        const msg = parseWsMessage(e);
-        // Order progress is derived server-side, so refetch rather than patch locally.
-        if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) reload();
-      } catch { /* ignore malformed frames */ }
-    }, reload);   // and once more after a reconnect, for whatever changed while the socket was down
-    return () => { alive = false; close(); };
-  }, []);
-
-  return { orders, refetch };
+  return { orders, refetch, status, error };
 }

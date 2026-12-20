@@ -1,53 +1,63 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { Suspense, useMemo, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { TopbarOverrideContext, type Crumb, type TopbarOverride } from './components/topbarOverride';
 import { Icons } from './components/icons';
+import { ResyncButton } from './components/ui';
 import { SearchModal } from './components/SearchModal';
 import { useQueue, useQueueConfig } from './api/queue';
 import { useFleetData } from './api/fleet';
 import { AuthGate } from './auth/AuthGate';
 import { apiFetch } from './api/client';
 import { getSession, type Role } from './auth/session';
-import { CustomerPortal } from './screens/CustomerPortal';
-import { PluginPage } from './screens/PluginPage';
-import { FilamentLibraryScreen } from './screens/FilamentLibraryScreen';
 import { CAP, useInventory } from './api/inventory';
 import { InventoryBanner } from './components/InventoryBanner';
 import { PluginRedirects } from './plugins/PluginRedirects';
 
 import { QueueScreen }     from './screens/QueueScreen';
-import { FleetScreen }     from './screens/FleetScreen';
-import { PrinterConsoleScreen } from './screens/PrinterConsoleScreen';
-import { OrdersScreen }    from './screens/OrdersScreen';
-import { NewJobScreen }    from './screens/NewJobScreen';
-import { NewOrderScreen }  from './screens/NewOrderScreen';
-import { JobDetailScreen } from './screens/JobDetailScreen';
-import { EditJobScreen }    from './screens/EditJobScreen';
-import { FilesScreen }          from './screens/FilesScreen';
-import { PrinterFilesScreen }   from './screens/PrinterFilesScreen';
-import { RecordingsScreen }     from './screens/RecordingsScreen';
-import { AlarmsScreen }         from './screens/AlarmsScreen';
-import { CameraWallScreen }    from './screens/CameraWallScreen';
+// Every screen but the queue (the landing page) is its own chunk, loaded on first visit.
+function lazyScreen<M, K extends keyof M>(load: () => Promise<M>, key: K) {
+  return React.lazy(async () => ({ default: (await load())[key] as React.ComponentType }));
+}
+const CustomerPortal = lazyScreen(() => import('./screens/CustomerPortal'), 'CustomerPortal');
+const PluginPage = lazyScreen(() => import('./screens/PluginPage'), 'PluginPage');
+const FilamentLibraryScreen = lazyScreen(() => import('./screens/FilamentLibraryScreen'), 'FilamentLibraryScreen');
+const FleetScreen = lazyScreen(() => import('./screens/FleetScreen'), 'FleetScreen');
+const PrinterConsoleScreen = lazyScreen(() => import('./screens/PrinterConsoleScreen'), 'PrinterConsoleScreen');
+const OrdersScreen = lazyScreen(() => import('./screens/OrdersScreen'), 'OrdersScreen');
+const NewJobScreen = lazyScreen(() => import('./screens/NewJobScreen'), 'NewJobScreen');
+const NewOrderScreen = lazyScreen(() => import('./screens/NewOrderScreen'), 'NewOrderScreen');
+const JobDetailScreen = lazyScreen(() => import('./screens/JobDetailScreen'), 'JobDetailScreen');
+const EditJobScreen = lazyScreen(() => import('./screens/EditJobScreen'), 'EditJobScreen');
+const FilesScreen = lazyScreen(() => import('./screens/FilesScreen'), 'FilesScreen');
+const PrinterFilesScreen = lazyScreen(() => import('./screens/PrinterFilesScreen'), 'PrinterFilesScreen');
+const RecordingsScreen = lazyScreen(() => import('./screens/RecordingsScreen'), 'RecordingsScreen');
+const AlarmsScreen = lazyScreen(() => import('./screens/AlarmsScreen'), 'AlarmsScreen');
+const CameraWallScreen = lazyScreen(() => import('./screens/CameraWallScreen'), 'CameraWallScreen');
+const SettingsScreen = lazyScreen(() => import('./screens/SettingsScreen'), 'SettingsScreen');
+const ProjectsScreen = lazyScreen(() => import('./screens/ProjectsScreen'), 'ProjectsScreen');
+const ProjectBuilderScreen = lazyScreen(() => import('./screens/ProjectBuilderScreen'), 'ProjectBuilderScreen');
+const ProjectDetailScreen = lazyScreen(() => import('./screens/ProjectDetailScreen'), 'ProjectDetailScreen');
+const HistoryScreen = lazyScreen(() => import('./screens/HistoryScreen'), 'HistoryScreen');
+const AnalyticsScreen = lazyScreen(() => import('./screens/AnalyticsScreen'), 'AnalyticsScreen');
+const SharedProjectScreen = lazyScreen(() => import('./screens/SharedProjectScreen'), 'SharedProjectScreen');
+const CustomersScreen = lazyScreen(() => import('./screens/CustomersScreen'), 'CustomersScreen');
+const CustomerDetailScreen = lazyScreen(() => import('./screens/CustomerDetailScreen'), 'CustomerDetailScreen');
+
 import { useAlarmSummary }      from './api/alarms';
-import { SettingsScreen }       from './screens/SettingsScreen';
-import { ProjectsScreen }       from './screens/ProjectsScreen';
-import { ProjectBuilderScreen } from './screens/ProjectBuilderScreen';
-import { ProjectDetailScreen }  from './screens/ProjectDetailScreen';
-import { HistoryScreen }        from './screens/HistoryScreen';
-import { AnalyticsScreen }      from './screens/AnalyticsScreen';
-import { SharedProjectScreen }  from './screens/SharedProjectScreen';
-import { CustomersScreen }      from './screens/CustomersScreen';
-import { CustomerDetailScreen } from './screens/CustomerDetailScreen';
+
+function ScreenLoading() {
+  return <div className="muted small list-loading" role="status">Loading…</div>;
+}
 
 type SvcStatus = 'up' | 'down' | 'unconfigured';
 
 function ServiceBubble({ name, status }: { name: string; status: SvcStatus }) {
   const dot = status === 'up' ? 'var(--ok)' : status === 'down' ? 'var(--err)' : 'var(--idle)';
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-4)', userSelect: 'none' }}>
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot, flexShrink: 0 }} />
+    <span className="service-bubble">
+      <span className="service-dot" style={{ background: dot }} />
       {name}
     </span>
   );
@@ -178,19 +188,18 @@ function AppShell() {
 
   const screenConfig: Record<string, { title: string; crumbs: Crumb[]; actions?: React.ReactNode }> = {
     '/queue':      { title: 'Job queue',        crumbs: ['Workshop'],
-                     actions: <><button className="btn sm">{Icons.refresh} Resync</button>
+                     actions: <><ResyncButton />
                                 <button className="btn primary sm" onClick={() => navigate('/queue/new')}>{Icons.plus} New job</button></> },
     '/queue/new':  { title: 'New job',           crumbs: ['Workshop', 'Job queue'] },
     '/fleet':      { title: 'Fleet',             crumbs: ['Workshop'],
-                     actions: <button className="btn sm">{Icons.refresh} Resync</button> },
+                     actions: <ResyncButton /> },
     '/orders':     { title: 'Orders',            crumbs: ['Workshop'],
                      actions: <button className="btn primary sm" onClick={() => navigate('/orders/new')}>{Icons.plus} New order</button> },
     '/orders/new': { title: 'New order',         crumbs: ['Workshop', 'Orders'] },
     '/orders/edit': { title: 'Edit order',        crumbs: ['Workshop', 'Orders'] },
     '/jobs/detail': { title: 'Job details',       crumbs: ['Workshop', 'Job queue'] },
     '/jobs/edit':   { title: 'Edit job settings', crumbs: ['Workshop', 'Job queue'] },
-    '/files':      { title: 'Model library',     crumbs: ['Workshop'],
-                     actions: <button className="btn primary sm">{Icons.upload} Upload</button> },
+    '/files':      { title: 'Model library',     crumbs: ['Workshop'] },
     '/printer-files': { title: 'Printer files',    crumbs: ['Workshop'] },
     '/recordings':    { title: 'Recordings',       crumbs: ['Workshop'] },
     '/alarms':       { title: 'Alarms',           crumbs: ['Workshop'] },
@@ -247,6 +256,7 @@ function AppShell() {
           <InventoryBanner />
           <TopbarOverrideContext.Provider value={setTopbarOverride}>
           <PluginRedirects />
+          <Suspense fallback={<ScreenLoading />}>
           <Routes>
             <Route path="/"             element={<Navigate to="/queue" replace />} />
             <Route path="/queue"        element={<QueueScreen />} />
@@ -279,14 +289,11 @@ function AppShell() {
             <Route path="/settings/*"     element={<SettingsScreen />} />
             <Route path="*"               element={<Navigate to="/queue" replace />} />
           </Routes>
+          </Suspense>
           </TopbarOverrideContext.Provider>
         </div>
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 16,
-          height: 26, padding: '0 18px',
-          background: 'var(--bg-0)', borderTop: '1px solid var(--border-1)',
-          flexShrink: 0,
-        }}>
+        {/* Below the sidebar breakpoint the sidebar (and its Laminus chip) is gone; this strip says it instead. */}
+        <div className="statusbar">
           <ServiceBubble name="Laminus" status={laminusStatus} />
         </div>
       </div>
@@ -305,14 +312,14 @@ function RoleSwitch() {
     return () => { alive = false; };
   }, []);
   if (role === undefined) return null;
-  return role === 'customer' ? <CustomerPortal /> : <AppShell />;
+  return role === 'customer' ? <Suspense fallback={<ScreenLoading />}><CustomerPortal /></Suspense> : <AppShell />;
 }
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/share/:token" element={<SharedProjectScreen />} />
+        <Route path="/share/:token" element={<Suspense fallback={<ScreenLoading />}><SharedProjectScreen /></Suspense>} />
         <Route
           path="/*"
           element={

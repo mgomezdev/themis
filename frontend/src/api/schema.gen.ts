@@ -6597,6 +6597,8 @@ export interface components {
             cover_url?: string | null;
             /** Active Tool */
             active_tool?: number | null;
+            /** Idle */
+            idle?: boolean | null;
             /** Alarm Count */
             alarm_count: number;
             /** Alarm Severity */
@@ -12115,6 +12117,11 @@ export interface components {
              * @default null
              */
             awaiting_plate_clear: boolean | null;
+            /**
+             * Idle
+             * @default null
+             */
+            idle: boolean | null;
         } & {
             [key: string]: unknown;
         };

@@ -4,6 +4,7 @@ import type { StatusKey } from '../data/types';
 import { fmtClock } from '../data/helpers';
 import { withKeyParam } from '../api/client';
 import { describeColor, parseColor, swatchBackground } from '../lib/filamentColor';
+import { requestResync, type LoadStatus } from '../api/resource';
 
 const STATUS_MAP: Record<string, [string, string]> = {
   printing:    ['info',   'Printing'],
@@ -23,6 +24,7 @@ const STATUS_MAP: Record<string, [string, string]> = {
   partial:     ['warn',   'Partial'],
   blocked:     ['warn',   'Blocked'],
   failed:      ['err',    'Failed'],
+  clear_plate: ['warn',   'Clear plate'],
 };
 
 export function StatusPill({ status, label }: { status: StatusKey; label?: string }) {
@@ -127,6 +129,7 @@ export function VideoTile({
   intervalMs,
   noSnapshotsWhileIdle,
   stream = false,
+  statusPill = true,
 }: {
   live?: boolean;
   status?: StatusKey;
@@ -135,6 +138,8 @@ export function VideoTile({
   intervalMs?: number;
   noSnapshotsWhileIdle?: boolean;
   stream?: boolean;
+  /** Overlay the status pill; off where the card around the tile already shows it. */
+  statusPill?: boolean;
 }) {
   const paused = noSnapshotsWhileIdle && status !== 'printing';
   return (
@@ -145,7 +150,7 @@ export function VideoTile({
         <CameraTileFeed key={printerId} printerId={printerId} interval={intervalMs ?? SNAPSHOT_INTERVAL_MS} stream={stream} />
       )}
       {time != null && <div className="feed-time mono">{fmtClock(time)}</div>}
-      {status && (
+      {status && statusPill && (
         <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 3 }}>
           <StatusPill status={status} />
         </div>
@@ -158,14 +163,17 @@ export function Card({ children, className = '', ...rest }: React.HTMLAttributes
   return <div className={`card ${className}`} {...rest}>{children}</div>;
 }
 
-export function SectionHeader({ title, sub, actions }: { title: React.ReactNode; sub?: string; actions?: React.ReactNode }) {
+/** The one header: `section` (17px) inside a screen, `page` (20px) for a whole page such as a settings page. */
+export function SectionHeader({ title, sub, actions, level = 'section', className = '' }: {
+  title: React.ReactNode; sub?: string; actions?: React.ReactNode; level?: 'section' | 'page'; className?: string;
+}) {
   return (
-    <div className="row between" style={{ marginBottom: 14 }}>
-      <div>
-        <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600, letterSpacing: '-0.01em' }}>{title}</h2>
-        {sub && <div className="muted small" style={{ marginTop: 2 }}>{sub}</div>}
+    <div className={`row between section-header ${level} ${className}`}>
+      <div className="section-header-title min-0">
+        <h2>{title}</h2>
+        {sub && <div className="muted small">{sub}</div>}
       </div>
-      {actions && <div className="row gap-2">{actions}</div>}
+      {actions && <div className="row gap-2 section-header-actions">{actions}</div>}
     </div>
   );
 }
@@ -180,6 +188,83 @@ export function Empty({ title, sub, icon }: { title: string; sub?: string; icon:
       <div style={{ fontSize: 14, color: 'var(--text-1)', fontWeight: 500 }}>{title}</div>
       {sub && <div className="small muted" style={{ marginTop: 4 }}>{sub}</div>}
     </div>
+  );
+}
+
+/**
+ * A destructive action confirmed in place, not with a blocking `window.confirm`: the first click swaps the button for
+ * the question plus "<confirmLabel>" / "Keep". Escape or Keep backs out and returns focus to the button.
+ * Clicks don't bubble, so it is safe inside a clickable card or row.
+ */
+export function ConfirmButton({ children, prompt, confirmLabel = 'Delete', onConfirm, className = 'btn ghost sm', disabled, ariaLabel }: {
+  children: React.ReactNode;
+  /** The question shown while confirming, e.g. `Delete the schedule "Night"?` */
+  prompt: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  className?: string;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  const [asking, setAsking] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const refocus = React.useRef(false);
+  React.useEffect(() => {
+    if (!asking && refocus.current) { refocus.current = false; trigger.current?.focus(); }
+  }, [asking]);
+  const keep = () => { refocus.current = true; setAsking(false); };
+  if (asking) {
+    return (
+      <span className="confirm-inline" role="group" aria-label={prompt} onClick={e => e.stopPropagation()}
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); keep(); } }}>
+        <span className="small confirm-prompt">{prompt}</span>
+        <button className="btn sm text-err" onClick={() => { refocus.current = true; setAsking(false); onConfirm(); }}>{confirmLabel}</button>
+        {/* focus lands on the safe choice: a stray double Enter keeps, never deletes */}
+        <button className="btn ghost sm" autoFocus onClick={keep}>Keep</button>
+      </span>
+    );
+  }
+  return (
+    <button ref={trigger} className={className} disabled={disabled} aria-label={ariaLabel}
+            onClick={e => { e.stopPropagation(); setAsking(true); }}>
+      {children}
+    </button>
+  );
+}
+
+/** A list that failed to load says so (with Retry) instead of looking empty. */
+export function LoadError({ what, error, onRetry }: { what: string; error: string | null; onRetry: () => void }) {
+  return (
+    <div className="notice err row between gap-3 load-error" role="alert">
+      <span className="small"><strong>Couldn't load {what}.</strong>{error ? ` ${error}` : ''}</span>
+      <button className="btn sm shrink-0" onClick={onRetry}>{Icons.refresh} Retry</button>
+    </div>
+  );
+}
+
+/**
+ * What an empty list shows: a loading line until the first answer, nothing extra on error (the `LoadError` banner
+ * says it), and the screen's own empty state only once the server really said "none".
+ */
+export function ListState({ status, what, empty }: { status: LoadStatus; what: string; empty: React.ReactNode }) {
+  if (status === 'loading') return <div className="muted small list-loading" role="status">Loading {what}…</div>;
+  if (status === 'error') return null;
+  return <>{empty}</>;
+}
+
+/** Topbar "Resync": refetches every list on screen (`requestResync`), spinning briefly so the click is visibly taken. */
+export function ResyncButton() {
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    if (!busy) return;
+    const t = setTimeout(() => setBusy(false), 700);
+    return () => clearTimeout(t);
+  }, [busy]);
+  return (
+    <button className="btn sm" disabled={busy} aria-busy={busy}
+            onClick={() => { setBusy(true); requestResync(); }}>
+      <span className={`ico-wrap${busy ? ' spin-once' : ''}`}>{Icons.refresh}</span> Resync
+    </button>
   );
 }
 

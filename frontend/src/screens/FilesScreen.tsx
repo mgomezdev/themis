@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fmtBytes } from '../data/helpers';
 import { Icons } from '../components/icons';
-import { Empty } from '../components/ui';
+import { Empty, ListState, LoadError } from '../components/ui';
 import type { LibraryFile, FolderNode } from '../data/types';
 import {
   useFiles,
@@ -72,7 +72,7 @@ export function FilesScreen() {
     sort,
     kind,
   }), [currentFolder, activeTags, sort, kind]);
-  const { files, refetch } = useFiles(filter);
+  const { files, refetch, status: loadStatus, error: loadError } = useFiles(filter);
   const { tags } = useTags();
 
   // Folder tree comes from the real on-disk dirs (so empty folders show too);
@@ -398,8 +398,10 @@ export function FilesScreen() {
           )}
 
           {/* File grid */}
+          {loadStatus === 'error' && <LoadError what="the library" error={loadError} onRetry={refetch} />}
           {sorted.length === 0 ? (
-            <Empty title="No files match" sub="Try removing a tag or picking a different folder." icon={Icons.files} />
+            <ListState status={loadStatus} what="the library"
+                       empty={<Empty title="No files match" sub="Try removing a tag or picking a different folder." icon={Icons.files} />} />
           ) : (
             <div style={{
               display: 'grid',

@@ -19514,6 +19514,17 @@
             ],
             "title": "Active Tool"
           },
+          "idle": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle"
+          },
           "alarm_count": {
             "type": "integer",
             "title": "Alarm Count"
@@ -39019,6 +39030,18 @@
             ],
             "default": null,
             "title": "Awaiting Plate Clear"
+          },
+          "idle": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Idle"
           }
         },
         "required": [

@@ -1,6 +1,7 @@
 // Fleet: the edit-printer dialog (connection, profiles, loaded filament slots, delete).
 import { useState, useEffect } from 'react';
 import { Icons } from '../../components/icons';
+import { Toggle } from '../../components/settingsUi';
 import type { Printer } from '../../data/types';
 import {
   fetchPrinter,
@@ -276,25 +277,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           <div className="col gap-2">
             <div className="tag-key">Camera</div>
             <div className="row gap-3">
-              <button
-                role="switch"
-                aria-checked={noSnapshotsWhileIdle}
-                onClick={() => setNoSnapshotsWhileIdle(v => !v)}
-                style={{
-                  width: 38, height: 22, borderRadius: 999,
-                  background: noSnapshotsWhileIdle ? 'var(--accent)' : 'var(--bg-2)',
-                  border: `1px solid ${noSnapshotsWhileIdle ? 'var(--accent)' : 'var(--border-2)'}`,
-                  position: 'relative', cursor: 'pointer', flexShrink: 0,
-                  boxShadow: noSnapshotsWhileIdle ? '0 0 0 3px var(--accent-glow)' : 'none',
-                  transition: 'background 120ms, border-color 120ms', padding: 0,
-                }}>
-                <div style={{
-                  position: 'absolute', top: 2, left: noSnapshotsWhileIdle ? 18 : 2,
-                  width: 16, height: 16, borderRadius: '50%',
-                  background: 'white', boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
-                  transition: 'left 120ms',
-                }}/>
-              </button>
+              <Toggle checked={noSnapshotsWhileIdle} onChange={setNoSnapshotsWhileIdle} label="No snapshots while idle" />
               <div className="col">
                 <span className="small fw-500">No snapshots while idle</span>
                 <span className="tiny muted">Pause camera polling when this printer is not printing. Saves resources on printers that are often idle.</span>

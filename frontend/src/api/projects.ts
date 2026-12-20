@@ -1,5 +1,5 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
-import { useCallback, useEffect, useState } from 'react';
+import { useResource } from './resource';
 import { api, makeRequest, statusAndText } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 import type { OrderType } from './orders';
@@ -215,15 +215,8 @@ export async function addFileToProject(fileId: FileId, target: ProjectTarget, qu
 }
 
 export function useProjects() {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-  useEffect(() => {
-    let alive = true;
-    getProjects().then(d => { if (alive) setProjects(d); }).catch(console.error);
-    return () => { alive = false; };
-  }, [tick]);
-  return { projects, refetch };
+  const { data: projects, refetch, status, error } = useResource<Project[]>(getProjects, []);
+  return { projects, refetch, status, error };
 }
 
 /** What a generate queued besides jobs: pool groups wait for printers to pack their own plates (so "0 jobs" is not "nothing"). */

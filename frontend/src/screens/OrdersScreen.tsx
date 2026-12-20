@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { matColor, fmtTime } from '../data/helpers';
-import { StatusPill, Progress, MaterialChip, Empty } from '../components/ui';
+import { StatusPill, Progress, MaterialChip, Empty, ListState, LoadError, ConfirmButton } from '../components/ui';
 import { Icons } from '../components/icons';
 import { useFilePlates } from '../api/queue';
 import {
@@ -107,9 +107,7 @@ function OrderAccordion({ order, expanded, onToggle, onChanged }: {
     finally { if (mounted.current) setBusy(false); }
   }
 
-  async function remove(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (!window.confirm(`Delete order for ${order.customer}? Linked jobs stay in the queue.`)) return;
+  async function remove() {
     setBusy(true);
     try { await deleteOrder(order.id); onChanged(); }
     finally { if (mounted.current) setBusy(false); }
@@ -169,7 +167,9 @@ function OrderAccordion({ order, expanded, onToggle, onChanged }: {
             <div className="row gap-2">
               <button className="btn sm" disabled={busy} onClick={e => void toggleHold(e)}>{order.on_hold ? 'Release hold' : 'Hold'}</button>
               <button className="btn sm" onClick={(e) => { e.stopPropagation(); navigate(`/orders/${order.id}/edit`); }}>{Icons.copy} Edit</button>
-              <button className="btn ghost sm" disabled={busy} style={{ color: 'var(--err)' }} onClick={e => void remove(e)}>{Icons.trash} Delete</button>
+              <ConfirmButton className="btn ghost sm text-err" disabled={busy}
+                             prompt={`Delete order for ${order.customer}? Linked jobs stay in the queue.`}
+                             onConfirm={() => void remove()}>{Icons.trash} Delete</ConfirmButton>
             </div>
           </div>
           <div style={{ padding: '0 0 8px' }}>
@@ -187,7 +187,7 @@ function OrderAccordion({ order, expanded, onToggle, onChanged }: {
 }
 
 export function OrdersScreen() {
-  const { orders, refetch } = useOrders();
+  const { orders, refetch, status: loadStatus, error: loadError } = useOrders();
   const [expanded, setExpanded] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('open');
 
@@ -206,16 +206,16 @@ export function OrdersScreen() {
       </div>
       <div className="row gap-2">
         {([['open', 'Open'], ['all', 'All'], ['customer', 'Customer'], ['internal', 'Internal']] as const).map(([k, l]) => (
-          <button key={k} onClick={() => setFilter(k)}
-                  className={`btn sm ${filter === k ? 'primary' : ''}`}
-                  style={filter === k ? undefined : { background: 'transparent', borderColor: 'var(--border-1)' }}>{l}</button>
+          <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} className="btn sm chip">{l}</button>
         ))}
         <div className="grow" />
-        <span className="tiny muted">{filtered.length} orders</span>
+        <span className="tiny muted">{filtered.length} {filtered.length === 1 ? 'order' : 'orders'}</span>
       </div>
+      {loadStatus === 'error' && <LoadError what="orders" error={loadError} onRetry={refetch} />}
 
       {filtered.length === 0 ? (
-        <Empty title="No orders" sub="Create one from the New order button." icon={Icons.orders} />
+        <ListState status={loadStatus} what="orders"
+                   empty={<Empty title="No orders" sub="Create one from the New order button." icon={Icons.orders} />} />
       ) : (
         <div className="col" style={{ gap: 10 }}>
           {filtered.map(o => (

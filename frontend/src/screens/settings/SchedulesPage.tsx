@@ -1,4 +1,5 @@
 // Settings → Availability schedules (BIZ-403): daily windows whose start/end switch assigned printers' queue on and off.
+import { ConfirmButton } from '../../components/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { createSchedule, deleteSchedule, getSchedules, updateSchedule, type Schedule } from '../../api/schedules';
 import { fetchPrinters, type ApiPrinter } from '../../api/printers';
@@ -117,8 +118,9 @@ export function SchedulesPage() {
             {s.start_time}–{s.end_time} · {s.printer_ids.length ? s.printer_ids.map(printerName).join(', ') : 'no printers'}
           </span>
           <button className="btn ghost sm" disabled={editing !== null} onClick={() => setEditing(s.id)}>Edit</button>
-          <button className="btn ghost sm" aria-label={`Delete ${s.name}`} disabled={busy}
-                  onClick={() => { if (window.confirm(`Delete the schedule "${s.name}"? Its printers keep their current queue state.`)) void run(() => deleteSchedule(s.id)); }}>Delete</button>
+          <ConfirmButton ariaLabel={`Delete ${s.name}`} disabled={busy}
+                         prompt={`Delete the schedule "${s.name}"? Its printers keep their current queue state.`}
+                         onConfirm={() => void run(() => deleteSchedule(s.id))}>Delete</ConfirmButton>
         </div>
       ))}
     </div>

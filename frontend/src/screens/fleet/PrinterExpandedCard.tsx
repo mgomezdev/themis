@@ -228,6 +228,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             <VideoTile
               live={p.status !== 'offline'}
               status={p.status}
+              statusPill={false}
               time={isPrinting ? p.timeElapsed : undefined}
               printerId={p.id}
               intervalMs={snapshotIntervalMs}

@@ -9,6 +9,7 @@ import { plateThumbnailUrl } from '../../api/queue';
 import type { StatusKey } from '../../data/types';
 import { startsIn } from '../../lib/schedule';
 import { StartsIn } from './widgets';
+import { ReadyForWorkButton } from '../fleet/PrinterTile';
 import { DisplayJob, getErrorCategory, getErrorMessage } from './model';
 
 // Waiting or dead jobs only. Cancelling one that holds or is claimed for a printer (sliced, slicing, uploading, printing,
@@ -23,6 +24,7 @@ export function JobCardRich({
   onClick,
   showStatus,
   onRemove,
+  onPlateCleared,
 }: {
   job: DisplayJob;
   position: number;
@@ -31,6 +33,8 @@ export function JobCardRich({
   showStatus: boolean;
   /** Remove the job from the queue (cancel) straight from the card; offered only for a job that holds no printer. */
   onRemove?: () => void;
+  /** After the inline "Ready for new work" on a finished print (`job.clearPlate`). */
+  onPlateCleared?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const removable = onRemove !== undefined && REMOVABLE.includes(job.status);
@@ -42,7 +46,8 @@ export function JobCardRich({
     if (!confirming && refocus.current) { refocus.current = false; trashRef.current?.focus(); }
   }, [confirming]);
   const keep = () => { refocus.current = true; setConfirming(false); };
-  const isActive = job.status === 'printing' || job.status === 'paused';
+  // A finished print still marked printing isn't live work: no remaining time or progress bar, a clear-plate cue instead.
+  const isActive = (job.status === 'printing' || job.status === 'paused') && !job.clearPlate;
   const isFailed = job.status === 'failed';
   const isBlocked = job.status === 'blocked';
   const thumbUrl = plateThumbnailUrl(job.fileId, job.thumbnailPath);
@@ -106,7 +111,7 @@ export function JobCardRich({
             </div>
             <div className="row gap-2">
               <SliceCacheMarkers job={job.sliceCache} />
-              {(showStatus || isFailed) && <StatusPill status={job.status as StatusKey} />}
+              {(showStatus || isFailed) && <StatusPill status={(job.clearPlate ? 'clear_plate' : job.status) as StatusKey} />}
               {removable && (confirming ? (
                 <span className="row gap-1" onClick={e => e.stopPropagation()} role="group" aria-label="Confirm removal"
                       onKeyDown={e => { if (e.key === 'Escape') keep(); }}>
@@ -159,7 +164,10 @@ export function JobCardRich({
             {!isActive && !isFailed && (job.status === 'queued' || isBlocked) && startsIn(job.notBefore) && (
               <Kv k="Starts" v={<StartsIn iso={job.notBefore!} />} />
             )}
-            {!isActive && !isFailed && (
+            {job.clearPlate && job.printerName && (
+              <Kv k="Printer" v={<span className="small">{job.printerName} · print ended</span>} />
+            )}
+            {!isActive && !isFailed && !job.clearPlate && (
               <Kv k="Slicing" v={
                 isBlocked && job.blockReason?.toLowerCase().includes('slice')
                   ? <span className="text-err">failed</span>
@@ -180,6 +188,12 @@ export function JobCardRich({
           {isActive && (
             <div style={{ marginTop: 4 }}>
               <Progress value={job.progress} />
+            </div>
+          )}
+          {job.clearPlate && job.printerId && (
+            <div className="row gap-3">
+              <ReadyForWorkButton printerId={job.printerId} refetchFleet={() => onPlateCleared?.()} primary={false} />
+              <span className="tiny muted">Clear the plate, then mark the printer ready.</span>
             </div>
           )}
         </div>
