@@ -258,7 +258,8 @@ class MoonrakerProbe:
         return httpx.get(self._u(route), params=params or None, headers=self.headers(), timeout=30)
 
     def http_post(self, route: str, /, **params: Any) -> httpx.Response:
-        return httpx.post(self._u(route), params=params or None, headers=self.headers(), timeout=60)
+        return httpx.post(self._u(route), params=params or None, headers=self.headers(),
+                          timeout=300)             # a script is answered when it ends, and can't be interrupted
 
     def http_delete(self, route: str) -> httpx.Response:
         return httpx.delete(self._u(route), headers=self.headers(), timeout=30)
