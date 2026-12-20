@@ -212,7 +212,7 @@ together, then re-run.
 | U-33 | motion | `SET_HEATER_TEMPERATURE HEATER=extruderN` sets that tool only, all four when no tool is named |
 | U-34 | motion | `T<n>` → `toolhead.extruder` = the n-th extruder (BIZ-434's T2-vs-T3); each change accepted by the client (it waits up to 300 s: a running script can't be interrupted) |
 | U-40 | print | the client's start runs the file: printing (filename set) → complete, durations counted; client follows; no usage reported for a file that extruded nothing |
-| U-41 | print + motion | a second start while printing is refused; pause → paused, resume → printing, cancel → cancelled, client follows |
+| U-41 | print + motion | a second start while printing is refused (the U1 answers HTTP 200 with `result.state` "error", which the client reports as a failure); pause → paused, resume → printing, cancel → cancelled, client follows |
 | U-50 | slow | an idle link stays open past the 75 s stale timeout, no traffic gap that long, client never reconnects |
 
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)

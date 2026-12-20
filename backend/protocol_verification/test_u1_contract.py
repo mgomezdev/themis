@@ -54,7 +54,14 @@ def _name(tag: str) -> str:
 
 
 def _ok(resp: httpx.Response) -> bool:
-    return 200 <= resp.status_code < 300
+    """A 2xx that is not a refusal: a U1 refuses a start with HTTP 200 and `{"result": {"state": "error"}}`."""
+    if not 200 <= resp.status_code < 300:
+        return False
+    try:
+        result = resp.json().get("result")
+    except (ValueError, AttributeError):
+        return True
+    return not (isinstance(result, dict) and result.get("state") == "error")
 
 
 # ---------------------------------------------------------------------------------------------------------------- fixtures
@@ -578,6 +585,7 @@ def test_u41_pause_resume_cancel_and_a_second_start_is_refused(probe, u1_client,
         second = probe.http_post("/printer/print/start", filename=name)
         probe.note("u41.second_start", (second.status_code, error_message(second)))
         assert not _ok(second), "U-41: a second start while printing was accepted"
+        assert u1_client.start_print(name) is False, "U-41: the client took a refused start for a started job"
         cold = " (a PAUSE/RESUME/CANCEL macro that retracts a cold nozzle is refused: 'Extrude below minimum temp')"
         replies = {"pause": u1_client.pause_print()}
         assert probe.wait_status(lambda s: s["print_stats"]["state"] == "paused", timeout=120), "U-41: never paused" + cold
