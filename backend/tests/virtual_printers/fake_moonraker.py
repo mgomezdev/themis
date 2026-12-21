@@ -518,7 +518,7 @@ class VirtualMoonraker:
         elif cmd in ("G90", "G91"):
             self.update(gcode_move={"absolute_coordinates": cmd == "G90"})
         elif cmd in ("G0", "G1"):
-            lo, hi = th.get("axis_minimum") or [0.0] * 4, th.get("axis_maximum") or [270.0] * 4
+            lo, hi = th.get("axis_minimum") or [0.0] * 4, th.get("axis_maximum") or [270.0] * 4   # fallback: a generic bed, not the U1
             new = list(pos)
             for i, a in enumerate("XYZ"):
                 if a not in words:
