@@ -399,11 +399,16 @@ def test_u21_print_controls_while_idle_change_nothing(probe, require_write, requ
     Motion tier: the U1's PAUSE/RESUME/CANCEL_PRINT macros may park or move a homed head (and CANCEL_PRINT turns heaters off)."""
     _idle(probe)
     before = _state(probe)
-    codes = {}
+    codes, paused = {}, {}
     for path in ("/printer/print/pause", "/printer/print/resume", "/printer/print/cancel"):
         r = probe.http_post(path)
         codes[path.rsplit("/", 1)[1]] = (r.status_code, error_message(r) if not _ok(r) else "ok")
+        q = probe.http_get("/printer/objects/query", pause_resume="is_paused").json()
+        paused[path.rsplit("/", 1)[1]] = q["result"]["status"].get("pause_resume", {}).get("is_paused")
     probe.note("u21.idle_replies", codes)
+    probe.note("u21.is_paused", paused)
+    # Klipper's pause_resume follows the command even with nothing printing (the virtual U1 models it)
+    assert paused == {"pause": True, "resume": False, "cancel": False}, f"U-21: pause_resume.is_paused went {paused}"
     probe.observe(2)
     assert _state(probe) not in ACTIVE, f"U-21: an idle printer went {_state(probe)!r}"
     assert _state(probe) == before, f"U-21: print_stats.state went {before!r} -> {_state(probe)!r}"
@@ -459,6 +464,8 @@ def test_u30_homing_sets_homed_axes_and_reports_the_position(probe, u1_client, r
     probe.note("u30.home", {"seconds": round(time.monotonic() - started, 1), "position": pos,
                             "axis_min": probe.get("toolhead", "axis_minimum"), "axis_max": probe.get("toolhead", "axis_maximum")})
     assert isinstance(pos, list) and len(pos) >= 3
+    # a U1 homes Z with the probe over the bed centre and stays there at Z=10: not parked away from the bed (the virtual U1 models it)
+    assert abs(pos[0] - 135.5) < 5 and abs(pos[1] - 136.2) < 5 and abs(pos[2] - 10.0) < 0.5, f"U-30: G28 ended at {pos}"
 
 
 def test_u31_a_jog_is_relative_and_a_refused_jog_leaves_absolute_mode(probe, u1_client, require_motion):
@@ -598,6 +605,9 @@ def test_u41_pause_resume_cancel_and_a_second_start_is_refused(probe, u1_client,
         probe.note("u41.client_replies", replies)
         assert all(replies.values()), f"U-41: the client saw a failure for {replies} although the state followed"
         assert _until(probe, lambda: u1_client.is_idle and u1_client.state.print_state == "cancelled", timeout=10)
+        # the U1's cancel drops the bed to Z=200 and turns the motors off (the virtual U1 models it): a jog must home again
+        assert probe.wait_status(lambda s: s["toolhead"]["homed_axes"] == "", timeout=60), "U-41: still homed after the cancel"
+        assert abs(float(probe.get("toolhead", "position")[2]) - 200.0) < 1, f"U-41: cancel left Z at {probe.get('toolhead', 'position')}"
     finally:
         _cancel_if_running(probe)
         _delete(probe, name)

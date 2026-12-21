@@ -209,6 +209,8 @@ def test_u1_contract_suite_passes_against_the_virtual_printer(monkeypatch):
     assert o["heater_bed"]["target"] == 0.0 and all(o[n]["target"] == 0.0 for n in ("extruder", "extruder1", "extruder2", "extruder3"))
     assert o["toolhead"]["extruder"] == "extruder" and o["gcode_move"]["absolute_coordinates"] is True
     assert o["print_stats"]["state"] == "cancelled"
+    # except U-41's cancel, which leaves a U1 un-homed with the bed at Z=200, as the live U1 does
+    assert o["toolhead"]["homed_axes"] == "" and o["toolhead"]["position"][2] == 200.0 and o["pause_resume"]["is_paused"] is False
     assert server.rejected_handshakes == 1                                                   # U-02's wrong key, nothing else
     assert server.unknown_gcode == ["THEMIS_CONTRACT_NO_SUCH_COMMAND"]                       # U-22, and nothing the client sent
 

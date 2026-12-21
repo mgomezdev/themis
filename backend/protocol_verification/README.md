@@ -203,16 +203,16 @@ together, then re-run.
 | U-13 | read | the client's camera URL serves `multipart/x-mixed-replace`, its snapshot URL a JPEG |
 | U-14 | read | the client, connected alongside, reads the same identity, trays, temperatures and state, and dropped no field |
 | U-20 | write | multipart upload (root gcodes) → listed with its size → client listing/download agree → delete → a second delete fails (code noted) |
-| U-21 | motion | pause/resume/cancel on an idle printer leave `print_stats` as it was (replies noted) |
+| U-21 | motion | pause/resume/cancel on an idle printer leave `print_stats` as it was (replies noted); `pause_resume.is_paused` follows the command (true after the pause) |
 | U-22 | write | a G-code error (an unknown heater) → 400 with Klipper's message; nothing after it runs (the jog's G90 fallback relies on it). An unknown command is not an error in Klipper (`// Unknown command`); its reply is noted |
 | U-23 | write | starting a missing file fails and nothing starts |
-| U-30 | motion | the client's home waits for the whole `G28` (77 s on a U1) → `toolhead.homed_axes` "xyz", `toolhead.position` reported (time noted) |
+| U-30 | motion | the client's home waits for the whole `G28` (77 s on a U1) → `toolhead.homed_axes` "xyz", ending over the bed centre at Z=10 (≈135, 136, 10), not parked (time noted) |
 | U-31 | motion | the client's `G91 / G1 X<d> / G90` moves X by d; a 10 m jog is refused, G90 resent, X unchanged |
 | U-32 | motion | `M140 S40` → `heater_bed.target` 40, `M140 S0` → 0 |
 | U-33 | motion | `SET_HEATER_TEMPERATURE HEATER=extruderN` sets that tool only, all four when no tool is named |
 | U-34 | motion | `T<n>` → `toolhead.extruder` = the n-th extruder (BIZ-434's T2-vs-T3); each change accepted by the client (it waits up to 300 s: a running script can't be interrupted) |
 | U-40 | print | the client's start runs the file: printing (filename set) → complete, durations counted; client follows; no usage reported for a file that extruded nothing |
-| U-41 | print + motion | a second start while printing is refused (the U1 answers HTTP 200 with `result.state` "error", which the client reports as a failure); pause → paused, resume → printing, cancel → cancelled, client follows |
+| U-41 | print + motion | a second start while printing is refused (the U1 answers HTTP 200 with `result.state` "error", which the client reports as a failure); pause → paused, resume → printing, cancel → cancelled, client follows; the cancel drops the bed to Z=200 and un-homes (`homed_axes` "") |
 | U-50 | slow | an idle link stays open past the 75 s stale timeout, no traffic gap that long, client never reconnects |
 
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)

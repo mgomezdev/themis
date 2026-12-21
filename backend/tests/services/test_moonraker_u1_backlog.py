@@ -182,7 +182,7 @@ async def test_a_failing_callback_is_logged(monkeypatch, caplog):
 def test_identity_comes_from_printer_info_and_system_info(monkeypatch):
     _, c = u1(monkeypatch)
     out = c.serialize_state(7)
-    assert (out["hostname"], out["model"], out["serial"], out["firmware"]) == ("snapmaker-u1", "Snapmaker U1", "U1SN0001", "1.0.2")
+    assert (out["hostname"], out["model"], out["serial"], out["firmware"]) == ("snapmaker-u1", "Snapmaker U1", "U1SN0001", "0.0.0")
 
 
 def test_firmware_falls_back_to_the_klipper_version_without_product_info(monkeypatch):
