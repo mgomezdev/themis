@@ -206,7 +206,7 @@ together, then re-run.
 | U-21 | motion | pause/resume/cancel on an idle printer leave `print_stats` as it was (replies noted); `pause_resume.is_paused` follows the command (true after the pause) |
 | U-22 | write | a G-code error (an unknown heater) → 400 with Klipper's message; nothing after it runs (the jog's G90 fallback relies on it). An unknown command is not an error in Klipper (`// Unknown command`); its reply is noted |
 | U-23 | write | starting a missing file fails and nothing starts |
-| U-30 | motion | the client's home waits for the whole `G28` (77 s on a U1) → `toolhead.homed_axes` "xyz", ending over the bed centre at Z=10 (≈135, 136, 10), not parked (time noted) |
+| U-30 | motion | the client's home waits for the whole `G28` (77 s on a U1) → `toolhead.homed_axes` "xyz", ending over the bed centre at Z=10 (≈135, 136, 10), not parked; axis limits X 0–271, Y 0–335, Z −6–275 (time noted) |
 | U-31 | motion | the client's `G91 / G1 X<d> / G90` moves X by d; a 10 m jog is refused, G90 resent, X unchanged |
 | U-32 | motion | `M140 S40` → `heater_bed.target` 40, `M140 S0` → 0 |
 | U-33 | motion | `SET_HEATER_TEMPERATURE HEATER=extruderN` sets that tool only, all four when no tool is named |

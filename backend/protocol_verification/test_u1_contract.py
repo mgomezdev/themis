@@ -466,6 +466,9 @@ def test_u30_homing_sets_homed_axes_and_reports_the_position(probe, u1_client, r
     assert isinstance(pos, list) and len(pos) >= 3
     # a U1 homes Z with the probe over the bed centre and stays there at Z=10: not parked away from the bed (the virtual U1 models it)
     assert abs(pos[0] - 135.5) < 5 and abs(pos[1] - 136.2) < 5 and abs(pos[2] - 10.0) < 0.5, f"U-30: G28 ended at {pos}"
+    # the U1's travel limits (the virtual U1 models them: a jog past them is refused)
+    limits = (probe.get("toolhead", "axis_minimum")[:3], probe.get("toolhead", "axis_maximum")[:3])
+    assert limits == ([0.0, 0.0, -6.0], [271.0, 335.0, 275.0]), f"U-30: axis limits {limits}"
 
 
 def test_u31_a_jog_is_relative_and_a_refused_jog_leaves_absolute_mode(probe, u1_client, require_motion):

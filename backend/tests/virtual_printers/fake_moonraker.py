@@ -42,9 +42,9 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
     settings: dict[str, Any] = {n: {"nozzle_diameter": 0.4} for n in names}
     settings.update({f"gcode_macro t{i}": {"gcode": f"SWITCH_OF_EXTENDED_EXTRUDER INDEX={i}"} for i in range(tools, 32)})
     settings["exclude_object"] = {}
-    settings["stepper_x"] = {"position_min": 0.0, "position_max": 270.0}
-    settings["stepper_y"] = {"position_min": 0.0, "position_max": 270.0}
-    settings["stepper_z"] = {"position_min": 0.0, "position_max": 270.0}
+    settings["stepper_x"] = {"position_min": 0.0, "position_max": 271.0}      # a live U1's limits (U-30)
+    settings["stepper_y"] = {"position_min": 0.0, "position_max": 335.0}
+    settings["stepper_z"] = {"position_min": -6.0, "position_max": 275.0}
     objs: dict[str, Any] = {
         "configfile": {"settings": settings},
         "webhooks": {"state": "ready", "state_message": "Printer is ready"},
@@ -53,7 +53,7 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
         "display_status": {"progress": 0.0, "message": None},
         "heater_bed": {"temperature": 24.0, "target": 0.0},
         "toolhead": {"extruder": "extruder", "homed_axes": "", "position": [0.0, 0.0, 0.0, 0.0],
-                     "axis_minimum": [0.0, 0.0, 0.0, 0.0], "axis_maximum": [270.0, 270.0, 270.0, 0.0]},
+                     "axis_minimum": [0.0, 0.0, -6.0, 0.0], "axis_maximum": [271.0, 335.0, 275.0, 0.0]},
         "gcode_move": {"speed_factor": 1.0, "extrude_factor": 1.0, "absolute_coordinates": True},
         "exclude_object": {"objects": [], "excluded_objects": [], "current_object": None},
         "print_task_config": {
