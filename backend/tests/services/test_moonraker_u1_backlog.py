@@ -482,6 +482,16 @@ def test_jog_is_one_script_and_a_refused_move_still_restores_absolute_mode(monke
     assert c.jog("E", 1) is False
 
 
+def test_a_jog_reaches_the_u1s_own_travel_limits(monkeypatch):
+    """The U1 travels Y to 335 and Z down to -6 (read from a live U1, U-30): a jog inside them is accepted, one past them refused."""
+    server, c = u1(monkeypatch)
+    server.update(toolhead={"homed_axes": "xyz"})
+    assert c.jog("Y", 300) and server.objects["toolhead"]["position"][1] == 300.0
+    assert c.jog("Y", 40) is False                                    # 340 > 335
+    assert c.jog("Z", -5) and server.objects["toolhead"]["position"][2] == -5.0
+    assert c.jog("Z", -2) is False                                    # -7 < -6
+
+
 def test_forced_z_jog_declares_the_position_on_an_unhomed_axis_only(monkeypatch):
     server, c = u1(monkeypatch)
     assert c.jog_z(5, force=True) and server.gcode_scripts[-1] == "SET_KINEMATIC_POSITION Z=0\nG91\nG1 Z5\nG90"
