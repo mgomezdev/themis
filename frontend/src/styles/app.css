@@ -879,7 +879,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .file-list-narrow { display: none; }
 /* by the room the table has (the folder tree and sidebar take some), not by the screen's width */
 @container (max-width: 720px) { .file-list-wide { display: none; } }
-@container (max-width: 480px) { .file-list-part { display: none; } .file-list-narrow { display: inline; } }
+@container (max-width: 480px) { .file-list-part { display: none; } .file-list-narrow { display: block; } }
 .file-parts { margin-top: 12px; }
 .file-part + .file-part { padding-top: 8px; border-top: 1px solid var(--border-1); }
 .file-part-add { width: auto; max-width: 100%; }
@@ -888,6 +888,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .parts-search { flex: 1 1 220px; max-width: 360px; }
 .part-form, .part-card, .part-picker { padding: 16px; }
 .part-fields { align-items: flex-end; }
+@media (min-width: 1025px) { .part-fields .input { min-height: 37px; } }   /* as tall as the select beside it */
 .part-fields > .grow { flex: 1 1 200px; min-width: 0; }
 .part-lines, .part-picker-list { list-style: none; margin: 0; padding: 0; }
 .part-line { padding: 8px 0; }
@@ -1089,6 +1090,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .files-select-all { min-height: 44px; }
   .file-list-hit { min-width: 44px; min-height: 44px; }
   .part-row, .part-choice-file { min-height: 44px; }
+  .part-link-to { display: inline-block; padding-block: 12px; margin-block: -12px; }   /* a finger's reach, without a taller row */
   .file-list .file-list-check { padding-left: 4px; }
   .model-picker-folder-button { min-height: 44px; }
   .plugin-tabs-scroll { overflow-x: auto; flex-wrap: nowrap; }

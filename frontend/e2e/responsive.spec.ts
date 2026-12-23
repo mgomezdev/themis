@@ -152,6 +152,21 @@ test.describe('phone on its side', () => {
   });
 });
 
+test.describe('phone part list', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('says what a part is made from under its name, not run into it', async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/parts', route => route.fulfill({ json: [{ id: 1, name: 'Bracket', kind: 'printed', part_number: null, supplier: null, url: null,
+      unit_cost: null, notes: null, default_file_id: null, files: [], components: [], used_in: [], created_at: '', updated_at: '' }] }));
+    await page.goto('/parts');
+    const name = await page.getByRole('link', { name: 'Bracket' }).boundingBox();
+    const made = await page.locator('.file-list-narrow').boundingBox();
+    expect(made!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1);
+    await expectNoHorizontalScroll(page);
+  });
+});
+
 test.describe('phone shop-floor controls', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
