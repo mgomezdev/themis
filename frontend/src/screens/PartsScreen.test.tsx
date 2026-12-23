@@ -121,6 +121,10 @@ describe('PartDetailScreen', () => {
     await user.click(await screen.findByTitle('Link kit.3mf'));
     expect(screen.queryByTitle('Link lid.stl')).not.toBeInTheDocument();
     expect(await screen.findByLabelText('Object: lid_a')).toBeChecked();
+    await user.click(screen.getByLabelText('Plate 1'));                                             // a plate holds its objects: one or the other
+    expect(screen.getByLabelText('Object: lid_a')).not.toBeChecked();
+    await user.click(screen.getByLabelText('Object: lid_a'));
+    expect(screen.getByLabelText('Plate 1')).not.toBeChecked();
     await user.click(screen.getByLabelText('Object: lid_b'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/parts/1/files')[0]?.body).toEqual({ files: [

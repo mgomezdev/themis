@@ -864,6 +864,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .files-heading { flex: 1 1 200px; min-width: 0; }
 .files-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .files-view-toggle .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); }
+.files-folders { padding: 10px; position: sticky; top: 0; }
 .file-detail-thumb { width: 100%; max-width: 240px; align-self: center; margin-bottom: 14px; }
 @media (max-height: 480px) { .file-detail-thumb { max-width: 80px; } }   /* a phone on its side: the details matter more */
 /* in reach wherever the page is scrolled: pinned to the bottom while the files are further down, to the top once past it */
@@ -957,6 +958,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .project-meta-secondary, .project-meta-payment { flex-direction: column; align-items: stretch; }
   .settings-field-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .files-layout { grid-template-columns: minmax(0, 1fr) !important; transition: none !important; }
+  .files-folders { position: static; }   /* above the files here: pinned, it would cover them */
   .files-toolbar { align-items: stretch; }
   .files-toolbar-actions { width: 100%; }
   .files-toolbar-actions .btn, .files-toolbar-actions > label { flex: 1 1 auto; }

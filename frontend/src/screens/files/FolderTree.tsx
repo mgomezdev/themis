@@ -138,10 +138,8 @@ export function FolderCard({
 }: FolderCardProps) {
   if (!expanded) {
     return (
-      <div className="card" style={{
+      <div className="card files-folders" style={{
         padding: 6,
-        position: 'sticky',
-        top: 0,
         width: 44,
         cursor: 'pointer',
         display: 'flex',
@@ -178,7 +176,7 @@ export function FolderCard({
   }
 
   return (
-    <div className="card" style={{ padding: 10, position: 'sticky', top: 0 }}>
+    <div className="card files-folders">
       <div className="row between" style={{ padding: '4px 6px 8px', alignItems: 'center' }}>
         <span className="tag-key">Folders</span>
         <div className="row gap-2">

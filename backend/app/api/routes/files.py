@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, Query
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import iterate_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import config
@@ -24,7 +24,7 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import FileMachineEligibility, UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
-    LibraryScanner, file_kind, folder_of, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
+    LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
 from ...services import file_links, file_parts, file_targets, gcode_eligibility, model_targets, slice_cache, slicer_profiles
 from ...services.artifact_store import (
@@ -347,23 +347,20 @@ async def upload_file(
         incoming_hash = info.sha256 or ""
 
         # Dedup: return existing record if same content is already in this folder.
-        existing = (await session.execute(
+        for existing in (await session.execute(
             select(UploadedFile)
             .where(UploadedFile.content_hash == incoming_hash)
             .where(UploadedFile.folder == target_folder)
             .where(~UploadedFile.in_history())
-            .limit(1)
-        )).scalar_one_or_none()
-        if existing:
-            if not await asyncio.to_thread(store.exists, existing.relative_path):
-                # Orphaned record: file was deleted from disk but the DB row was not
-                # cleaned up. Restore it from the just-uploaded bytes so the record
-                # stays valid.
-                with contextlib.suppress(ArtifactExists):   # lost a race to another restore: theirs is the same bytes
+            .order_by(UploadedFile.missing, UploadedFile.id)
+        )).scalars().all():
+            if not await _shares_path(session, existing) and not await asyncio.to_thread(store.exists, existing.relative_path):
+                # Its file is gone from the disk: these are the same bytes, so put them back.
+                with contextlib.suppress(ArtifactExists):   # lost a race: whose bytes those are is checked next
                     await asyncio.to_thread(store.move, scratch, existing.relative_path)
-            if existing.missing:
-                existing.missing = False
-                await session.commit()
+            if not await _owns_file(session, store, existing, check=True):
+                continue                                     # something else took its place: keep the upload as a file of its own
+            await session.commit()
             if eligible_model_uuids and is_presliced_name(existing.original_filename):
                 await _apply_eligibility(session, existing, eligible_model_uuids)
                 await session.commit()
@@ -378,16 +375,18 @@ async def upload_file(
                              library_store=store, filecache_store=get_filecache_store())
     # The file that was here is gone, but a project, a job or a part name kept its row: this is its next version, exactly as a
     # rescan would see it. A second row for the same path would let one delete the other's file.
-    record = (await session.execute(select(UploadedFile).where(UploadedFile.relative_path == key).order_by(UploadedFile.id)
-                                    .limit(1))).scalar_one_or_none()
+    record = (await session.execute(select(UploadedFile).where(UploadedFile.relative_path == key)
+                                    .order_by(UploadedFile.missing, UploadedFile.id).limit(1))).scalar_one_or_none()
     if record is None:
         record = UploadedFile(original_filename=key_name(key), relative_path=key, folder=folder_of(key), plates=[],
                               uploaded_at=datetime.now(timezone.utc).isoformat())
         session.add(record)
         await session.flush()
-    elif record.content_hash != incoming_hash:                   # other G-code: which printers it is for has to be said again
+    else:                                                        # other G-code: which printers it is for has to be said again
         await session.execute(delete(FileMachineEligibility).where(FileMachineEligibility.file_id == record.id))
         record.eligibility_known = False
+        await session.execute(update(Job).where(Job.uploaded_file_id == record.id, Job.status.in_(ACTIVE_JOB_STATUSES))
+                              .values(eligibility_confirmed=False))
     await scanner.refresh(record, incoming_hash, placed.size, placed.mtime)
     if eligible_model_uuids and is_presliced_name(record.original_filename):
         try:
@@ -629,16 +628,18 @@ async def update_file(file_id: FileId, body: FilePatch,
         validate_key(join_key(dest_folder, new_name))
     except InvalidArtifactKey:
         raise HTTPException(400, "Invalid filename")
-    on_disk = await _owns_file(session, f) and await asyncio.to_thread(store.exists, src_key)
+    on_disk = await _owns_file(session, store, f)
     # No-op when the target is the file's existing location: skip the move so we
     # don't collide with the file itself and rename it to "name (2).ext".
-    if on_disk and dest_folder == folder_key(src_key) and new_name == key_name(src_key):
+    if dest_folder == folder_key(src_key) and new_name == key_name(src_key):
+        await session.commit()                                   # it may just have been found back on the disk
         tag_map = await _tags_for(session, [f.id])
         return _to_dict(f, tag_map.get(f.id, []), await _cache_for(session, [f.id]))
+    taken = await _paths_in(session, dest_folder)
     if on_disk:
-        dest_key = (await asyncio.to_thread(move_unique, store, src_key, dest_folder, new_name)).key
+        dest_key = (await asyncio.to_thread(move_unique, store, src_key, dest_folder, new_name, taken)).key
     else:   # the bytes are gone: only the row follows
-        dest_key = await asyncio.to_thread(unique_key, store, dest_folder, new_name)
+        dest_key = await asyncio.to_thread(unique_key, store, dest_folder, new_name, taken)
     moved_folder = folder_of(dest_key) != f.folder
     f.original_filename = key_name(dest_key)
     f.relative_path = dest_key
@@ -669,9 +670,10 @@ async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model
             vsrc = vf.relative_path
             if is_history_key(vsrc):
                 continue   # a saved slice in the job history store (BIZ-441) stays there, linked by row
-            if folder_key(vsrc) == dest_folder or not await asyncio.to_thread(store.exists, vsrc):
+            if folder_key(vsrc) == dest_folder or not await _owns_file(session, store, vf):
                 continue   # gone, or already next to the model (don't rename it against itself)
-            vdest = (await asyncio.to_thread(move_unique, store, vsrc, dest_folder, vf.original_filename)).key
+            taken = await _paths_in(session, dest_folder)
+            vdest = (await asyncio.to_thread(move_unique, store, vsrc, dest_folder, vf.original_filename, taken)).key
             done.append((vdest, vsrc))
             vf.original_filename, vf.relative_path, vf.folder = key_name(vdest), vdest, folder_of(vdest)
     except ArtifactError as exc:
@@ -733,7 +735,8 @@ async def delete_file(
     # disk (see LibraryScanner.scan), its bytes go and the row stays, marked missing.
     printed = set((await session.execute(
         select(Job.uploaded_file_id).where(Job.uploaded_file_id.in_([d.id for d in doomed])))).scalars().all())
-    keys = [(d.id, d.relative_path if await _owns_file(session, d) else None, d.id not in printed) for d in doomed]
+    store, cache = get_library_store(), get_filecache_store()
+    keys = [(d.id, d.relative_path if await _owns_file(session, store, d) else None, d.id not in printed) for d in doomed]
     for d in doomed:
         if d.id in printed:
             d.missing = True
@@ -745,7 +748,6 @@ async def delete_file(
 
     # Only touch the filesystem after the DB is committed — otherwise a commit failure (e.g. an unanticipated FK
     # reference) leaves the file deleted but the row still pointing at it.
-    store, cache = get_library_store(), get_filecache_store()
     for did, key, row_gone in keys:
         # The rows are already committed: one unremovable file (a stale row with an invalid/escaping key, an I/O error)
         # must not turn the delete into a 500 or leave the remaining files behind.
@@ -762,11 +764,34 @@ async def delete_file(
     return {"deleted": file_id, "deleted_versions": [d.id for d in doomed[1:]]}
 
 
-async def _owns_file(session: AsyncSession, f: UploadedFile) -> bool:
-    """Is the file at this row's path really its own? Not for a row marked missing (what is there now came later), nor while
-    another row has the same path: then renaming or deleting this one leaves the file alone."""
-    return not f.missing and (await session.execute(select(UploadedFile.id).where(
-        UploadedFile.relative_path == f.relative_path, UploadedFile.id != f.id, UploadedFile.missing.is_(False)).limit(1))).first() is None
+async def _shares_path(session: AsyncSession, f: UploadedFile) -> bool:
+    """Does another row, one that isn't missing, stand at this row's path? Then the file there is that row's."""
+    return (await session.execute(select(UploadedFile.id).where(
+        UploadedFile.relative_path == f.relative_path, UploadedFile.id != f.id, UploadedFile.missing.is_(False)).limit(1))).first() is not None
+
+
+async def _owns_file(session: AsyncSession, store: ArtifactStore, f: UploadedFile, *, check: bool = False) -> bool:
+    """Is there a file at this row's path, and is it this row's? Ask before moving, deleting or handing out what is there: another
+    file may have taken the place of one that went missing. A missing row's file counts only when it holds the row's own bytes;
+    it is back then, and no longer missing (caller commits). `check` compares the bytes for a row that isn't missing too."""
+    if await _shares_path(session, f):
+        return False
+    if not f.missing and not check:
+        try:
+            return await asyncio.to_thread(store.exists, f.relative_path)
+        except ArtifactError:
+            return False
+    fresh = await asyncio.to_thread(fresh_content_hash, store, f.relative_path, f.content_hash, f.size_bytes, f.mtime)
+    if fresh is None or not f.content_hash or fresh[0] != f.content_hash:
+        return False
+    f.size_bytes, f.mtime, f.missing = fresh[1], fresh[2], False
+    return True
+
+
+async def _paths_in(session: AsyncSession, folder_k: str) -> set[str]:
+    """The paths library rows hold in a folder, those of missing files too: a file moved in doesn't take one of them."""
+    return set((await session.execute(select(UploadedFile.relative_path).where(
+        UploadedFile.folder == folder_of(join_key(folder_k, "x"))))).scalars())
 
 
 async def _refuse_if_in_use(session: AsyncSession, f: UploadedFile) -> None:
