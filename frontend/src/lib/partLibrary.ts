@@ -35,10 +35,10 @@ export interface PartPick { line: PartLine; fileId: FileId | null }
 
 const choices = (line: PartLine) => line.files.filter(f => f.usable);
 
-/** There are several files and nothing says which. */
-export const mustChoose = (line: PartLine) => line.file_id === null && choices(line).length > 1;
-/** There is more than one file it could use. */
-export const canChoose = (line: PartLine) => choices(line).length > 1;
+/** There is something to print it from and nothing says which: several files, or the default is missing. */
+export const mustChoose = (line: PartLine) => line.file_id === null && choices(line).length > 0;
+/** There is more than one file it could use, or one that needs a yes. */
+export const canChoose = (line: PartLine) => mustChoose(line) || choices(line).length > 1;
 
 /** The picks for `lines`: the person's choice where they made one, else the server's (the default, or the only file). */
 export const picksFor = (lines: readonly PartLine[], chosen: ReadonlyMap<PartId, FileId>): PartPick[] =>

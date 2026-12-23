@@ -2,9 +2,9 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getFileParts, getModelObjects, getPartNames, setFileParts, type FilePart } from '../api/files';
 import type { PartId } from '../api/ids';
-import { getPart } from '../api/parts';
+import { getPart, updatePart } from '../api/parts';
 import type { LibraryFile } from '../data/types';
-import { freeTargets, groupParts, groupsProblem, partsToSave, targetKey, WHOLE_FILE, type PartGroup, type PartTarget } from '../screens/files/partGroups';
+import { freeTargets, groupParts, groupsProblem, partsToSave, renamedParts, targetKey, WHOLE_FILE, type PartGroup, type PartTarget, type Renamed } from '../screens/files/partGroups';
 import { Icons } from './icons';
 
 type LibraryPart = { id: PartId; name: string };
@@ -19,7 +19,7 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
   const is3mf = file.kind === '3mf';
   const namesId = useId();
   const [groups, setGroups] = useState<PartGroup[] | null>(null);
-  const [saved, setSaved] = useState('');
+  const [before, setBefore] = useState<PartGroup[]>([]);
   const [names, setNames] = useState<string[]>([]);
   const [objects, setObjects] = useState<PartTarget[]>([]);
   const [objectsError, setObjectsError] = useState<string | null>(null);
@@ -28,17 +28,20 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
   const [retry, setRetry] = useState(0);
   const [library, setLibrary] = useState<LibraryPart[]>([]);
   const [fileless, setFileless] = useState<LibraryPart[]>([]);
+  /** A new name on what was another part: renamed, or a different part? */
+  const [asked, setAsked] = useState<{ about: Renamed; answers: ReadonlyMap<string, boolean> } | null>(null);
 
   useEffect(() => {
     let live = true;
     setError(null);
     setFileless([]);
+    setAsked(null);
     getFileParts(file.id).then(p => {
       if (!live) return;
       setLibrary(inLibrary(p));
       const g = groupParts(p);
       setGroups(g);
-      setSaved(JSON.stringify(partsToSave(g)));
+      setBefore(g);
     }).catch(e => live && setError(errorText(e, 'Could not load the part names')));
     // Both only help choosing: without them names can still be typed and plates still be picked.
     getPartNames().then(n => live && setNames(n)).catch(() => {});
@@ -56,19 +59,29 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
 
   const change = (i: number, patch: Partial<PartGroup>) => {
     setError(null);
+    setAsked(null);
     setGroups(groups.map((g, j) => (j === i ? { ...g, ...patch } : g)));
   };
-  const dirty = JSON.stringify(partsToSave(groups)) !== saved || groupsProblem(groups) !== null;
+  const dirty = JSON.stringify(partsToSave(groups)) !== JSON.stringify(partsToSave(before)) || groupsProblem(groups) !== null;
   const plates: PartTarget[] = is3mf
     ? Array.from({ length: Math.max(1, file.plate_count) }, (_, n) => ({ kind: '3mf_plate', ref: String(n + 1), label: `Plate ${n + 1}` })) : [];
   const free = freeTargets([WHOLE_FILE, ...plates, ...objects], groups);
 
-  async function save(next: PartGroup[]) {
+  /** `answers`: old name -> true when the part was renamed, false when the new name is a part of its own. */
+  async function save(next: PartGroup[], answers: ReadonlyMap<string, boolean> = new Map()) {
     const problem = groupsProblem(next);
     if (problem) { setError(problem); return; }
+    const renamed = renamedParts(before, next, names);
+    const open = renamed.find(r => !r.respelled && !answers.has(r.from));
+    if (open) { setError(null); setAsked({ about: open, answers }); return; }
+    setAsked(null);
     setBusy(true);
     setError(null);
     try {
+      for (const r of renamed) {
+        const part = library.find(p => p.name === r.from);
+        if (part && (r.respelled || answers.get(r.from))) await updatePart(part.id, { name: r.to });
+      }
       const parts = await setFileParts(file.id, partsToSave(next));
       const g = groupParts(parts);
       const now = inLibrary(parts);
@@ -78,7 +91,7 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
       void Promise.all(gone.map(p => getPart(p.id).then(x => (x.files.length === 0 ? p : null), () => null)))
         .then(left => setFileless(left.filter(p => p !== null)));
       setGroups(g);
-      setSaved(JSON.stringify(partsToSave(g)));
+      setBefore(g);
       onSaved?.();
       getPartNames().then(setNames).catch(() => {});
     } catch (e) {
@@ -101,7 +114,7 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
             {groups.length > 1 && (
               <button type="button" className="btn ghost icon sm" disabled={busy} title="Remove this part"
                       aria-label={`Remove ${g.name.trim() || `part ${i + 1}`}`}
-                      onClick={() => { setError(null); setGroups(groups.filter((_, j) => j !== i)); }}>{Icons.x}</button>
+                      onClick={() => { setError(null); setAsked(null); setGroups(groups.filter((_, j) => j !== i)); }}>{Icons.x}</button>
             )}
           </div>
           {is3mf && (
@@ -137,7 +150,19 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
           <Link className="part-link-to" to={`/parts/${p.id}`}>{p.name}</Link> stays in the part library, without a file.</span>
       ))}
       {error && <div className="tiny text-err" role="alert">{error}</div>}
-      {(is3mf || dirty) && (
+      {asked && (
+        <div className="col gap-1 small" role="group" aria-label="New name">
+          <span>Is “{asked.about.to}” the new name of “{asked.about.from}”, or a different part?</span>
+          <div className="row gap-2 wrap">
+            <button type="button" className="btn sm" autoFocus
+                    onClick={() => void save(groups, new Map(asked.answers).set(asked.about.from, true))}>Rename the part</button>
+            <button type="button" className="btn ghost sm"
+                    onClick={() => void save(groups, new Map(asked.answers).set(asked.about.from, false))}>Add a new part</button>
+          </div>
+          <span className="tiny muted">A rename shows everywhere “{asked.about.from}” is used. A new part leaves “{asked.about.from}” without this file.</span>
+        </div>
+      )}
+      {(is3mf || dirty) && !asked && (
         <div className="row gap-2">
           {dirty && <button className="btn sm" type="submit" disabled={busy}>Save {is3mf ? 'parts' : 'part name'}</button>}
           {is3mf && <button className="btn ghost sm" type="button" disabled={busy}

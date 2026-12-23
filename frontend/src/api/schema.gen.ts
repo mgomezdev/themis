@@ -9073,7 +9073,7 @@ export interface components {
             unit_cost: number | null;
             /**
              * File Id
-             * @description The file to use without asking: the default, else the only usable one. Null: choose one of `files`, or there is none yet
+             * @description The file to use without asking: the default, else the only one linked. Null: choose one of `files`, or there is none yet
              */
             file_id: FileId | null;
             /** Files */

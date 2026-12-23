@@ -140,6 +140,18 @@ for (const { name, viewport } of SIZES) {
   });
 }
 
+test.describe('phone on its side', () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+
+  test('the Project Builder keeps its tabs and room to work', async ({ page }) => {
+    await setup(page);
+    await page.goto('/projects/new');
+    expect((await page.getByRole('tab', { name: /^Items/ }).boundingBox())?.height).toBeGreaterThanOrEqual(36);
+    expect((await page.getByRole('tablist').boundingBox())?.height).toBeGreaterThanOrEqual(36);         // it scrolls, so it can be squeezed to nothing
+    expect((await page.locator('.builder-content').boundingBox())?.height).toBeGreaterThanOrEqual(240);
+  });
+});
+
 test.describe('phone shop-floor controls', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 

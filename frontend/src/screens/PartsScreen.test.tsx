@@ -107,6 +107,27 @@ describe('PartDetailScreen', () => {
       { file_id: 20, target_kind: '3mf_object', target_ref: '8' }, { file_id: 20, target_kind: '3mf_object', target_ref: '9' }] }));
   });
 
+  it('opens a linked 3MF with what it has, to add an object without losing the other files or the default', async () => {
+    const user = userEvent.setup();
+    const target = (ref: string, label: string) => ({ target_kind: '3mf_object', target_ref: ref, target_label: label });
+    const kit = { ...linked(20, 'kit.3mf', { is_default: true }), targets: [target('8', 'lid_a')] };
+    const api = open('/parts/1', {
+      'GET /api/v1/parts/1': part(1, 'Lid', { default_file_id: 20, files: [linked(11, 'lid.stl'), kit] }),
+      'GET /api/v1/files': [file(11, 'lid.stl'), file(20, 'kit.3mf', { kind: '3mf', plate_count: 1 })],
+      'GET /api/v1/files/20/objects': [{ id: '8', name: 'lid_a', instances: 1 }, { id: '9', name: 'lid_b', instances: 1 }],
+      'PUT /api/v1/parts/1/files': part(1, 'Lid', { default_file_id: 20, files: [linked(11, 'lid.stl'), kit] }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Link a file' }));
+    await user.click(await screen.findByTitle('Link kit.3mf'));
+    expect(screen.queryByTitle('Link lid.stl')).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('Object: lid_a')).toBeChecked();
+    await user.click(screen.getByLabelText('Object: lid_b'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/parts/1/files')[0]?.body).toEqual({ files: [
+      { file_id: 11, target_kind: 'file', target_ref: null },
+      { file_id: 20, target_kind: '3mf_object', target_ref: '8' }, { file_id: 20, target_kind: '3mf_object', target_ref: '9' }] }));
+  });
+
   it('sets, clears and shows the default of several files, and unlinks one', async () => {
     const user = userEvent.setup();
     const two = (def: number | null) => part(1, 'Lid', { default_file_id: def, files: [linked(11, 'v1.stl', { is_default: def === 11 }), linked(12, 'v2.stl', { is_default: def === 12, missing: true })] });

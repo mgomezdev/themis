@@ -48,6 +48,8 @@ describe('which file a line uses', () => {
     expect(mustChoose(line({ files: [broken, one], file_id: asFileId(1) }))).toBe(false);
     expect(canChoose(line({ files: [one, two], file_id: asFileId(2) }))).toBe(true);
     expect(canChoose(line({ files: [broken, one], file_id: asFileId(1) }))).toBe(false);
+    expect(mustChoose(line({ files: [broken, one] }))).toBe(true);                    // the default is away: one may be an old version
+    expect(canChoose(line({ files: [broken, one] }))).toBe(true);
   });
 
   it('takes the person\'s choice over the default', () => {

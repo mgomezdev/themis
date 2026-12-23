@@ -5,7 +5,7 @@ A name sits on the whole file, or on plates / objects of a 3MF that holds severa
 part (a model that was split into STLs and merged into one 3MF). Taking a name off a file leaves the part in the library."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import delete, select
@@ -65,6 +65,13 @@ async def set_parts(session: AsyncSession, file: UploadedFile, parts: Sequence[P
         if (p.kind, ref) in wanted:
             raise TargetError(f"{label or 'The file'} is named twice")
         wanted[(p.kind, ref)] = (name, label)
+    if part_library.whole_and_pieces(kind for kind, _ in wanted):
+        raise TargetError(f"Name the whole of {file.original_filename} or pieces of it, not both")
+    async with part_library.write_lock:
+        await _write(session, file, wanted)
+
+
+async def _write(session: AsyncSession, file: UploadedFile, wanted: Mapping[tuple[str, str], tuple[str, str | None]]) -> None:
     now = part_library.now_iso()
     found: dict[str, Part] = {}
     for name, _ in wanted.values():

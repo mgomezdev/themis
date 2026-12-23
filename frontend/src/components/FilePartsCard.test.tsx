@@ -38,6 +38,55 @@ describe('FilePartsCard', () => {
     expect(screen.queryByRole('button', { name: /Save/ })).not.toBeInTheDocument();
   });
 
+  /** A knob the library already uses, about to get another name in the file details. */
+  async function rename(to: string, more: Record<string, unknown> = {}) {
+    const api = stubFetch({ 'GET /api/v1/files/1/parts': [part('Lid')], 'GET /api/v1/files/part-names': ['Lid', 'Base'], 'PUT /api/v1/files/1/parts': echo,
+      'PATCH /api/v1/parts/31': { id: 31, name: to }, 'GET /api/v1/parts/31': { id: 31, name: 'Lid', files: [] }, ...more });
+    render(<FilePartsCard file={STL} />);
+    fireEvent.change(await screen.findByLabelText('Part name'), { target: { value: to } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save part name' }));
+    return api;
+  }
+
+  it('asks whether a new name renames the part, and renames it where it is used', async () => {
+    const api = await rename('Top lid');
+    expect(screen.getByRole('group', { name: 'New name' })).toHaveTextContent('Is “Top lid” the new name of “Lid”, or a different part?');
+    expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename the part' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/parts/31').map(c => c.body)).toEqual([{ name: 'Top lid' }]);
+    expect(api.calls.findIndex(c => c.method === 'PATCH')).toBeLessThan(api.calls.findIndex(c => c.method === 'PUT'));   // else the PUT adds a part
+    expect(screen.queryByRole('group', { name: 'New name' })).not.toBeInTheDocument();
+  });
+
+  it('adds a new part when that is what was meant', async () => {
+    const api = await rename('Top lid');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a new part' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Lid stays in the part library, without a file.');
+    expect(api.to('PATCH', '/api/v1/parts/31')).toHaveLength(0);
+    expect(api.to('PUT', '/api/v1/files/1/parts')[0]!.body).toEqual({ parts: [{ name: 'Top lid', target_kind: 'file', target_ref: null }] });
+  });
+
+  it('moves the file to a part that exists without asking', async () => {
+    const api = await rename('base');
+    await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/parts/31')).toHaveLength(0);
+  });
+
+  it('corrects the spelling of a part without asking', async () => {
+    const api = await rename('LID');
+    await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/parts/31')[0]!.body).toEqual({ name: 'LID' });
+  });
+
+  it('changes nothing on the file when the rename is refused', async () => {
+    const api = await rename('M3 screw', { 'PATCH /api/v1/parts/31': new Reply(409, { detail: 'There is already a part named “M3 screw”' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Rename the part' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^There is already a part named “M3 screw”$/);
+    expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(0);
+    expect(screen.getByLabelText('Part name')).toHaveValue('M3 screw');
+  });
+
   it('clearing the name takes it off the file', async () => {
     const api = stubFetch({ 'GET /api/v1/files/1/parts': [part('Lid')], 'GET /api/v1/files/part-names': ['Lid'], 'PUT /api/v1/files/1/parts': echo });
     render(<FilePartsCard file={STL} />);

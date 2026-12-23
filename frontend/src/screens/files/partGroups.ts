@@ -41,3 +41,24 @@ export function freeTargets(all: readonly PartTarget[], groups: readonly PartGro
   const used = new Set(groups.flatMap(g => g.targets.map(targetKey)));
   return all.filter(t => !used.has(targetKey(t)));
 }
+
+const nameKey = (name: string) => name.trim().split(/\s+/).join(' ').toLowerCase();
+
+export interface Renamed { from: string; to: string; /** Only its spelling differs: no question to ask. */ respelled: boolean }
+
+/** Names in `next` that no part has, put on what used to be another part: the person either renamed that part or meant a new one. */
+export function renamedParts(before: readonly PartGroup[], next: readonly PartGroup[], known: readonly string[]): Renamed[] {
+  const taken = new Set([...known, ...before.map(g => g.name)].map(nameKey));
+  const kept = new Set(next.map(g => nameKey(g.name)));
+  const out: Renamed[] = [];
+  for (const old of before) {
+    const from = old.name.trim();
+    const mine = new Set(old.targets.map(targetKey));
+    const now = from && next.find(g => g.name.trim() && g.targets.some(t => mine.has(targetKey(t)))
+      && (nameKey(g.name) === nameKey(from) ? g.name.trim() !== from : !kept.has(nameKey(from)) && !taken.has(nameKey(g.name))));
+    if (now && !out.some(o => nameKey(o.to) === nameKey(now.name))) {
+      out.push({ from, to: now.name.trim(), respelled: nameKey(now.name) === nameKey(from) });
+    }
+  }
+  return out;
+}

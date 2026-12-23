@@ -27,11 +27,12 @@ parts. Nothing about a part depends on a file being there.
 
 1. A part's name is unique (case and spacing ignored), so a name typed on a file always means one part.
 2. A file, or a plate / object of a 3MF, makes one part. A part can have many files, and several objects of one 3MF can together
-   be one part (STLs merged into one 3MF). They come into a project together.
+   be one part (STLs merged into one 3MF). They come into a project together. The whole file and pieces of it can't both be linked.
 3. Files belong to printed parts, contents to assemblies. Changing kind is refused while the old kind's links are still there.
 4. The default file is a column on the part, so there can't be two. It must be one of the part's files; unlinking or deleting the
    file clears it.
-5. Choosing the file: the default; else the only usable file; else the person picks. A missing file is never picked.
+5. Choosing the file: the default; else the only one linked; else the person picks. A missing file is never picked, and never
+   swapped for another one without asking. A library scan while a drive is away keeps the links.
 6. No file is normal. The part comes into the project as a non-printed line marked "Not printed yet", Review shows a note, and nothing
    blocks. "Print it" on that line turns it into print items once a file is linked.
 7. An assembly can't contain itself at any depth (checked on save). Reading stops at a repeat anyway, so bad data can't hang it.

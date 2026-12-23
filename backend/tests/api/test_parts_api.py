@@ -1,4 +1,5 @@
 """The part library (`/api/v1/parts`): parts with or without files, assemblies, defaults, and what each brings into a project."""
+import asyncio
 import io
 import random
 from collections import Counter
@@ -100,6 +101,7 @@ async def test_the_list_is_a_to_z_and_filters_by_kind_and_text(client):
 
 @pytest.mark.parametrize("body, status, said", [
     ({"name": "  "}, 422, "needs a name"),
+    ({"name": "\u200b"}, 422, "needs a name"),                                      # nothing anyone can see
     ({"name": "BRACKET"}, 409, "already a part named “Bracket”"),
     ({"name": "X", "url": "javascript:alert(1)"}, 422, "http"),
     ({"name": "X", "unit_cost": -1}, 422, "unit_cost"),
@@ -187,10 +189,21 @@ async def test_a_file_gone_from_disk_is_never_chosen(client, lib, session_factor
         await s.execute(text("UPDATE uploaded_files SET missing = 1 WHERE id = :a"), {"a": a})
         await s.commit()
     [line] = await _lines(client, pid)
-    assert line["file_id"] == b
+    assert line["file_id"] is None                                                  # b may be an old version: a person says so
     assert [(f["file_id"], f["usable"]) for f in line["files"]] == [(a, False), (b, True)]
     assert [f["missing"] for f in (await _get(client, pid))["files"]] == [True, False]
     assert (await _get(client, pid))["default_file_id"] == a                        # it may come back
+
+
+@pytest.mark.parametrize("flag", ["missing", "damaged"])
+async def test_an_only_file_that_cannot_be_used_is_not_chosen(client, session_factory, flag):
+    a = await _upload(client, "a.stl")
+    pid = await _part(client, "Bracket", files=[a])
+    async with session_factory() as s:
+        await s.execute(text(f"UPDATE uploaded_files SET {flag} = 1"))
+        await s.commit()
+    [line] = await _lines(client, pid)
+    assert (line["file_id"], [f["usable"] for f in line["files"]]) == (None, [False])
 
 
 def _names_objects(objects: list[tuple[str, str]]):
@@ -278,6 +291,54 @@ async def test_a_bad_list_is_refused_and_the_old_one_stays(client, of, status):
     kit = await _part(client, "Kit", "assembly", of=[(bolt, 3)])
     assert (await _components(client, kit, *[(bolt if p == "bolt" else p, q) for p, q in of])).status_code == status
     assert [c["quantity"] for c in (await _get(client, kit))["components"]] == [3]
+
+
+@pytest.fixture
+def slow_checks(monkeypatch):
+    """Lets every other request run between a check and its save, and gives the test's event loop a lock of its own."""
+    monkeypatch.setattr(part_library, "write_lock", asyncio.Lock())
+    edges = part_library._edges
+
+    async def _edges(session):
+        found = await edges(session)
+        await asyncio.sleep(0.05)
+        return found
+    monkeypatch.setattr(part_library, "_edges", _edges)
+
+
+async def test_two_crossing_saves_cannot_make_a_loop(client, slow_checks):
+    a, b = await _part(client, "A", "assembly"), await _part(client, "B", "assembly")
+    done = await asyncio.gather(_components(client, a, (b, 1)), _components(client, b, (a, 1)))
+    assert sorted(r.status_code for r in done) == [200, 409]
+    assert sum([len((await _get(client, p))["components"]) for p in (a, b)]) == 1
+
+
+async def test_a_kind_change_and_new_links_at_once_never_both_land(client, slow_checks):
+    f = await _upload(client, "f.stl")
+    screw = await _part(client, "Screw", "purchased")
+    for n in range(12):
+        kit, knob = await _part(client, f"Kit {n}", "assembly"), await _part(client, f"Knob {n}")
+        await asyncio.gather(_components(client, kit, (screw, 1)), client.patch(f"{API}/{kit}", json={"kind": "printed"}))
+        await asyncio.gather(_files(client, knob, f), client.patch(f"{API}/{knob}", json={"kind": "purchased"}))
+        kit, knob = await _get(client, kit), await _get(client, knob)
+        assert (kit["kind"] == "assembly") == bool(kit["components"]), kit
+        assert (knob["kind"] == "printed") == bool(knob["files"]), knob
+        await _files(client, knob["id"])
+
+
+async def test_the_whole_file_and_pieces_of_it_are_not_two_parts(client):
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    whole, plate = {"file_id": kit}, {"file_id": kit, "target_kind": "3mf_plate", "target_ref": "1"}
+    lid, box = await _part(client, "Lid", files=[plate]), await _part(client, "Box")
+    r = await _files(client, box, whole)
+    assert (r.status_code, r.json()["detail"]) == (409, "Plate 1 of kit.3mf is already the part “Lid”")
+    assert (await _files(client, box, whole, plate)).status_code == 422
+    await _files(client, lid); await _files(client, box, whole)
+    r = await _files(client, lid, plate)
+    assert (r.status_code, r.json()["detail"]) == (409, "kit.3mf is already the part “Box”")
+    r = await client.put(f"/api/v1/files/{kit}/parts", json={"parts": [{"name": "Box"}, {"name": "Lid", "target_kind": "3mf_plate", "target_ref": "1"}]})
+    assert r.status_code == 422
+    assert [p["name"] for p in (await client.get(f"/api/v1/files/{kit}/parts")).json()] == ["Box"]
 
 
 async def test_kind_cannot_change_under_links(client):

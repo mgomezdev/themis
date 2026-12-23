@@ -843,7 +843,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .order-parts-scroll { overflow-x: auto; }
 .project-meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .project-meta-secondary, .project-meta-payment { display: flex; gap: 12px; align-items: end; }
-.builder-tabs { border-bottom: 1px solid var(--border-1); overflow-x: auto; }
+.builder-tabs { flex-shrink: 0; border-bottom: 1px solid var(--border-1); overflow-x: auto; }
 .builder-tab { padding: 8px 14px; white-space: nowrap; }
 .tag-editor-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
 .files-layout { display: grid; }
@@ -1163,6 +1163,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
   overflow: auto;
   padding: 20px;
 }
+/* a phone on its side: the page scrolls instead of squeezing this to a strip under the title, tabs and a notice */
+@media (max-height: 480px) { .builder-content { min-height: 260px; } }
 
 .builder-items-layout {
   display: grid;

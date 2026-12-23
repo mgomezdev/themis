@@ -74,7 +74,7 @@ class PartLineOut(ApiModel):
     kind: PartKind
     quantity: int = Field(description="How many go into one of the chosen part, over every nested assembly")
     unit_cost: Number | None
-    file_id: FileId | None = Field(description="The file to use without asking: the default, else the only usable one. Null: choose "
+    file_id: FileId | None = Field(description="The file to use without asking: the default, else the only one linked. Null: choose "
                                                "one of `files`, or there is none yet")
     files: list[PartFileChoiceOut]
 

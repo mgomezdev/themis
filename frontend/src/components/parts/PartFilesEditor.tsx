@@ -12,7 +12,6 @@ import { Icons } from '../icons';
 import { LoadError } from '../ui';
 
 const SHOWN = 30;
-const fileKey = (f: PartFileTarget) => `${f.file_id}:${f.target_kind}:${f.target_ref ?? ''}`;
 
 /** Link one file: any model whole, or for a 3MF the plates and objects that together are this part. */
 function LinkFile({ part, onLink, onCancel, busy }: {
@@ -30,19 +29,20 @@ function LinkFile({ part, onLink, onCancel, busy }: {
     let live = true;
     setObjects(null);
     setUnread(null);
-    setPicked([]);
     getModelObjects(file.id)
       .then(o => live && setObjects(o.map(x => ({ kind: '3mf_object', ref: x.id, label: x.name || `Object ${x.id}` }))))
       .catch(e => { if (live) { setObjects([]); setUnread(e instanceof Error ? e.message : String(e)); } });
     return () => { live = false; };
   }, [file]);
 
-  const linked = new Set(part.files.map(f => f.file_id));
+  const linked = new Map(part.files.map(f => [f.file_id, f.targets]));
   const q = search.trim().toLowerCase();
-  const found = files.filter(f => isPickableModel(f) && !linked.has(f.id) && (!q || f.original_filename.toLowerCase().includes(q)));
+  const found = files.filter(f => isPickableModel(f) && (f.kind === '3mf' || !linked.has(f.id)) && (!q || f.original_filename.toLowerCase().includes(q)));
   const choose = (f: LibraryFile) => {
-    if (f.kind === '3mf') setFile(f);
-    else onLink([{ file_id: f.id, target_kind: 'file', target_ref: null }]);
+    if (f.kind === '3mf') {                                      // one that is linked already opens with what it has, to add or take out
+      setPicked((linked.get(f.id) ?? []).map(t => ({ kind: t.target_kind, ref: t.target_ref, label: t.target_label ?? WHOLE_FILE.label })));
+      setFile(f);
+    } else onLink([{ file_id: f.id, target_kind: 'file', target_ref: null }]);
   };
 
   if (file) {
@@ -65,7 +65,7 @@ function LinkFile({ part, onLink, onCancel, busy }: {
         {unread !== null && <span className="tiny muted">Only plates can be picked: the objects in this file could not be read ({unread}).</span>}
         <div className="row gap-2 wrap">
           <button className="btn sm" disabled={busy || picked.length === 0}
-                  onClick={() => onLink(picked.map(t => ({ file_id: file.id, target_kind: t.kind, target_ref: t.ref })))}>Link file</button>
+                  onClick={() => onLink(picked.map(t => ({ file_id: file.id, target_kind: t.kind, target_ref: t.ref })))}>{linked.has(file.id) ? 'Save' : 'Link file'}</button>
           <button className="btn ghost sm" onClick={() => setFile(null)}>Back to files</button>
         </div>
       </div>
@@ -85,7 +85,7 @@ function LinkFile({ part, onLink, onCancel, busy }: {
             <button className="part-row" disabled={busy} title={`Link ${f.original_filename}`} onClick={() => choose(f)}>
               <span className="col min-0 grow">
                 <span className="builder-item-name">{f.original_filename}</span>
-                <span className="tiny muted builder-item-name">{f.folder || '/'}{f.part_names.length ? ` · part: ${f.part_names.join(', ')}` : ''}</span>
+                <span className="tiny muted builder-item-name">{f.folder || '/'}{linked.has(f.id) ? ' · linked, change what of it' : f.part_names.length ? ` · part: ${f.part_names.join(', ')}` : ''}</span>
               </span>
             </button>
           </li>
@@ -115,8 +115,8 @@ export function PartFilesEditor({ part, onChange }: { part: Part; onChange: (par
   }
   const current: PartFileTarget[] = part.files.flatMap(f => f.targets.map(t => ({ file_id: f.file_id, target_kind: t.target_kind, target_ref: t.target_ref })));
   const link = (targets: PartFileTarget[]) => {
-    const have = new Set(current.map(fileKey));
-    void run(() => setPartFiles(part.id, [...current, ...targets.filter(t => !have.has(fileKey(t)))]));
+    const files = new Set(targets.map(t => t.file_id));
+    void run(() => setPartFiles(part.id, [...current.filter(t => !files.has(t.file_id)), ...targets]));
   };
   const setDefault = (id: FileId | null) => void run(() => updatePart(part.id, { default_file_id: id }));
   const several = part.files.length > 1;

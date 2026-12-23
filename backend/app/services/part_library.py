@@ -22,8 +22,8 @@ from .library_scanner import MODEL_EXTS, file_kind
 
 PRINTED, PURCHASED, ASSEMBLY = "printed", "purchased", "assembly"
 
-# Two saves at once could each pass the loop check and together make a loop.
-_components_lock = asyncio.Lock()
+# One change at a time: a check (no loop, the kind fits the links, the name is free) must still hold when its save lands.
+write_lock = asyncio.Lock()
 
 
 class PartError(ValueError):
@@ -42,7 +42,9 @@ class FileLinkIn:
 
 
 def clean_name(name: str) -> str:
-    return " ".join(name.split())
+    """One line without stray spaces; '' when nothing in it can be seen."""
+    name = " ".join(name.encode("utf-8", "ignore").decode().split())
+    return name if any(c.isprintable() and not c.isspace() for c in name) else ""
 
 
 def name_key(name: str) -> str:
@@ -68,6 +70,11 @@ async def by_name(session: AsyncSession, name: str) -> Part | None:
 async def save(session: AsyncSession, part: Part) -> Part:
     """Commit a new or changed part. Raises `PartError` for a blank name or a default that isn't one of its files, `PartConflict`
     for a name in use or a kind its links don't fit."""
+    async with write_lock:
+        return await _save(session, part)
+
+
+async def _save(session: AsyncSession, part: Part) -> Part:
     part.name = clean_name(part.name)
     if not part.name:
         raise PartError("A part needs a name")
@@ -129,6 +136,12 @@ async def files_by_part(session: AsyncSession, part_ids: Sequence[int]) -> dict[
     return {pid: [(f, in_file_order(links)) for f, links in files.values()] for pid, files in grouped.items()}
 
 
+def whole_and_pieces(kinds: Iterable[str]) -> bool:
+    """Do these targets of one file name both the whole of it and a plate or object in it?"""
+    kinds = set(kinds)
+    return "file" in kinds and len(kinds) > 1
+
+
 async def drop_stale_defaults(session: AsyncSession) -> None:
     """A default that is no longer one of the part's files is no default. Call after any change to `part_files`, before the commit."""
     await session.flush()
@@ -137,13 +150,20 @@ async def drop_stale_defaults(session: AsyncSession) -> None:
         ~exists().where(PartFile.part_id == Part.id, PartFile.file_id == Part.default_file_id)).values(default_file_id=None))
 
 
+async def _kind_now(session: AsyncSession, part: Part) -> str:
+    """The kind as saved, not as loaded before waiting for the lock."""
+    kind = await session.scalar(select(Part.kind).where(Part.id == part.id))
+    if kind is None:
+        raise PartConflict(f"“{part.name}” was just deleted")
+    return kind
+
+
 async def set_files(session: AsyncSession, part: Part, links: Sequence[FileLinkIn]) -> None:
     """Replace the files that make a printed part. Raises `PartError` for a missing file or target, `PartConflict` when a target
     already makes another part or the part isn't printed."""
-    if links and part.kind != PRINTED:
-        raise PartConflict(f"“{part.name}” isn't a printed part, so it has no files")
     resolver = TargetResolver()
     wanted: dict[tuple[FileId, str, str], str | None] = {}
+    files: dict[FileId, UploadedFile] = {}
     for link in links:
         f = await session.get(UploadedFile, link.file_id)
         if f is None or await session.scalar(select(exists().where(UploadedFile.id == link.file_id, UploadedFile.in_history()))):
@@ -153,12 +173,23 @@ async def set_files(session: AsyncSession, part: Part, links: Sequence[FileLinkI
         except TargetError as e:
             raise PartError(str(e)) from e
         wanted[(f.id, link.kind, ref)] = label
-        other = (await session.execute(select(Part.name).join(PartFile, PartFile.part_id == Part.id).where(
-            PartFile.file_id == f.id, PartFile.target_kind == link.kind, PartFile.target_ref == ref,
-            Part.id != part.id))).scalar_one_or_none()
-        if other is not None:
-            what = f"{label} of {f.original_filename}" if label else f.original_filename
-            raise PartConflict(f"{what} is already the part “{other}”")
+        files[f.id] = f
+    for f in files.values():                                     # both would print the pieces twice
+        if whole_and_pieces(kind for fid, kind, _ in wanted if fid == f.id):
+            raise PartError(f"Choose the whole of {f.original_filename} or pieces of it, not both")
+    async with write_lock:
+        if links and await _kind_now(session, part) != PRINTED:
+            raise PartConflict(f"“{part.name}” isn't a printed part, so it has no files")
+        for (fid, kind, ref), label in wanted.items():
+            for link, other in (await session.execute(select(PartFile, Part.name).join(Part, Part.id == PartFile.part_id).where(
+                    PartFile.file_id == fid, Part.id != part.id).order_by(PartFile.id))).all():
+                if (link.target_kind, link.target_ref) == (kind, ref) or whole_and_pieces([link.target_kind, kind]):
+                    of = f"{link.target_label} of " if link.target_label else ""
+                    raise PartConflict(f"{of}{files[fid].original_filename} is already the part “{other}”")
+        await _write_files(session, part, wanted)
+
+
+async def _write_files(session: AsyncSession, part: Part, wanted: Mapping[tuple[FileId, str, str], str | None]) -> None:
     now = now_iso()
     kept = set()
     for row in (await session.execute(select(PartFile).where(PartFile.part_id == part.id))).scalars():
@@ -249,14 +280,14 @@ async def components_of(session: AsyncSession, assembly_ids: Sequence[int]) -> d
 async def set_components(session: AsyncSession, part: Part, components: Sequence[tuple[PartId, int]]) -> None:
     """Replace what an assembly is made of. Raises `PartError` for an unknown part, one listed twice or a quantity below 1, and
     `PartConflict` when the part isn't an assembly or would end up inside itself."""
-    if components and part.kind != ASSEMBLY:
-        raise PartConflict(f"“{part.name}” isn't an assembly, so it isn't made of other parts")
     ids = [pid for pid, _ in components]
     if len(set(ids)) != len(ids):
         raise PartError("A part is listed twice: set its quantity instead")
     if any(q < 1 for _, q in components):
         raise PartError("A quantity must be at least 1")
-    async with _components_lock:
+    async with write_lock:
+        if components and await _kind_now(session, part) != ASSEMBLY:
+            raise PartConflict(f"“{part.name}” isn't an assembly, so it isn't made of other parts")
         names = {p.id: p.name for p in (await session.execute(select(Part).where(Part.id.in_(ids)))).scalars()}
         edges = await _edges(session)
         for pid in ids:
@@ -325,11 +356,12 @@ def usable(f: UploadedFile) -> bool:
 
 
 def pick_file(default_file_id: FileId | None, choices: Sequence[FileChoice]) -> FileId | None:
-    """The default, else the only one there is; None means a person has to choose (or there is nothing to print)."""
+    """The default, else the only file linked; None means a person has to choose (or there is nothing to print). A file that is
+    away is never replaced by another one without asking: the other may be an old version."""
     able = [c.file.id for c in choices if c.usable]
     if default_file_id in able:
         return default_file_id
-    return able[0] if len(able) == 1 else None
+    return able[0] if able and len(choices) == 1 else None
 
 
 async def contents(session: AsyncSession, part: Part) -> list[Line]:
