@@ -1,3 +1,4 @@
+import hashlib
 import io
 import pytest
 from app import config
@@ -546,8 +547,38 @@ async def test_uploading_a_missing_file_again_never_hands_out_what_took_its_plac
             await s.commit()
     again = await _upload(client, "foot.stl", b"old bytes")
     assert again != gone and await _content(client, again) == b"old bytes"                     # kept, as a file of its own
+    assert await _content(client, gone) == 404
     assert (lib / "A" / "foot.stl").read_bytes() == b"something else"
     assert {f["id"]: f["missing"] for f in (await client.get("/api/v1/files")).json()}[gone] is True
+
+
+@pytest.mark.parametrize("rescan", [True, False])
+async def test_a_number_added_to_a_name_does_not_take_up_a_missing_entry(client, lib, session_factory, rescan):
+    await _upload(client, "foot.stl", b"first")
+    gone = await _gone_but_kept(client, lib, session_factory, "foot (2).stl")
+    if rescan:
+        await client.post("/api/v1/files/rescan")
+    other = await _upload(client, "foot.stl", b"unrelated")
+    assert other != gone and (lib / "A" / "foot (3).stl").read_bytes() == b"unrelated"
+    assert await _content(client, gone) == 404
+
+
+async def test_a_file_changed_in_place_is_not_handed_out_for_its_old_bytes(client, lib):
+    old = await _upload(client, "a.stl", b"the old one")
+    (lib / "A" / "a.stl").write_bytes(b"edited")                                               # not rescanned yet
+    again = await _upload(client, "a.stl", b"the old one")
+    assert again != old and await _content(client, again) == b"the old one"
+    assert (lib / "A" / "a.stl").read_bytes() == b"edited"
+
+
+async def test_an_old_entry_is_not_put_back_over_the_path_of_another(client, lib, session_factory):
+    old, new = await _two_rows_one_path(client, lib, session_factory)
+    async with session_factory() as s:
+        (await s.get(UploadedFile, old)).content_hash = hashlib.sha256(b"old bytes").hexdigest()
+        await s.commit()
+    (lib / "A" / "foot.stl").unlink()                                                          # the present entry's file is away
+    again = await _upload(client, "bar.stl", b"old bytes")
+    assert again not in (old, new) and not (lib / "A" / "foot.stl").exists()
 
 
 async def test_uploading_a_missing_file_again_puts_it_back(client, lib, session_factory):
@@ -616,3 +647,15 @@ async def test_moving_a_model_leaves_a_file_that_took_the_place_of_its_sliced_ve
     assert (await client.patch(f"/api/v1/files/{model}", json={"folder": "/B"})).status_code == 200
     assert (lib / "A" / "m.gcode").read_bytes() == b"G1 mine"
     assert [p.name for p in (lib / "B").iterdir()] == ["m.stl"]
+
+
+async def test_a_sliced_version_that_moves_with_its_model_does_not_take_the_place_of_a_missing_file(client, lib, session_factory):
+    model, version = await _upload(client, "m.stl", b"model", "/B"), await _upload(client, "foot.gcode", b"G1 old", "/B")
+    gone = await _gone_but_kept(client, lib, session_factory, "foot.gcode")
+    async with session_factory() as s:
+        s.add(SlicedVersion(file_id=version, source_file_id=model, plate_number=1, machine_preset="m", process_preset="p", filament_presets=[],
+                            filament_type="any", filament_color="any", artifact_kind="gcode", cache_key="k", created_at="t"))
+        await s.commit()
+    assert (await client.patch(f"/api/v1/files/{model}", json={"folder": "/A"})).status_code == 200
+    assert sorted(p.name for p in (lib / "A").iterdir()) == ["foot (2).gcode", "m.stl"]
+    assert await _content(client, version) == b"G1 old" and await _content(client, gone) == 404
