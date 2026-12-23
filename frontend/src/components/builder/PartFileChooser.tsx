@@ -1,5 +1,5 @@
 // Bringing a library part into a project: which file prints each part, asked only where the library doesn't already say.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { canChoose, mustChoose, picksFor, type PartPick } from '../../lib/partLibrary';
 import type { PartContents } from '../../api/parts';
 import type { FileId, PartId } from '../../api/ids';
@@ -8,10 +8,13 @@ export function PartFileChooser({ contents, onPick, onCancel }: {
   contents: PartContents; onPick: (picks: PartPick[]) => void; onCancel: () => void;
 }) {
   const [chosen, setChosen] = useState<ReadonlyMap<PartId, FileId>>(new Map());
+  // it takes the place of a list the person has scrolled down in
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
   const asked = contents.lines.filter(canChoose);
   const open = asked.filter(l => mustChoose(l) && !chosen.has(l.part_id));
   return (
-    <div className="card col gap-3 builder-file-selection" role="group" aria-label={`Files for ${contents.name}`}>
+    <div ref={top} className="card col gap-3 builder-file-selection" role="group" aria-label={`Files for ${contents.name}`}>
       <strong className="builder-item-name">{contents.name}</strong>
       <span className="small muted">Choose which file to print {asked.length === 1 ? asked[0]!.name : 'each part'} from.</span>
       {asked.map(line => (

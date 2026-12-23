@@ -25,16 +25,17 @@ export function ProjectPartsEditor({ parts, dispatch, onPrint }: {
       {parts.map(pt => (
         <div key={pt.localId} className="project-part">
           <input
-            className="input"
+            className="input project-part-name"
+            aria-label="Part name"
             placeholder="e.g. 3mm magnet"
             value={pt.name}
             onChange={e => dispatch({ type: 'updatePart', localId: pt.localId, patch: { name: e.target.value } })}
-            style={{ flex: 2 }}
           />
           <input
             type="number"
             className="input"
             min={1}
+            aria-label="Quantity"
             value={pt.quantity}
             onChange={e => dispatch({ type: 'updatePart', localId: pt.localId, patch: { quantity: Math.max(1, parseInt(e.target.value) || 1) } })}
             style={{ width: 64, textAlign: 'center' }}

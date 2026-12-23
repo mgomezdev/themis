@@ -82,6 +82,7 @@ async def _save(session: AsyncSession, part: Part) -> Part:
     part.updated_at = now_iso()
     with session.no_autoflush:
         if part.id is not None:
+            await _kind_now(session, part)                       # it is still there
             if part.kind != PRINTED and await session.scalar(select(exists().where(PartFile.part_id == part.id))):
                 raise PartConflict(f"“{part.name}” has files, so it is a printed part. Unlink them first")
             if part.kind != ASSEMBLY and await session.scalar(select(exists().where(PartComponent.assembly_id == part.id))):
@@ -103,14 +104,15 @@ async def _save(session: AsyncSession, part: Part) -> Part:
 
 async def remove(session: AsyncSession, part: Part) -> None:
     """Delete a part. Its files stay, and so does what projects hold. `PartConflict` while an assembly uses it."""
-    used = (await used_in(session, [part.id])).get(part.id, [])
-    if used:
-        raise PartConflict(f"“{part.name}” is used in {', '.join(f'“{a.name}”' for a in used)}. Take it out there first")
-    for table in (ProjectItem, ProjectPart):
-        await session.execute(update(table).where(table.library_part_id == part.id).values(library_part_id=None))
-    await session.execute(delete(PartComponent).where(PartComponent.assembly_id == part.id))
-    await session.execute(delete(Part).where(Part.id == part.id))
-    await session.commit()
+    async with write_lock:                                       # not while its files or components are being written
+        used = (await used_in(session, [part.id])).get(part.id, [])
+        if used:
+            raise PartConflict(f"“{part.name}” is used in {', '.join(f'“{a.name}”' for a in used)}. Take it out there first")
+        for table in (ProjectItem, ProjectPart):
+            await session.execute(update(table).where(table.library_part_id == part.id).values(library_part_id=None))
+        await session.execute(delete(PartComponent).where(PartComponent.assembly_id == part.id))
+        await session.execute(delete(Part).where(Part.id == part.id))
+        await session.commit()
 
 
 async def used_in(session: AsyncSession, part_ids: Sequence[int]) -> dict[int, list[Part]]:
@@ -140,6 +142,11 @@ def whole_and_pieces(kinds: Iterable[str]) -> bool:
     """Do these targets of one file name both the whole of it and a plate or object in it?"""
     kinds = set(kinds)
     return "file" in kinds and len(kinds) > 1
+
+
+def overlap(kinds: Iterable[str]) -> bool:
+    """Could one part made of these targets of one file print a piece twice? The whole file holds its plates, a plate its objects."""
+    return len(set(kinds)) > 1
 
 
 async def drop_stale_defaults(session: AsyncSession) -> None:
@@ -175,8 +182,8 @@ async def set_files(session: AsyncSession, part: Part, links: Sequence[FileLinkI
         wanted[(f.id, link.kind, ref)] = label
         files[f.id] = f
     for f in files.values():                                     # both would print the pieces twice
-        if whole_and_pieces(kind for fid, kind, _ in wanted if fid == f.id):
-            raise PartError(f"Choose the whole of {f.original_filename} or pieces of it, not both")
+        if overlap(kind for fid, kind, _ in wanted if fid == f.id):
+            raise PartError(f"Choose the whole of {f.original_filename}, plates of it or objects in it, not a mix")
     async with write_lock:
         if links and await _kind_now(session, part) != PRINTED:
             raise PartConflict(f"“{part.name}” isn't a printed part, so it has no files")

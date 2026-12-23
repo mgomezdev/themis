@@ -49,12 +49,12 @@ function LinkFile({ part, onLink, onCancel, busy }: {
     const plates = Array.from({ length: Math.max(1, file.plate_count) }, (_, i): PartTarget => ({ kind: '3mf_plate', ref: String(i + 1), label: `Plate ${i + 1}` }));
     const toggle = (t: PartTarget) => {
       const on = picked.some(p => targetKey(p) === targetKey(t));
-      // the whole file and pieces of it exclude each other
-      setPicked(on ? picked.filter(p => targetKey(p) !== targetKey(t)) : t.kind === 'file' ? [t] : [...picked.filter(p => p.kind !== 'file'), t]);
+      // the whole file, its plates and its objects exclude each other: the file holds its plates, a plate its objects
+      setPicked(on ? picked.filter(p => targetKey(p) !== targetKey(t)) : t.kind === 'file' ? [t] : [...picked.filter(p => p.kind === t.kind), t]);
     };
     return (
       <div className="col gap-2 part-link" role="group" aria-label={`What of ${file.original_filename}`}>
-        <span className="small">What of <strong className="builder-item-name">{file.original_filename}</strong> is this part? Several objects can be one part.</span>
+        <span className="small">What of <strong className="builder-item-name">{file.original_filename}</strong> is this part? Several plates or several objects can be one part.</span>
         {[WHOLE_FILE, ...plates, ...(objects ?? [])].map(t => (
           <label key={targetKey(t)} className="row gap-2 small part-choice-file">
             <input type="checkbox" checked={picked.some(p => targetKey(p) === targetKey(t))} onChange={() => toggle(t)} />

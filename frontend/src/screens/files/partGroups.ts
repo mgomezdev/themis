@@ -30,6 +30,7 @@ export function groupsProblem(groups: readonly PartGroup[]): string | null {
   for (const g of groups) {
     const name = g.name.trim();
     if (name && g.targets.length === 0) return `Choose which plate or object “${name}” is`;
+    if (new Set(g.targets.map(t => t.kind)).size > 1) return `“${name || 'The part'}” mixes plates and objects: choose one or the other, or it could print twice`;
     const inside = g.targets.filter(t => t.kind !== 'file');
     if (!name && inside.length > 0) return `Name the part made of ${inside.map(t => t.label).join(', ')}, or remove it`;
   }

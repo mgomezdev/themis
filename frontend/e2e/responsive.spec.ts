@@ -165,6 +165,46 @@ test.describe('phone part list', () => {
     expect(made!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1);
     await expectNoHorizontalScroll(page);
   });
+
+  const project = {
+    id: 7, name: 'Lamp', customer: '', order_type: 'internal', stage: 'planning', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+    jobs: [], links: [], items: [{ id: 1, file_id: 1, file_name: 'a-long-name-for-the-lamp-foot.stl', kind: 'stl', quantity: 2, quantity_completed: 0, quantity_failed: 0 }],
+    parts: [{ id: 80, project_id: 7, name: 'M3 x 12 socket head screw', quantity: 4, allocated: false, unit_cost: null, sort_order: 0, created_at: '' }],
+  };
+  const library = (id: number, name: string) => ({ id, name, kind: 'printed', part_number: null, supplier: null, url: null, unit_cost: null, notes: null,
+    default_file_id: null, files: [], components: [], used_in: [], created_at: '', updated_at: '' });
+
+  test('gives names in a project room to be read', async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/projects/7', route => route.fulfill({ json: project }));
+    await page.route('**/api/v1/projects/7/groups', route => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/projects/7/jobs*', route => route.fulfill({ json: [] }));
+    await page.goto('/projects/7');
+    expect((await page.getByTitle('a-long-name-for-the-lamp-foot.stl').boundingBox())!.width).toBeGreaterThan(200);
+    await page.goto('/projects/7/edit');
+    await page.getByRole('tab', { name: /Details/ }).click();
+    expect((await page.getByLabel('Part name').boundingBox())!.width).toBeGreaterThan(200);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test('shows the file question and the answer from their top, however far down the part was', async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/projects/7', route => route.fulfill({ json: project }));
+    await page.route('**/api/v1/projects/7/groups', route => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/parts', route => route.fulfill({ json: Array.from({ length: 30 }, (_, i) => library(i + 1, `Part ${i + 1}`)) }));
+    const files = Array.from({ length: 12 }, (_, i) => ({ file_id: i + 1, filename: `v${i + 1}.stl`, folder: '/', kind: 'stl', is_default: false, usable: true,
+      items: [{ kind: 'stl', source_ref: null, label: null }] }));
+    await page.route('**/api/v1/parts/30/contents', route => route.fulfill({ json: { part_id: 30, name: 'Part 30', kind: 'printed',
+      lines: [{ part_id: 30, name: 'Part 30', kind: 'printed', quantity: 1, unit_cost: null, file_id: null, files }] } }));
+    await page.goto('/projects/7/edit');
+    await page.getByRole('button', { name: 'Add parts' }).click();
+    await page.getByRole('button', { name: 'Parts', exact: true }).click();
+    await page.getByTitle('Add Part 30').click();
+    await expect(page.getByText(/Choose which file to print/)).toBeInViewport({ ratio: 1 });
+    await page.getByRole('radio', { name: /v12/ }).check();
+    await page.getByRole('button', { name: 'Add to project' }).click();
+    await expect(page.getByText(/^Added Part 30/)).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test.describe('phone shop-floor controls', () => {

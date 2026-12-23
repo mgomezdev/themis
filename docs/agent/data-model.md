@@ -30,7 +30,7 @@ printer_models      (id UUID PK; unique (plugin_id, manufacturer_id, model_id); 
 file_machine_eligibility (file_id CASCADE → uploaded_files, model_uuid → printer_models; unique pair; v044 — see its own section)
 file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; target_kind file|3mf_plate|3mf_object, target_ref '' or plate number / object id, target_label?; unique (sliced, model, target_kind, target_ref); v091, targets v098 — BIZ-392: a person's link from a pre-sliced file to a model, or for a 3MF the plate/object of it, that it prints; not a slice-cache row)
 parts               (name, name_key unique = name without case/extra spaces, kind printed|purchased|assembly, part_number?, supplier?, url?, unit_cost?, notes?, default_file_id SET NULL → uploaded_files; v103: the part library)
-part_files          (part_id, file_id both CASCADE; target_kind/target_ref/target_label as file_links; unique (file_id, target_kind, target_ref) = a file, plate or object makes one part; v103, took over v102 `file_parts`)
+part_files          (part_id, file_id both CASCADE; target_kind/target_ref/target_label as file_links; unique (file_id, target_kind, target_ref) = a file, plate or object makes one part; one part takes the whole of a file, plates of it or objects in it, never a mix; v103, took over v102 `file_parts`)
 part_components     (assembly_id CASCADE, part_id RESTRICT → parts; quantity, sort_order; unique pair; no loops, checked by `part_library.set_components`; v103)
 capability_selections (capability PK → plugin_id NULL, explicit; v040, replaced extension_slots)
 plugin_schema_versions (plugin_id, version PK; plugin-owned migrations; v034)

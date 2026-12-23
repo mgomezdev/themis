@@ -83,7 +83,8 @@ describe('Project Builder: parts of the part library', () => {
     await user.type(screen.getByLabelText('How many to add'), '3');
     await user.click(screen.getByTitle('Add Desk lamp'));
     expect(await screen.findByLabelText('Quantity of lid_v2.stl')).toHaveValue(6);
-    expect(screen.getByText(/^Added Desk lamp: 1 to print, 1 to buy\. No file yet for Shade/)).toBeInTheDocument();
+    expect(screen.getByText(/^Added Desk lamp: 6 to print, 18 to buy\. No file yet for Shade/)).toBeInTheDocument();
+    expect(screen.getByText(/not printed: 2 parts, under Details/)).toBeInTheDocument();                 // also seen where one adds them
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/parts')).toHaveLength(1));
     expect(api.to('POST', '/api/v1/projects/7/items').map(c => c.body)).toMatchObject([{ file_id: 12, quantity: 6, library_part_id: 1 }]);

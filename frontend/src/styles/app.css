@@ -908,7 +908,16 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .part-choice { border: 0; margin: 0; padding: 0; min-width: 0; }
 .part-choice-file { min-height: 28px; cursor: pointer; }
 .project-part { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.project-part-name { flex: 2; }
 .project-part-waiting { flex-basis: 100%; }
+.project-item-cols { display: grid; grid-template-columns: 1fr 50px 160px 110px; gap: 8px; }
+.project-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {   /* no room beside the other columns: the name gets a line of its own */
+  .project-part-name { flex-basis: 100%; }
+  .project-item-heads { display: none; }
+  .project-item-cols { grid-template-columns: 50px minmax(0, 1fr) auto; }
+  .project-item-name { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+}
 
 /* ---------- responsive layout ≤ 1024px ---------- */
 @media (max-width: 1024px) {

@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { NO_ASK } from '../lib/filamentAsk';
+import { plural } from '../lib/partLibrary';
 import { askOf, parseGenerateError } from '../lib/projectDraft';
 import { currentSnapshot, type HeaderFields } from '../lib/projectBuilderState';
 import { useAutoDismiss } from '../components/useAutoDismiss';
@@ -129,6 +130,8 @@ export function ProjectBuilderScreen() {
   const adding = useAddPart((picks, { quantity, replaces }) => {
     dispatch({ type: 'addLibraryPart', picks, quantity, replaces, groupId: typeof bannerSel === 'number' ? bannerSel : null, defaultGroupId });
   });
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (adding.message) noticeRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [adding.message]);
   const chooseFile = (file: LibraryFile) => {
     if (!compact) { addFile(file); return; }
     setPendingFile({ file, groupId: typeof bannerSel === 'number' ? bannerSel : defaultGroupId, source: initialSource(file.kind) });
@@ -347,7 +350,8 @@ export function ProjectBuilderScreen() {
 
       <div className="col gap-3 min-0">
         {banner(true, false)}
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Parts ({items.length})</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Items to print ({items.length})</span>
+        {parts.length > 0 && <span className="small muted">Also in the project, not printed: {plural(parts.length, 'part')}, under Details.</span>}
         {bulkAsk && (
           <BulkFilamentCard bulkAsk={bulkAsk} materials={materials} catalogEnabled={catalogEnabled}
                             onChange={setBulkAsk} onCancel={() => setBulkAsk(null)}
@@ -425,7 +429,7 @@ export function ProjectBuilderScreen() {
         <BuilderTabs tab={tab} onTab={setTab} counts={{ items: items.length, groups: groups.length, toFix: open }} />
         {saveError && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>Save failed: {saveError}</div>}
         {adding.message && (
-          <div className={`notice row between gap-3 small${adding.message.error ? ' err' : ''}`} role={adding.message.error ? 'alert' : 'status'}>
+          <div ref={noticeRef} className={`notice row between gap-3 small${adding.message.error ? ' err' : ''}`} role={adding.message.error ? 'alert' : 'status'}>
             <span className="builder-item-name">{adding.message.text}</span>
             <button className="btn ghost icon sm" aria-label="Dismiss" onClick={adding.dismiss}>{Icons.x}</button>
           </div>

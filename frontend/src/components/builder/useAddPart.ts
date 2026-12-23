@@ -26,7 +26,7 @@ export function useAddPart(onAdd: (picks: PartPick[], request: AddPartRequest) =
       return;
     }
     onAdd(picks, request);
-    setMessage({ text: addedMessage(contents.name, picks), error: false });
+    setMessage({ text: addedMessage(contents.name, picks, request.quantity), error: false });
   }
 
   async function start(request: AddPartRequest) {

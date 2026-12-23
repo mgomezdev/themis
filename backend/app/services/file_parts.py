@@ -67,6 +67,11 @@ async def set_parts(session: AsyncSession, file: UploadedFile, parts: Sequence[P
         wanted[(p.kind, ref)] = (name, label)
     if part_library.whole_and_pieces(kind for kind, _ in wanted):
         raise TargetError(f"Name the whole of {file.original_filename} or pieces of it, not both")
+    by_name: dict[str, set[str]] = {}
+    for (kind, _), (name, _) in wanted.items():
+        by_name.setdefault(part_library.name_key(name), set()).add(kind)
+        if part_library.overlap(by_name[part_library.name_key(name)]):
+            raise TargetError(f"“{name}” is a plate and an object of {file.original_filename}: choose plates or objects, or it could print twice")
     async with part_library.write_lock:
         await _write(session, file, wanted)
 

@@ -313,6 +313,25 @@ async def test_two_crossing_saves_cannot_make_a_loop(client, slow_checks):
     assert sum([len((await _get(client, p))["components"]) for p in (a, b)]) == 1
 
 
+async def test_deleting_a_part_while_it_is_being_changed_is_answered(client, slow_checks, monkeypatch):
+    kind_now = part_library._kind_now
+
+    async def _slow(session, part):
+        kind = await kind_now(session, part)
+        await asyncio.sleep(0.05)
+        return kind
+    monkeypatch.setattr(part_library, "_kind_now", _slow)
+    f = await _upload(client, "f.stl")
+    for change in (lambda p: _files(client, p, f), lambda p: client.patch(f"{API}/{p}", json={"name": "Renamed"})):
+        for first in (True, False):
+            part = await _part(client, f"Knob {first}")
+            both = [change(part), client.delete(f"{API}/{part}")]
+            done = await asyncio.gather(*(both if first else reversed(both)))
+            changed, deleted = done if first else reversed(done)
+            assert deleted.status_code in (200, 204) and changed.status_code in (200, 404, 409), changed.text
+            assert (await client.get(f"{API}/{part}")).status_code == 404
+
+
 async def test_a_kind_change_and_new_links_at_once_never_both_land(client, slow_checks):
     f = await _upload(client, "f.stl")
     screw = await _part(client, "Screw", "purchased")
@@ -339,6 +358,20 @@ async def test_the_whole_file_and_pieces_of_it_are_not_two_parts(client):
     r = await client.put(f"/api/v1/files/{kit}/parts", json={"parts": [{"name": "Box"}, {"name": "Lid", "target_kind": "3mf_plate", "target_ref": "1"}]})
     assert r.status_code == 422
     assert [p["name"] for p in (await client.get(f"/api/v1/files/{kit}/parts")).json()] == ["Box"]
+
+
+async def test_one_part_is_not_a_plate_and_an_object_of_the_same_file(client):
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    plate, lid = {"target_kind": "3mf_plate", "target_ref": "1"}, {"target_kind": "3mf_object", "target_ref": "8"}
+    box = await _part(client, "Box")
+    with _names_objects([("8", "lid")]):
+        r = await _files(client, box, {"file_id": kit, **plate}, {"file_id": kit, **lid})
+        assert (r.status_code, r.json()["detail"]) == (422, "Choose the whole of kit.3mf, plates of it or objects in it, not a mix")
+        r = await client.put(f"/api/v1/files/{kit}/parts", json={"parts": [{"name": "Box", **plate}, {"name": "box ", **lid}]})
+        assert r.status_code == 422 and "could print twice" in r.json()["detail"]
+        assert (await _get(client, box))["files"] == []
+        r = await client.put(f"/api/v1/files/{kit}/parts", json={"parts": [{"name": "Box", **plate}, {"name": "Lid", **lid}]})
+        assert r.status_code == 200                                                        # two parts may be
 
 
 async def test_kind_cannot_change_under_links(client):

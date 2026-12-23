@@ -27,7 +27,7 @@ parts. Nothing about a part depends on a file being there.
 
 1. A part's name is unique (case and spacing ignored), so a name typed on a file always means one part.
 2. A file, or a plate / object of a 3MF, makes one part. A part can have many files, and several objects of one 3MF can together
-   be one part (STLs merged into one 3MF). They come into a project together. The whole file and pieces of it can't both be linked.
+   be one part (STLs merged into one 3MF). They come into a project together. The whole file and pieces of it can't both be linked. Nor can one part be a plate and an object of the same file: the object could print twice.
 3. Files belong to printed parts, contents to assemblies. Changing kind is refused while the old kind's links are still there.
 4. The default file is a column on the part, so there can't be two. It must be one of the part's files; unlinking or deleting the
    file clears it.

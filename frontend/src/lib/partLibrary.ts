@@ -45,10 +45,11 @@ export const picksFor = (lines: readonly PartLine[], chosen: ReadonlyMap<PartId,
   lines.map(line => ({ line, fileId: chosen.get(line.part_id) ?? line.file_id }));
 
 /** What was added, for the person who can't see every new row from where they are. */
-export function addedMessage(name: string, picks: readonly PartPick[]): string {
+export function addedMessage(name: string, picks: readonly PartPick[], times = 1): string {
   if (picks.length === 0) return `${name} has no parts yet, so nothing was added. Add them in the part library.`;
-  const print = picks.filter(p => p.fileId !== null).length;
-  const buy = picks.filter(p => p.line.kind === 'purchased').length;
+  const pieces = (of: readonly PartPick[]) => times * of.reduce((n, p) => n + p.line.quantity, 0);
+  const print = pieces(picks.filter(p => p.fileId !== null));
+  const buy = pieces(picks.filter(p => p.line.kind === 'purchased'));
   const waiting = picks.filter(p => p.fileId === null && p.line.kind !== 'purchased').map(p => p.line.name);
   const counts = [print ? `${print} to print` : '', buy ? `${buy} to buy` : ''].filter(Boolean).join(', ');
   return `Added ${name}${counts ? `: ${counts}` : ''}.${waiting.length

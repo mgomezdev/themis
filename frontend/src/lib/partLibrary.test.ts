@@ -62,8 +62,8 @@ describe('which file a line uses', () => {
 describe('addedMessage', () => {
   it('counts what to print and buy, and names what has no file', () => {
     expect(addedMessage('Lamp', [
-      { line: line(), fileId: asFileId(1) }, { line: line({ kind: 'purchased', name: 'Screw' }), fileId: null }, { line: line({ name: 'Shade' }), fileId: null },
-    ])).toBe('Added Lamp: 1 to print, 1 to buy. No file yet for Shade: listed under Non-printed parts in Details until there is one.');
+      { line: line(), fileId: asFileId(1) }, { line: line({ kind: 'purchased', name: 'Screw', quantity: 4 }), fileId: null }, { line: line({ name: 'Shade' }), fileId: null },
+    ])).toBe('Added Lamp: 1 to print, 4 to buy. No file yet for Shade: listed under Non-printed parts in Details until there is one.');
     expect(addedMessage('Lid', [{ line: line(), fileId: asFileId(1) }])).toBe('Added Lid: 1 to print.');
   });
   it('says so when an assembly is empty', () => {
