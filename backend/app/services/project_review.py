@@ -192,6 +192,10 @@ async def review(session: AsyncSession, project: Project, constructor: ProjectCo
         g_id = i.group_id or (default.id if default else GroupId(0))
         covered = covered_of.get(g_id, [])
         name = _name(i, files.get(i.file_id))
+        if (gone := files.get(i.file_id)) is not None and gone.missing:
+            checks.append(Check("error", "items", f"{name} is missing from disk: put it back and rescan the library, or remove the item",
+                                g_id, i.id))
+            continue
         if (i.kind or "stl") == "gcode":
             f = files.get(i.file_id)
             ok = [p for p in covered if (await gcode_eligibility.evaluate(session, f, p)).allowed]

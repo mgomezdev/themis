@@ -1,6 +1,7 @@
 import io
 import pytest
 from app import config
+from app.models import Project, ProjectItem, UploadedFile
 
 
 @pytest.fixture
@@ -432,3 +433,80 @@ async def test_setting_translations_is_empty_without_author_changes_and_404_for_
 
     assert (await client.get(f"/api/v1/files/{bare}/setting-translations")).json() == []
     assert (await client.get("/api/v1/files/999/setting-translations")).status_code == 404
+
+
+async def _gone_but_kept(client, lib, session_factory, name="foot.stl") -> int:
+    """A library file a project uses, whose bytes somebody removed on the disk."""
+    r = await client.post("/api/v1/files/upload", files=_stl_with(name, b"old bytes"), data={"folder": "/A"})
+    fid = r.json()["id"]
+    async with session_factory() as s:
+        project = Project(name="P", customer="", created_at="t", updated_at="t")
+        s.add(project)
+        await s.flush()
+        s.add(ProjectItem(project_id=project.id, file_id=fid, quantity=1))
+        await s.commit()
+    (lib / "A" / name).unlink()
+    return fid
+
+
+@pytest.mark.parametrize("rescan", [True, False])
+async def test_a_new_upload_in_the_place_of_a_file_that_went_missing_is_its_next_version(client, lib, session_factory, rescan):
+    fid = await _gone_but_kept(client, lib, session_factory)
+    if rescan:
+        assert (await client.post("/api/v1/files/rescan")).json()["missing"] == 1
+    new = (await client.post("/api/v1/files/upload", files=_stl_with("foot.stl", b"new bytes"), data={"folder": "/A"})).json()
+    assert (new["id"], new["missing"], new["size_bytes"]) == (fid, False, 9)
+    assert [f["id"] for f in (await client.get("/api/v1/files")).json()] == [fid]              # one entry, not an old and a new one
+    assert (await client.get(f"/api/v1/files/{fid}/download")).content == b"new bytes"
+    assert (await client.post("/api/v1/files/rescan")).json() == {"added": 0, "moved": 0, "removed": 0, "missing": 0}
+
+
+async def test_a_replacement_of_presliced_gcode_does_not_inherit_its_printers(client, lib, session_factory):
+    fid = await _gone_but_kept(client, lib, session_factory, "a.gcode")
+    async with session_factory() as s:
+        (await s.get(UploadedFile, fid)).eligibility_known = True
+        await s.commit()
+    r = await client.post("/api/v1/files/upload", files=_stl_with("a.gcode", b"G28\n"), data={"folder": "/A"})
+    assert r.json()["id"] == fid
+    assert (await client.get(f"/api/v1/files/{fid}/eligibility")).json()["known"] is False
+
+
+async def _two_rows_one_path(client, lib, session_factory) -> tuple[int, int]:
+    """What an older version could leave: a missing entry and a newer file at the same path."""
+    new = (await client.post("/api/v1/files/upload", files=_stl_with("foot.stl", b"new bytes"), data={"folder": "/A"})).json()["id"]
+    async with session_factory() as s:
+        old = UploadedFile(original_filename="foot.stl", relative_path="A/foot.stl", folder="/A", content_hash="0" * 64,
+                           size_bytes=3, missing=True, plates=[], uploaded_at="t")
+        s.add(old)
+        await s.commit()
+        return old.id, new
+
+
+async def test_deleting_or_renaming_a_missing_entry_leaves_the_file_that_took_its_place(client, lib, session_factory):
+    old, new = await _two_rows_one_path(client, lib, session_factory)
+    r = await client.patch(f"/api/v1/files/{old}", json={"name": "old.stl"})
+    assert r.status_code == 200
+    assert (lib / "A" / "foot.stl").read_bytes() == b"new bytes" and not (lib / "A" / "old.stl").exists()
+    async with session_factory() as s:                                                       # back to the shared path
+        (await s.get(UploadedFile, old)).relative_path = "A/foot.stl"
+        await s.commit()
+    assert (await client.delete(f"/api/v1/files/{old}")).status_code == 200
+    assert (lib / "A" / "foot.stl").read_bytes() == b"new bytes"
+    assert [f["id"] for f in (await client.get("/api/v1/files")).json()] == [new]
+    assert (await client.delete(f"/api/v1/files/{new}")).status_code == 200                  # its own row still deletes it
+    assert not (lib / "A" / "foot.stl").exists()
+
+
+async def test_a_rescan_gives_a_shared_path_to_the_entry_whose_file_is_there(client, lib, session_factory):
+    old, new = await _two_rows_one_path(client, lib, session_factory)
+    await client.post("/api/v1/files/rescan")
+    assert {f["id"]: f["missing"] for f in (await client.get("/api/v1/files")).json()} == {old: True, new: False}
+
+
+async def test_dirs_counts_files_the_library_does_not_list(client, lib):
+    for name in ("manual.pdf", "notes.txt", "a.stl"):
+        p = lib / "Docs" / "Old" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"x")
+    docs = (await client.get("/api/v1/files/dirs")).json()["children"]["Docs"]
+    assert (docs["others"], docs["children"]["Old"]["others"]) == (0, 2)

@@ -1634,7 +1634,7 @@ export interface paths {
          * Folder tree with empty dirs
          * @description Folder hierarchy from the actual on-disk library directory — includes
          *     EMPTY folders (unlike /tree, which is index-derived) — with recursive file
-         *     counts overlaid from the index. Used by the move-destination picker.
+         *     counts overlaid from the index, and in `others` how many files right in it the library doesn't list.
          */
         get: operations["folder_dirs_api_v1_files_dirs_get"];
         put?: never;
@@ -6838,6 +6838,11 @@ export interface components {
             path: string;
             /** Count */
             count: number;
+            /**
+             * Others
+             * @description Files right in it that aren't models, so the library doesn't list them (`/dirs` only)
+             */
+            others: number;
             /** Children */
             children: {
                 [key: string]: components["schemas"]["FolderNodeOut"];

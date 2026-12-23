@@ -138,7 +138,7 @@ A run on a developer's machine leaves no test files or folders behind, whether i
 - **pytest:** `tests/run_dir.py` puts everything a run writes (`tmp_path`, `tempfile`, subprocesses, `THEMIS_DATA_DIR`) in one
   `<temp>/themis-tests-*` folder and removes it at the end; the next run removes what a killed one left. So never hard-code
   `/tmp` or a repo path as a place to write: use `tmp_path` or `tempfile`. `THEMIS_TEST_KEEP=1` keeps the folder and prints it.
-- **Playwright:** `scripts/leaveNothing.ts` removes `test-results/` after a passing run (a failing one keeps its traces until
+- **Playwright:** `scripts/leaveNothing.ts` removes `test-results/` after a passing run (`--list` touches nothing; a failing one keeps its traces until
   the next run) and the real backend's data dir always.
 - **Printer checks** keep `captures/` only when a check fails, or with `--keep-capture`. **`verify` skill:** `down` removes
   `.claude/verify-run/`, or keeps its evidence with `--keep-evidence`.

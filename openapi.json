@@ -4694,7 +4694,7 @@
           "files"
         ],
         "summary": "Folder tree with empty dirs",
-        "description": "Folder hierarchy from the actual on-disk library directory \u2014 includes\nEMPTY folders (unlike /tree, which is index-derived) \u2014 with recursive file\ncounts overlaid from the index. Used by the move-destination picker.",
+        "description": "Folder hierarchy from the actual on-disk library directory \u2014 includes\nEMPTY folders (unlike /tree, which is index-derived) \u2014 with recursive file\ncounts overlaid from the index, and in `others` how many files right in it the library doesn't list.",
         "operationId": "folder_dirs_api_v1_files_dirs_get",
         "responses": {
           "200": {
@@ -20295,6 +20295,11 @@
             "type": "integer",
             "title": "Count"
           },
+          "others": {
+            "type": "integer",
+            "title": "Others",
+            "description": "Files right in it that aren't models, so the library doesn't list them (`/dirs` only)"
+          },
           "children": {
             "additionalProperties": {
               "$ref": "#/components/schemas/FolderNodeOut"
@@ -20308,6 +20313,7 @@
           "name",
           "path",
           "count",
+          "others",
           "children"
         ],
         "title": "FolderNodeOut"

@@ -76,6 +76,7 @@ class FolderNodeOut(ApiModel):
     name: str
     path: str
     count: int
+    others: int = Field(description="Files right in it that aren't models, so the library doesn't list them (`/dirs` only)")
     children: dict[str, FolderNodeOut]
 
 

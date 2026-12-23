@@ -9,6 +9,7 @@ export function folderContents(node: FolderNode): string {
   return [
     node.count > 0 ? `${node.count} file${node.count === 1 ? '' : 's'}` : '',
     folders > 0 ? `${folders} subfolder${folders === 1 ? '' : 's'}` : '',
+    node.others > 0 ? `${node.others} file${node.others === 1 ? '' : 's'} on the disk that Themis doesn't list` : '',
   ].filter(Boolean).join(' and ');
 }
 

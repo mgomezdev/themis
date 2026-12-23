@@ -16,13 +16,13 @@ from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, Query
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import iterate_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import config
 from ...auth import require_scope
 from ...database import get_session
-from ...models import UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
+from ...models import FileMachineEligibility, UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
     LibraryScanner, file_kind, folder_of, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
@@ -189,7 +189,7 @@ def _tree_insert(root: dict, folder: str) -> None:
     node, path = root, ""
     for part in (p for p in folder.split("/") if p):
         path += "/" + part
-        node = node["children"].setdefault(part, {"name": part, "path": path, "count": 0, "children": {}})
+        node = node["children"].setdefault(part, {"name": part, "path": path, "count": 0, "others": 0, "children": {}})
         node["count"] += 1
 
 
@@ -245,7 +245,7 @@ async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
     `name`, `path`, `count` (files in this folder and below), and `children`.
     Empty folders are not included — use `/dirs` for those."""
     rows = (await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
-    root: dict = {"name": "All files", "path": "", "count": 0, "children": {}}
+    root: dict = {"name": "All files", "path": "", "count": 0, "others": 0, "children": {}}
     for r in rows:
         root["count"] += 1
         _tree_insert(root, r.folder)
@@ -256,23 +256,29 @@ async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
 async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
     """Folder hierarchy from the actual on-disk library directory — includes
     EMPTY folders (unlike /tree, which is index-derived) — with recursive file
-    counts overlaid from the index. Used by the move-destination picker."""
+    counts overlaid from the index, and in `others` how many files right in it the library doesn't list."""
     library = config.get_library_dir()
-    root: dict = {"name": "All files", "path": "", "count": 0, "children": {}}
+    root: dict = {"name": "All files", "path": "", "count": 0, "others": 0, "children": {}}
 
-    def _ensure(parts: list[str]) -> None:
+    def _ensure(parts: list[str]) -> dict:
         node = root
         path = ""
         for part in parts:
             path += "/" + part
             node = node["children"].setdefault(
-                part, {"name": part, "path": path, "count": 0, "children": {}})
+                part, {"name": part, "path": path, "count": 0, "others": 0, "children": {}})
+        return node
 
     # 1) skeleton from real directories (so empty folders appear)
+    def _walk() -> None:
+        for p in sorted(library.rglob("*")):
+            parts = p.relative_to(library).as_posix().split("/")
+            if p.is_dir():
+                _ensure(parts)
+            elif p.suffix.lower() not in MODEL_EXTS and not p.name.endswith(PART_SUFFIX):
+                _ensure(parts[:-1])["others"] += 1
     if library.exists():
-        for d in sorted(p for p in library.rglob("*") if p.is_dir()):
-            rel = d.relative_to(library).as_posix()
-            _ensure([p for p in rel.split("/") if p])
+        await asyncio.to_thread(_walk)
 
     # 2) overlay recursive file counts from the index
     rows = (await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
@@ -338,7 +344,7 @@ async def upload_file(
     scratch = join_key(folder_k, f".upload-{uuid.uuid4().hex}{PART_SUFFIX}")
     try:
         info = await asyncio.to_thread(store.put, scratch, file.file)
-        incoming_hash = info.sha256
+        incoming_hash = info.sha256 or ""
 
         # Dedup: return existing record if same content is already in this folder.
         existing = (await session.execute(
@@ -370,15 +376,19 @@ async def upload_file(
     key = placed.key
     scanner = LibraryScanner(session, library, config.get_filecache_dir(),
                              library_store=store, filecache_store=get_filecache_store())
-    record = UploadedFile(
-        original_filename=key_name(key), relative_path=key,
-        folder=folder_of(key), size_bytes=placed.size, content_hash=incoming_hash,
-        mtime=placed.mtime, plates=[], missing=False,
-        uploaded_at=datetime.now(timezone.utc).isoformat(),
-    )
-    session.add(record)
-    await session.flush()
-    record.plates = await asyncio.to_thread(scanner.parse_plates, key, record.id)
+    # The file that was here is gone, but a project, a job or a part name kept its row: this is its next version, exactly as a
+    # rescan would see it. A second row for the same path would let one delete the other's file.
+    record = (await session.execute(select(UploadedFile).where(UploadedFile.relative_path == key).order_by(UploadedFile.id)
+                                    .limit(1))).scalar_one_or_none()
+    if record is None:
+        record = UploadedFile(original_filename=key_name(key), relative_path=key, folder=folder_of(key), plates=[],
+                              uploaded_at=datetime.now(timezone.utc).isoformat())
+        session.add(record)
+        await session.flush()
+    elif record.content_hash != incoming_hash:                   # other G-code: which printers it is for has to be said again
+        await session.execute(delete(FileMachineEligibility).where(FileMachineEligibility.file_id == record.id))
+        record.eligibility_known = False
+    await scanner.refresh(record, incoming_hash, placed.size, placed.mtime)
     if eligible_model_uuids and is_presliced_name(record.original_filename):
         try:
             await _apply_eligibility(session, record, eligible_model_uuids)
@@ -619,7 +629,7 @@ async def update_file(file_id: FileId, body: FilePatch,
         validate_key(join_key(dest_folder, new_name))
     except InvalidArtifactKey:
         raise HTTPException(400, "Invalid filename")
-    on_disk = await asyncio.to_thread(store.exists, src_key)
+    on_disk = await _owns_file(session, f) and await asyncio.to_thread(store.exists, src_key)
     # No-op when the target is the file's existing location: skip the move so we
     # don't collide with the file itself and rename it to "name (2).ext".
     if on_disk and dest_folder == folder_key(src_key) and new_name == key_name(src_key):
@@ -723,7 +733,7 @@ async def delete_file(
     # disk (see LibraryScanner.scan), its bytes go and the row stays, marked missing.
     printed = set((await session.execute(
         select(Job.uploaded_file_id).where(Job.uploaded_file_id.in_([d.id for d in doomed])))).scalars().all())
-    keys = [(d.id, d.relative_path, d.id not in printed) for d in doomed]
+    keys = [(d.id, d.relative_path if await _owns_file(session, d) else None, d.id not in printed) for d in doomed]
     for d in doomed:
         if d.id in printed:
             d.missing = True
@@ -740,7 +750,8 @@ async def delete_file(
         # The rows are already committed: one unremovable file (a stale row with an invalid/escaping key, an I/O error)
         # must not turn the delete into a 500 or leave the remaining files behind.
         try:
-            await asyncio.to_thread(store.delete, key, missing_ok=True)
+            if key is not None:
+                await asyncio.to_thread(store.delete, key, missing_ok=True)
         except ArtifactError:
             logger.exception("Couldn't remove library file %r of deleted record %s", key, did)
         if row_gone:   # a kept (missing) row keeps its thumbnails for the job history
@@ -749,6 +760,13 @@ async def delete_file(
             except ArtifactError:
                 logger.exception("Couldn't remove thumbnails of deleted record %s", did)
     return {"deleted": file_id, "deleted_versions": [d.id for d in doomed[1:]]}
+
+
+async def _owns_file(session: AsyncSession, f: UploadedFile) -> bool:
+    """Is the file at this row's path really its own? Not for a row marked missing (what is there now came later), nor while
+    another row has the same path: then renaming or deleting this one leaves the file alone."""
+    return not f.missing and (await session.execute(select(UploadedFile.id).where(
+        UploadedFile.relative_path == f.relative_path, UploadedFile.id != f.id, UploadedFile.missing.is_(False)).limit(1))).first() is None
 
 
 async def _refuse_if_in_use(session: AsyncSession, f: UploadedFile) -> None:

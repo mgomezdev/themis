@@ -11,11 +11,12 @@ beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'themis-leave-nothing-')); 
 afterEach(() => { vi.restoreAllMocks(); rmSync(root, { recursive: true, force: true }); });
 
 /** Runs the reporter over an output folder and a scratch data dir that both hold a file. */
-async function run(status: FullResult['status'], outputDir = join(root, 'test-results', 'real-backend')) {
+async function run(status: FullResult['status'], outputDir = join(root, 'test-results', 'real-backend'), tests = 1) {
   const data = join(root, 'data');
   for (const dir of [outputDir, data]) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'x'), 'x'); }
   const reporter = new LeaveNothing({ alsoRemove: data });
   reporter.onBegin({ projects: [{ outputDir }, { outputDir }] } as unknown as FullConfig);
+  for (let n = 0; n < tests; n++) reporter.onTestBegin();
   reporter.onEnd({ status } as FullResult);
   await reporter.onExit();
   return { output: existsSync(outputDir), data: existsSync(data) };
@@ -36,6 +37,10 @@ describe('the Playwright clean-up reporter', () => {
   it('removes the output of a passing run, and test-results/ once nothing else is in it', async () => {
     expect(await run('passed')).toEqual({ output: false, data: false });
     expect(existsSync(join(root, 'test-results'))).toBe(false);
+  });
+
+  it('leaves an earlier run\'s output alone when no test ran, as with --list', async () => {
+    expect(await run('passed', undefined, 0)).toEqual({ output: true, data: false });
   });
 
   it('leaves another run\'s output in test-results/ alone', async () => {

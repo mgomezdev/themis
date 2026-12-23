@@ -45,8 +45,8 @@ def test_plate_numbers_keep_their_python_type():
 
 
 def test_folder_tree_keeps_children_as_a_name_keyed_object():
-    tree = {"name": "All files", "path": "", "count": 1,
-            "children": {"A": {"name": "A", "path": "/A", "count": 1, "children": {}}}}
+    tree = {"name": "All files", "path": "", "count": 1, "others": 0,
+            "children": {"A": {"name": "A", "path": "/A", "count": 1, "others": 2, "children": {}}}}
     assert _round_trip(FolderNodeOut, tree) == tree
 
 

@@ -33,7 +33,7 @@ import type { FileId, TagId } from '../api/ids';
 // -------------------------------------------------------------------------
 
 // Empty root for the folder tree before /dirs resolves.
-const EMPTY_TREE: FolderNode = { name: 'All files', path: '', count: 0, children: {} };
+const EMPTY_TREE: FolderNode = { name: 'All files', path: '', count: 0, others: 0, children: {} };
 
 const folderAt = (tree: FolderNode, path: string): FolderNode | undefined =>
   path.split('/').filter(Boolean).reduce<FolderNode | undefined>((node, name) => node?.children[name], tree);

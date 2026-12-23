@@ -864,7 +864,10 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .files-heading { flex: 1 1 200px; min-width: 0; }
 .files-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .files-view-toggle .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-tint); }
-.files-select-bar { padding: 8px 12px; }
+.file-detail-thumb { width: 100%; max-width: 240px; align-self: center; margin-bottom: 14px; }
+@media (max-height: 480px) { .file-detail-thumb { max-width: 80px; } }   /* a phone on its side: the details matter more */
+/* in reach wherever the page is scrolled: pinned to the bottom while the files are further down, to the top once past it */
+.files-select-bar { padding: 8px 12px; position: sticky; top: 0; bottom: 0; z-index: 5; }
 .files-select-all { cursor: pointer; min-height: 28px; }
 .file-card-part { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-list { padding: 0; overflow-x: auto; container-type: inline-size; }
