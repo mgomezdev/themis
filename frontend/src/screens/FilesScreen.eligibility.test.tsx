@@ -7,7 +7,7 @@ import { FilesScreen } from './FilesScreen';
 
 const base = {
   relative_path: 'x', folder: '/Prints', size_bytes: 100, plate_count: 1, uploaded_at: 't', missing: false,
-  tags: [], thumbnail_url: null, plate_thumbnails: [], sliced_version_count: 0, sliced_version: null,
+  tags: [], thumbnail_url: null, part_names: [], plate_thumbnails: [], sliced_version_count: 0, sliced_version: null,
 };
 const MODEL = { ...base, id: 1, original_filename: 'benchy.3mf', kind: '3mf', eligibility: null };
 const LEGACY = { ...base, id: 2, original_filename: 'old.gcode', kind: 'gcode', eligibility: { known: false, model_uuids: [] } };
@@ -30,6 +30,7 @@ function stub(files: unknown[], uploaded?: unknown) {
     }
     if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
     if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
     if (url === '/api/v1/files?kind=models') return Promise.resolve(json([]));   // the link card's model picker (BIZ-392)
     if (url.startsWith('/api/v1/files')) return Promise.resolve(json(files));
     return Promise.resolve(json([]));

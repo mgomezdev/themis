@@ -179,6 +179,21 @@ class FileLink(Base):
     created_at: Mapped[str] = mapped_column(String(40))
 
 
+class FilePart(Base):
+    """A part name a person gave a library file, or a plate / object of it (v102, `services/file_parts.py`). The same name on
+    several targets, in one file or several, is one part."""
+    __tablename__ = "file_parts"
+    __table_args__ = (UniqueConstraint("file_id", "target_kind", "target_ref"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"))
+    target_kind: Mapped[str] = mapped_column(String(20), default="file", server_default="file")   # as FileLink.target_kind
+    target_ref: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    target_label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    name: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[str] = mapped_column(String(40))
+
+
 class UploadedFile(Base):
     __tablename__ = "uploaded_files"
 

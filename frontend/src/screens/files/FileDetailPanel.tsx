@@ -7,13 +7,14 @@ import { getSlicedVersions } from '../../api/files';
 import type { SlicedVersion } from '../../api/files';
 import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
 import { FileLinksCard } from '../../components/FileLinksCard';
+import { FilePartsCard } from '../../components/FilePartsCard';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
 import { asTagId, type FileId, type TagId } from '../../api/ids';
 
 // Files: the selected file's detail drawer (thumbnail, plates, eligibility, sliced versions).
 
-export function FileThumb({ file, large }: { file: LibraryFile; large?: boolean }) {
+export function FileThumb({ file, large, bare }: { file: LibraryFile; large?: boolean; /** just the picture, no plate count (too small to hold it) */ bare?: boolean }) {
   const color = fallbackColor(file.id);
   return (
     <div style={{
@@ -36,13 +37,13 @@ export function FileThumb({ file, large }: { file: LibraryFile; large?: boolean 
           borderRadius: 0,
         }} />
       )}
-      <div style={{
+      {!bare && <div style={{
         position: 'absolute', bottom: 6, right: 6,
         fontFamily: 'var(--font-mono)', fontSize: large ? 11 : 10,
         color: 'rgba(255,255,255,0.7)',
         background: 'rgba(0,0,0,0.45)',
         padding: '1px 5px', borderRadius: 0,
-      }}>{file.plate_count}p</div>
+      }}>{file.plate_count}p</div>}
     </div>
   );
 }
@@ -62,10 +63,11 @@ interface FileDetailPanelProps {
   onRemoveTag: (f: LibraryFile, tagId: TagId) => void;
   onUseInJob: (f: LibraryFile) => void;
   onEligibilitySaved?: () => void;
+  onPartsSaved?: () => void;
 }
 
 export function FileDetailPanel({
-  file, tags, onClose, onRename, onMove, onDelete, onAddTag, onRemoveTag, onUseInJob, onEligibilitySaved,
+  file, tags, onClose, onRename, onMove, onDelete, onAddTag, onRemoveTag, onUseInJob, onEligibilitySaved, onPartsSaved,
 }: FileDetailPanelProps) {
   const fileTagIds = new Set(file.tags.map(t => t.id));
   const available = tags.filter(t => !fileTagIds.has(t.id));
@@ -143,6 +145,7 @@ export function FileDetailPanel({
       <div style={{ fontSize: 16, fontWeight: 600, wordBreak: 'break-word' }}>
         {file.original_filename}
       </div>
+      <FilePartsCard key={`parts-${file.id}`} file={file} onSaved={onPartsSaved} />
       <SourceAttribution fileId={file.id} />
       {file.missing && (
         <div className="tiny" style={{ color: 'var(--err)', marginTop: 4 }}>

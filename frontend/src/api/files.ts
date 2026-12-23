@@ -47,6 +47,18 @@ export const setFileLinks = (id: FileId, targets: FileLinkTarget[]) =>
 export const getFileLinkSuggestions = (id: FileId) =>
   request<FileLinkSuggestion[]>(api.GET('/api/v1/files/{file_id}/link-suggestions', { params: { path: { file_id: id } } }));
 
+/** A named part of a file: the whole file, or a plate / object of a 3MF. */
+export type FilePart = Schemas['FilePartOut'];
+export type FilePartInput = Pick<FilePart, 'name' | 'target_kind' | 'target_ref'>;
+
+export const getFileParts = (id: FileId) =>
+  request<FilePart[]>(api.GET('/api/v1/files/{file_id}/parts', { params: { path: { file_id: id } } }));
+/** Replace the file's part names. */
+export const setFileParts = (id: FileId, parts: FilePartInput[]) =>
+  request<FilePart[]>(api.PUT('/api/v1/files/{file_id}/parts', { params: { path: { file_id: id } }, body: { parts } }));
+/** Every part name in use, for picking an existing one. */
+export const getPartNames = () => request<string[]>(api.GET('/api/v1/files/part-names'));
+
 export async function uploadLibraryFile(file: File, folder?: string, eligibleModelUuids: string[] = []): Promise<LibraryFile> {
   const body = new FormData();
   body.append('file', file);

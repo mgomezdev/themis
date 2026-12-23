@@ -1,7 +1,9 @@
 // Files: the folder tree and the folder card around it.
+import { useState } from 'react';
 import { Icons } from '../../components/icons';
+import { ConfirmButton } from '../../components/ui';
 import type { FolderNode } from '../../data/types';
-import { JOB_UPLOADS } from './model';
+import { canDeleteFolder, folderContents, JOB_UPLOADS } from './model';
 
 function FolderIcon({ open }: { open: boolean }) {
   return (
@@ -15,6 +17,27 @@ function FolderIcon({ open }: { open: boolean }) {
   );
 }
 
+/** Bin next to a folder's name: confirms in place, or says what to clear out first when the folder isn't empty. */
+export function DeleteFolderButton({ node, onDelete, label }: {
+  node: FolderNode; onDelete: (path: string) => void; label: string;
+}) {
+  const [told, setTold] = useState(false);
+  if (!canDeleteFolder(node.path)) return null;
+  const contents = folderContents(node);
+  if (!contents) {
+    return (
+      <ConfirmButton className="btn ghost icon sm folder-delete" ariaLabel={label} prompt={`Delete “${node.name}”?`}
+                     onConfirm={() => onDelete(node.path)}>{Icons.trash}</ConfirmButton>
+    );
+  }
+  return <>
+    <button className="btn ghost icon sm folder-delete" aria-label={label} title={`Not empty: ${contents}`}
+            aria-expanded={told} onClick={() => setTold(!told)}>{Icons.trash}</button>
+    {told && <span className="tiny text-warn folder-delete-note" role="status">
+      Not empty. Move or delete its {contents} first.</span>}
+  </>;
+}
+
 // -------------------------------------------------------------------------
 // FolderTreeNode
 // -------------------------------------------------------------------------
@@ -26,9 +49,11 @@ interface FolderTreeNodeProps {
   toggle: (path: string) => void;
   current: string;
   setCurrent: (path: string) => void;
+  /** Shows a delete button on each folder that may go; left out where folders are only picked. */
+  onDelete?: (path: string) => void;
 }
 
-export function FolderTreeNode({ node, depth, openSet, toggle, current, setCurrent }: FolderTreeNodeProps) {
+export function FolderTreeNode({ node, depth, openSet, toggle, current, setCurrent, onDelete }: FolderTreeNodeProps) {
   const childKeys = Object.keys(node.children);
   const hasChildren = childKeys.length > 0;
   const isOpen = openSet.has(node.path) || depth === 0;
@@ -36,51 +61,53 @@ export function FolderTreeNode({ node, depth, openSet, toggle, current, setCurre
 
   return (
     <div>
-      <button
-        className="folder-tree-button"
-        onClick={() => { setCurrent(node.path); if (hasChildren) toggle(node.path); }}
-        style={{
-          width: '100%',
-          padding: `6px 8px 6px ${8 + depth * 14}px`,
-          background: isActive ? 'var(--accent-tint)' : 'transparent',
-          border: 'none',
-          borderRadius: 0,
-          color: isActive ? 'var(--accent)' : 'var(--text-1)',
-          boxShadow: isActive ? 'inset 0 0 0 1px var(--accent-glow)' : 'none',
-          cursor: 'pointer',
-          textAlign: 'left',
-          fontSize: 13,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-        }}>
-        <span style={{
-          width: 14, height: 14, display: 'inline-flex',
-          color: 'var(--text-4)',
-          transform: hasChildren && isOpen ? 'rotate(90deg)' : 'none',
-          transition: 'transform 120ms ease',
-          flexShrink: 0,
-        }}>
-          {hasChildren ? Icons.chevR : null}
-        </span>
-        <span style={{
-          width: 14, height: 14, display: 'inline-flex',
-          color: isActive ? 'var(--accent-hi)' : 'var(--text-3)',
-          flexShrink: 0,
-        }}>
-          {depth === 0 ? Icons.files : (hasChildren ? <FolderIcon open={isOpen} /> : Icons.files)}
-        </span>
-        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {node.name}
-        </span>
-        <span className="num tiny muted shrink-0">{node.count}</span>
-      </button>
+      <div className="folder-tree-row">
+        <button
+          className="folder-tree-button"
+          onClick={() => { setCurrent(node.path); if (hasChildren) toggle(node.path); }}
+          style={{
+            padding: `6px 8px 6px ${8 + depth * 14}px`,
+            background: isActive ? 'var(--accent-tint)' : 'transparent',
+            border: 'none',
+            borderRadius: 0,
+            color: isActive ? 'var(--accent)' : 'var(--text-1)',
+            boxShadow: isActive ? 'inset 0 0 0 1px var(--accent-glow)' : 'none',
+            cursor: 'pointer',
+            textAlign: 'left',
+            fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+          }}>
+          <span style={{
+            width: 14, height: 14, display: 'inline-flex',
+            color: 'var(--text-4)',
+            transform: hasChildren && isOpen ? 'rotate(90deg)' : 'none',
+            transition: 'transform 120ms ease',
+            flexShrink: 0,
+          }}>
+            {hasChildren ? Icons.chevR : null}
+          </span>
+          <span style={{
+            width: 14, height: 14, display: 'inline-flex',
+            color: isActive ? 'var(--accent-hi)' : 'var(--text-3)',
+            flexShrink: 0,
+          }}>
+            {depth === 0 ? Icons.files : (hasChildren ? <FolderIcon open={isOpen} /> : Icons.files)}
+          </span>
+          <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {node.name}
+          </span>
+          <span className="num tiny muted shrink-0">{node.count}</span>
+        </button>
+        {onDelete && <DeleteFolderButton node={node} onDelete={onDelete} label={`Delete folder ${node.name}`} />}
+      </div>
       {hasChildren && isOpen && (
         <div>
           {childKeys.sort((a, b) => a === JOB_UPLOADS ? -1 : b === JOB_UPLOADS ? 1 : a.localeCompare(b)).map(k => (
             <FolderTreeNode key={k} node={node.children[k]!} depth={depth + 1}
                             openSet={openSet} toggle={toggle}
-                            current={current} setCurrent={setCurrent} />
+                            current={current} setCurrent={setCurrent} onDelete={onDelete} />
           ))}
         </div>
       )}
@@ -102,7 +129,7 @@ interface FolderCardProps {
   openFolders: Set<string>;
   toggleFolder: (path: string) => void;
   onNewFolder: () => void;
-  onDeleteFolder: () => void;
+  onDeleteFolder: (path: string) => void;
 }
 
 export function FolderCard({
@@ -157,21 +184,12 @@ export function FolderCard({
         <div className="row gap-2">
           <button className="btn ghost icon sm" title="New folder"
                   onClick={onNewFolder}>{Icons.plus}</button>
-          <button className="btn ghost icon sm"
-                  aria-label="Delete folder"
-                  title={
-                    !currentFolder ? 'Select a folder to delete'
-                    : currentFolder === `/${JOB_UPLOADS}` ? 'The Job Uploads folder can’t be deleted'
-                    : `Delete folder “${breadcrumb}” (must be empty)`
-                  }
-                  disabled={!currentFolder || currentFolder === `/${JOB_UPLOADS}`}
-                  onClick={onDeleteFolder}>{Icons.trash}</button>
           <button className="btn ghost icon sm" title="Collapse" onClick={onToggle}>{Icons.chevL}</button>
         </div>
       </div>
       <FolderTreeNode node={tree} depth={0}
                       openSet={openFolders} toggle={toggleFolder}
-                      current={currentFolder} setCurrent={setCurrentFolder} />
+                      current={currentFolder} setCurrent={setCurrentFolder} onDelete={onDeleteFolder} />
     </div>
   );
 }

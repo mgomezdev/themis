@@ -18,7 +18,9 @@ import {
 } from '../api/files';
 import type { CachedVersionRef, FileKindFilter } from '../api/files';
 import { useTags } from '../api/tags';
-import { FolderCard } from './files/FolderTree';
+import { DeleteFolderButton, FolderCard } from './files/FolderTree';
+import { FileListTable } from './files/FileListTable';
+import { loadFilesView, saveFilesView, type FilesView } from './files/model';
 import { SourceCatalogPanel } from './files/SourceCatalogPanel';
 import { FacetGroup, FilterCard } from './files/FilterCard';
 import { FileDetailPanel, FileThumb } from './files/FileDetailPanel';
@@ -32,6 +34,9 @@ import type { FileId, TagId } from '../api/ids';
 
 // Empty root for the folder tree before /dirs resolves.
 const EMPTY_TREE: FolderNode = { name: 'All files', path: '', count: 0, children: {} };
+
+const folderAt = (tree: FolderNode, path: string): FolderNode | undefined =>
+  path.split('/').filter(Boolean).reduce<FolderNode | undefined>((node, name) => node?.children[name], tree);
 
 function FilesTabBar({ tab, setTab }: { tab: string; setTab: (t: 'library' | 'sources') => void }) {
   return (
@@ -58,6 +63,7 @@ export function FilesScreen() {
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const [sort, setSort] = useState('updated');
   const [kind, setKind] = useState<FileKindFilter>('all');
+  const [view, setView] = useState<FilesView>(loadFilesView);
   const [deleteChoice, setDeleteChoice] = useState<{ file: LibraryFile; versions: CachedVersionRef[] } | null>(null);
   const [selected, setSelected] = useState<LibraryFile | null>(null);
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
@@ -110,6 +116,9 @@ export function FilesScreen() {
     setOpenFolders(n);
   };
 
+  const currentNode = currentFolder ? folderAt(tree, currentFolder) : undefined;
+  const chooseView = (v: FilesView) => { setView(v); saveFilesView(v); };
+
   const breadcrumb = currentFolder === ''
     ? 'Workshop'
     : currentFolder.split('/').filter(Boolean).join(' / ');
@@ -140,12 +149,10 @@ export function FilesScreen() {
     catch (err) { window.alert(String(err)); }
   }
 
-  async function handleDeleteFolder() {
-    if (!currentFolder) return;
-    if (!window.confirm(`Delete folder "${breadcrumb}"? It must be empty.`)) return;
+  async function handleDeleteFolder(path: string) {
     try {
-      await deleteFolder(currentFolder);
-      setCurrentFolder('');
+      await deleteFolder(path);
+      if (currentFolder === path || currentFolder.startsWith(`${path}/`)) setCurrentFolder('');
       refetch();
     } catch (err) {
       window.alert(String(err));
@@ -316,17 +323,19 @@ export function FilesScreen() {
           openFolders={openFolders}
           toggleFolder={toggleFolder}
           onNewFolder={() => void handleNewFolder()}
-          onDeleteFolder={() => void handleDeleteFolder()}
+          onDeleteFolder={path => void handleDeleteFolder(path)}
         />
 
         {/* RIGHT: header + toolbar + filters + grid */}
         <div className="col gap-4 min-0">
           {/* Header + toolbar */}
           <div className="row between files-toolbar" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <div className="col" style={{ minWidth: 0, flex: 1 }}>
+            <div className="col files-heading">
               <span className="tag-key">{currentFolder === '' ? 'Workshop' : 'Folder'}</span>
-              <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', marginTop: 2 }}>
-                {breadcrumb}
+              <div className="row gap-2 wrap">
+                <span className="files-title">{breadcrumb}</span>
+                {currentNode && <DeleteFolderButton key={currentNode.path} node={currentNode} label="Delete this folder"
+                                                    onDelete={path => void handleDeleteFolder(path)} />}
               </div>
               <div className="tiny muted files-count" style={{ marginTop: 2, whiteSpace: 'nowrap' }}>
                 {sorted.length} {sorted.length === 1 ? 'file' : 'files'}
@@ -335,7 +344,7 @@ export function FilesScreen() {
                 )}
               </div>
             </div>
-            <div className="row gap-2 files-toolbar-actions" style={{ flexShrink: 0, flexWrap: 'wrap' }}>
+            <div className="row gap-2 wrap files-toolbar-actions">
               <label className="btn ghost sm" style={{ cursor: 'pointer' }}>
                 <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.upload}</span>
                 Upload
@@ -361,6 +370,12 @@ export function FilesScreen() {
                 <option value="models">Models</option>
                 <option value="sliced">Sliced gcode</option>
               </select>
+              <div className="row files-view-toggle" role="group" aria-label="View">
+                <button className="btn ghost icon sm" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'}
+                        onClick={() => chooseView('grid')}>{Icons.grid}</button>
+                <button className="btn ghost icon sm" aria-label="List view" title="List view" aria-pressed={view === 'list'}
+                        onClick={() => chooseView('list')}>{Icons.list}</button>
+              </div>
             </div>
           </div>
 
@@ -375,33 +390,32 @@ export function FilesScreen() {
             facetGroups={facetGroups}
           />
 
-          {/* Bulk action bar */}
-          {selectedIds.size > 0 && (
-            <div className="card row between" style={{
-              padding: '8px 12px', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-              borderColor: 'var(--border-3)',
-            }}>
-              <span className="small fw-600">{selectedIds.size} selected</span>
+          {/* Selection bar: always there while files are listed */}
+          {sorted.length > 0 && (
+            <div className="card row between gap-3 wrap files-select-bar" role="group" aria-label="Selected files">
+              <label className="row gap-2 small files-select-all">
+                <input type="checkbox" checked={selectedIds.size === sorted.length}
+                       ref={el => { if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < sorted.length; }}
+                       onChange={() => (selectedIds.size === sorted.length ? clearSelection() : selectAll())} />
+                Select all
+              </label>
+              <span className="small fw-600 grow" aria-live="polite">{selectedIds.size > 0 ? `${selectedIds.size} selected` : ''}</span>
               <div className="row gap-2 wrap">
-                <button className="btn ghost sm" onClick={selectAll}>Select all</button>
-                <button className="btn ghost sm" onClick={openBulkMove}>
-                  <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.files}</span>
-                  Move
-                </button>
-                <button className="btn ghost sm" onClick={() => void bulkDelete()}>
-                  <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.trash}</span>
-                  Delete
-                </button>
-                <button className="btn ghost sm" onClick={clearSelection}>Clear</button>
+                <button className="btn ghost sm" aria-label="Move selected" disabled={selectedIds.size === 0} onClick={openBulkMove}>{Icons.files} Move</button>
+                <button className="btn ghost sm" aria-label="Delete selected" disabled={selectedIds.size === 0}
+                        onClick={() => void bulkDelete()}>{Icons.trash} Delete</button>
+                <button className="btn ghost sm" aria-label="Clear selection" disabled={selectedIds.size === 0} onClick={clearSelection}>Clear</button>
               </div>
             </div>
           )}
 
-          {/* File grid */}
+          {/* Files, as a grid or a list */}
           {loadStatus === 'error' && <LoadError what="the library" error={loadError} onRetry={refetch} />}
           {sorted.length === 0 ? (
             <ListState status={loadStatus} what="the library"
                        empty={<Empty title="No files match" sub="Try removing a tag or picking a different folder." icon={Icons.files} />} />
+          ) : view === 'list' ? (
+            <FileListTable files={sorted} selectedIds={selectedIds} onToggle={toggleSelect} onOpen={openDetails} />
           ) : (
             <div style={{
               display: 'grid',
@@ -442,6 +456,9 @@ export function FilesScreen() {
                   }}>
                     {f.original_filename}
                   </div>
+                  {f.part_names.length > 0 && (
+                    <div className="tiny muted file-card-part" title={f.part_names.join(', ')}>{f.part_names.join(', ')}</div>
+                  )}
                   {f.sliced_version_count > 0 && (
                     <button className="elig" data-testid="sliced-badge"
                             title="Show its cached sliced versions"
@@ -500,6 +517,7 @@ export function FilesScreen() {
           onRemoveTag={(f, tagId) => void handleRemoveTag(f, tagId)}
           onUseInJob={handleUseInJob}
           onEligibilitySaved={refetch}
+          onPartsSaved={refetch}
         />
       )}
 

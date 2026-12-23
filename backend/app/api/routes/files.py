@@ -22,11 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ... import config
 from ...auth import require_scope
 from ...database import get_session
-from ...models import UploadedFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
+from ...models import UploadedFile, FilePart, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
     LibraryScanner, file_kind, folder_of, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
-from ...services import file_links, gcode_eligibility, model_targets, slice_cache, slicer_profiles
+from ...services import file_links, file_parts, file_targets, gcode_eligibility, model_targets, slice_cache, slicer_profiles
 from ...services.artifact_store import (
     ArtifactError, ArtifactExists, ArtifactNotFound, ArtifactStore, InvalidArtifactKey, PART_SUFFIX, validate_key,
 )
@@ -40,7 +40,7 @@ from ...services.providers.slicing import slicing_provider_for
 from ...ids import FileId, TagId
 from ..schemas.jobs import SettingTranslationOut
 from ..schemas.files import (
-    EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FileLinkSuggestionOut, FileLinksOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
+    EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FileLinkSuggestionOut, FileLinksOut, FilePartOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
     FolderPathOut, LibraryFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
 )
 
@@ -111,10 +111,10 @@ async def _tags_for(session: AsyncSession, file_ids: list[int]) -> dict[int, lis
 
 
 async def _cache_for(session: AsyncSession, file_ids: list[int]) -> dict:
-    """Slicing-cache facts for these files, batched: `counts` = how many cached versions each model has (versions
+    """Per-file facts from other tables, batched: `parts` = its part names; slicing cache: `counts` = how many cached versions each model has (versions
     whose file is present), `versions` = the version a cached file *is* (BIZ-193/196)."""
     if not file_ids:
-        return {"counts": {}, "versions": {}, "eligibility": {}}
+        return {"counts": {}, "versions": {}, "eligibility": {}, "parts": {}}
     eligibility = await gcode_eligibility.eligibility_for_files(session, file_ids)
     counts = dict((await session.execute(
         select(SlicedVersion.source_file_id, func.count(SlicedVersion.id))
@@ -128,7 +128,8 @@ async def _cache_for(session: AsyncSession, file_ids: list[int]) -> dict:
     source_ids = {v.source_file_id for v in versions.values() if v.source_file_id}
     sources = {f.id: f for f in (await session.execute(
         select(UploadedFile).where(UploadedFile.id.in_(source_ids)))).scalars().all()} if source_ids else {}
-    return {"counts": counts, "versions": versions, "sources": sources, "eligibility": eligibility}
+    return {"counts": counts, "versions": versions, "sources": sources, "eligibility": eligibility,
+            "parts": await file_parts.names_by_file(session, file_ids)}
 
 
 def _version_summary(v: SlicedVersion, source: UploadedFile | None) -> dict:
@@ -165,6 +166,7 @@ def _to_dict(f: UploadedFile, tags: list[dict], cache: dict | None = None) -> di
         "eligibility": ({"known": bool(f.eligibility_known), "model_uuids": (cache or {}).get("eligibility", {}).get(f.id, [])}
                         if is_presliced_name(f.original_filename) else None),
         "tags": tags,
+        "part_names": (cache or {}).get("parts", {}).get(f.id, []),
         "thumbnail_url": thumb,
         "plate_thumbnails": _plate_thumbnail_urls(f),
     }
@@ -205,7 +207,7 @@ async def list_files(
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """All files in the library. Optional filters: `folder` (prefix match),
-    `tags` (all supplied tags must be present), `search` (filename substring),
+    `tags` (all supplied tags must be present), `search` (substring of the filename or a part name),
     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
     `sort` accepts `updated` (default), `name`, or `size`."""
     rows = list((await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all())
@@ -221,7 +223,8 @@ async def list_files(
         rows = [r for r in rows if r.folder == folder or r.folder.startswith(folder.rstrip("/") + "/")]
     if search:
         s = search.lower()
-        rows = [r for r in rows if s in (r.original_filename or "").lower()]
+        named = await file_parts.names_by_file(session, [r.id for r in rows])
+        rows = [r for r in rows if s in (r.original_filename or "").lower() or any(s in n.lower() for n in named.get(r.id, []))]
     tag_map = await _tags_for(session, [r.id for r in rows])
     if tags:
         wanted = set(tags)
@@ -277,6 +280,12 @@ async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
         root["count"] += 1
         _tree_insert(root, r.folder)
     return root
+
+
+@router.get("/part-names", summary="Part names in use", response_model=list[str], dependencies=[Depends(require_scope("files:read"))])
+async def list_part_names(session: AsyncSession = Depends(get_session)) -> list[str]:
+    """Every part name given to a file, once each, A to Z: what to offer when naming another file's part."""
+    return await file_parts.known_names(session)
 
 
 # ---------- upload ----------
@@ -467,6 +476,45 @@ async def put_links(file_id: FileId, body: FileLinksBody, session: AsyncSession 
 async def get_link_suggestions(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Unlinked library models whose name starts a plate object label (`object`) or the file's own name (`filename`)."""
     return await file_links.suggestions(session, await _file_or_404(session, file_id))
+
+
+# ---------- part names ----------
+
+class FilePartIn(BaseModel):
+    name: str = Field(max_length=255)
+    target_kind: Literal["file", "3mf_plate", "3mf_object"] = "file"
+    target_ref: str | None = Field(None, max_length=64, description="Plate number or object id (GET /files/{id}/objects)")
+
+
+class FilePartsBody(BaseModel):
+    parts: list[FilePartIn] = Field(max_length=2000)
+
+
+def _part_out(p: FilePart) -> dict:
+    return {"target_kind": p.target_kind, "target_ref": p.target_ref or None, "target_label": p.target_label, "name": p.name}
+
+
+@router.get("/{file_id}/parts", summary="The parts a file makes", response_model=list[FilePartOut],
+            responses={404: {"description": "File not found"}}, dependencies=[Depends(require_scope("files:read"))])
+async def get_file_parts(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """The names a person gave the file (`target_kind: file`) or the plates and objects of a 3MF. Empty when nobody did."""
+    record = await _file_or_404(session, file_id)
+    return [_part_out(p) for p in await file_parts.parts_of(session, record.id)]
+
+
+@router.put("/{file_id}/parts", summary="Name the parts a file makes", response_model=list[FilePartOut],
+            responses={404: {"description": "File not found"},
+                       422: {"description": "A blank name, a plate or object the file doesn't have, or one named twice"}},
+            dependencies=[Depends(require_scope("files:write"))])
+async def put_file_parts(file_id: FileId, body: FilePartsBody, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """Replace the whole set; an empty list removes every name. Give several objects the same name when together they are one
+    part. A name already used on another file keeps that spelling."""
+    record = await _file_or_404(session, file_id)
+    try:
+        await file_parts.set_parts(session, record, [file_parts.PartName(p.name, p.target_kind, p.target_ref) for p in body.parts])
+    except file_targets.TargetError as e:
+        raise HTTPException(422, str(e))
+    return [_part_out(p) for p in await file_parts.parts_of(session, record.id)]
 
 
 # ---------- folders ----------

@@ -1,0 +1,43 @@
+// Files: a file's part names as the editor shows them. The API stores one name per target (the whole file, a plate, an object);
+// a person thinks in parts, each made of one or more targets (a model split into STLs and merged into one 3MF is one part).
+import type { FilePart, FilePartInput } from '../../api/files';
+
+export type PartTarget = { kind: FilePart['target_kind']; ref: string | null; label: string };
+export type PartGroup = { name: string; targets: PartTarget[] };
+
+export const WHOLE_FILE: PartTarget = { kind: 'file', ref: null, label: 'Whole file' };
+export const targetKey = (t: PartTarget) => `${t.kind}:${t.ref ?? ''}`;
+
+/** One group per name, in the file's order. A file nobody named yet starts as one unnamed part: the whole file. */
+export function groupParts(parts: readonly FilePart[]): PartGroup[] {
+  const groups = new Map<string, PartGroup>();
+  for (const p of parts) {
+    const target: PartTarget = p.target_kind === 'file' ? WHOLE_FILE
+      : { kind: p.target_kind, ref: p.target_ref, label: p.target_label ?? p.target_ref ?? '' };
+    const group = groups.get(p.name) ?? { name: p.name, targets: [] };
+    group.targets.push(target);
+    groups.set(p.name, group);
+  }
+  return groups.size ? [...groups.values()] : [{ name: '', targets: [WHOLE_FILE] }];
+}
+
+/** What to save: the named parts. */
+export const partsToSave = (groups: readonly PartGroup[]): FilePartInput[] =>
+  groups.filter(g => g.name.trim()).flatMap(g => g.targets.map(t => ({ name: g.name.trim(), target_kind: t.kind, target_ref: t.ref })));
+
+/** Why the groups can't be saved as they are, or null. The whole file without a name is fine: nobody named it (any more). */
+export function groupsProblem(groups: readonly PartGroup[]): string | null {
+  for (const g of groups) {
+    const name = g.name.trim();
+    if (name && g.targets.length === 0) return `Choose which plate or object “${name}” is`;
+    const inside = g.targets.filter(t => t.kind !== 'file');
+    if (!name && inside.length > 0) return `Name the part made of ${inside.map(t => t.label).join(', ')}, or remove it`;
+  }
+  return null;
+}
+
+/** The targets no group uses yet. */
+export function freeTargets(all: readonly PartTarget[], groups: readonly PartGroup[]): PartTarget[] {
+  const used = new Set(groups.flatMap(g => g.targets.map(targetKey)));
+  return all.filter(t => !used.has(targetKey(t)));
+}

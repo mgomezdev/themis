@@ -67,6 +67,7 @@ class LibraryFileOut(ApiModel):
     sliced_version: SlicedVersionSummaryOut | None
     eligibility: FileEligibilitySummaryOut | None
     tags: list[TagOut]
+    part_names: list[str] = Field(description="The parts this file makes, as a person named them (GET /files/{id}/parts), each once")
     thumbnail_url: str | None
     plate_thumbnails: list[PlateThumbnailOut]
 
@@ -163,6 +164,13 @@ class EmbeddedSettingOut(ApiModel):
     label: str
     value: str
     carried: bool
+
+
+class FilePartOut(ApiModel):
+    target_kind: Literal["file", "3mf_plate", "3mf_object"] = Field(description="file (the whole file is one part) | 3mf_plate | 3mf_object")
+    target_ref: str | None = Field(description="Plate number or object id; null for the whole file")
+    target_label: str | None = Field(description="The target as shown: 'Plate 2' or the object's name; null for the whole file")
+    name: str = Field(description="The part's name; the same name on several targets is one part")
 
 
 class FileLinkOut(ApiModel):
