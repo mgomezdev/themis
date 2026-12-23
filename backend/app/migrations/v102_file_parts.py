@@ -6,9 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 version = 102
 name = "file_parts"
+reshapes_schema = True   # a new install starts at v103's shape without this table, so a rollback there has nothing to remove
 
 
 async def up(conn: AsyncConnection) -> None:
+    """Nothing to do once v103 has moved the names into the part library (or `create_all` built a new install at that shape)."""
+    if (await conn.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='parts'"))).first() is None:
+        await create_table(conn)
+
+
+async def create_table(conn: AsyncConnection) -> None:
     await conn.execute(text("""
         CREATE TABLE IF NOT EXISTS file_parts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -25,6 +25,7 @@ ProjectItemId = NewType("ProjectItemId", int)
 SlicedVersionId = NewType("SlicedVersionId", int)
 PaymentId = NewType("PaymentId", int)
 TagId = NewType("TagId", int)
+PartId = NewType("PartId", int)
 
 
 def _tag_int_id(new_type: object, kind: str) -> None:
@@ -51,6 +52,7 @@ for _new_type, _kind in (
     (SlicedVersionId, "sliced-version"),
     (PaymentId, "payment"),
     (TagId, "tag"),
+    (PartId, "part"),
 ):
     _tag_int_id(_new_type, _kind)
 

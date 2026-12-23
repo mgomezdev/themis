@@ -21,7 +21,7 @@ from ..schemas.literals import ItemKind, OrderType, PackRule
 from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
-from ...models import Customer, Job, PROJECT_STAGES, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
+from ...models import Customer, Job, PROJECT_STAGES, Part, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
 from ...services import idempotency, job_costs, job_customer, project_events, project_progress, project_groups
 from ...services.bed_requirement import MinBed
 from ...services.payments import adopt_manual_amount, has_payments, sync_project_totals
@@ -31,7 +31,7 @@ from ...services.providers.construction import get_project_constructor
 from ...services.library_store import get_library_store
 from ...services.library_scanner import is_presliced_name, refresh_content_hash
 from ...enums import JobStatus
-from ...ids import CustomerId, FileId, GroupId, ProjectId, ProjectItemId
+from ...ids import CustomerId, FileId, GroupId, PartId, ProjectId, ProjectItemId
 
 # Collaborators project_children.py / project_generate.py call as `_projects.<name>` rather than importing themselves:
 # tests swap them out on THIS module (`patch("app.api.routes.projects.get_project_constructor")`).
@@ -140,6 +140,7 @@ class ProjectItemCreate(AskFields):
     source_ref: Optional[str] = Field(default=None, max_length=64)
     pack_rule: Optional[PackRule] = None
     group_id: Optional[GroupId] = None          # BIZ-363: a print group of this project (default: the Default Group)
+    library_part_id: Optional[PartId] = None    # the library part this item prints
 
     @field_validator("quantity")
     @classmethod
@@ -192,6 +193,7 @@ class ProjectPartCreate(BaseModel):
     allocated: bool = False
     sort_order: int = 0
     unit_cost: Optional[float] = Field(default=None, ge=0, le=1_000_000)
+    library_part_id: Optional[PartId] = None    # the library part it is: purchased, or printed but without a file yet
 
     @field_validator("quantity")
     @classmethod
@@ -234,7 +236,7 @@ class GenerateRequest(BaseModel):
 # Serialisation helpers
 # ---------------------------------------------------------------------------
 
-def _item_dict(item: ProjectItem, file_name: str) -> dict:
+def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None) -> dict:
     return {
         "id": item.id,
         "project_id": item.project_id,
@@ -253,6 +255,8 @@ def _item_dict(item: ProjectItem, file_name: str) -> dict:
         "min_bed_mm": item.min_bed_mm,
         "source_app": item.source_app,
         "send_id": item.send_id,
+        "library_part_id": item.library_part_id,
+        "part_name": part.name if part is not None else None,
     }
 
 
@@ -278,7 +282,7 @@ async def _load_links(session: AsyncSession, project_id: ProjectId) -> list[dict
     return [_link_dict(lnk) for lnk in rows]
 
 
-def _part_dict(part: ProjectPart) -> dict:
+def _part_dict(part: ProjectPart, library_part: Part | None = None) -> dict:
     return {
         "id": part.id,
         "project_id": part.project_id,
@@ -288,33 +292,37 @@ def _part_dict(part: ProjectPart) -> dict:
         "sort_order": part.sort_order,
         "created_at": part.created_at,
         "unit_cost": part.unit_cost,
+        "library_part_id": part.library_part_id,
+        "needs_file": library_part is not None and library_part.kind == "printed",
     }
 
 
 async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
-            select(ProjectPart)
+            select(ProjectPart, Part)
+            .outerjoin(Part, Part.id == ProjectPart.library_part_id)
             .where(ProjectPart.project_id == project_id)
             .order_by(ProjectPart.sort_order, ProjectPart.id)
         )
-    ).scalars().all()
-    return [_part_dict(p) for p in rows]
+    ).all()
+    return [_part_dict(p, library_part) for p, library_part in rows]
 
 
 async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
-            select(ProjectItem)
+            select(ProjectItem, Part)
+            .outerjoin(Part, Part.id == ProjectItem.library_part_id)
             .where(ProjectItem.project_id == project_id)
             .order_by(ProjectItem.sort_order, ProjectItem.id)
         )
-    ).scalars().all()
+    ).all()
     result = []
-    for item in rows:
+    for item, library_part in rows:
         f = await session.get(UploadedFile, item.file_id)
         fname = f.original_filename if f else f"[file {item.file_id}]"
-        result.append(_item_dict(item, fname))
+        result.append(_item_dict(item, fname, library_part))
     return result
 
 

@@ -3,7 +3,7 @@ from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, JSON, String,
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
 from .enums import EstimateStatus, JobStatus
-from .ids import CustomerId, FileId, GroupId, JobId, OrderId, PaymentId, PrinterId, ProjectId, ProjectItemId, SlicedVersionId, TagId
+from .ids import CustomerId, FileId, GroupId, JobId, OrderId, PartId, PaymentId, PrinterId, ProjectId, ProjectItemId, SlicedVersionId, TagId
 
 
 class SlicerSend(Base):
@@ -179,19 +179,50 @@ class FileLink(Base):
     created_at: Mapped[str] = mapped_column(String(40))
 
 
-class FilePart(Base):
-    """A part name a person gave a library file, or a plate / object of it (v102, `services/file_parts.py`). The same name on
-    several targets, in one file or several, is one part."""
-    __tablename__ = "file_parts"
+class Part(Base):
+    """A thing Themis's user makes, buys or assembles, on its own terms: it needs no file (v103, `services/part_library.py`)."""
+    __tablename__ = "parts"
+
+    id: Mapped[PartId] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    name_key: Mapped[str] = mapped_column(String(255), unique=True)      # the name without case or extra spaces
+    kind: Mapped[str] = mapped_column(String(20), default="printed", server_default="printed")   # printed | purchased | assembly
+    part_number: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    supplier: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    url: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    unit_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # The file used without asking. One column, so there can't be two; always one of the part's files (`drop_stale_defaults`).
+    default_file_id: Mapped[Optional[FileId]] = mapped_column(ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40))
+    updated_at: Mapped[str] = mapped_column(String(40))
+
+
+class PartFile(Base):
+    """A library file, or a plate / object of it, that makes a printed part (v103). Each makes one part; several objects of one
+    file can together be one part."""
+    __tablename__ = "part_files"
     __table_args__ = (UniqueConstraint("file_id", "target_kind", "target_ref"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    part_id: Mapped[PartId] = mapped_column(ForeignKey("parts.id", ondelete="CASCADE"), index=True)
     file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id", ondelete="CASCADE"))
     target_kind: Mapped[str] = mapped_column(String(20), default="file", server_default="file")   # as FileLink.target_kind
     target_ref: Mapped[str] = mapped_column(String(64), default="", server_default="")
     target_label: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    name: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[str] = mapped_column(String(40))
+
+
+class PartComponent(Base):
+    """`quantity` of a part inside an assembly (v103)."""
+    __tablename__ = "part_components"
+    __table_args__ = (UniqueConstraint("assembly_id", "part_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assembly_id: Mapped[PartId] = mapped_column(ForeignKey("parts.id", ondelete="CASCADE"))
+    part_id: Mapped[PartId] = mapped_column(ForeignKey("parts.id", ondelete="RESTRICT"), index=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class UploadedFile(Base):
@@ -657,6 +688,9 @@ class ProjectItem(Base):
     source_ref: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     pack_rule: Mapped[str] = mapped_column(String(20), default="split", server_default="split")
     source_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # The library part it was brought in as (v103); NULL = a file picked by hand, or the part is gone (`part_library.remove` clears
+    # it). Plain int like group_id: SQLite can't drop a foreign-key column, which a rollback has to.
+    library_part_id: Mapped[Optional[PartId]] = mapped_column(Integer, nullable=True)
     # Failed parts held for a person after failing on `part_retry_limit` different printers (BIZ-364): Reprint or Drop.
     quantity_held: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Filament requirement spec — "any" means no constraint
@@ -838,6 +872,8 @@ class ProjectPart(Base):
     created_at: Mapped[str] = mapped_column(String(32), default="")
     # Cost of one unit (bought-in hardware); the project's parts expense is quantity × unit_cost.
     unit_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # The library part it is (v103, plain int as on project_items). A printed one is here because it had no file to print when it was brought in.
+    library_part_id: Mapped[Optional[PartId]] = mapped_column(Integer, nullable=True)
 
 
 class JobItemFailure(Base):

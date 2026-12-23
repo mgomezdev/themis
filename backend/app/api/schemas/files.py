@@ -11,8 +11,8 @@ from typing import Literal
 from pydantic import Field, JsonValue
 
 from .common import ApiModel, JsonObject, Number
-from .literals import EligibilitySource, LibraryFileKind, SlicedKind, StaleReason
-from ...ids import FileId, SlicedVersionId, TagId
+from .literals import EligibilitySource, LibraryFileKind, PartTargetKind, SlicedKind, StaleReason
+from ...ids import FileId, PartId, SlicedVersionId, TagId
 
 
 class TagOut(ApiModel):
@@ -167,7 +167,8 @@ class EmbeddedSettingOut(ApiModel):
 
 
 class FilePartOut(ApiModel):
-    target_kind: Literal["file", "3mf_plate", "3mf_object"] = Field(description="file (the whole file is one part) | 3mf_plate | 3mf_object")
+    part_id: PartId = Field(description="The part in the part library (GET /parts/{id})")
+    target_kind: PartTargetKind = Field(description="file (the whole file is one part) | 3mf_plate | 3mf_object")
     target_ref: str | None = Field(description="Plate number or object id; null for the whole file")
     target_label: str | None = Field(description="The target as shown: 'Plate 2' or the object's name; null for the whole file")
     name: str = Field(description="The part's name; the same name on several targets is one part")

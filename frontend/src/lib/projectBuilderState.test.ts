@@ -6,7 +6,8 @@ import {
 } from './projectBuilderState';
 import { draftSnapshot, type LocalItem, type LocalLink, type LocalPart } from './projectDraft';
 import type { Project } from '../api/projects';
-import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from '../api/ids';
+import { asCustomerId, asFileId, asGroupId, asPartId, asProjectId, asProjectItemId } from '../api/ids';
+import type { PartLine } from '../api/parts';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
   localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
@@ -149,6 +150,76 @@ describe('addFile', () => {
   it('always adds a 3MF or gcode pick as its own row', () => {
     const s = run(savedState(), { type: 'addFile', file: { id: asFileId(2), original_filename: '2.3mf', kind: '3mf' }, groupId: asGroupId(2), defaultGroupId: asGroupId(1) });
     expect(s.draft.items).toHaveLength(4);
+  });
+});
+
+const line = (id: number, extra: Partial<PartLine> = {}): PartLine => ({
+  part_id: asPartId(id), name: `Part ${id}`, kind: 'printed', quantity: 1, unit_cost: null, file_id: null, files: [], ...extra,
+});
+/** A printed part made of `refs` objects of kit.3mf (file 9). */
+const fromKit = (id: number, refs: string[], quantity = 1) => line(id, { quantity, file_id: asFileId(9), files: [{
+  file_id: asFileId(9), filename: 'kit.3mf', folder: '/', kind: '3mf', is_default: true, usable: true,
+  items: refs.map(ref => ({ kind: '3mf_object' as const, source_ref: ref, label: ref })),
+}] });
+const add = (lines: PartLine[], extra: Partial<Extract<BuilderAction, { type: 'addLibraryPart' }>> = {}): BuilderAction => ({
+  type: 'addLibraryPart', picks: lines.map(l => ({ line: l, fileId: l.file_id })), quantity: 1, groupId: null, defaultGroupId: asGroupId(1), ...extra,
+});
+
+describe('addLibraryPart', () => {
+  it('adds an item for every object that together is the part, times the quantities, in the shown group', () => {
+    const s = run(savedState(), add([fromKit(5, ['8', '9'], 2)], { quantity: 3, groupId: asGroupId(2) }));
+    expect(s.draft.items.slice(3)).toEqual(['8', '9'].map((ref, i) => ({
+      localId: expect.any(String) as string, file_id: 9, file_name: 'kit.3mf', quantity: 6, sort_order: 3 + i, kind: '3mf_object', source_ref: ref,
+      pack_rule: 'split', group_id: 2, library_part_id: 5, part_name: 'Part 5',
+      filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
+    })));
+    expect(new Set(ids(s.draft.items)).size).toBe(5);
+  });
+
+  it('uses the file that was picked, not the one the library suggests', () => {
+    const l = fromKit(5, ['8']);
+    const both = { ...l, files: [...l.files, { ...l.files[0]!, file_id: asFileId(10), filename: 'other.stl', kind: 'stl' as const, items: [{ kind: 'stl' as const, source_ref: null, label: null }] }] };
+    const s = run(initialBuilderState(), { ...add([]), picks: [{ line: both, fileId: asFileId(10) }] } as BuilderAction);
+    expect(s.draft.items).toMatchObject([{ file_id: 10, file_name: 'other.stl', kind: 'stl', source_ref: null }]);
+  });
+
+  it('lists purchased parts with their cost, and printed parts without a file, as non-printed parts', () => {
+    const s = run(initialBuilderState(), add([line(6, { kind: 'purchased', quantity: 4, unit_cost: 0.05 }), line(7)], { quantity: 2 }));
+    expect(s.draft.items).toEqual([]);
+    expect(s.draft.parts).toMatchObject([
+      { name: 'Part 6', quantity: 8, unitCost: '0.05', libraryPartId: 6, needsFile: false, allocated: false },
+      { name: 'Part 7', quantity: 2, unitCost: '', libraryPartId: 7, needsFile: true },
+    ]);
+  });
+
+  it('adds to the rows already there for the same part and group, but never to a row picked by hand or in another group', () => {
+    const lines = [fromKit(5, ['8']), line(6, { kind: 'purchased', quantity: 4 })];
+    const twice = run(savedState(), add(lines), add(lines, { groupId: asGroupId(1) }));       // null and the Default Group's id are the same group
+    expect(twice.draft.items).toHaveLength(4);
+    expect(twice.draft.items[3]).toMatchObject({ quantity: 2 });
+    expect(twice.draft.parts.slice(1)).toMatchObject([{ quantity: 8 }]);
+    expect(run(twice, add(lines, { groupId: asGroupId(2) })).draft.items).toHaveLength(5);
+    const byHand = { ...savedState() };
+    byHand.draft = { ...byHand.draft, items: [item('h', 9, { kind: '3mf_object', source_ref: '8' })] };
+    expect(run(byHand, add(lines)).draft.items.map(i => i.quantity)).toEqual([1, 1]);
+  });
+
+  it('puts items in place of the "no file" row it stands in for, and queues that row\'s delete', () => {
+    const s = savedState();
+    s.draft.parts = [part('p1', { serverId: 80, name: 'Part 5', needsFile: true, libraryPartId: asPartId(5) }), part('p2', { name: 'glue' })];
+    const after = run(s, add([fromKit(5, ['8'])], { quantity: 3, replaces: 'p1' }));
+    expect(ids(after.draft.parts)).toEqual(['p2']);
+    expect(after.deleted.partIds).toEqual([80]);
+    expect(after.draft.items[3]).toMatchObject({ quantity: 3, library_part_id: 5 });
+  });
+
+  it('forgets the part when another plate or object is picked for the row, not when only its rule or quantity changes', () => {
+    const s = run(initialBuilderState(), add([fromKit(5, ['8'])]));
+    const id = s.draft.items[0]!.localId;
+    const kept = run(s, { type: 'updateItem', localId: id, patch: { kind: '3mf_object', source_ref: '8', pack_rule: 'split', quantity: 4 } });
+    expect(kept.draft.items[0]).toMatchObject({ library_part_id: 5, part_name: 'Part 5', quantity: 4 });
+    expect(run(s, { type: 'updateItem', localId: id, patch: { kind: '3mf_plate', source_ref: '8', pack_rule: 'split' } }).draft.items[0])
+      .toMatchObject({ library_part_id: null, part_name: null });
   });
 });
 

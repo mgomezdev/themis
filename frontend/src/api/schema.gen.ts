@@ -3,7 +3,7 @@
  * Do not make direct changes to the file.
  */
 
-import type { PrinterId, JobId, ProjectId, FileId, OrderId, CustomerId, GroupId, ProjectItemId, SlicedVersionId, PaymentId, TagId } from "./ids";
+import type { PrinterId, JobId, ProjectId, FileId, OrderId, CustomerId, GroupId, ProjectItemId, SlicedVersionId, PaymentId, TagId, PartId } from "./ids";
 export interface paths {
     "/api/v1/admin-account": {
         parameters: {
@@ -1769,13 +1769,14 @@ export interface paths {
         };
         /**
          * The parts a file makes
-         * @description The names a person gave the file (`target_kind: file`) or the plates and objects of a 3MF. Empty when nobody did.
+         * @description The parts of the library the file makes (`target_kind: file`), or its plates and objects do. Empty when nobody said.
          */
         get: operations["get_file_parts_api_v1_files__file_id__parts_get"];
         /**
          * Name the parts a file makes
          * @description Replace the whole set; an empty list removes every name. Give several objects the same name when together they are one
-         *     part. A name already used on another file keeps that spelling.
+         *     part. The name of a part in the library links it (keeping its spelling); a new name adds a printed part. Taking a name off
+         *     leaves the part in the library.
          */
         put: operations["put_file_parts_api_v1_files__file_id__parts_put"];
         post?: never;
@@ -2157,6 +2158,113 @@ export interface paths {
         };
         /** File Source Origin */
         get: operations["file_source_origin_api_v1_library_files__file_id__origin_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the part library
+         * @description Every part, A to Z, with its files, contents and where it is used.
+         */
+        get: operations["list_parts_api_v1_parts_get"];
+        put?: never;
+        /**
+         * Add a part
+         * @description A part needs a name and nothing else: link files or contents later, or never.
+         */
+        post: operations["create_part_api_v1_parts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a part */
+        get: operations["get_part_api_v1_parts__part_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a part
+         * @description The files that make it stay in the library, and projects keep what they already hold.
+         */
+        delete: operations["delete_part_api_v1_parts__part_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change a part */
+        patch: operations["update_part_api_v1_parts__part_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the files that make a part
+         * @description Replace the whole set; an empty list unlinks every file. List a file several times to use several of its objects together.
+         */
+        put: operations["put_part_files_api_v1_parts__part_id__files_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what an assembly is made of
+         * @description Replace the whole list, in order. A component can be an assembly itself.
+         */
+        put: operations["put_part_components_api_v1_parts__part_id__components_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}/contents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What choosing a part brings into a project
+         * @description The part itself, or every printed and purchased part in an assembly at any depth, with totals for one. A printed part says
+         *     which file to use, which others there are, and with none is still listed.
+         */
+        get: operations["get_part_contents_api_v1_parts__part_id__contents_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6461,6 +6569,11 @@ export interface components {
         /** FilePartOut */
         FilePartOut: {
             /**
+             * Part Id
+             * @description The part in the part library (GET /parts/{id})
+             */
+            part_id: PartId;
+            /**
              * Target Kind
              * @description file (the whole file is one part) | 3mf_plate | 3mf_object
              * @enum {string}
@@ -8792,12 +8905,300 @@ export interface components {
             /** Options */
             options: string[];
         };
+        /** PartComponentIn */
+        PartComponentIn: {
+            /** Part Id */
+            part_id: PartId;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+        };
+        /** PartComponentOut */
+        PartComponentOut: {
+            /** Id */
+            id: PartId;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "printed" | "purchased" | "assembly";
+            /** Quantity */
+            quantity: number;
+        };
+        /** PartComponentsBody */
+        PartComponentsBody: {
+            /** Components */
+            components: components["schemas"]["PartComponentIn"][];
+        };
+        /** PartContentsOut */
+        PartContentsOut: {
+            /** Part Id */
+            part_id: PartId;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "printed" | "purchased" | "assembly";
+            /**
+             * Lines
+             * @description Every printed and purchased part in it, each once; an assembly itself is never a line
+             */
+            lines: components["schemas"]["PartLineOut"][];
+        };
+        /** PartCreate */
+        PartCreate: {
+            /** Part Number */
+            part_number?: string | null;
+            /** Supplier */
+            supplier?: string | null;
+            /**
+             * Url
+             * @description http(s) only
+             */
+            url?: string | null;
+            /** Unit Cost */
+            unit_cost?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @default printed
+             * @enum {string}
+             */
+            kind: "printed" | "purchased" | "assembly";
+        };
+        /** PartFileChoiceOut */
+        PartFileChoiceOut: {
+            /** File Id */
+            file_id: FileId;
+            /** Filename */
+            filename: string;
+            /** Folder */
+            folder: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stl" | "3mf" | "gcode" | "gcode_3mf";
+            /** Is Default */
+            is_default: boolean;
+            /**
+             * Usable
+             * @description False for a file that is missing or damaged
+             */
+            usable: boolean;
+            /**
+             * Items
+             * @description The project items that print the part from this file
+             */
+            items: components["schemas"]["PartSourceOut"][];
+        };
+        /** PartFileIn */
+        PartFileIn: {
+            /** File Id */
+            file_id: FileId;
+            /**
+             * Target Kind
+             * @default file
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id (GET /files/{id}/objects)
+             */
+            target_ref?: string | null;
+        };
+        /** PartFileOut */
+        PartFileOut: {
+            /** File Id */
+            file_id: FileId;
+            /** Filename */
+            filename: string;
+            /** Folder */
+            folder: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stl" | "3mf" | "gcode" | "gcode_3mf";
+            /**
+             * Missing
+             * @description The file is gone from disk; it can't be chosen until it is back
+             */
+            missing: boolean;
+            /**
+             * Is Default
+             * @description Used without asking when the part goes into a project
+             */
+            is_default: boolean;
+            /** Thumbnail Url */
+            thumbnail_url: string | null;
+            /**
+             * Targets
+             * @description What of the file is the part; several objects can together be it
+             */
+            targets: components["schemas"]["PartTargetOut"][];
+        };
+        /** PartFilesBody */
+        PartFilesBody: {
+            /** Files */
+            files: components["schemas"]["PartFileIn"][];
+        };
+        /** PartLineOut */
+        PartLineOut: {
+            /** Part Id */
+            part_id: PartId;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "printed" | "purchased" | "assembly";
+            /**
+             * Quantity
+             * @description How many go into one of the chosen part, over every nested assembly
+             */
+            quantity: number;
+            /** Unit Cost */
+            unit_cost: number | null;
+            /**
+             * File Id
+             * @description The file to use without asking: the default, else the only usable one. Null: choose one of `files`, or there is none yet
+             */
+            file_id: FileId | null;
+            /** Files */
+            files: components["schemas"]["PartFileChoiceOut"][];
+        };
+        /** PartOut */
+        PartOut: {
+            /** Id */
+            id: PartId;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "printed" | "purchased" | "assembly";
+            /** Part Number */
+            part_number: string | null;
+            /** Supplier */
+            supplier: string | null;
+            /** Url */
+            url: string | null;
+            /** Unit Cost */
+            unit_cost: number | null;
+            /** Notes */
+            notes: string | null;
+            /** Default File Id */
+            default_file_id: FileId | null;
+            /**
+             * Files
+             * @description Printed parts only. Empty is normal: a part needs no file
+             */
+            files: components["schemas"]["PartFileOut"][];
+            /**
+             * Components
+             * @description Assemblies only: the parts directly in it
+             */
+            components: components["schemas"]["PartComponentOut"][];
+            /**
+             * Used In
+             * @description The assemblies directly made with this part
+             */
+            used_in: components["schemas"]["PartRefOut"][];
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * PartPatch
+         * @description Only the fields sent change.
+         */
+        PartPatch: {
+            /** Part Number */
+            part_number?: string | null;
+            /** Supplier */
+            supplier?: string | null;
+            /**
+             * Url
+             * @description http(s) only
+             */
+            url?: string | null;
+            /** Unit Cost */
+            unit_cost?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Kind */
+            kind?: ("printed" | "purchased" | "assembly") | null;
+            /**
+             * Default File Id
+             * @description One of the part's files, or null for none
+             */
+            default_file_id?: FileId | null;
+        };
+        /** PartRefOut */
+        PartRefOut: {
+            /** Id */
+            id: PartId;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "printed" | "purchased" | "assembly";
+        };
         /** PartResult */
         PartResult: {
             /** Project Item Id */
             project_item_id: ProjectItemId;
             /** Quantity Failed */
             quantity_failed: number;
+        };
+        /** PartSourceOut */
+        PartSourceOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stl" | "3mf_object" | "3mf_plate" | "gcode";
+            /** Source Ref */
+            source_ref: string | null;
+            /** Label */
+            label: string | null;
+        };
+        /** PartTargetOut */
+        PartTargetOut: {
+            /**
+             * Target Kind
+             * @description file (the whole file) | 3mf_plate | 3mf_object
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id; null for the whole file
+             */
+            target_ref: string | null;
+            /**
+             * Target Label
+             * @description The target as shown: 'Plate 2' or the object's name; null for the whole file
+             */
+            target_label: string | null;
         };
         /** PasswordBody */
         PasswordBody: {
@@ -10222,6 +10623,8 @@ export interface components {
             pack_rule?: ("split" | "together" | "solo" | "locked") | null;
             /** Group Id */
             group_id?: GroupId | null;
+            /** Library Part Id */
+            library_part_id?: PartId | null;
         };
         /** ProjectItemOut */
         ProjectItemOut: {
@@ -10273,6 +10676,13 @@ export interface components {
             source_app: string | null;
             /** Send Id */
             send_id: string | null;
+            /** Library Part Id */
+            library_part_id: PartId | null;
+            /**
+             * Part Name
+             * @description The library part's name; null for a file picked by hand
+             */
+            part_name: string | null;
         };
         /**
          * ProjectItemUpdate
@@ -10481,6 +10891,8 @@ export interface components {
             sort_order: number;
             /** Unit Cost */
             unit_cost?: number | null;
+            /** Library Part Id */
+            library_part_id?: PartId | null;
         };
         /** ProjectPartOut */
         ProjectPartOut: {
@@ -10500,6 +10912,13 @@ export interface components {
             created_at: string;
             /** Unit Cost */
             unit_cost: number | null;
+            /** Library Part Id */
+            library_part_id: PartId | null;
+            /**
+             * Needs File
+             * @description A printed part of the library that came in without a file, so nothing prints it yet
+             */
+            needs_file: boolean;
         };
         /** ProjectPartUpdate */
         ProjectPartUpdate: {
@@ -16510,7 +16929,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A blank name, a plate or object the file doesn't have, or one named twice */
+            /** @description A blank name, a plate or object the file doesn't have, one named twice, or a part that isn't printed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17279,6 +17698,339 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FileSourceOriginResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_parts_api_v1_parts_get: {
+        parameters: {
+            query?: {
+                kind?: ("printed" | "purchased" | "assembly") | null;
+                /** @description In the name, part number or supplier */
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_part_api_v1_parts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
+                };
+            };
+            /** @description There is already a part with that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank name or a bad value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_part_api_v1_parts__part_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: PartId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
+                };
+            };
+            /** @description Part not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_part_api_v1_parts__part_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: PartId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedOut"];
+                };
+            };
+            /** @description Part not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An assembly uses it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_part_api_v1_parts__part_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: PartId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
+                };
+            };
+            /** @description Part not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is taken, or the part's files or contents don't fit the new kind */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank name, a bad value, or a default that isn't one of the part's files */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_part_files_api_v1_parts__part_id__files_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: PartId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartFilesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
+                };
+            };
+            /** @description Part not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A file already makes another part, or the part isn't printed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A file, plate or object that isn't in the library */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_part_components_api_v1_parts__part_id__components_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: PartId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartComponentsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
+                };
+            };
+            /** @description Part not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The part isn't an assembly, or would end up inside itself */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown part, or one listed twice */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_part_contents_api_v1_parts__part_id__contents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: PartId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartContentsOut"];
+                };
+            };
+            /** @description Part not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -125,7 +125,7 @@ for (const { name, viewport } of SIZES) {
       const packing = await page.getByRole('combobox', { name: 'Packing rule' }).boundingBox();
       expect(packing?.width).toBeGreaterThanOrEqual(44);
       expect(packing?.height).toBeGreaterThanOrEqual(44);
-      if (viewport.width <= 640) await page.getByRole('button', { name: 'Add files' }).click();
+      if (viewport.width <= 640) await page.getByRole('button', { name: 'Add parts' }).click();
       await page.getByRole('button', { name: archive, exact: true }).click();
       const library = page.locator('#builder-file-library');
       await library.getByRole('combobox', { name: 'Plate or object' }).selectOption('p:2');

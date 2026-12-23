@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ._filament_ask import ask_columns, normalize as _normalize_ask
 from ...auth import require_scope
 from ...database import get_session
-from ...models import ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
-from ...ids import ProjectId, ProjectItemId
+from ...models import Part, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
+from ...ids import PartId, ProjectId, ProjectItemId
 from ..schemas.common import DeletedOut
 from ..schemas.projects import ProjectItemOut, ProjectLinkOut, ProjectPartOut
 
@@ -39,6 +39,12 @@ from .projects import (  # noqa: I001
     _part_dict,
     router,
 )
+
+
+async def _library_part(session: AsyncSession, part_id: PartId | None) -> Part | None:
+    """The library part a new row names; None when it names none, or the part was deleted while the Builder was open (the row has
+    all it needs without it, so that is no reason to refuse the save)."""
+    return await session.get(Part, part_id) if part_id is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +88,7 @@ async def add_item(
     f = await session.get(UploadedFile, body.file_id)
     if f is None:
         raise HTTPException(404, f"File {body.file_id} not found")
+    library_part = await _library_part(session, body.library_part_id)
     kind, ref, rule = _item_kind(f, body.kind, body.source_ref, body.pack_rule)
     if kind in ("3mf_object", "3mf_plate"):
         await _projects.refresh_content_hash(f, _projects.get_library_store())       # what "the file changed since it was picked" compares to
@@ -95,12 +102,13 @@ async def add_item(
         kind=kind, source_ref=ref, pack_rule=rule,
         source_hash=f.content_hash if kind in ("3mf_object", "3mf_plate") else None,
         group_id=await _item_group(session, project_id, body.group_id),   # new items land in the Default Group
+        library_part_id=library_part.id if library_part is not None else None,
     )
     session.add(item)
     proj.updated_at = _now_iso()
     await session.commit()
     await session.refresh(item)
-    return _item_dict(item, f.original_filename)
+    return _item_dict(item, f.original_filename, library_part)
 
 
 # NOTE: declared before PUT /{project_id}/items/{item_id} on purpose — Starlette matches routes in
@@ -191,7 +199,7 @@ async def update_item(
     await session.refresh(item)
     f = await session.get(UploadedFile, item.file_id)
     fname = f.original_filename if f else f"[file {item.file_id}]"
-    return _item_dict(item, fname)
+    return _item_dict(item, fname, await _library_part(session, item.library_part_id))
 
 
 @router.delete(
@@ -357,6 +365,7 @@ async def add_part(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _get_project_or_404(project_id, session)
+    library_part = await _library_part(session, body.library_part_id)
     part = ProjectPart(
         project_id=project_id,
         name=body.name,
@@ -364,12 +373,13 @@ async def add_part(
         allocated=body.allocated,
         sort_order=body.sort_order,
         unit_cost=body.unit_cost,
+        library_part_id=library_part.id if library_part is not None else None,
         created_at=_now_iso(),
     )
     session.add(part)
     await session.commit()
     await session.refresh(part)
-    return _part_dict(part)
+    return _part_dict(part, library_part)
 
 
 @router.put(
@@ -403,7 +413,7 @@ async def update_part(
         part.unit_cost = body.unit_cost
     await session.commit()
     await session.refresh(part)
-    return _part_dict(part)
+    return _part_dict(part, await _library_part(session, part.library_part_id))
 
 
 @router.delete(

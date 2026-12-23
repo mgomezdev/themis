@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import JsonValue
+from pydantic import Field, JsonValue
 
 from ...enums import JobStatus
 from .common import ApiModel, JsonObject, Number
 from .literals import ItemKind, OrderType, PackRule, PaymentStatus, ProjectStage, ReviewLevel, ReviewTab
-from ...ids import CustomerId, FileId, GroupId, JobId, PrinterId, ProjectId, ProjectItemId
+from ...ids import CustomerId, FileId, GroupId, JobId, PartId, PrinterId, ProjectId, ProjectItemId
 
 
 class ProjectItemOut(ApiModel):
@@ -36,6 +36,8 @@ class ProjectItemOut(ApiModel):
     min_bed_mm: JsonObject | None
     source_app: str | None
     send_id: str | None
+    library_part_id: PartId | None
+    part_name: str | None = Field(description="The library part's name; null for a file picked by hand")
 
 
 class ProjectLinkOut(ApiModel):
@@ -56,6 +58,8 @@ class ProjectPartOut(ApiModel):
     sort_order: int
     created_at: str
     unit_cost: Number | None
+    library_part_id: PartId | None
+    needs_file: bool = Field(description="A printed part of the library that came in without a file, so nothing prints it yet")
 
 
 class ProjectCostsOut(ApiModel):

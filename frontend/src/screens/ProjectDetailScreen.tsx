@@ -570,7 +570,7 @@ export function ProjectDetailScreen() {
                       fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap', color: 'var(--text-1)',
                     }} title={item.file_name}>
-                      {item.file_name}
+                      {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
                     </span>
                     <span style={{ fontSize: 13, color: 'var(--text-1)' }}>×{item.quantity}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{filamentLabel}</span>
@@ -630,7 +630,7 @@ export function ProjectDetailScreen() {
                     fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap', color: 'var(--text-1)',
                   }} title={part.name}>
-                    {part.name}
+                    {part.name}{part.needs_file && <span className="muted"> · printed part, no file when added</span>}
                   </span>
                   <span style={{ fontSize: 13, color: 'var(--text-1)' }}>×{part.quantity}</span>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

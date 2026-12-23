@@ -1,13 +1,20 @@
 import { useEffect, useId, useState } from 'react';
-import { getFileParts, getModelObjects, getPartNames, setFileParts } from '../api/files';
+import { Link } from 'react-router-dom';
+import { getFileParts, getModelObjects, getPartNames, setFileParts, type FilePart } from '../api/files';
+import type { PartId } from '../api/ids';
+import { getPart } from '../api/parts';
 import type { LibraryFile } from '../data/types';
 import { freeTargets, groupParts, groupsProblem, partsToSave, targetKey, WHOLE_FILE, type PartGroup, type PartTarget } from '../screens/files/partGroups';
 import { Icons } from './icons';
 
+type LibraryPart = { id: PartId; name: string };
+const inLibrary = (parts: readonly FilePart[]): LibraryPart[] => [...new Map(parts.map(p => [p.part_id, { id: p.part_id, name: p.name }])).values()];
+
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** The part names of a library file. An STL (or sliced file) is one part; a 3MF can hold several, each made of the plates or
- *  objects picked for it, so STLs merged into one 3MF can still be one part. */
+ *  objects picked for it, so STLs merged into one 3MF can still be one part. The names are parts of the part library: a new
+ *  name adds one there, and a part that loses its last file stays there. */
 export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' | 'kind' | 'plate_count'>; onSaved?: () => void }) {
   const is3mf = file.kind === '3mf';
   const namesId = useId();
@@ -19,12 +26,16 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [library, setLibrary] = useState<LibraryPart[]>([]);
+  const [fileless, setFileless] = useState<LibraryPart[]>([]);
 
   useEffect(() => {
     let live = true;
     setError(null);
+    setFileless([]);
     getFileParts(file.id).then(p => {
       if (!live) return;
+      setLibrary(inLibrary(p));
       const g = groupParts(p);
       setGroups(g);
       setSaved(JSON.stringify(partsToSave(g)));
@@ -58,7 +69,14 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
     setBusy(true);
     setError(null);
     try {
-      const g = groupParts(await setFileParts(file.id, partsToSave(next)));
+      const parts = await setFileParts(file.id, partsToSave(next));
+      const g = groupParts(parts);
+      const now = inLibrary(parts);
+      const gone = library.filter(p => !now.some(n => n.id === p.id));
+      setLibrary(now);
+      // Best effort: only says what became of the part, the save itself is done.
+      void Promise.all(gone.map(p => getPart(p.id).then(x => (x.files.length === 0 ? p : null), () => null)))
+        .then(left => setFileless(left.filter(p => p !== null)));
       setGroups(g);
       setSaved(JSON.stringify(partsToSave(g)));
       onSaved?.();
@@ -109,6 +127,14 @@ export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' 
             </div>
           )}
         </div>
+      ))}
+      {library.length > 0 && (
+        <span className="tiny muted">In the part library: {library.map((p, i) => (
+          <span key={p.id}>{i > 0 && ', '}<Link className="part-link-to" to={`/parts/${p.id}`}>{p.name}</Link></span>))}</span>
+      )}
+      {fileless.map(p => (
+        <span key={p.id} className="tiny muted" role="status">
+          <Link className="part-link-to" to={`/parts/${p.id}`}>{p.name}</Link> stays in the part library, without a file.</span>
       ))}
       {error && <div className="tiny text-err" role="alert">{error}</div>}
       {(is3mf || dirty) && (

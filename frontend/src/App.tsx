@@ -31,6 +31,8 @@ const NewOrderScreen = lazyScreen(() => import('./screens/NewOrderScreen'), 'New
 const JobDetailScreen = lazyScreen(() => import('./screens/JobDetailScreen'), 'JobDetailScreen');
 const EditJobScreen = lazyScreen(() => import('./screens/EditJobScreen'), 'EditJobScreen');
 const FilesScreen = lazyScreen(() => import('./screens/FilesScreen'), 'FilesScreen');
+const PartsScreen = lazyScreen(() => import('./screens/PartsScreen'), 'PartsScreen');
+const PartDetailScreen = lazyScreen(() => import('./screens/PartDetailScreen'), 'PartDetailScreen');
 const PrinterFilesScreen = lazyScreen(() => import('./screens/PrinterFilesScreen'), 'PrinterFilesScreen');
 const RecordingsScreen = lazyScreen(() => import('./screens/RecordingsScreen'), 'RecordingsScreen');
 const AlarmsScreen = lazyScreen(() => import('./screens/AlarmsScreen'), 'AlarmsScreen');
@@ -97,6 +99,7 @@ const BOTTOM_NAV_ITEMS = [
 const MORE_NAV_ITEMS = [
   { to: '/customers', label: 'Customers', icon: 'user'  },
   { to: '/files',     label: 'Files',     icon: 'files' },
+  { to: '/parts',     label: 'Parts',     icon: 'cube' },
   { to: '/printer-files', label: 'Printer files', icon: 'printer' },
   { to: '/recordings', label: 'Recordings', icon: 'film' },
   { to: '/wall',      label: 'Camera wall', icon: 'camera' },
@@ -200,6 +203,9 @@ function AppShell() {
     '/jobs/detail': { title: 'Job details',       crumbs: ['Workshop', 'Job queue'] },
     '/jobs/edit':   { title: 'Edit job settings', crumbs: ['Workshop', 'Job queue'] },
     '/files':      { title: 'Model library',     crumbs: ['Workshop'] },
+    '/parts':         { title: 'Part library',     crumbs: ['Workshop'],
+                       actions: <button className="btn primary sm" onClick={() => navigate('/parts?new=1')}>{Icons.plus} New part</button> },
+    '/parts/detail':  { title: 'Part',             crumbs: ['Workshop', { label: 'Parts', to: '/parts' }] },
     '/printer-files': { title: 'Printer files',    crumbs: ['Workshop'] },
     '/recordings':    { title: 'Recordings',       crumbs: ['Workshop'] },
     '/alarms':       { title: 'Alarms',           crumbs: ['Workshop'] },
@@ -235,6 +241,8 @@ function AppShell() {
        : '/projects/detail')
     : segments[0] === 'customers' && segments.length >= 2
     ? '/customers/detail'
+    : segments[0] === 'parts' && segments.length >= 2
+    ? '/parts/detail'
     : '/' + segments.slice(0, 2).join('/');
   const baseCfg = screenConfig[path] ?? screenConfig['/queue']!;
   const override = topbarOverride?.path === location.pathname ? topbarOverride : null;
@@ -269,6 +277,8 @@ function AppShell() {
             <Route path="/jobs/:id"        element={<JobDetailScreen />} />
             <Route path="/jobs/:id/edit"   element={<EditJobScreen />} />
             <Route path="/files"           element={<FilesScreen />} />
+            <Route path="/parts"           element={<PartsScreen />} />
+            <Route path="/parts/:id"       element={<PartDetailScreen />} />
             <Route path="/printer-files"   element={<PrinterFilesScreen />} />
             <Route path="/recordings"      element={<RecordingsScreen />} />
             <Route path="/alarms"          element={<AlarmsScreen />} />

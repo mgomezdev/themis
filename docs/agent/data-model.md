@@ -29,7 +29,9 @@ plugin_configs      (plugin_id PK; enabled, settings, secrets, state JSON; v034)
 printer_models      (id UUID PK; unique (plugin_id, manufacturer_id, model_id); v043 — see its own section)
 file_machine_eligibility (file_id CASCADE → uploaded_files, model_uuid → printer_models; unique pair; v044 — see its own section)
 file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; target_kind file|3mf_plate|3mf_object, target_ref '' or plate number / object id, target_label?; unique (sliced, model, target_kind, target_ref); v091, targets v098 — BIZ-392: a person's link from a pre-sliced file to a model, or for a 3MF the plate/object of it, that it prints; not a slice-cache row)
-file_parts (file_id CASCADE → uploaded_files; target_kind/target_ref/target_label as file_links; name; unique (file_id, target_kind, target_ref); v102: the part name a person gave the file, or a plate/object of a 3MF; one name on several targets = one part)
+parts               (name, name_key unique = name without case/extra spaces, kind printed|purchased|assembly, part_number?, supplier?, url?, unit_cost?, notes?, default_file_id SET NULL → uploaded_files; v103: the part library)
+part_files          (part_id, file_id both CASCADE; target_kind/target_ref/target_label as file_links; unique (file_id, target_kind, target_ref) = a file, plate or object makes one part; v103, took over v102 `file_parts`)
+part_components     (assembly_id CASCADE, part_id RESTRICT → parts; quantity, sort_order; unique pair; no loops, checked by `part_library.set_components`; v103)
 capability_selections (capability PK → plugin_id NULL, explicit; v040, replaced extension_slots)
 plugin_schema_versions (plugin_id, version PK; plugin-owned migrations; v034)
 inventory_config    (id=1 singleton; deduct_on_complete, low_stock_default_g, low_stock_overrides, low_stock_alerted; v035)
@@ -494,6 +496,7 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
 (legacy), sort_order` (the pre-v053 `filament_type/color/filament_id/material_*` columns are history).
 - One row per STL file in the project. `quantity` = how many copies to pack.
 - `quantity_completed`/`quantity_failed` are updated as jobs for this project complete.
+- `library_part_id` (v103, plain int, cleared by `part_library.remove`): the library part the item was brought in as; null = a file picked by hand.
 - `ask_*`: the item's own filament ask tuple, same convention as `job_printer_configs` above (generation groups items by the tuple and
   copies it onto the generated jobs). `color_hex` is a legacy OrcaSlicer-era field kept for backward compat with pre-v005 rows; not the
   current color source.
@@ -512,6 +515,8 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
   (`GET`/`POST` list+create, `PUT`/`DELETE /{part_id}`). Editable on `ProjectBuilderScreen`; the
   `allocated` checkbox is also toggleable directly from `ProjectDetailScreen` (optimistic update via
   `PUT .../parts/{id}`).
+- `library_part_id` (v103, plain int as on `project_items`): the library part it is. A *printed* one came in without a file:
+  responses say `needs_file`, Review notes it (never blocks), the Builder offers "Print it".
 
 ### job_item_failures
 `id, job_id FK (CASCADE), project_item_id FK (CASCADE), quantity_failed, quantity_on_plate, quantity_not_printed` (v085).

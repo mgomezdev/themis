@@ -111,6 +111,7 @@ export async function mockApi(page: Page, over: Partial<{
     if (/^\/files\/\d+\/links$/.test(path)) return ok(route, { prints: [], printed_by: [], completed_jobs: 0 });   // BIZ-392
     if (/^\/files\/\d+\/link-suggestions$/.test(path)) return ok(route, []);
     if (/^\/files\/(\d+\/parts|part-names)$/.test(path)) return ok(route, []);
+    if (path === '/parts') return ok(route, []);
     // Inventory: no provider is active by default (so no spool pickers, scan button or status chip)
     if (path === '/plugins') return ok(route, over.plugins ?? { plugins: [], selections: {} });
     if (path === '/capabilities') return ok(route, { capabilities: [] });

@@ -12,6 +12,7 @@ import type { Project, ProjectItem } from '../api/projects';
 import type { LibraryFile } from '../data/types';
 import { RULES, initialSource, type PackRule } from '../components/ItemSourcePicker';
 import type { CustomerId, GroupId, ProjectItemId } from '../api/ids';
+import type { PartPick } from './partLibrary';
 
 export interface BuilderState {
   draft: ProjectDraft;
@@ -35,6 +36,8 @@ export type BuilderAction =
   /** `groupId`: the group a new row joins (null = the Default Group, whose id is `defaultGroupId` once known). */
   | { type: 'addFile'; file: Pick<LibraryFile, 'id' | 'original_filename' | 'kind'>; groupId: GroupId | null; defaultGroupId: GroupId | null;
       source?: ReturnType<typeof initialSource> }
+  /** Rows for a part of the library (or everything in an assembly), `quantity` times. `replaces`: the "no file yet" row they stand in for. */
+  | { type: 'addLibraryPart'; picks: readonly PartPick[]; quantity: number; groupId: GroupId | null; defaultGroupId: GroupId | null; replaces?: string }
   | { type: 'updateItem'; localId: string; patch: Partial<LocalItem> }
   | { type: 'applyFilamentToAll'; ask: FilamentAsk }
   | { type: 'setItemsAsk'; localIds: string[]; ask: FilamentAsk }
@@ -124,8 +127,46 @@ export function builderReducer(s: BuilderState, a: BuilderAction): BuilderState 
             ...NO_ASK, sort_order: rows.length, group_id: a.groupId, ...(a.source ?? initialSource(a.file.kind)),
           }]));
     }
+    case 'addLibraryPart': {
+      const target = a.groupId ?? a.defaultGroupId;
+      const gone = d.parts.find(p => p.localId === a.replaces);
+      let rows = d.items;
+      let parts = d.parts.filter(p => p !== gone);
+      for (const { line, fileId } of a.picks) {
+        const quantity = line.quantity * a.quantity;
+        const file = line.files.find(f => f.file_id === fileId);
+        if (!file) {
+          // Bought, or nothing to print it with yet: a line of its own, so it isn't forgotten.
+          const same = parts.find(p => p.libraryPartId === line.part_id);
+          parts = same ? update(parts, same.localId, { quantity: same.quantity + quantity }) : [...parts, {
+            localId: newLocalId(), name: line.name, quantity, allocated: false, unitCost: line.unit_cost != null ? String(line.unit_cost) : '',
+            libraryPartId: line.part_id, needsFile: line.kind === 'printed',
+          }];
+          continue;
+        }
+        for (const source of file.items) {
+          const same = rows.find(it => it.library_part_id === line.part_id && it.file_id === file.file_id && it.kind === source.kind
+            && it.source_ref === source.source_ref && (it.group_id ?? a.defaultGroupId) === target);
+          rows = same ? update(rows, same.localId, { quantity: same.quantity + quantity }) : [...rows, {
+            localId: newLocalId(), file_id: file.file_id, file_name: file.filename, quantity, ...NO_ASK, sort_order: rows.length,
+            group_id: a.groupId, kind: source.kind, source_ref: source.source_ref, pack_rule: RULES[source.kind][0]!,
+            library_part_id: line.part_id, part_name: line.name,
+          }];
+        }
+      }
+      return {
+        ...s,
+        draft: { ...d, items: rows, parts },
+        deleted: gone?.serverId ? { ...s.deleted, partIds: [...s.deleted.partIds, gone.serverId] } : s.deleted,
+      };
+    }
     case 'updateItem':
-      return items(rows => update(rows, a.localId, a.patch));
+      return items(rows => rows.map(it => {
+        if (it.localId !== a.localId) return it;
+        const next = { ...it, ...a.patch };
+        // Another plate or object of the file isn't that library part any more.
+        return next.kind === it.kind && next.source_ref === it.source_ref ? next : { ...next, library_part_id: null, part_name: null };
+      }));
     case 'applyFilamentToAll':
       return items(rows => rows.map(it => ({ ...it, ...askOf(a.ask) })));
     case 'setItemsAsk':

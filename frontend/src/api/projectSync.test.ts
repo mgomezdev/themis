@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_DELETIONS, projectFieldsOf, syncProject, type SyncEvent } from './projectSync';
 import { Reply, stubFetch } from '../test/fetchStub';
 import type { LocalItem, LocalLink, LocalPart, ProjectDraft } from '../lib/projectDraft';
-import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from './ids';
+import { asCustomerId, asFileId, asGroupId, asPartId, asProjectId, asProjectItemId } from './ids';
 
 const item = (localId: string, file_id: number, extra: Partial<LocalItem> = {}): LocalItem => ({
   localId, file_id: asFileId(file_id), file_name: `${file_id}.stl`, quantity: 1, sort_order: 0,
@@ -220,5 +220,20 @@ describe('syncProject - existing project', () => {
     const api = stubFetch(routes);
     await syncProject(P, DRAFT, NO_DELETIONS);
     expect(writes(api)).toEqual(['PATCH /api/v1/projects/7']);
+  });
+
+  it('sends the library part of a new item and of a new non-printed part, on create only', async () => {
+    const api = stubFetch({
+      'PATCH /api/v1/projects/7': { id: P }, 'PUT /api/v1/projects/7/items/50': {}, 'PUT /api/v1/projects/7/parts/80': {},
+      'POST /api/v1/projects/7/items': { id: 60 }, 'POST /api/v1/projects/7/parts': { id: 90 },
+    });
+    await syncProject(P, { ...DRAFT,
+      items: [item('a', 1, { serverId: asProjectItemId(50), library_part_id: asPartId(5) }), item('b', 2, { library_part_id: asPartId(6) })],
+      parts: [part('c', 'Screw', { serverId: 80, libraryPartId: asPartId(7) }), part('d', 'Nut', { libraryPartId: asPartId(8) })],
+    }, NO_DELETIONS, () => {});
+    expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toMatchObject({ library_part_id: 6 });
+    expect(api.to('POST', '/api/v1/projects/7/parts')[0]!.body).toMatchObject({ name: 'Nut', library_part_id: 8 });
+    expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).not.toHaveProperty('library_part_id');
+    expect(api.to('PUT', '/api/v1/projects/7/parts/80')[0]!.body).not.toHaveProperty('library_part_id');
   });
 });

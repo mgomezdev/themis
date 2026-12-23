@@ -883,6 +883,28 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .file-parts { margin-top: 12px; }
 .file-part + .file-part { padding-top: 8px; border-top: 1px solid var(--border-1); }
 .file-part-add { width: auto; max-width: 100%; }
+/* part library: list, detail cards, and the picker the Project Builder shares with them */
+.parts-screen { max-width: 1100px; }
+.parts-search { flex: 1 1 220px; max-width: 360px; }
+.part-form, .part-card, .part-picker { padding: 16px; }
+.part-fields { align-items: flex-end; }
+.part-fields > .grow { flex: 1 1 200px; min-width: 0; }
+.part-lines, .part-picker-list { list-style: none; margin: 0; padding: 0; }
+.part-line { padding: 8px 0; }
+.part-line + .part-line { border-top: 1px solid var(--border-1); }
+.part-link { padding-top: 12px; border-top: 1px solid var(--border-1); }
+.part-link-to { color: var(--text-1); }
+.part-link-to:hover { color: var(--accent); }
+.part-qty { width: 72px; flex-shrink: 0; }
+.part-qty-total { min-width: 40px; text-align: right; }
+.part-picker-list { max-height: 50vh; overflow: auto; }
+.part-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; background: none; border: 0; color: var(--text-1); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.part-row:hover:not(:disabled), .part-row:focus-visible { background: var(--bg-2); }
+.part-row:disabled { opacity: 0.6; cursor: default; }
+.part-choice { border: 0; margin: 0; padding: 0; min-width: 0; }
+.part-choice-file { min-height: 28px; cursor: pointer; }
+.project-part { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.project-part-waiting { flex-basis: 100%; }
 
 /* ---------- responsive layout ≤ 1024px ---------- */
 @media (max-width: 1024px) {
@@ -1066,6 +1088,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .folder-tree-button { min-height: 44px; }
   .files-select-all { min-height: 44px; }
   .file-list-hit { min-width: 44px; min-height: 44px; }
+  .part-row, .part-choice-file { min-height: 44px; }
   .file-list .file-list-check { padding-left: 4px; }
   .model-picker-folder-button { min-height: 44px; }
   .plugin-tabs-scroll { overflow-x: auto; flex-wrap: nowrap; }

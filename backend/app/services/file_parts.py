@@ -1,19 +1,19 @@
-"""The part names a person gives a library file: what it makes, in their words rather than the file's name.
+"""The file side of the part library: which parts a file makes (`/files/{id}/parts`), named by a person.
 
-A name sits on the whole file, or on plates / objects of a 3MF that holds several parts. The same name on several of them is
-one part (a model that was split into STLs and merged into one 3MF). Names are matched without regard to case or spacing, and
-a name already used elsewhere keeps the spelling it has there, so typing "bracket" doesn't start a second "Bracket"."""
+A name is a part (`services/part_library.py`): naming a file after a part that exists links it, a new name starts a printed part.
+A name sits on the whole file, or on plates / objects of a 3MF that holds several parts; the same name on several of them is one
+part (a model that was split into STLs and merged into one 3MF). Taking a name off a file leaves the part in the library."""
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ids import FileId
-from ..models import FilePart, UploadedFile
+from ..models import Part, PartFile, UploadedFile
+from . import part_library
 from .file_targets import TargetError, TargetResolver
 
 
@@ -24,56 +24,64 @@ class PartName:
     ref: str | None = None
 
 
-def clean_name(name: str) -> str:
-    return " ".join(name.split())
-
-
 async def known_names(session: AsyncSession) -> list[str]:
-    """Every part name in use, once, A to Z (for picking an existing one)."""
-    names = (await session.execute(select(FilePart.name).order_by(FilePart.id))).scalars()
-    return sorted({n.casefold(): n for n in reversed(list(names))}.values(), key=str.casefold)
+    """The names a file can be given: every printed part, A to Z."""
+    return list((await session.execute(
+        select(Part.name).where(Part.kind == part_library.PRINTED).order_by(Part.name_key))).scalars())
 
 
-def _in_file_order(rows: Iterable[FilePart]) -> list[FilePart]:
-    """The whole file first, then plates by number, then objects."""
-    order = {"file": 0, "3mf_plate": 1, "3mf_object": 2}
-    return sorted(rows, key=lambda r: (order.get(r.target_kind, 9), int(r.target_ref) if r.target_ref.isdigit() else 0, r.target_ref))
-
-
-async def parts_of(session: AsyncSession, file_id: FileId) -> list[FilePart]:
-    return _in_file_order((await session.execute(select(FilePart).where(FilePart.file_id == file_id))).scalars())
+async def parts_of(session: AsyncSession, file_id: FileId) -> list[tuple[PartFile, Part]]:
+    rows = (await session.execute(select(PartFile, Part).join(Part, Part.id == PartFile.part_id)
+                                  .where(PartFile.file_id == file_id))).all()
+    parts = {link.id: part for link, part in rows}
+    return [(link, parts[link.id]) for link in part_library.in_file_order(link for link, _ in rows)]
 
 
 async def names_by_file(session: AsyncSession, file_ids: Sequence[int]) -> dict[int, list[str]]:
     """{file id: its part names, each once}; a file without any is absent."""
     if not file_ids:
         return {}
-    rows = (await session.execute(select(FilePart).where(FilePart.file_id.in_(file_ids)))).scalars()
+    rows = (await session.execute(select(PartFile, Part.name).join(Part, Part.id == PartFile.part_id)
+                                  .where(PartFile.file_id.in_(file_ids)))).all()
+    names = {link.id: name for link, name in rows}
     out: dict[int, list[str]] = {}
-    for r in _in_file_order(rows):
-        names = out.setdefault(r.file_id, [])
-        if r.name not in names:
-            names.append(r.name)
+    for link in part_library.in_file_order(link for link, _ in rows):
+        found = out.setdefault(link.file_id, [])
+        if names[link.id] not in found:
+            found.append(names[link.id])
     return out
 
 
 async def set_parts(session: AsyncSession, file: UploadedFile, parts: Sequence[PartName]) -> None:
-    """Replace the file's part names. Raises `TargetError` for a target the file doesn't have, a blank name, or one target
-    named twice."""
+    """Replace the parts the file makes. Raises `TargetError` for a target the file doesn't have, a blank name, one target named
+    twice, or the name of a part that isn't printed."""
     resolver = TargetResolver()
-    elsewhere = (await session.execute(select(FilePart.name).where(FilePart.file_id != file.id).order_by(FilePart.id))).scalars()
-    spelling = {n.casefold(): n for n in reversed(list(elsewhere))}
-    rows: dict[tuple[str, str], tuple[str, str | None]] = {}
+    wanted: dict[tuple[str, str], tuple[str, str | None]] = {}
     for p in parts:
-        name = clean_name(p.name)
+        name = part_library.clean_name(p.name)
         if not name:
             raise TargetError("A part needs a name")
         ref, label = await resolver.resolve(file, p.kind, p.ref)
-        if (p.kind, ref) in rows:
+        if (p.kind, ref) in wanted:
             raise TargetError(f"{label or 'The file'} is named twice")
-        rows[(p.kind, ref)] = (spelling.setdefault(name.casefold(), name), label)
-    await session.execute(delete(FilePart).where(FilePart.file_id == file.id))
-    now = datetime.now(timezone.utc).isoformat()
-    session.add_all([FilePart(file_id=file.id, target_kind=k, target_ref=r, target_label=label, name=name, created_at=now)
-                     for (k, r), (name, label) in rows.items()])
+        wanted[(p.kind, ref)] = (name, label)
+    now = part_library.now_iso()
+    found: dict[str, Part] = {}
+    for name, _ in wanted.values():
+        key = part_library.name_key(name)
+        if key in found:
+            continue
+        part = await part_library.by_name(session, name)
+        if part is None:
+            part = Part(name=name, name_key=key, kind=part_library.PRINTED, created_at=now, updated_at=now)
+            session.add(part)
+        elif part.kind != part_library.PRINTED:
+            raise TargetError(f"“{part.name}” is {'an assembly' if part.kind == part_library.ASSEMBLY else 'a purchased part'} "
+                              "in the part library. Only printed parts have files")
+        found[key] = part
+    await session.flush()
+    await session.execute(delete(PartFile).where(PartFile.file_id == file.id))
+    session.add_all([PartFile(part_id=found[part_library.name_key(name)].id, file_id=file.id, target_kind=k, target_ref=r,
+                              target_label=label, created_at=now) for (k, r), (name, label) in wanted.items()])
+    await part_library.drop_stale_defaults(session)
     await session.commit()

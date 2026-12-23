@@ -20,7 +20,7 @@ __all__ = [
     "OrderType", "CalendarUnit", "SlicedKind",
     "ProviderState", "InstallStatus", "InstallSource", "PendingChange", "DormantDefaultReason", "ModelDormantReason",
     "ProjectStage", "PaymentStatus", "PaymentMethod", "ItemKind", "PackRule", "ReviewLevel", "ReviewTab",
-    "OrderStatus", "CustomerProjectStatus", "CatalogState", "EligibilitySource", "LibraryFileKind",
+    "OrderStatus", "CustomerProjectStatus", "CatalogState", "EligibilitySource", "LibraryFileKind", "PartKind", "PartTargetKind",
     "StaleReason", "PrinterRemapKind", "JobRemapKind", "PendingWriteSource", "PendingWriteStatus", "TriggerType",
     "MaintenanceScope", "AssumedResult", "OverrideKind", "MachineSource",
 ]
@@ -51,6 +51,8 @@ CustomerProjectStatus = Literal["pending", "active", "completed"]               
 CatalogState = Literal["online", "building", "offline", "unconfigured"]
 EligibilitySource = Literal["manual", "target", "equivalent", "backfill"]
 LibraryFileKind = Literal["stl", "3mf", "gcode", "gcode_3mf"]
+PartKind = Literal["printed", "purchased", "assembly"]
+PartTargetKind = Literal["file", "3mf_plate", "3mf_object"]
 StaleReason = Literal["presets_changed", "slicer_version_changed"]
 PrinterRemapKind = Literal["machine", "filament"]
 JobRemapKind = Literal["process", "filament"]

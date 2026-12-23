@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ... import config
 from ...auth import require_scope
 from ...database import get_session
-from ...models import UploadedFile, FilePart, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
+from ...models import UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
     LibraryScanner, file_kind, folder_of, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
@@ -490,31 +490,33 @@ class FilePartsBody(BaseModel):
     parts: list[FilePartIn] = Field(max_length=2000)
 
 
-def _part_out(p: FilePart) -> dict:
-    return {"target_kind": p.target_kind, "target_ref": p.target_ref or None, "target_label": p.target_label, "name": p.name}
+def _part_out(link: PartFile, part: Part) -> dict:
+    return {"part_id": part.id, "target_kind": link.target_kind, "target_ref": link.target_ref or None, "target_label": link.target_label,
+            "name": part.name}
 
 
 @router.get("/{file_id}/parts", summary="The parts a file makes", response_model=list[FilePartOut],
             responses={404: {"description": "File not found"}}, dependencies=[Depends(require_scope("files:read"))])
 async def get_file_parts(file_id: FileId, session: AsyncSession = Depends(get_session)) -> list[dict]:
-    """The names a person gave the file (`target_kind: file`) or the plates and objects of a 3MF. Empty when nobody did."""
+    """The parts of the library the file makes (`target_kind: file`), or its plates and objects do. Empty when nobody said."""
     record = await _file_or_404(session, file_id)
-    return [_part_out(p) for p in await file_parts.parts_of(session, record.id)]
+    return [_part_out(*p) for p in await file_parts.parts_of(session, record.id)]
 
 
 @router.put("/{file_id}/parts", summary="Name the parts a file makes", response_model=list[FilePartOut],
             responses={404: {"description": "File not found"},
-                       422: {"description": "A blank name, a plate or object the file doesn't have, or one named twice"}},
+                       422: {"description": "A blank name, a plate or object the file doesn't have, one named twice, or a part that isn't printed"}},
             dependencies=[Depends(require_scope("files:write"))])
 async def put_file_parts(file_id: FileId, body: FilePartsBody, session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Replace the whole set; an empty list removes every name. Give several objects the same name when together they are one
-    part. A name already used on another file keeps that spelling."""
+    part. The name of a part in the library links it (keeping its spelling); a new name adds a printed part. Taking a name off
+    leaves the part in the library."""
     record = await _file_or_404(session, file_id)
     try:
         await file_parts.set_parts(session, record, [file_parts.PartName(p.name, p.target_kind, p.target_ref) for p in body.parts])
     except file_targets.TargetError as e:
         raise HTTPException(422, str(e))
-    return [_part_out(p) for p in await file_parts.parts_of(session, record.id)]
+    return [_part_out(*p) for p in await file_parts.parts_of(session, record.id)]
 
 
 # ---------- folders ----------
