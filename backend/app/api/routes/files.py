@@ -366,7 +366,9 @@ async def upload_file(
                 await session.commit()
             return _to_dict(existing, [], await _cache_for(session, [existing.id]))
 
-        placed = await asyncio.to_thread(move_unique, store, scratch, folder_k, clean_name)
+        # Only the name the person gave may take up an entry whose file is gone (below), never a number added to it.
+        taken = await _paths_in(session, folder_k) - {join_key(folder_k, clean_name)}
+        placed = await asyncio.to_thread(move_unique, store, scratch, folder_k, clean_name, taken)
     finally:
         await asyncio.to_thread(store.delete, scratch, missing_ok=True)  # no-op once moved
 
@@ -1063,6 +1065,8 @@ async def download_file(file_id: FileId, session: AsyncSession = Depends(get_ses
     f = await session.get(UploadedFile, file_id)
     if f is None:
         raise HTTPException(404, f"File {file_id} not found")
+    if f.missing and not await _owns_file(session, get_library_store(), f):
+        raise HTTPException(404, "File data not found")          # what is at its path is another file
     media_type = mimetypes.guess_type(f.original_filename)[0] or "application/octet-stream"
     try:
         return await _artifact_response(get_library_store(), f.relative_path, media_type, f.original_filename)
