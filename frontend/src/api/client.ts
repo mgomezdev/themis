@@ -142,7 +142,7 @@ export const detailOrStatus = (e: ErrorInfo): Error => new Error(detailOf(e) ?? 
 export const validationDetailOrStatus = (e: ErrorInfo): Error => {
   const detail = (e.json as { detail?: unknown } | null | undefined)?.detail;
   const first = Array.isArray(detail) ? (detail[0] as { msg?: unknown } | undefined)?.msg : undefined;
-  return new Error(typeof detail === 'string' ? detail : typeof first === 'string' && first ? first : `${e.status}`);
+  return new Error(typeof detail === 'string' ? detail : typeof first === 'string' && first ? first.replace(/^Value error, /, '') : `${e.status}`);
 };
 
 export function withKeyParam(url: string): string {
