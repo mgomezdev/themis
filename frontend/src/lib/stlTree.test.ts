@@ -46,7 +46,7 @@ describe('isPickableModel', () => {
 
 describe('buildStlTree', () => {
   it('is a bare "All files" root when every file is at the top level', () => {
-    expect(buildStlTree([f('a.stl'), f('b.stl', '/')])).toEqual({ name: 'All files', path: '', count: 0, children: {} });
+    expect(buildStlTree([f('a.stl'), f('b.stl', '/')])).toEqual({ name: 'All files', path: '', count: 0, others: 0, children: {} });
   });
 
   it('nests folders and gives each node its full path', () => {
