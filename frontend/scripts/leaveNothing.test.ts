@@ -21,6 +21,17 @@ async function run(status: FullResult['status'], outputDir = join(root, 'test-re
   return { output: existsSync(outputDir), data: existsSync(data) };
 }
 
+it('never removes a data folder named from outside', async () => {
+  vi.stubEnv('THEMIS_BROWSER_DATA_DIR', root);
+  vi.resetModules();
+  const { default: config } = await import('../playwright.real.config');
+  const [, options] = (config.reporter as [string, { alsoRemove: string }][])[1]!;
+  expect(options.alsoRemove).not.toBe(root);
+  expect(existsSync(options.alsoRemove)).toBe(false);
+  expect(process.env.THEMIS_BROWSER_DATA_DIR).toBe(options.alsoRemove);         // the one the backend makes is the one that goes
+  vi.unstubAllEnvs();
+});
+
 describe('the Playwright clean-up reporter', () => {
   it('removes the output of a passing run, and test-results/ once nothing else is in it', async () => {
     expect(await run('passed')).toEqual({ output: false, data: false });

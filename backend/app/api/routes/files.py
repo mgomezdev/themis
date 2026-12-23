@@ -563,8 +563,9 @@ async def delete_folder(path: str) -> dict:
         raise HTTPException(400, "The Job Uploads folder cannot be deleted")
     if not target.exists() or not target.is_dir():
         raise HTTPException(404, "Folder not found")
-    if any(target.iterdir()):
-        raise HTTPException(409, "Folder is not empty — remove its contents first")
+    if inside := sorted(p.name for p in target.iterdir()):          # by name: the library doesn't list every kind of file
+        more = f" and {len(inside) - 3} more" if len(inside) > 3 else ""
+        raise HTTPException(409, f"Folder is not empty. Remove what is in it first: {', '.join(inside[:3])}{more}")
     target.rmdir()
     return {"deleted": "/" + target.relative_to(library).as_posix()}
 

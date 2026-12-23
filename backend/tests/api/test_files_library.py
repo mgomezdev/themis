@@ -53,6 +53,7 @@ async def test_delete_nonempty_folder_409(client, lib):
     await client.post("/api/v1/files/upload", data={"folder": "/Keep"}, files=_stl("a.stl"))
     r = await client.delete("/api/v1/files/folders", params={"path": "/Keep"})
     assert r.status_code == 409
+    assert r.json()["detail"] == "Folder is not empty. Remove what is in it first: a.stl"
     assert (lib / "Keep").is_dir()  # still present
 
 

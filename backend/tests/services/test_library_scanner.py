@@ -1,7 +1,7 @@
 import pytest
 from pathlib import Path
 from sqlalchemy import select
-from app.models import UploadedFile, Tag, FileTag
+from app.models import FilePart, FileTag, Project, ProjectItem, Tag, UploadedFile
 from app.services.library_scanner import LibraryScanner
 
 
@@ -108,6 +108,36 @@ async def test_scan_deletes_unreferenced_vanished(tmp_path, session_factory):
         assert summary["removed"] == 1
         rows = (await s.execute(select(UploadedFile))).scalars().all()
         assert rows == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("held_by", ["part", "project"])
+async def test_a_file_someone_linked_survives_being_away_for_a_scan(tmp_path, session_factory, held_by):
+    """A drive that isn't mounted for a while must not cost the names and projects a person set up."""
+    lib, cache, away = tmp_path / "library", tmp_path / "filecache", tmp_path / "away.stl"
+    lib.mkdir(); cache.mkdir()
+    _write(lib, "lid.stl"); _write(lib, "loose.stl")
+    async with session_factory() as s:
+        scanner = LibraryScanner(s, lib, cache)
+        await scanner.scan()
+        fid = (await s.execute(select(UploadedFile.id).where(UploadedFile.original_filename == "lid.stl"))).scalar_one()
+        if held_by == "part":
+            s.add(FilePart(file_id=fid, name="Lid", created_at="t"))
+        else:
+            project = Project(name="Box", created_at="t", updated_at="t")
+            s.add(project)
+            await s.flush()
+            s.add(ProjectItem(project_id=project.id, file_id=fid))
+        await s.commit()
+        (lib / "lid.stl").rename(away); (lib / "loose.stl").unlink()
+        assert (await scanner.scan()) == {"added": 0, "moved": 0, "removed": 1, "missing": 1}
+        assert (await s.get(UploadedFile, fid)).missing is True
+        away.rename(lib / "lid.stl")
+        assert (await scanner.scan())["added"] == 0
+    async with session_factory() as s:
+        assert (await s.get(UploadedFile, fid)).missing is False
+        held = FilePart if held_by == "part" else ProjectItem
+        assert (await s.execute(select(held.file_id))).scalars().all() == [fid]
 
 
 def test_unique_path_suffixes(tmp_path):

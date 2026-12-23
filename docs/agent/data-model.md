@@ -143,7 +143,8 @@ trigger math, never reset except by construction (per-item resets live on `print
 Library index fields (filesystem is source of truth; these cache it):
 `relative_path, folder, size_bytes, content_hash, mtime: float, missing: bool`.
 - `plates`: `[{plate_number, estimated_time(min), filament_g, thumbnail_path}]` (parsed at upload; `thumbnail_path` is a filecache key `<file_id>/thumbnails/<name>` or null, BIZ-286).
-- `folder` defaults to `"/"`. `missing` is set by `library_scanner` when the file can't be found.
+- `folder` defaults to `"/"`. `missing` is set by `library_scanner` when the file can't be found. A row nothing uses is deleted instead; one a job, a project item or a part
+  name points at stays (`LibraryScanner._in_use`), so a drive that was away costs no links.
 - `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
   sha256 recorded at save; never offered for cache or pack reuse. History rows are excluded from library views (`UploadedFile.in_history()`).
 - File kind is derived from the name (`library_scanner.file_kind`: `3mf` | `stl` | `gcode` | `gcode_3mf`), exposed as `kind`
