@@ -132,11 +132,11 @@ describe('FilesScreen — list view', () => {
 it('shows why a folder could not be deleted', async () => {
   const alert = vi.fn();
   vi.stubGlobal('alert', alert);
-  setup({ 'DELETE /api/v1/files/folders?path=%2FCustomers%2FOld': new Reply(409, { detail: 'Folder is not empty — remove its contents first' }) });
+  setup({ 'DELETE /api/v1/files/folders?path=%2FCustomers%2FOld': new Reply(409, { detail: 'Folder is not empty. Remove what is in it first: manual.pdf' }) });
   await open();
   fireEvent.click(await screen.findByRole('button', { name: /^Customers/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Delete folder Old' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  await waitFor(() => expect(alert).toHaveBeenCalledWith('Folder is not empty — remove its contents first'));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith('Folder is not empty. Remove what is in it first: manual.pdf'));
   expect(screen.getByRole('button', { name: 'Delete folder Old' })).toBeInTheDocument();
 });

@@ -11,10 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import UploadedFile, Job
+from ..models import Job, PartFile, ProjectItem, UploadedFile
 from .artifact_store import (
     ArtifactError, ArtifactInfo, ArtifactStore, InvalidArtifactKey, LocalDiskArtifactStore,
 )
@@ -240,6 +240,13 @@ class LibraryScanner:
         except InvalidArtifactKey:
             return (self.library_dir / rel).is_file()
 
+    async def _in_use(self, row: UploadedFile) -> bool:
+        """Does a job, a project or a part name hold on to this file? Then its row outlives it: the file may only be away (an
+        unmounted drive), and what a person linked to it can't be rebuilt from the file when it is back."""
+        return bool(await self.session.scalar(select(or_(
+            exists().where(Job.uploaded_file_id == row.id), exists().where(ProjectItem.file_id == row.id),
+            exists().where(PartFile.file_id == row.id)))))
+
     # ---- the scan ----
     async def scan(self) -> dict:
         summary = {"added": 0, "moved": 0, "removed": 0, "missing": 0}
@@ -309,10 +316,7 @@ class LibraryScanner:
                 continue
             if await asyncio.to_thread(self._unlisted_but_present, rel):
                 continue   # readable on disk but not a listable key (e.g. a symlink out of the root): keep the row as it is
-            any_job = (await self.session.execute(
-                select(Job.id).where(Job.uploaded_file_id == row.id).limit(1)
-            )).first()
-            if any_job:
+            if await self._in_use(row):
                 row.missing = True
                 summary["missing"] += 1
             else:
