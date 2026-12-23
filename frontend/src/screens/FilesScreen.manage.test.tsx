@@ -10,7 +10,7 @@ const file = (id: number, name: string, over: object = {}) => ({
   sliced_version_count: 0, sliced_version: null, eligibility: null, ...over,
 });
 const FILES = [file(1, 'arm.stl', { part_names: ['Left arm'] }), file(2, 'kit.3mf', { plate_count: 2 })];
-const folder = (name: string, path: string, count: number, children: object = {}) => ({ name, path, count, children });
+const folder = (name: string, path: string, count: number, children: object = {}, others = 0) => ({ name, path, count, others, children });
 const DIRS = folder('All files', '', 2, {
   Customers: folder('Customers', '/Customers', 2, { Vela: folder('Vela', '/Customers/Vela', 2), Old: folder('Old', '/Customers/Old', 0) }),
 });
@@ -60,6 +60,15 @@ describe('FilesScreen — deleting a folder from its row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByText('Customers / Old')).not.toBeInTheDocument());
     expect(api.calls.filter(c => c.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('counts files Themis does not list as contents too, so it never offers a delete that cannot work', async () => {
+    const api = setup({ 'GET /api/v1/files/dirs': folder('All files', '', 2, { Docs: folder('Docs', '/Docs', 0, {}, 1) }) });
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete folder Docs' }));
+    expect(screen.getByRole('status')).toHaveTextContent("Not empty. Move or delete its 1 file on the disk that Themis doesn't list first.");
+    expect(screen.queryByRole('group', { name: /Delete “/ })).not.toBeInTheDocument();
+    expect(api.calls.filter(c => c.method === 'DELETE')).toEqual([]);
   });
 
   it('says what is still inside instead of asking to delete a folder that is not empty', async () => {

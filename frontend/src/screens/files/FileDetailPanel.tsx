@@ -137,7 +137,7 @@ export function FileDetailPanel({
           </div>
         </div>
       ) : (
-        <div style={{ width: '100%', maxWidth: 240, alignSelf: 'center', marginBottom: 14 }}>
+        <div className="file-detail-thumb">
           <FileThumb file={file} large />
         </div>
       )}

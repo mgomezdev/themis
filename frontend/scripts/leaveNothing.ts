@@ -18,11 +18,16 @@ function remove(path: string) {
 export default class LeaveNothing implements Reporter {
   private outputDirs: string[] = [];
   private passed = false;
+  private ran = false;
 
   constructor(private options: { alsoRemove?: string } = {}) {}
 
   onBegin(config: FullConfig) {
     this.outputDirs = [...new Set(config.projects.map(p => p.outputDir))];
+  }
+
+  onTestBegin() {
+    this.ran = true;
   }
 
   onEnd(result: FullResult) {
@@ -31,6 +36,7 @@ export default class LeaveNothing implements Reporter {
 
   onExit(): Promise<void> {
     if (this.options.alsoRemove) remove(this.options.alsoRemove);
+    if (!this.ran) return Promise.resolve();   // --list: what is there is an earlier run's, maybe a failed one's
     for (const dir of this.outputDirs) {
       if (!this.passed) {
         if (existsSync(dir)) console.log(`kept the failed run's output: ${dir}`);

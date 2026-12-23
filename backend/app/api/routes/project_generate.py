@@ -488,7 +488,7 @@ async def _plan_group_packs(session: AsyncSession, pgroup: ProjectGroup, pg_item
             kind, rule = getattr(item, "kind", None) or "stl", getattr(item, "pack_rule", None) or "split"
             if kind == "gcode" and (pgroup.overrides or any(t.overrides for t in target_intents)):
                 raise HTTPException(422, "Process overrides cannot apply to pre-sliced G-code; move it to a group without overrides")
-            if not await _stored(library, f.relative_path):
+            if f.missing or not await _stored(library, f.relative_path):
                 raise HTTPException(422, f"{f.original_filename!r} is missing from disk")
             await _projects.refresh_content_hash(f, library)
             if kind in ("3mf_object", "3mf_plate") and getattr(item, "source_hash", None) and f.content_hash != item.source_hash:
