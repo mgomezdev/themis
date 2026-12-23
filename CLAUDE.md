@@ -126,6 +126,8 @@ Recipes live in `docs/agent/conventions.md` (§ Tests) and the two review checkl
   the app's production pragmas (foreign keys ON, a connection per session). Never use `sqlite+aiosqlite:///:memory:`
   (one shared connection, no FKs). Seed parent rows (`create_printer`, `create_job`, `upload_3mf`, …) —
   orphan rows fail. Wait with `tests/waiting.py:wait_until`, never `sleep`.
+- **Leave nothing behind:** tests write only to `tmp_path`/`tempfile` (never a literal `/tmp` or `<repo>/data`); the run's folder is
+  removed at the end. Detail: `docs/agent/conventions.md` § Tests clean up after themselves.
 - **Contracts:** frontend response types are generated: backend `response_model` -> `openapi.json` -> `npm run gen:api`
   (in `frontend/`) -> `src/api/schema.gen.ts`; `src/api/*.ts` alias those types, so `tsc -b` catches a renamed/dropped field.
   Requests go through the typed `api` client (`src/api/client.ts`, openapi-fetch): path, params and JSON body are checked against

@@ -12,8 +12,9 @@ idle, bed clear); --print (implies --write) uploads and runs a dwell-only print 
 90 s idle-link observation.
 Before --write/--motion/--print, disable this printer (or turn its queue off) in any running Themis, so it doesn't send a
 job between checks.
-Each run writes protocol_verification/captures/u1-<time>.jsonl (every WebSocket message) and -findings.json (what each
-check observed). Attach both when reporting a failure. Extra arguments go to pytest (e.g. -k u34).
+A run that fails keeps protocol_verification/captures/u1-<time>.jsonl (every WebSocket message) and -findings.json (what each
+check observed) and prints their paths: attach both when reporting it. A run that passes removes them; --keep-capture keeps
+them anyway. Extra arguments go to pytest (e.g. -k u34).
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--slow", action="store_true", help="a 90 s idle-link observation")
     ap.add_argument("--print-timeout", type=int, default=600, help="seconds to wait for the test print to finish (default 600)")
     ap.add_argument("--contract-only", action="store_true", help="only the contract suite, not the other Moonraker checks")
+    ap.add_argument("--keep-capture", action="store_true", help="keep the recorded messages and findings of a run that passes too")
     args, extra = ap.parse_known_args(argv)
 
     url = args.host if args.host.startswith("http") else f"http://{args.host}:{args.port}"
@@ -50,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     for flag, var in ((args.write or args.do_print, "THEMIS_VERIFY_ALLOW_WRITE"), (args.motion, "THEMIS_VERIFY_ALLOW_MOTION"),
                       (args.do_print, "THEMIS_VERIFY_ALLOW_PRINT"), (args.slow, "THEMIS_VERIFY_SLOW")):
         env[var] = "1" if flag else "0"
+    if args.keep_capture:
+        env["THEMIS_VERIFY_CAPTURE"] = "1"
     if args.write or args.motion or args.do_print:
         print("NOTE: disable this printer (or its queue) in any running Themis first, so no job starts between checks.")
     if args.motion or args.do_print:

@@ -14,16 +14,14 @@ Tiers (each runs on its own; later ones assume the earlier ones passed):
                                  resumes and cancels one (the U1's PAUSE/CANCEL macros may park the toolhead) — plate clear
   THEMIS_VERIFY_SLOW=1           a multi-minute idle-link observation
 
-Each run writes `captures/u1-<time>.jsonl` (every message, both directions, minus the once-a-second proc stats) and
-`u1-<time>-findings.json` (what each test observed). Run with
+A run that fails keeps `captures/u1-<time>.jsonl` (every message, both directions, minus the once-a-second proc stats) and
+`u1-<time>-findings.json` (what each test observed); one that passes removes them (`captures.py`). Run with
 `python protocol_verification/run_u1.py <printer-ip> [--api-key KEY] [--write --motion --print --slow]`.
 """
 from __future__ import annotations
 
 import os
 import time
-from datetime import datetime
-from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -34,6 +32,7 @@ from pydantic import ValidationError
 from app.plugins._protocols.moonraker.client import NORM_STATE, SCRIPT_TIMEOUT, STALE_TIMEOUT
 from app.plugins._protocols.moonraker.status import Heater, RpcResult
 from app.plugins.snapmaker.client import SnapmakerExtendedClient, SnapmakerStatus, _trays_from_task_config, is_u1
+from protocol_verification import captures
 from protocol_verification.moonraker_probe import MoonrakerProbe, error_message
 
 EXTRUDERS = ("extruder", "extruder1", "extruder2", "extruder3")
@@ -66,15 +65,6 @@ def _ok(resp: httpx.Response) -> bool:
 
 # ---------------------------------------------------------------------------------------------------------------- fixtures
 
-def _capture_paths() -> tuple[Path | None, Path | None]:
-    if os.environ.get("THEMIS_VERIFY_CAPTURE") == "0":
-        return None, None
-    base = Path(os.environ.get("THEMIS_VERIFY_CAPTURE_DIR") or Path(__file__).parent / "captures")
-    base.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return base / f"u1-{stamp}.jsonl", base / f"u1-{stamp}-findings.json"
-
-
 def _client_objects(objects: list) -> dict:
     """The exact object set `SnapmakerExtendedClient` subscribes to once it has seen `printer.objects.list`."""
     c = SnapmakerExtendedClient(ip_address="192.0.2.1")
@@ -83,23 +73,21 @@ def _client_objects(objects: list) -> dict:
 
 
 @pytest.fixture(scope="module")
-def probe(moonraker_cfg):
-    capture, findings = _capture_paths()
-    p = MoonrakerProbe(moonraker_cfg["url"], moonraker_cfg["api_key"], capture=capture, findings=findings)
-    if capture:
-        print(f"\nMoonraker capture: {capture}\nfindings:          {findings}")
-    try:
-        p.connect()
-    except Exception as exc:
-        pytest.fail(f"U-01: could not open {p.ws_url}: {exc!r}")
-    listing = p.rpc("printer.objects.list")
-    objects = (listing.result or {}).get("objects") if listing and listing.ok and isinstance(listing.result, dict) else None
-    if not isinstance(objects, list):
-        pytest.fail(f"U-06: printer.objects.list gave no object list: {listing and listing.message.data}")
-    p.subscribe(_client_objects(objects))
-    yield p
-    p.write_findings()
-    p.close()
+def probe(request, moonraker_cfg):
+    with captures.recording("u1", request.session) as (capture, findings):
+        p = MoonrakerProbe(moonraker_cfg["url"], moonraker_cfg["api_key"], capture=capture, findings=findings)
+        try:
+            p.connect()
+        except Exception as exc:
+            pytest.fail(f"U-01: could not open {p.ws_url}: {exc!r}")
+        listing = p.rpc("printer.objects.list")
+        objects = (listing.result or {}).get("objects") if listing and listing.ok and isinstance(listing.result, dict) else None
+        if not isinstance(objects, list):
+            pytest.fail(f"U-06: printer.objects.list gave no object list: {listing and listing.message.data}")
+        p.subscribe(_client_objects(objects))
+        yield p
+        p.write_findings()
+        p.close()
 
 
 @pytest.fixture(scope="module")

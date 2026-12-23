@@ -3,7 +3,7 @@
 //   node .claude/skills/verify/scripts/drive.mjs shot <route> <name>   screenshot a route; route WITHOUT leading slash (queue, settings/plugins)
 //   node .claude/skills/verify/scripts/drive.mjs plate-clear           journey: needs a printing job (seed --job)
 //                                                                      -> Fleet shows "Ready for new work" -> click -> printer eligible again
-// Evidence (png + journey log) goes to .claude/verify-run/evidence/ and survives `instance.mjs down`.
+// Evidence (png + journey log) goes to .claude/verify-run/evidence/; `instance.mjs down` removes it unless given --keep-evidence.
 import { createRequire } from 'node:module';
 import { mkdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

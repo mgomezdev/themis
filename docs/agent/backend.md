@@ -209,7 +209,7 @@ in the `main.py` lifespan; `configure(SessionLocal)` first):
 ### Job history storage (BIZ-441)
 
 Anything Themis, or a plugin, creates **for a job** is job history and lives in the Themis-owned job history store
-(`config.get_job_history_dir()` = `<data>/job-history/`), never in the model library. Source material stays where it is:
+(`config.get_job_history_dir()` = `<data>/job-history/`, labelled by a `README.txt`), never in the model library. Source material stays where it is:
 models, uploads and pre-sliced files the user provides live in the library and are linked, not copied.
 
 - **Keys and rows:** a history file keeps an `uploaded_files` row (FKs, thumbnails, eligibility unchanged) whose

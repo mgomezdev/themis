@@ -1,3 +1,4 @@
+import tempfile
 from tests.catalog_helpers import patch_cached_catalog, prime_catalog
 from tests.fake_providers import FakeFormatProvider, FakeSlicingProvider
 from app.services.providers.contract import OverrideInspection, SettingChange, SlotWarning
@@ -104,7 +105,7 @@ def test_slice_request_extra_config_defaults_empty():
 def test_extra_config_forwarded_to_sidecar():
     """extra_config is passed through to slice_start so the sidecar merges it."""
     svc = SlicerService.__new__(SlicerService)
-    svc._data_dir = Path("/tmp")
+    svc._data_dir = Path(tempfile.mkdtemp())
     prime_catalog({
         "machine": [{"name": "MyPrinter", "uuid": "m1"}],
         "process": [{"name": "MyProcess", "uuid": "p1"}],
@@ -129,7 +130,7 @@ def test_extra_config_forwarded_to_sidecar():
 def test_slice_raises_without_sidecar():
     """SlicerService.slice raises SliceError when no sidecar is configured."""
     svc = SlicerService.__new__(SlicerService)
-    svc._data_dir = Path("/tmp")
+    svc._data_dir = Path(tempfile.mkdtemp())
     req = SliceRequest(
         job_id=1, source_3mf="/tmp/m.stl", plate_number=1,
         machine_preset="m", process_preset="p", filament_presets=["f"],

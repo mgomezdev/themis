@@ -10,6 +10,10 @@ import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
+# Before `app` is imported: every file this run writes goes in one temp folder, which the run removes (tests/run_dir.py).
+from tests import run_dir  # noqa: E402
+run_dir.enter()
+
 # The mock printer plugin is off in production; the suite (and local dev) turn it on before the app modules import.
 os.environ.setdefault("THEMIS_MOCK_PRINTERS", "1")
 
@@ -30,6 +34,12 @@ def pytest_configure(config):
         from pathlib import Path
         from tests.sharding import DurationRecorder
         config.pluginmanager.register(DurationRecorder(Path(out).resolve()), "themis-duration-recorder")
+
+
+def pytest_unconfigure(config):
+    left_over = run_dir.leave()
+    if left_over:
+        print(f"\n{left_over}")
 
 
 def pytest_collection_modifyitems(config, items):

@@ -10,8 +10,9 @@ starts, pauses and stops a dwell-only print that never heats or moves (printer i
 also starts one with bed levelling, which heats and probes the bed; --slow adds a few multi-minute observations.
 Before --write/--motion/--print, disable this printer (or turn its queue off) in any running Themis, so it doesn't send
 a job between checks.
-Each run writes protocol_verification/captures/elegoo-<time>.jsonl (every frame) and -findings.json (what each check
-observed). Attach both when reporting a failure. Extra arguments go to pytest (e.g. -k c31).
+A run that fails keeps protocol_verification/captures/elegoo-<time>.jsonl (every frame) and -findings.json (what each check
+observed) and prints their paths: attach both when reporting it. A run that passes removes them; --keep-capture keeps them
+anyway. Extra arguments go to pytest (e.g. -k c31).
 """
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
                                          "dwell-only one. A REAL print: it heats, moves and runs to completion")
     ap.add_argument("--print-timeout", type=int, default=900, help="seconds to wait for a print to finish (default 900)")
     ap.add_argument("--contract-only", action="store_true", help="only the contract suite, not the file/recording checks")
+    ap.add_argument("--keep-capture", action="store_true", help="keep the recorded frames and findings of a run that passes too")
     args, extra = ap.parse_known_args(argv)
 
     env = dict(os.environ, THEMIS_VERIFY_ELEGOO_HOST=args.host, THEMIS_VERIFY_ELEGOO_PORT=str(args.port),
@@ -48,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         env[var] = "1" if flag else "0"
     if args.print_file:
         env["THEMIS_VERIFY_ELEGOO_PRINT_FILE"] = args.print_file
+    if args.keep_capture:
+        env["THEMIS_VERIFY_CAPTURE"] = "1"
     if args.write or args.motion or args.do_print:
         print("NOTE: disable this printer (or its queue) in any running Themis first, so no job starts between checks.")
     if args.motion or args.do_print:

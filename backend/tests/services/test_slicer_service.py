@@ -1,6 +1,7 @@
 # backend/tests/services/test_slicer_service.py
 from tests.catalog_helpers import cached_raw, prime_catalog
 import struct
+import tempfile
 import zipfile as _zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -382,7 +383,7 @@ def test_slice_uses_custom_output_dir(tmp_path):
 def test_unconfigured_message_names_the_provider_the_request_was_routed_to():
     from types import SimpleNamespace
     svc = SlicerService.__new__(SlicerService)
-    svc._data_dir = Path("/tmp")
+    svc._data_dir = Path(tempfile.mkdtemp())
     req = SliceRequest(job_id=1, source_3mf="/tmp/m.3mf", plate_number=1, machine_preset="M", process_preset="P",
                        filament_presets=["F"], provider_id="other")
     with patch("app.services.slicer_service.gcode_producer_for", return_value=None) as for_id, \
