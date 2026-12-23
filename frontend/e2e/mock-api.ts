@@ -100,7 +100,7 @@ export async function mockApi(page: Page, over: Partial<{
     if ((m = path.match(/^\/printers\/(\d+)\/profiles$/))) return ok(route, profiles);
     if ((m = path.match(/^\/printers\/(\d+)$/))) return ok(route, printers.find(p => p.id === +m[1]) ?? {});
     if (path === '/files') return ok(route, files);
-    if (path === '/files/dirs') return ok(route, { name: 'All files', path: '', count: files.length, children: {} });
+    if (path === '/files/dirs') return ok(route, { name: 'All files', path: '', count: files.length, others: 0, children: {} });
     if (path === '/tags') return ok(route, []);
     if ((m = path.match(/^\/files\/(\d+)\/plates$/))) {
       const file = files.find(f => f.id === +m[1]) ?? files[0];

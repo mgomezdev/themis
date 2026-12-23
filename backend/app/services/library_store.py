@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 from pathlib import Path
-from typing import BinaryIO, Callable, Iterator, TypeVar
+from typing import BinaryIO, Callable, Collection, Iterator, TypeVar
 
 from .. import config
 from .artifact_store import (
@@ -146,21 +146,22 @@ def key_name(key: str) -> str:
     return key.rpartition("/")[2]
 
 
-def unique_key(store: ArtifactStore, folder: str, filename: str) -> str:
-    """First free `folder/<filename>` / `<stem> (n)<ext>` key (advisory: use `move_unique` to claim one race-free)."""
+def unique_key(store: ArtifactStore, folder: str, filename: str, taken: Collection[str] = ()) -> str:
+    """First free `folder/<filename>` / `<stem> (n)<ext>` key (advisory: use `move_unique` to claim one race-free). `taken`: keys
+    that aren't free although nothing is stored there."""
     for name in name_candidates(filename):
         key = join_key(folder, name)
-        if not store.exists(key):
+        if key not in taken and not store.exists(key):
             return key
     raise AssertionError("unreachable")
 
 
-def move_unique(store: ArtifactStore, src_key: str, folder: str, filename: str) -> ArtifactInfo:
+def move_unique(store: ArtifactStore, src_key: str, folder: str, filename: str, taken: Collection[str] = ()) -> ArtifactInfo:
     """Move `src_key` to a free name in `folder`. The store's move is exclusive, so a name taken in the meantime
-    (`ArtifactExists`, including by a directory) just advances to the next candidate."""
+    (`ArtifactExists`, including by a directory) just advances to the next candidate. `taken`: as in `unique_key`."""
     for name in name_candidates(filename):
         key = join_key(folder, name)
-        if store.exists(key):
+        if key in taken or store.exists(key):
             continue
         try:
             return store.move(src_key, key)

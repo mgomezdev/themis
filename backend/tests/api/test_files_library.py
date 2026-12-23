@@ -1,7 +1,7 @@
 import io
 import pytest
 from app import config
-from app.models import Project, ProjectItem, UploadedFile
+from app.models import FileMachineEligibility, Job, PrinterModelRecord, Project, ProjectItem, SlicedVersion, UploadedFile
 
 
 @pytest.fixture
@@ -461,14 +461,23 @@ async def test_a_new_upload_in_the_place_of_a_file_that_went_missing_is_its_next
     assert (await client.post("/api/v1/files/rescan")).json() == {"added": 0, "moved": 0, "removed": 0, "missing": 0}
 
 
-async def test_a_replacement_of_presliced_gcode_does_not_inherit_its_printers(client, lib, session_factory):
-    fid = await _gone_but_kept(client, lib, session_factory, "a.gcode")
+async def test_a_replacement_of_presliced_gcode_does_not_inherit_its_printers(client, lib, session_factory, create_job, upload_3mf):
+    fid, model = await _gone_but_kept(client, lib, session_factory, "a.gcode"), await upload_3mf()
+    waiting, done = await create_job(file_id=model), await create_job(file_id=model)
     async with session_factory() as s:
         (await s.get(UploadedFile, fid)).eligibility_known = True
+        s.add(PrinterModelRecord(id="m1", plugin_id="mock", manufacturer_id="m", model_id="one", display_name="One"))
+        await s.flush()
+        s.add(FileMachineEligibility(file_id=fid, model_uuid="m1", source="manual"))
+        for job_id, status in ((waiting, "queued"), (done, "complete")):
+            job = await s.get(Job, job_id)
+            job.uploaded_file_id, job.status, job.eligibility_confirmed = fid, status, True
         await s.commit()
     r = await client.post("/api/v1/files/upload", files=_stl_with("a.gcode", b"G28\n"), data={"folder": "/A"})
     assert r.json()["id"] == fid
-    assert (await client.get(f"/api/v1/files/{fid}/eligibility")).json()["known"] is False
+    assert (await client.get(f"/api/v1/files/{fid}/eligibility")).json() == {"known": False, "models": []}
+    async with session_factory() as s:                                                         # the yes was for the other G-code
+        assert [(await s.get(Job, j)).eligibility_confirmed for j in (waiting, done)] == [False, True]
 
 
 async def _two_rows_one_path(client, lib, session_factory) -> tuple[int, int]:
@@ -504,9 +513,106 @@ async def test_a_rescan_gives_a_shared_path_to_the_entry_whose_file_is_there(cli
 
 
 async def test_dirs_counts_files_the_library_does_not_list(client, lib):
-    for name in ("manual.pdf", "notes.txt", "a.stl"):
+    for name in ("manual.pdf", "notes.txt", "a.stl", ".upload-1.part"):                       # the last is an upload under way
         p = lib / "Docs" / "Old" / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b"x")
     docs = (await client.get("/api/v1/files/dirs")).json()["children"]["Docs"]
     assert (docs["others"], docs["children"]["Old"]["others"]) == (0, 2)
+
+
+async def _upload(client, name: str, content: bytes, folder="/A") -> int:
+    r = await client.post("/api/v1/files/upload", files=_stl_with(name, content), data={"folder": folder})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+async def _content(client, fid: int) -> bytes | int:
+    r = await client.get(f"/api/v1/files/{fid}/download")
+    return r.content if r.status_code == 200 else r.status_code
+
+
+@pytest.mark.parametrize("by_hand", [True, False])
+async def test_uploading_a_missing_file_again_never_hands_out_what_took_its_place(client, lib, session_factory, by_hand):
+    gone = await _gone_but_kept(client, lib, session_factory)
+    await client.post("/api/v1/files/rescan")
+    if by_hand:
+        (lib / "A" / "foot.stl").write_bytes(b"something else")
+    else:                                                                                      # as an older version could leave it
+        other = await _upload(client, "other.stl", b"something else")
+        (lib / "A" / "other.stl").rename(lib / "A" / "foot.stl")
+        async with session_factory() as s:
+            (await s.get(UploadedFile, other)).relative_path = "A/foot.stl"
+            await s.commit()
+    again = await _upload(client, "foot.stl", b"old bytes")
+    assert again != gone and await _content(client, again) == b"old bytes"                     # kept, as a file of its own
+    assert (lib / "A" / "foot.stl").read_bytes() == b"something else"
+    assert {f["id"]: f["missing"] for f in (await client.get("/api/v1/files")).json()}[gone] is True
+
+
+async def test_uploading_a_missing_file_again_puts_it_back(client, lib, session_factory):
+    gone = await _gone_but_kept(client, lib, session_factory)
+    await client.post("/api/v1/files/rescan")
+    assert await _upload(client, "any name.stl", b"old bytes") == gone
+    assert [(f["id"], f["missing"]) for f in (await client.get("/api/v1/files")).json()] == [(gone, False)]
+    assert (lib / "A" / "foot.stl").read_bytes() == b"old bytes"
+
+
+async def test_a_rename_does_not_take_the_place_of_a_missing_file(client, lib, session_factory):
+    gone = await _gone_but_kept(client, lib, session_factory)
+    await client.post("/api/v1/files/rescan")
+    other = await _upload(client, "other.stl", b"something else")
+    assert (await client.patch(f"/api/v1/files/{other}", json={"name": "foot.stl"})).json()["original_filename"] == "foot (2).stl"
+    assert await _content(client, other) == b"something else"
+    (lib / "A" / "foot (2).stl").unlink()                                                     # nor does an entry whose own file is gone
+    assert (await client.patch(f"/api/v1/files/{gone}", json={"name": "foot (2).stl"})).json()["original_filename"] == "foot (2) (2).stl"
+
+
+@pytest.mark.parametrize("body, name", [({"folder": "/A"}, "foot.stl"), ({"name": "new.stl"}, "new.stl")])
+async def test_a_file_that_is_back_on_the_disk_is_renamed_with_its_entry(client, lib, session_factory, body, name):
+    fid = await _gone_but_kept(client, lib, session_factory)
+    await client.post("/api/v1/files/rescan")
+    (lib / "A" / "foot.stl").write_bytes(b"old bytes")                                         # back, not rescanned yet
+    r = (await client.patch(f"/api/v1/files/{fid}", json=body)).json()
+    assert (r["original_filename"], r["missing"]) == (name, False)
+    assert [p.name for p in (lib / "A").iterdir()] == [name]
+    assert [(f["original_filename"], f["missing"]) for f in (await client.get("/api/v1/files")).json()] == [(name, False)]
+
+
+async def test_of_two_entries_for_one_file_deleting_the_first_leaves_the_file(client, lib, session_factory):
+    old, new = await _two_rows_one_path(client, lib, session_factory)
+    async with session_factory() as s:
+        (await s.get(UploadedFile, old)).missing = False
+        await s.commit()
+    assert (await client.delete(f"/api/v1/files/{old}")).status_code == 200
+    assert await _content(client, new) == b"new bytes"
+    assert (await client.delete(f"/api/v1/files/{new}")).status_code == 200
+    assert not (lib / "A" / "foot.stl").exists()
+
+
+async def test_a_new_upload_goes_to_the_entry_that_lost_its_file_last(client, lib, session_factory):
+    old, new = await _two_rows_one_path(client, lib, session_factory)
+    async with session_factory() as s:                                                         # the missing one comes first by id
+        for fid, path in ((old, "A/x.stl"), (new, "A/y.stl")):
+            (await s.get(UploadedFile, fid)).relative_path = path
+        await s.flush()
+        (await s.get(UploadedFile, old)).missing, (await s.get(UploadedFile, new)).missing = False, True
+        for fid in (old, new):
+            (await s.get(UploadedFile, fid)).relative_path = "A/foot.stl"
+        await s.commit()
+    (lib / "A" / "foot.stl").unlink()
+    assert await _upload(client, "foot.stl", b"brand new") == old
+    assert {f["id"]: f["missing"] for f in (await client.get("/api/v1/files")).json()} == {old: False, new: True}
+
+
+async def test_moving_a_model_leaves_a_file_that_took_the_place_of_its_sliced_version(client, lib, session_factory):
+    model, version = await _upload(client, "m.stl", b"model"), await _upload(client, "m.gcode", b"G1 old")
+    async with session_factory() as s:
+        s.add(SlicedVersion(file_id=version, source_file_id=model, plate_number=1, machine_preset="m", process_preset="p", filament_presets=[],
+                            filament_type="any", filament_color="any", artifact_kind="gcode", cache_key="k", created_at="t"))
+        (await s.get(UploadedFile, version)).missing = True
+        await s.commit()
+    (lib / "A" / "m.gcode").write_bytes(b"G1 mine")
+    assert (await client.patch(f"/api/v1/files/{model}", json={"folder": "/B"})).status_code == 200
+    assert (lib / "A" / "m.gcode").read_bytes() == b"G1 mine"
+    assert [p.name for p in (lib / "B").iterdir()] == ["m.stl"]
