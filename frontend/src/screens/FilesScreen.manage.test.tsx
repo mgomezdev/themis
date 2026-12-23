@@ -137,6 +137,6 @@ it('shows why a folder could not be deleted', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /^Customers/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Delete folder Old' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining('Folder is not empty')));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith('Folder is not empty — remove its contents first'));
   expect(screen.getByRole('button', { name: 'Delete folder Old' })).toBeInTheDocument();
 });

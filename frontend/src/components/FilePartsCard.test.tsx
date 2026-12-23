@@ -117,7 +117,7 @@ describe('FilePartsCard', () => {
     render(<FilePartsCard file={STL} />);
     fireEvent.change(await screen.findByLabelText('Part name'), { target: { value: 'Lid' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save part name' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Nope');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Nope$/);
     expect(screen.getByLabelText('Part name')).toHaveValue('Lid');
     expect(screen.getByRole('button', { name: 'Save part name' })).toBeEnabled();
   });

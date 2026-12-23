@@ -155,7 +155,7 @@ export function FilesScreen() {
       if (currentFolder === path || currentFolder.startsWith(`${path}/`)) setCurrentFolder('');
       refetch();
     } catch (err) {
-      window.alert(String(err));
+      window.alert(err instanceof Error ? err.message : String(err));
     }
   }
 
