@@ -14,7 +14,7 @@ from typing import Iterator
 from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import FilePart, Job, ProjectItem, UploadedFile
+from ..models import Job, PartFile, ProjectItem, UploadedFile
 from .artifact_store import (
     ArtifactError, ArtifactInfo, ArtifactStore, InvalidArtifactKey, LocalDiskArtifactStore,
 )
@@ -245,7 +245,7 @@ class LibraryScanner:
         unmounted drive), and what a person linked to it can't be rebuilt from the file when it is back."""
         return bool(await self.session.scalar(select(or_(
             exists().where(Job.uploaded_file_id == row.id), exists().where(ProjectItem.file_id == row.id),
-            exists().where(FilePart.file_id == row.id)))))
+            exists().where(PartFile.file_id == row.id)))))
 
     async def refresh(self, row: UploadedFile, content_hash: str, size: int, mtime: float) -> None:
         """The file at `row`'s path is there, with these bytes: the row, and all that is linked to it, now stands for them."""

@@ -2,7 +2,7 @@
 
 Errors block "Queue project"; notes inform. Checks: a draft can't queue; a group with items needs eligible printers; "Printer default"
 on a printer with no default process profile; every part must fit at least one covered printer's bed in X/Y (either way round) and Z;
-loaded colours; pre-sliced gcode eligibility. Part sizes come from the project constructor's `measure` (cached in `part_sizes`)."""
+a library part without a file (note); loaded colours; pre-sliced gcode eligibility. Part sizes come from the project constructor's `measure` (cached in `part_sizes`)."""
 from __future__ import annotations
 
 import asyncio
@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import PartSize, Printer, Project, ProjectItem, UploadedFile
+from ..models import Part, PartSize, Printer, Project, ProjectItem, ProjectPart, UploadedFile
 from . import filament_matching, gcode_eligibility, part_waivers, project_groups
 from ..ids import FileId, GroupId, ProjectItemId
 from .artifact_store import ArtifactStore
@@ -139,6 +139,10 @@ async def review(session: AsyncSession, project: Project, constructor: ProjectCo
     checks: list[Check] = []
     if project.stage == "draft":
         checks.append(Check("error", "details", "This project is a draft: promote it to planning before queueing"))
+    for name in (await session.execute(
+            select(ProjectPart.name).join(Part, Part.id == ProjectPart.library_part_id)
+            .where(ProjectPart.project_id == project.id, Part.kind == "printed").order_by(ProjectPart.sort_order, ProjectPart.id))).scalars():
+        checks.append(Check("note", "details", f"{name} has no file yet, so nothing here prints it"))
     items = list((await session.execute(select(ProjectItem).where(ProjectItem.project_id == project.id)
                                         .order_by(ProjectItem.sort_order, ProjectItem.id))).scalars())
     if not items:

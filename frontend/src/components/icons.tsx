@@ -43,6 +43,7 @@ export const Icons = {
   drag:     <Icon paths={["M9 5h.01","M15 5h.01","M9 12h.01","M15 12h.01","M9 19h.01","M15 19h.01"]} stroke={3} />,
   more:     <Icon paths={["M12 12h.01","M19 12h.01","M5 12h.01"]} stroke={3} />,
   clock:    <Icon paths={["M12 6v6l4 2","M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"]} />,
+  cube:     <Icon paths={["M21 8 12 3 3 8v8l9 5 9-5V8z","M3 8l9 5 9-5","M12 13v8"]} />,
   layers:   <Icon paths={["M12 2 2 7l10 5 10-5-10-5z","M2 17l10 5 10-5","M2 12l10 5 10-5"]} />,
   filter:   <Icon paths={["M22 3H2l8 9.5V19l4 2v-8.5L22 3z"]} />,
   sort:     <Icon paths={["M3 6h13","M3 12h9","M3 18h5","M17 9l3-3 3 3","M20 6v12","M17 15l3 3 3-3"]} />,

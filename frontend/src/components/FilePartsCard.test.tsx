@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { asFileId } from '../api/ids';
 import { Reply, stubFetch, type Call } from '../test/fetchStub';
@@ -6,8 +7,11 @@ import { FilePartsCard } from './FilePartsCard';
 
 const STL = { id: asFileId(1), kind: 'stl' as const, plate_count: 1 };
 const KIT = { id: asFileId(2), kind: '3mf' as const, plate_count: 2 };
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
+/** Library ids: one per name. */
+const IDS: Record<string, number> = { Lid: 31, Base: 32, 'Left bracket': 33 };
 const part = (name: string, target_kind = 'file', target_ref: string | null = null, target_label: string | null = null) =>
-  ({ name, target_kind, target_ref, target_label });
+  ({ name, target_kind, target_ref, target_label, part_id: IDS[name] ?? 99 });
 /** The API's answer to a save: what was sent, with a label for each target. */
 const LABELS: Record<string, string> = { '8': 'lid_a', '9': 'lid_b', '10': 'base' };
 const echo = (c: Call) => (c.body as { parts: { name: string; target_kind: string; target_ref: string | null }[] }).parts
@@ -34,12 +38,84 @@ describe('FilePartsCard', () => {
     expect(screen.queryByRole('button', { name: /Save/ })).not.toBeInTheDocument();
   });
 
+  /** A knob the library already uses, about to get another name in the file details. */
+  async function rename(to: string, more: Record<string, unknown> = {}) {
+    const api = stubFetch({ 'GET /api/v1/files/1/parts': [part('Lid')], 'GET /api/v1/files/part-names': ['Lid', 'Base'], 'PUT /api/v1/files/1/parts': echo,
+      'PATCH /api/v1/parts/31': { id: 31, name: to }, 'GET /api/v1/parts/31': { id: 31, name: 'Lid', files: [] }, ...more });
+    render(<FilePartsCard file={STL} />);
+    fireEvent.change(await screen.findByLabelText('Part name'), { target: { value: to } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save part name' }));
+    return api;
+  }
+
+  it('asks whether a new name renames the part, and renames it where it is used', async () => {
+    const api = await rename('Top lid');
+    expect(screen.getByRole('group', { name: 'New name' })).toHaveTextContent('Is “Top lid” the new name of “Lid”, or a different part?');
+    expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename the part' }));
+    await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/parts/31').map(c => c.body)).toEqual([{ name: 'Top lid' }]);
+    expect(api.calls.findIndex(c => c.method === 'PATCH')).toBeLessThan(api.calls.findIndex(c => c.method === 'PUT'));   // else the PUT adds a part
+    expect(screen.queryByRole('group', { name: 'New name' })).not.toBeInTheDocument();
+  });
+
+  it('adds a new part when that is what was meant', async () => {
+    const api = await rename('Top lid');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a new part' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Lid stays in the part library, without a file.');
+    expect(api.to('PATCH', '/api/v1/parts/31')).toHaveLength(0);
+    expect(api.to('PUT', '/api/v1/files/1/parts')[0]!.body).toEqual({ parts: [{ name: 'Top lid', target_kind: 'file', target_ref: null }] });
+  });
+
+  it('moves the file to a part that exists without asking', async () => {
+    const api = await rename('base');
+    await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/parts/31')).toHaveLength(0);
+  });
+
+  it('corrects the spelling of a part without asking', async () => {
+    const api = await rename('LID');
+    await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/parts/31')[0]!.body).toEqual({ name: 'LID' });
+  });
+
+  it('changes nothing on the file when the rename is refused', async () => {
+    const api = await rename('M3 screw', { 'PATCH /api/v1/parts/31': new Reply(409, { detail: 'There is already a part named “M3 screw”' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Rename the part' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^There is already a part named “M3 screw”$/);
+    expect(api.to('PUT', '/api/v1/files/1/parts')).toHaveLength(0);
+    expect(screen.getByLabelText('Part name')).toHaveValue('M3 screw');
+  });
+
   it('clearing the name takes it off the file', async () => {
     const api = stubFetch({ 'GET /api/v1/files/1/parts': [part('Lid')], 'GET /api/v1/files/part-names': ['Lid'], 'PUT /api/v1/files/1/parts': echo });
     render(<FilePartsCard file={STL} />);
     fireEvent.change(await screen.findByLabelText('Part name'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save part name' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/files/1/parts')[0]?.body).toEqual({ parts: [] }));
+  });
+
+  it('links each part to the library, and says when a part taken off its last file stays there without one', async () => {
+    stubFetch({ 'GET /api/v1/files/2/parts': [part('Lid', '3mf_object', '8', 'lid_a'), part('Lid', '3mf_object', '9', 'lid_b'), part('Base', '3mf_object', '10', 'base')],
+                'GET /api/v1/files/part-names': [], 'GET /api/v1/files/2/objects': OBJECTS, 'PUT /api/v1/files/2/parts': echo,
+                'GET /api/v1/parts/32': { id: 32, name: 'Base', files: [] } });
+    render(<FilePartsCard file={KIT} />);
+    expect((await screen.findAllByRole('link')).map(a => [a.textContent, a.getAttribute('href')])).toEqual([['Lid', '/parts/31'], ['Base', '/parts/32']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Base' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save parts' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Base stays in the part library, without a file.');
+  });
+
+  it('says nothing about a part that still has another file', async () => {
+    const api = stubFetch({ 'GET /api/v1/files/1/parts': [part('Lid')], 'GET /api/v1/files/part-names': [], 'PUT /api/v1/files/1/parts': echo,
+                            'GET /api/v1/parts/31': { id: 31, name: 'Lid', files: [{ file_id: 5 }] } });
+    render(<FilePartsCard file={STL} />);
+    fireEvent.change(await screen.findByLabelText('Part name'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save part name' }));
+    await waitFor(() => expect(api.to('GET', '/api/v1/parts/31')).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('makes several merged objects of a 3MF one part, beside another part', async () => {

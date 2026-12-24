@@ -548,9 +548,8 @@ export function ProjectDetailScreen() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-              <div style={{
-                display: 'grid', gridTemplateColumns: '1fr 50px 160px 110px',
-                gap: 8, padding: '0 4px 6px',
+              <div className="project-item-cols project-item-heads" style={{
+                padding: '0 4px 6px',
                 fontSize: 11, fontWeight: 500, color: 'var(--text-4)',
                 textTransform: 'uppercase', letterSpacing: '0.05em',
               }}>
@@ -561,16 +560,12 @@ export function ProjectDetailScreen() {
                 const done = item.quantity_completed;
                 const failed = item.quantity_failed;
                 return (
-                  <div key={item.id} style={{
-                    display: 'grid', gridTemplateColumns: '1fr 50px 160px 110px',
-                    gap: 8, alignItems: 'center', padding: '7px 4px',
+                  <div key={item.id} className="project-item-cols" style={{
+                    alignItems: 'center', padding: '7px 4px',
                     borderTop: '1px solid var(--border-1)',
                   }}>
-                    <span style={{
-                      fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap', color: 'var(--text-1)',
-                    }} title={item.file_name}>
-                      {item.file_name}
+                    <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
+                      {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
                     </span>
                     <span style={{ fontSize: 13, color: 'var(--text-1)' }}>×{item.quantity}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{filamentLabel}</span>
@@ -630,7 +625,7 @@ export function ProjectDetailScreen() {
                     fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap', color: 'var(--text-1)',
                   }} title={part.name}>
-                    {part.name}
+                    {part.name}{part.needs_file && <span className="muted"> · printed part, no file when added</span>}
                   </span>
                   <span style={{ fontSize: 13, color: 'var(--text-1)' }}>×{part.quantity}</span>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

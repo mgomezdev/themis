@@ -15,6 +15,7 @@ const BRANDS = {
   'sliced-version': 'SlicedVersionId',
   payment: 'PaymentId',
   tag: 'TagId',
+  part: 'PartId',
 };
 
 export const ID_IMPORT = `import type { ${Object.values(BRANDS).join(', ')} } from './ids';\n\n`;

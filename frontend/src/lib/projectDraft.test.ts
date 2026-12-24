@@ -4,7 +4,7 @@ import {
   GENERATE_ERRORS, askOf, draftSnapshot, newLocalId, parseGenerateError, projectToDraft, unitCostValue,
   type LoadedProject, type ProjectDraft,
 } from './projectDraft';
-import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId } from '../api/ids';
+import { asCustomerId, asFileId, asGroupId, asProjectId, asProjectItemId, asPartId } from '../api/ids';
 
 const ITEM = {
   localId: 'L1', serverId: asProjectItemId(50), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 0,
@@ -106,10 +106,11 @@ describe('draftSnapshot', () => {
       dueDate: '2026-12-01', notes: 'rush', price: '40',
       items: [{ localId: 'a', serverId: asProjectItemId(50), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
                 kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
-                filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000' }],
+                filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000',
+                library_part_id: asPartId(12) }],
       links: [{ localId: 'b', serverId: 70, url: 'https://example.test', label: '' }],
       parts: [
-        { localId: 'c', serverId: 80, name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25' },
+        { localId: 'c', serverId: 80, name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25', libraryPartId: asPartId(13) },
         { localId: 'd', serverId: 81, name: 'screw', quantity: 1, allocated: false, unitCost: '' },
       ],
     };
@@ -123,12 +124,12 @@ const LOADED: LoadedProject = {
   items: [{
     id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
     filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000', sort_order: 3,
-    kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
+    kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4), library_part_id: asPartId(12), part_name: 'Lid',
   } as LoadedProject['items'][number]],
   links: [{ id: 70, project_id: asProjectId(7), url: 'https://example.test', label: null, sort_order: 0, created_at: '' }],
   parts: [
-    { id: 80, project_id: asProjectId(7), name: 'magnet', quantity: 4, allocated: true, sort_order: 0, created_at: '', unit_cost: 0.25 },
-    { id: 81, project_id: asProjectId(7), name: 'screw', quantity: 1, allocated: false, sort_order: 1, created_at: '', unit_cost: null },
+    { id: 80, project_id: asProjectId(7), name: 'magnet', quantity: 4, allocated: true, sort_order: 0, created_at: '', unit_cost: 0.25, library_part_id: asPartId(13), needs_file: true },
+    { id: 81, project_id: asProjectId(7), name: 'screw', quantity: 1, allocated: false, sort_order: 1, created_at: '', unit_cost: null, library_part_id: null, needs_file: false },
   ],
 };
 
@@ -143,11 +144,12 @@ describe('projectToDraft', () => {
       localId: expect.any(String) as string, serverId: 50, file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
       kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
       filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000',
+      library_part_id: 12, part_name: 'Lid',
     }]);
     expect(d.links).toEqual([{ localId: expect.any(String) as string, serverId: 70, url: 'https://example.test', label: '' }]);
     expect(d.parts).toEqual([
-      { localId: expect.any(String) as string, serverId: 80, name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25' },
-      { localId: expect.any(String) as string, serverId: 81, name: 'screw', quantity: 1, allocated: false, unitCost: '' },
+      { localId: expect.any(String) as string, serverId: 80, name: 'magnet', quantity: 4, allocated: true, unitCost: '0.25', libraryPartId: 13, needsFile: true },
+      { localId: expect.any(String) as string, serverId: 81, name: 'screw', quantity: 1, allocated: false, unitCost: '', libraryPartId: null, needsFile: false },
     ]);
   });
 

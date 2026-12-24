@@ -217,6 +217,7 @@
       "filament_type": "PLA",
       "file_id": 1,
       "id": 1,
+      "library_part_id": null,
       "project_id": 1,
       "quantity": 2,
       "quantity_completed": 0,

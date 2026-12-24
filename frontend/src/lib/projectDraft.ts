@@ -3,7 +3,7 @@
 import type { FilamentAsk } from './filamentAsk';
 import type { Project } from '../api/projects';
 import type { ItemKind, PackRule } from '../components/ItemSourcePicker';
-import type { CustomerId, FileId, GroupId, ProjectItemId } from '../api/ids';
+import type { CustomerId, FileId, GroupId, PartId, ProjectItemId } from '../api/ids';
 
 /** An item (a model source × quantity + filament ask) as edited before saving. `serverId` is set once it exists server-side. */
 export interface LocalItem extends FilamentAsk {
@@ -17,6 +17,8 @@ export interface LocalItem extends FilamentAsk {
   source_ref: string | null;
   pack_rule: PackRule;
   group_id: GroupId | null;      // BIZ-363: its print group (null = the Default Group)
+  library_part_id?: PartId | null;   // the library part it prints; none for a file picked by hand
+  part_name?: string | null;
 }
 
 export interface LocalLink {
@@ -34,6 +36,8 @@ export interface LocalPart {
   quantity: number;
   allocated: boolean;
   unitCost: string;   // '' = no cost entered (the field is optional)
+  libraryPartId?: PartId | null;
+  needsFile?: boolean;   // a printed part of the library that came in without a file
 }
 
 /** What the undo toast needs to put removed rows back where they were (items can go several at once). */
@@ -86,10 +90,11 @@ export function draftSnapshot(d: ProjectDraft, deletedItemIds: readonly number[]
     items: d.items.map(i => ({
       fid: i.file_id, qty: i.quantity, kind: i.kind, source: i.source_ref, rule: i.pack_rule, gid: i.group_id,
       fm: i.filament_manufacturer, ft: i.filament_type, fs: i.filament_subtype, fc: i.filament_color, so: i.sort_order,
+      lp: i.library_part_id ?? null,
     })),
     del: deletedItemIds,
     links: d.links.map(l => ({ url: l.url, label: l.label })),
-    parts: d.parts.map(p => ({ name: p.name, qty: p.quantity, alloc: p.allocated, uc: p.unitCost })),
+    parts: d.parts.map(p => ({ name: p.name, qty: p.quantity, alloc: p.allocated, uc: p.unitCost, lp: p.libraryPartId ?? null })),
   });
 }
 
@@ -122,6 +127,8 @@ export function projectToDraft(p: LoadedProject): ProjectDraft {
       group_id: it.group_id ?? null,
       ...askOf(it),
       sort_order: it.sort_order,
+      library_part_id: it.library_part_id ?? null,
+      part_name: it.part_name ?? null,
     })),
     links: (p.links ?? []).map(l => ({ localId: newLocalId(), serverId: l.id, url: l.url, label: l.label ?? '' })),
     parts: (p.parts ?? []).map(pt => ({
@@ -131,6 +138,8 @@ export function projectToDraft(p: LoadedProject): ProjectDraft {
       quantity: pt.quantity,
       allocated: pt.allocated,
       unitCost: pt.unit_cost != null ? String(pt.unit_cost) : '',
+      libraryPartId: pt.library_part_id ?? null,
+      needsFile: pt.needs_file ?? false,
     })),
   };
 }

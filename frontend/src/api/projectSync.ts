@@ -48,10 +48,11 @@ export function projectFieldsOf(d: ProjectDraft): ProjectCreate {
 
 /** An item's group, sent only when it has one (none = the server's Default Group). */
 const groupOf = (it: LocalItem) => (it.group_id != null ? { group_id: it.group_id } : {});
+const libraryPartOf = (it: LocalItem) => (it.library_part_id ? { library_part_id: it.library_part_id } : {});
 
 /** A new part's body: a blank unit cost is left out (the server default) rather than sent as null. */
 const newPartBody = (pt: LocalPart) => ({
-  name: pt.name, quantity: pt.quantity, allocated: pt.allocated,
+  name: pt.name, quantity: pt.quantity, allocated: pt.allocated, ...(pt.libraryPartId ? { library_part_id: pt.libraryPartId } : {}),
   ...(pt.unitCost.trim() === '' ? {} : { unit_cost: unitCostValue(pt) }),
 });
 
@@ -75,7 +76,7 @@ export async function syncProject(
     for (const [i, it] of draft.items.entries()) {
       created('item', it.localId, await addProjectItem(proj.id, {
         file_id: it.file_id, quantity: it.quantity, ...askOf(it), sort_order: i,
-        kind: it.kind, source_ref: it.source_ref, pack_rule: it.pack_rule,
+        kind: it.kind, source_ref: it.source_ref, pack_rule: it.pack_rule, ...libraryPartOf(it),
       }));
     }
     for (const lk of draft.links) {
@@ -100,7 +101,7 @@ export async function syncProject(
   for (const it of draft.items.filter(i => !i.serverId)) {
     created('item', it.localId, await addProjectItem(projectId, {
       file_id: it.file_id, quantity: it.quantity, ...askOf(it), sort_order: it.sort_order,
-      kind: it.kind, source_ref: it.source_ref, pack_rule: it.pack_rule, ...groupOf(it),
+      kind: it.kind, source_ref: it.source_ref, pack_rule: it.pack_rule, ...groupOf(it), ...libraryPartOf(it),
     }));
   }
   for (const id of deleted.linkIds) {

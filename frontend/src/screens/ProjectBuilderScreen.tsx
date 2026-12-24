@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { NO_ASK } from '../lib/filamentAsk';
+import { plural } from '../lib/partLibrary';
 import { askOf, parseGenerateError } from '../lib/projectDraft';
 import { currentSnapshot, type HeaderFields } from '../lib/projectBuilderState';
 import { useAutoDismiss } from '../components/useAutoDismiss';
@@ -18,10 +19,14 @@ import { ProjectMetaFields } from '../components/builder/ProjectMetaFields';
 import { ProjectLinksEditor } from '../components/builder/ProjectLinksEditor';
 import { ProjectPartsEditor } from '../components/builder/ProjectPartsEditor';
 import { ModelPicker } from '../components/builder/ModelPicker';
+import { PartPicker } from '../components/builder/PartPicker';
+import { PartFileChooser } from '../components/builder/PartFileChooser';
+import { useAddPart } from '../components/builder/useAddPart';
 import { ItemRow } from '../components/builder/ItemRow';
 import { BulkFilamentCard, type BulkAsk } from '../components/builder/BulkFilamentCard';
 import { QueueError, QueueSuccess } from '../components/builder/QueueResult';
 import { SavedToast, UndoToast } from '../components/builder/Toasts';
+import { Icons } from '../components/icons';
 import { FileDropZone } from '../components/FileDropZone';
 import { promoteProject } from '../api/customers';
 import { useFiles } from '../api/files';
@@ -93,6 +98,8 @@ export function ProjectBuilderScreen() {
     file: LibraryFile; groupId: GroupId | null; source: ReturnType<typeof initialSource>;
   } | null>(null);
   const [focusItem, setFocusItem] = useState<string>();
+  // What the Items tab picks from: library files, or parts of the part library (their files, or a whole assembly).
+  const [picking, setPicking] = useState<'files' | 'parts'>('files');
 
   // Print groups of a saved project, in queue order (the Default Group is created lazily by the list).
   useEffect(() => {
@@ -120,6 +127,11 @@ export function ProjectBuilderScreen() {
   /** New rows join the badge being shown (BIZ-363), else the Default Group. */
   const addFile = (file: LibraryFile) =>
     dispatch({ type: 'addFile', file, groupId: typeof bannerSel === 'number' ? bannerSel : null, defaultGroupId });
+  const adding = useAddPart((picks, { quantity, replaces }) => {
+    dispatch({ type: 'addLibraryPart', picks, quantity, replaces, groupId: typeof bannerSel === 'number' ? bannerSel : null, defaultGroupId });
+  });
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (adding.message) noticeRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [adding.message]);
   const chooseFile = (file: LibraryFile) => {
     if (!compact) { addFile(file); return; }
     setPendingFile({ file, groupId: typeof bannerSel === 'number' ? bannerSel : defaultGroupId, source: initialSource(file.kind) });
@@ -277,7 +289,9 @@ export function ProjectBuilderScreen() {
         )}
         <ProjectMetaFields fields={draft} projectId={projectId} onChange={setFields} />
         <ProjectLinksEditor links={links} dispatch={dispatch} />
-        <ProjectPartsEditor parts={parts} dispatch={dispatch} />
+        <ProjectPartsEditor parts={parts} dispatch={dispatch}
+          onPrint={pt => { if (pt.libraryPartId) void adding.start({ partId: pt.libraryPartId, quantity: pt.quantity, replaces: pt.localId }); }} />
+        {adding.pending && <PartFileChooser contents={adding.pending} onPick={adding.pick} onCancel={adding.cancel} />}
     </div>
   );
 
@@ -287,12 +301,21 @@ export function ProjectBuilderScreen() {
         {phone && (
           <button className="btn" aria-expanded={libraryOpen} aria-controls="builder-file-library"
                   onClick={() => { setLibraryOpen(!libraryOpen); setPendingFile(null); }}>
-            {libraryOpen ? 'Close file library' : 'Add files'}
+            {libraryOpen ? 'Close library' : 'Add parts'}
           </button>
         )}
         {(!phone || libraryOpen) && (
-          <div id="builder-file-library">
-            {pendingFile ? (
+          <div id="builder-file-library" className="col gap-2">
+            {!pendingFile && !adding.pending && (
+              <div className="row gap-1" role="group" aria-label="Add from">
+                {(['files', 'parts'] as const).map(p => (
+                  <button key={p} className={`btn sm grow${picking === p ? '' : ' ghost'}`} aria-pressed={picking === p} onClick={() => setPicking(p)}>
+                    {p === 'files' ? 'Files' : 'Parts'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {picking === 'parts' || adding.pending ? <PartPicker adding={adding} /> : pendingFile ? (
               <div className="card col gap-3 builder-file-selection">
                 <strong className="builder-item-name">{pendingFile.file.original_filename}</strong>
                 <ItemSourcePicker fileId={pendingFile.file.id} fileKind={pendingFile.file.kind}
@@ -327,7 +350,8 @@ export function ProjectBuilderScreen() {
 
       <div className="col gap-3 min-0">
         {banner(true, false)}
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Parts ({items.length})</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Items to print ({items.length})</span>
+        {parts.length > 0 && <span className="small muted">Also in the project, not printed: {plural(parts.length, 'part')}, under Details.</span>}
         {bulkAsk && (
           <BulkFilamentCard bulkAsk={bulkAsk} materials={materials} catalogEnabled={catalogEnabled}
                             onChange={setBulkAsk} onCancel={() => setBulkAsk(null)}
@@ -340,7 +364,7 @@ export function ProjectBuilderScreen() {
               padding: '24px 16px', textAlign: 'center',
               color: 'var(--text-4)', fontSize: 13,
             }}>
-              {phone ? 'Use Add files to add parts' : 'Choose a file from the library to add parts'}
+              {phone ? 'Use Add parts to choose a file or a part' : 'Choose a file or a part from the library'}
             </div>
           )}
           renderRow={row => {
@@ -404,6 +428,12 @@ export function ProjectBuilderScreen() {
         </div>
         <BuilderTabs tab={tab} onTab={setTab} counts={{ items: items.length, groups: groups.length, toFix: open }} />
         {saveError && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>Save failed: {saveError}</div>}
+        {adding.message && (
+          <div ref={noticeRef} className={`notice row between gap-3 small${adding.message.error ? ' err' : ''}`} role={adding.message.error ? 'alert' : 'status'}>
+            <span className="builder-item-name">{adding.message.text}</span>
+            <button className="btn ghost icon sm" aria-label="Dismiss" onClick={adding.dismiss}>{Icons.x}</button>
+          </div>
+        )}
 
         <div className="card builder-content" key={tab}>
           {tab === 'details' && detailsTab}

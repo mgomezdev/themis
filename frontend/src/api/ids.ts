@@ -17,6 +17,7 @@ export type ProjectItemId = Brand<'ProjectItemId'>;
 export type SlicedVersionId = Brand<'SlicedVersionId'>;
 export type PaymentId = Brand<'PaymentId'>;
 export type TagId = Brand<'TagId'>;
+export type PartId = Brand<'PartId'>;
 
 export const asPrinterId = (n: number): PrinterId => n as PrinterId;
 export const asJobId = (n: number): JobId => n as JobId;
@@ -29,3 +30,4 @@ export const asProjectItemId = (n: number): ProjectItemId => n as ProjectItemId;
 export const asSlicedVersionId = (n: number): SlicedVersionId => n as SlicedVersionId;
 export const asPaymentId = (n: number): PaymentId => n as PaymentId;
 export const asTagId = (n: number): TagId => n as TagId;
+export const asPartId = (n: number): PartId => n as PartId;

@@ -1,7 +1,7 @@
 import pytest
 from pathlib import Path
 from sqlalchemy import select
-from app.models import FilePart, FileTag, Project, ProjectItem, Tag, UploadedFile
+from app.models import FileTag, Part, PartFile, Project, ProjectItem, Tag, UploadedFile
 from app.services.library_scanner import LibraryScanner
 
 
@@ -122,7 +122,10 @@ async def test_a_file_someone_linked_survives_being_away_for_a_scan(tmp_path, se
         await scanner.scan()
         fid = (await s.execute(select(UploadedFile.id).where(UploadedFile.original_filename == "lid.stl"))).scalar_one()
         if held_by == "part":
-            s.add(FilePart(file_id=fid, name="Lid", created_at="t"))
+            lid = Part(name="Lid", name_key="lid", created_at="t", updated_at="t", default_file_id=fid)
+            s.add(lid)
+            await s.flush()
+            s.add(PartFile(part_id=lid.id, file_id=fid, created_at="t"))
         else:
             project = Project(name="Box", created_at="t", updated_at="t")
             s.add(project)
@@ -136,8 +139,10 @@ async def test_a_file_someone_linked_survives_being_away_for_a_scan(tmp_path, se
         assert (await scanner.scan())["added"] == 0
     async with session_factory() as s:
         assert (await s.get(UploadedFile, fid)).missing is False
-        held = FilePart if held_by == "part" else ProjectItem
+        held = PartFile if held_by == "part" else ProjectItem
         assert (await s.execute(select(held.file_id))).scalars().all() == [fid]
+        if held_by == "part":
+            assert (await s.execute(select(Part.default_file_id))).scalar_one() == fid
 
 
 def test_unique_path_suffixes(tmp_path):

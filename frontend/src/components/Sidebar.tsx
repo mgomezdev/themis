@@ -62,6 +62,7 @@ export function Sidebar({ queueCounts, operatorName, printerCount, alarmCount = 
     { to: '/projects',  label: 'Projects',    icon: Icons.layers },
     { to: '/customers', label: 'Customers',   icon: Icons.user },
     { to: '/files',     label: 'Files',       icon: Icons.files },
+    { to: '/parts',     label: 'Parts',       icon: Icons.cube },
     { to: '/printer-files', label: 'Printer files', icon: Icons.printer },
     { to: '/recordings', label: 'Recordings', icon: Icons.film },
     { to: '/alarms',    label: 'Alarms',      icon: Icons.alert },

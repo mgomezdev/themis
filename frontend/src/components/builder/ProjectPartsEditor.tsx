@@ -4,7 +4,11 @@ import { Icons } from '../icons';
 import type { LocalPart } from '../../lib/projectDraft';
 import type { BuilderAction } from '../../lib/projectBuilderState';
 
-export function ProjectPartsEditor({ parts, dispatch }: { parts: LocalPart[]; dispatch: Dispatch<BuilderAction> }) {
+export function ProjectPartsEditor({ parts, dispatch, onPrint }: {
+  parts: LocalPart[]; dispatch: Dispatch<BuilderAction>;
+  /** Turn a printed library part that came in without a file into items to print, now that it may have one. */
+  onPrint?: (part: LocalPart) => void;
+}) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -19,18 +23,19 @@ export function ProjectPartsEditor({ parts, dispatch }: { parts: LocalPart[]; di
         </button>
       </div>
       {parts.map(pt => (
-        <div key={pt.localId} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div key={pt.localId} className="project-part">
           <input
-            className="input"
+            className="input project-part-name"
+            aria-label="Part name"
             placeholder="e.g. 3mm magnet"
             value={pt.name}
             onChange={e => dispatch({ type: 'updatePart', localId: pt.localId, patch: { name: e.target.value } })}
-            style={{ flex: 2 }}
           />
           <input
             type="number"
             className="input"
             min={1}
+            aria-label="Quantity"
             value={pt.quantity}
             onChange={e => dispatch({ type: 'updatePart', localId: pt.localId, patch: { quantity: Math.max(1, parseInt(e.target.value) || 1) } })}
             style={{ width: 64, textAlign: 'center' }}
@@ -62,6 +67,13 @@ export function ProjectPartsEditor({ parts, dispatch }: { parts: LocalPart[]; di
           >
             {Icons.x}
           </button>
+          {pt.needsFile && (
+            <span className="row gap-2 wrap project-part-waiting">
+              <span className="pill warn">Not printed yet</span>
+              <span className="tiny muted">It had no file when it was added.</span>
+              {onPrint && <button className="btn sm" aria-label={`Print ${pt.name}`} onClick={() => onPrint(pt)}>Print it</button>}
+            </span>
+          )}
         </div>
       ))}
     </div>

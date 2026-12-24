@@ -20,7 +20,7 @@ function setup(over: Record<string, unknown> = {}) {
   return stubFetch({
     'GET /api/v1/files?sort=updated': FILES, [inFolder('/Customers')]: FILES, [inFolder('/Customers/Vela')]: FILES, [inFolder('/Customers/Old')]: [],
     'GET /api/v1/files/dirs': DIRS, 'GET /api/v1/tags': [],
-    'GET /api/v1/files/1/parts': [{ target_kind: 'file', target_ref: null, target_label: null, name: 'Left arm' }],
+    'GET /api/v1/files/1/parts': [{ target_kind: 'file', target_ref: null, target_label: null, name: 'Left arm', part_id: 1 }],
     'GET /api/v1/files/part-names': ['Left arm'],
     'GET /api/v1/library/files/1/origin': { origin: null },
     'GET /api/v1/files/1/links': { prints: [], printed_by: [], completed_jobs: 0 },

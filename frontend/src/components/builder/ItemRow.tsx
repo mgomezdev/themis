@@ -26,7 +26,8 @@ export function ItemRow({ item: it, file, serverItem, materials, catalogEnabled,
   return (
     <div className="builder-item-grid">
       <div className="builder-item-source">
-        <span className="builder-item-name" title={it.file_name}>
+        {it.part_name && <span className="fw-500 builder-item-name">{it.part_name}</span>}
+        <span className={`builder-item-name${it.part_name ? ' tiny muted' : ''}`} title={it.file_name}>
           {it.file_name}
         </span>
         <ItemSourcePicker fileId={it.file_id} fileKind={file?.kind ?? (it.file_name.endsWith('.gcode.3mf') ? 'gcode_3mf' :

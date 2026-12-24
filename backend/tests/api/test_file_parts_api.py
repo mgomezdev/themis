@@ -3,7 +3,6 @@ import io
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import text
 
 from app import config
 from tests.project_files import _two_plate_3mf
@@ -44,7 +43,9 @@ async def test_an_stl_is_one_named_part_and_the_library_shows_it(client, lib):
     r = await _put(client, cube, {"name": "  Left   bracket "})
 
     assert r.status_code == 200, r.text
-    assert r.json() == [{"target_kind": "file", "target_ref": None, "target_label": None, "name": "Left bracket"}]
+    part_id = r.json()[0]["part_id"]
+    assert r.json() == [{"part_id": part_id, "target_kind": "file", "target_ref": None, "target_label": None, "name": "Left bracket"}]
+    assert (await client.get(f"/api/v1/parts/{part_id}")).json()["name"] == "Left bracket"
     assert (await client.get(f"/api/v1/files/{cube}/parts")).json() == r.json()
     listed = {f["id"]: f["part_names"] for f in (await client.get("/api/v1/files")).json()}
     assert listed == {cube: ["Left bracket"], other: []}
@@ -76,8 +77,28 @@ async def test_a_name_used_on_another_file_keeps_its_spelling_and_names_are_offe
 
     assert (await client.get("/api/v1/files/part-names")).json() == ["axle", "Left Bracket"]
 
-    # the spelling can still be corrected on the only file that has it
-    assert (await _put(client, c, {"name": "Axle"})).json()[0]["name"] == "Axle"
+    # both files are now files of the one part
+    [part] = (await client.get("/api/v1/parts", params={"search": "left"})).json()
+    assert [f["file_id"] for f in part["files"]] == [a, b]
+
+
+async def test_taking_a_name_off_leaves_the_part_in_the_library(client, lib):
+    cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
+    part_id = (await _put(client, cube, {"name": "Cube"})).json()[0]["part_id"]
+    await client.patch(f"/api/v1/parts/{part_id}", json={"default_file_id": cube})
+    await _put(client, cube)
+    part = (await client.get(f"/api/v1/parts/{part_id}")).json()
+    assert (part["files"], part["default_file_id"]) == ([], None)
+
+
+@pytest.mark.parametrize("kind, said", [("purchased", "a purchased part"), ("assembly", "an assembly")])
+async def test_a_file_cannot_be_named_after_a_part_that_is_not_printed(client, lib, kind, said):
+    cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
+    await client.post("/api/v1/parts", json={"name": "M3 screw", "kind": kind})
+    r = await _put(client, cube, {"name": "m3 SCREW"})
+    assert r.status_code == 422 and said in r.json()["detail"], r.text
+    assert (await client.get(f"/api/v1/files/{cube}/parts")).json() == []
+    assert "M3 screw" not in (await client.get("/api/v1/files/part-names")).json()
 
 
 async def test_search_finds_a_file_by_its_part_name(client, lib):
@@ -110,13 +131,13 @@ async def test_an_stl_has_no_plates_to_name(client, lib):
     assert r.status_code == 422 and "only a 3MF has plates and objects" in r.json()["detail"]
 
 
-async def test_deleting_the_file_drops_its_names(client, lib, session_factory):
+async def test_deleting_the_file_unlinks_it_and_keeps_the_part(client, lib):
     cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
-    await _put(client, cube, {"name": "Cube"})
+    part_id = (await _put(client, cube, {"name": "Cube"})).json()[0]["part_id"]
+    await client.patch(f"/api/v1/parts/{part_id}", json={"default_file_id": cube})
     assert (await client.delete(f"/api/v1/files/{cube}")).status_code == 200
-    async with session_factory() as s:
-        assert (await s.execute(text("SELECT COUNT(*) FROM file_parts"))).scalar_one() == 0
-    assert (await client.get("/api/v1/files/part-names")).json() == []
+    part = (await client.get(f"/api/v1/parts/{part_id}")).json()
+    assert (part["name"], part["files"], part["default_file_id"]) == ("Cube", [], None)
 
 
 @pytest.mark.parametrize("method", ["GET", "PUT"])

@@ -30,6 +30,7 @@ export function groupsProblem(groups: readonly PartGroup[]): string | null {
   for (const g of groups) {
     const name = g.name.trim();
     if (name && g.targets.length === 0) return `Choose which plate or object “${name}” is`;
+    if (new Set(g.targets.map(t => t.kind)).size > 1) return `“${name || 'The part'}” mixes plates and objects: choose one or the other, or it could print twice`;
     const inside = g.targets.filter(t => t.kind !== 'file');
     if (!name && inside.length > 0) return `Name the part made of ${inside.map(t => t.label).join(', ')}, or remove it`;
   }
@@ -40,4 +41,25 @@ export function groupsProblem(groups: readonly PartGroup[]): string | null {
 export function freeTargets(all: readonly PartTarget[], groups: readonly PartGroup[]): PartTarget[] {
   const used = new Set(groups.flatMap(g => g.targets.map(targetKey)));
   return all.filter(t => !used.has(targetKey(t)));
+}
+
+const nameKey = (name: string) => name.trim().split(/\s+/).join(' ').toLowerCase();
+
+export interface Renamed { from: string; to: string; /** Only its spelling differs: no question to ask. */ respelled: boolean }
+
+/** Names in `next` that no part has, put on what used to be another part: the person either renamed that part or meant a new one. */
+export function renamedParts(before: readonly PartGroup[], next: readonly PartGroup[], known: readonly string[]): Renamed[] {
+  const taken = new Set([...known, ...before.map(g => g.name)].map(nameKey));
+  const kept = new Set(next.map(g => nameKey(g.name)));
+  const out: Renamed[] = [];
+  for (const old of before) {
+    const from = old.name.trim();
+    const mine = new Set(old.targets.map(targetKey));
+    const now = from && next.find(g => g.name.trim() && g.targets.some(t => mine.has(targetKey(t)))
+      && (nameKey(g.name) === nameKey(from) ? g.name.trim() !== from : !kept.has(nameKey(from)) && !taken.has(nameKey(g.name))));
+    if (now && !out.some(o => nameKey(o.to) === nameKey(now.name))) {
+      out.push({ from, to: now.name.trim(), respelled: nameKey(now.name) === nameKey(from) });
+    }
+  }
+  return out;
 }
