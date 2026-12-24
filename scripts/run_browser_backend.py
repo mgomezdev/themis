@@ -1,9 +1,12 @@
 """Isolated real-backend browser harness (BIZ-307); never reads a deployment DB."""
 import asyncio
 import os
+import shutil
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 
 import uvicorn
 
@@ -25,10 +28,24 @@ async def prepare():
     await engine.dispose()
 
 
+@contextmanager
+def scratch_data() -> Iterator[str]:
+    """The throwaway data dir. Playwright names it (THEMIS_BROWSER_DATA_DIR) so its reporter can remove it when this process
+    is killed before it can (always on Windows): frontend/scripts/leaveNothing.ts."""
+    chosen = os.environ.get('THEMIS_BROWSER_DATA_DIR')
+    if chosen:
+        os.makedirs(chosen)                    # must be new: never adopt, and later delete, a folder that already exists
+    data = chosen or mkdtemp(prefix='themis-browser-')
+    try:
+        yield data
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
+
+
 if __name__ == '__main__':
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root / 'backend'))
-    with TemporaryDirectory(prefix='themis-browser-') as data:
+    with scratch_data() as data:
         # Deliberately override inherited deployment paths and credentials.
         os.environ['THEMIS_DATA_DIR'] = data
         os.environ['THEMIS_LIBRARY_DIR'] = str(Path(data) / 'library')

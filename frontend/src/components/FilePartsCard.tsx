@@ -1,0 +1,126 @@
+import { useEffect, useId, useState } from 'react';
+import { getFileParts, getModelObjects, getPartNames, setFileParts } from '../api/files';
+import type { LibraryFile } from '../data/types';
+import { freeTargets, groupParts, groupsProblem, partsToSave, targetKey, WHOLE_FILE, type PartGroup, type PartTarget } from '../screens/files/partGroups';
+import { Icons } from './icons';
+
+const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+/** The part names of a library file. An STL (or sliced file) is one part; a 3MF can hold several, each made of the plates or
+ *  objects picked for it, so STLs merged into one 3MF can still be one part. */
+export function FilePartsCard({ file, onSaved }: { file: Pick<LibraryFile, 'id' | 'kind' | 'plate_count'>; onSaved?: () => void }) {
+  const is3mf = file.kind === '3mf';
+  const namesId = useId();
+  const [groups, setGroups] = useState<PartGroup[] | null>(null);
+  const [saved, setSaved] = useState('');
+  const [names, setNames] = useState<string[]>([]);
+  const [objects, setObjects] = useState<PartTarget[]>([]);
+  const [objectsError, setObjectsError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    getFileParts(file.id).then(p => {
+      if (!live) return;
+      const g = groupParts(p);
+      setGroups(g);
+      setSaved(JSON.stringify(partsToSave(g)));
+    }).catch(e => live && setError(errorText(e, 'Could not load the part names')));
+    // Both only help choosing: without them names can still be typed and plates still be picked.
+    getPartNames().then(n => live && setNames(n)).catch(() => {});
+    if (is3mf) {
+      getModelObjects(file.id).then(o => live && setObjects(o.map(x => ({ kind: '3mf_object', ref: x.id, label: x.name || `Object ${x.id}` }))))
+        .catch(e => live && setObjectsError(errorText(e, 'unknown error')));
+    }
+    return () => { live = false; };
+  }, [file.id, is3mf, retry]);
+
+  if (groups === null) {
+    return error ? <div className="tiny text-err file-parts" role="alert">{error}{' '}
+      <button className="btn ghost sm" onClick={() => setRetry(n => n + 1)}>Retry</button></div> : null;
+  }
+
+  const change = (i: number, patch: Partial<PartGroup>) => {
+    setError(null);
+    setGroups(groups.map((g, j) => (j === i ? { ...g, ...patch } : g)));
+  };
+  const dirty = JSON.stringify(partsToSave(groups)) !== saved || groupsProblem(groups) !== null;
+  const plates: PartTarget[] = is3mf
+    ? Array.from({ length: Math.max(1, file.plate_count) }, (_, n) => ({ kind: '3mf_plate', ref: String(n + 1), label: `Plate ${n + 1}` })) : [];
+  const free = freeTargets([WHOLE_FILE, ...plates, ...objects], groups);
+
+  async function save(next: PartGroup[]) {
+    const problem = groupsProblem(next);
+    if (problem) { setError(problem); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const g = groupParts(await setFileParts(file.id, partsToSave(next)));
+      setGroups(g);
+      setSaved(JSON.stringify(partsToSave(g)));
+      onSaved?.();
+      getPartNames().then(setNames).catch(() => {});
+    } catch (e) {
+      setError(errorText(e, 'Could not save the part names'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="col gap-2 file-parts" data-testid="file-parts" onSubmit={e => { e.preventDefault(); void save(groups); }}>
+      <span className="tag-key">{is3mf ? 'Parts in this file' : 'Part'}</span>
+      <datalist id={namesId}>{names.map(n => <option key={n} value={n} />)}</datalist>
+      {groups.map((g, i) => (
+        <div key={i} className="col gap-1 file-part">
+          <div className="row gap-1">
+            <input className="input grow min-0" type="text" list={namesId} maxLength={255} value={g.name} disabled={busy}
+                   aria-label={groups.length > 1 ? `Part ${i + 1} name` : 'Part name'}
+                   placeholder="Part name, e.g. Left bracket" onChange={e => change(i, { name: e.target.value })} />
+            {groups.length > 1 && (
+              <button type="button" className="btn ghost icon sm" disabled={busy} title="Remove this part"
+                      aria-label={`Remove ${g.name.trim() || `part ${i + 1}`}`}
+                      onClick={() => { setError(null); setGroups(groups.filter((_, j) => j !== i)); }}>{Icons.x}</button>
+            )}
+          </div>
+          {is3mf && (
+            <div className="row gap-1 wrap">
+              {g.targets.map(t => (
+                <button key={targetKey(t)} type="button" className="btn ghost sm" disabled={busy} aria-label={`Remove ${t.label}`}
+                        onClick={() => change(i, { targets: g.targets.filter(x => targetKey(x) !== targetKey(t)) })}>
+                  {t.label} {Icons.x}
+                </button>
+              ))}
+              {free.length > 0 && (
+                <select className="select file-part-add" value="" disabled={busy}
+                        aria-label={g.name.trim() ? `Add a plate or object to ${g.name.trim()}` : `Add a plate or object to part ${i + 1}`}
+                        onChange={e => {
+                          const t = free.find(x => targetKey(x) === e.target.value);
+                          // naming a plate or object replaces "the whole file is this part"
+                          if (t) change(i, { targets: t.kind === 'file' ? [t] : [...g.targets.filter(x => x.kind !== 'file'), t] });
+                        }}>
+                  <option value="">Made of…</option>
+                  {free.map(t => <option key={targetKey(t)} value={targetKey(t)}>{t.kind === '3mf_object' ? `Object: ${t.label}` : t.label}</option>)}
+                </select>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+      {error && <div className="tiny text-err" role="alert">{error}</div>}
+      {(is3mf || dirty) && (
+        <div className="row gap-2">
+          {dirty && <button className="btn sm" type="submit" disabled={busy}>Save {is3mf ? 'parts' : 'part name'}</button>}
+          {is3mf && <button className="btn ghost sm" type="button" disabled={busy}
+                            onClick={() => setGroups([...groups, { name: '', targets: [] }])}>{Icons.plus} Another part</button>}
+        </div>
+      )}
+      {is3mf && (objectsError
+        ? <span className="tiny muted">Only plates can be picked: the objects in this file could not be read ({objectsError}).</span>
+        : <span className="tiny muted">Objects that were merged from several files can be one part: add each to it.</span>)}
+    </form>
+  );
+}

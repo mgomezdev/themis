@@ -22,7 +22,7 @@ Printer files and the printer console are separate views. Camera wall and printe
 
 ## Files and filament
 
-Files manages the model library, folders, search, tags, file details, and printer-model eligibility for pre-sliced files. Uploads are stored in Themis data storage. The Filament library appears when the active inventory provider advertises material or spool management capabilities. Spool tracking, profile links, label scanning, and inventory deduction depend on provider capabilities and settings.
+Files manages the model library, folders, search, tags, file details, and printer-model eligibility for pre-sliced files. Uploads are stored in Themis data storage. Switch between grid and list with the buttons beside the filters; Select all is always at the top of the files. The bin beside a folder's name deletes the folder once it is empty. A file's details hold its part name; a 3MF can hold several parts, and a part can be made of several of its objects (for example STLs you merged into one 3MF). The Filament library appears when the active inventory provider advertises material or spool management capabilities. Spool tracking, profile links, label scanning, and inventory deduction depend on provider capabilities and settings.
 
 ## Orders, projects, and customers
 

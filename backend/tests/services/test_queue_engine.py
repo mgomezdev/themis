@@ -1,6 +1,7 @@
 # backend/tests/services/test_queue_engine.py
 import asyncio
 import os
+import tempfile
 import pytest
 from tests.fake_providers import FakeFormatProvider, FakeSlicingProvider
 from tests.slicing_env import slicing_provider
@@ -970,7 +971,7 @@ async def test_run_estimate_failure_sets_failed(db):
 
     mgr = _make_mock_printer_manager([printer_id])
     slicer = MagicMock(spec=SlicerService)
-    slicer._data_dir = Path("/tmp/test_estimates")
+    slicer._data_dir = Path(tempfile.mkdtemp())
 
     engine = QueueEngine(db, mgr, slicer)
 
@@ -1331,7 +1332,7 @@ async def test_handle_print_complete_skips_deduction_when_grams_none(db):
 
     mgr = _make_mock_printer_manager([printer_id])
     slicer = MagicMock(spec=SlicerService)
-    slicer._data_dir = Path("/tmp")
+    slicer._data_dir = Path(tempfile.mkdtemp())
     engine = QueueEngine(db, mgr, slicer)
 
     from tests.fake_providers import FakeInventoryProvider
@@ -1374,7 +1375,7 @@ async def test_handle_print_complete_concurrent_callers_dont_double_deduct(db):
 
     mgr = _make_mock_printer_manager([printer_id])
     slicer = MagicMock(spec=SlicerService)
-    slicer._data_dir = Path("/tmp")
+    slicer._data_dir = Path(tempfile.mkdtemp())
     engine = QueueEngine(db, mgr, slicer)
 
     from tests.fake_providers import FakeInventoryProvider
@@ -1422,7 +1423,7 @@ async def test_slice_worker_continues_after_exception(db):
     """_slice_worker logs the error and calls task_done; the next coro still runs."""
     mgr = _make_mock_printer_manager([])
     slicer = MagicMock(spec=SlicerService)
-    slicer._data_dir = Path("/tmp")
+    slicer._data_dir = Path(tempfile.mkdtemp())
     engine = QueueEngine(db, mgr, slicer)
 
     results = []
@@ -1462,7 +1463,7 @@ async def test_startup_resets_pending_estimates(db):
 
     mgr = _make_mock_printer_manager([])
     slicer = MagicMock(spec=SlicerService)
-    slicer._data_dir = Path("/tmp")
+    slicer._data_dir = Path(tempfile.mkdtemp())
     engine = QueueEngine(db, mgr, slicer)
 
     # Patch _loop and _slice_worker so create_task returns immediately without

@@ -1588,7 +1588,7 @@ export interface paths {
         /**
          * List files
          * @description All files in the library. Optional filters: `folder` (prefix match),
-         *     `tags` (all supplied tags must be present), `search` (filename substring),
+         *     `tags` (all supplied tags must be present), `search` (substring of the filename or a part name),
          *     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
          *     `sort` accepts `updated` (default), `name`, or `size`.
          */
@@ -1634,9 +1634,29 @@ export interface paths {
          * Folder tree with empty dirs
          * @description Folder hierarchy from the actual on-disk library directory — includes
          *     EMPTY folders (unlike /tree, which is index-derived) — with recursive file
-         *     counts overlaid from the index. Used by the move-destination picker.
+         *     counts overlaid from the index, and in `others` how many files right in it the library doesn't list.
          */
         get: operations["folder_dirs_api_v1_files_dirs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/part-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Part names in use
+         * @description Every part name given to a file, once each, A to Z: what to offer when naming another file's part.
+         */
+        get: operations["list_part_names_api_v1_files_part_names_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1733,6 +1753,31 @@ export interface paths {
          */
         get: operations["get_link_suggestions_api_v1_files__file_id__link_suggestions_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The parts a file makes
+         * @description The names a person gave the file (`target_kind: file`) or the plates and objects of a 3MF. Empty when nobody did.
+         */
+        get: operations["get_file_parts_api_v1_files__file_id__parts_get"];
+        /**
+         * Name the parts a file makes
+         * @description Replace the whole set; an empty list removes every name. Give several objects the same name when together they are one
+         *     part. A name already used on another file keeps that spelling.
+         */
+        put: operations["put_file_parts_api_v1_files__file_id__parts_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6397,6 +6442,51 @@ export interface components {
             /** Completed Jobs */
             completed_jobs: number;
         };
+        /** FilePartIn */
+        FilePartIn: {
+            /** Name */
+            name: string;
+            /**
+             * Target Kind
+             * @default file
+             * @enum {string}
+             */
+            target_kind?: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id (GET /files/{id}/objects)
+             */
+            target_ref?: string | null;
+        };
+        /** FilePartOut */
+        FilePartOut: {
+            /**
+             * Target Kind
+             * @description file (the whole file is one part) | 3mf_plate | 3mf_object
+             * @enum {string}
+             */
+            target_kind: "file" | "3mf_plate" | "3mf_object";
+            /**
+             * Target Ref
+             * @description Plate number or object id; null for the whole file
+             */
+            target_ref: string | null;
+            /**
+             * Target Label
+             * @description The target as shown: 'Plate 2' or the object's name; null for the whole file
+             */
+            target_label: string | null;
+            /**
+             * Name
+             * @description The part's name; the same name on several targets is one part
+             */
+            name: string;
+        };
+        /** FilePartsBody */
+        FilePartsBody: {
+            /** Parts */
+            parts: components["schemas"]["FilePartIn"][];
+        };
         /** FilePatch */
         FilePatch: {
             /** Name */
@@ -6635,6 +6725,11 @@ export interface components {
             path: string;
             /** Count */
             count: number;
+            /**
+             * Others
+             * @description Files right in it that aren't models, so the library doesn't list them (`/dirs` only)
+             */
+            others: number;
             /** Children */
             children: {
                 [key: string]: components["schemas"]["FolderNodeOut"];
@@ -8020,6 +8115,11 @@ export interface components {
             eligibility: components["schemas"]["FileEligibilitySummaryOut"] | null;
             /** Tags */
             tags: components["schemas"]["TagOut"][];
+            /**
+             * Part Names
+             * @description The parts this file makes, as a person named them (GET /files/{id}/parts), each once
+             */
+            part_names: string[];
             /** Thumbnail Url */
             thumbnail_url: string | null;
             /** Plate Thumbnails */
@@ -16101,6 +16201,26 @@ export interface operations {
             };
         };
     };
+    list_part_names_api_v1_files_part_names_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
     upload_file_api_v1_files_upload_post: {
         parameters: {
             query?: never;
@@ -16323,6 +16443,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_file_parts_api_v1_files__file_id__parts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilePartOut"][];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_file_parts_api_v1_files__file_id__parts_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilePartsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilePartOut"][];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank name, a plate or object the file doesn't have, or one named twice */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

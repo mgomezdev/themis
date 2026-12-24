@@ -8,7 +8,7 @@ import { FilesScreen } from './FilesScreen';
 
 const base = {
   relative_path: 'x', folder: '/Prints', size_bytes: 100, plate_count: 1, uploaded_at: 't', missing: false,
-  tags: [], thumbnail_url: null, plate_thumbnails: [],
+  tags: [], thumbnail_url: null, part_names: [], plate_thumbnails: [],
 };
 const MODEL = { ...base, id: 1, original_filename: 'benchy.3mf', kind: '3mf', sliced_version_count: 2, sliced_version: null };
 const CACHED = {
@@ -37,6 +37,7 @@ function stub(extra: Handler = () => undefined) {
     if (url.startsWith('/api/v1/files/1/sliced-versions')) return Promise.resolve(new Response(JSON.stringify(VERSIONS), { status: 200 }));
     if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
     if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
     if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify([MODEL, CACHED]), { status: 200 }));
     return Promise.resolve(new Response('[]', { status: 200 }));
   });
@@ -149,7 +150,7 @@ describe('FilesScreen — cached sliced versions', () => {
     fireEvent.click(screen.getByLabelText('Select benchy.3mf'));
     fireEvent.click(screen.getByLabelText('Select benchy PETG.gcode.3mf'));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
 
     await waitFor(() => expect(alert).toHaveBeenCalled());
     expect(String(alert.mock.calls[0]![0])).toContain('have cached sliced versions');

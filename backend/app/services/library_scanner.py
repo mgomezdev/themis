@@ -11,10 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import UploadedFile, Job
+from ..models import FilePart, Job, ProjectItem, UploadedFile
 from .artifact_store import (
     ArtifactError, ArtifactInfo, ArtifactStore, InvalidArtifactKey, LocalDiskArtifactStore,
 )
@@ -240,12 +240,27 @@ class LibraryScanner:
         except InvalidArtifactKey:
             return (self.library_dir / rel).is_file()
 
+    async def _in_use(self, row: UploadedFile) -> bool:
+        """Does a job, a project or a part name hold on to this file? Then its row outlives it: the file may only be away (an
+        unmounted drive), and what a person linked to it can't be rebuilt from the file when it is back."""
+        return bool(await self.session.scalar(select(or_(
+            exists().where(Job.uploaded_file_id == row.id), exists().where(ProjectItem.file_id == row.id),
+            exists().where(FilePart.file_id == row.id)))))
+
+    async def refresh(self, row: UploadedFile, content_hash: str, size: int, mtime: float) -> None:
+        """The file at `row`'s path is there, with these bytes: the row, and all that is linked to it, now stands for them."""
+        if row.content_hash and content_hash != row.content_hash:
+            await self._detach_edited_version(row, content_hash)
+        row.content_hash, row.size_bytes, row.mtime, row.missing = content_hash, size, mtime, False
+        row.plates = await asyncio.to_thread(self.parse_plates, row.relative_path, row.id)
+
     # ---- the scan ----
     async def scan(self) -> dict:
         summary = {"added": 0, "moved": 0, "removed": 0, "missing": 0}
         # Job history files (BIZ-441) are not library files: a scan never re-links, flags or deletes them.
         rows = (await self.session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
-        by_path = {r.relative_path: r for r in rows}
+        # One row per path. Where an old, missing row shares the path of a file that is there, the file is the other row's.
+        by_path = {r.relative_path: r for r in sorted(rows, key=lambda r: not r.missing)}
         by_hash = {r.content_hash: r for r in rows if r.content_hash}
         store = self.library_store
 
@@ -260,12 +275,7 @@ class LibraryScanner:
                 # Known path. Re-hash + re-parse only if it changed in the store.
                 if content_changed(info, row.content_hash, row.size_bytes, row.mtime):
                     new_hash = info.sha256 or await asyncio.to_thread(store.sha256, rel)
-                    if row.content_hash and new_hash != row.content_hash:
-                        await self._detach_edited_version(row, new_hash)
-                    row.content_hash = new_hash
-                    row.size_bytes = info.size
-                    row.mtime = info.mtime
-                    row.plates = await asyncio.to_thread(self.parse_plates, rel, row.id)
+                    await self.refresh(row, new_hash, info.size, info.mtime)
                 row.missing = False
                 continue
 
@@ -309,10 +319,7 @@ class LibraryScanner:
                 continue
             if await asyncio.to_thread(self._unlisted_but_present, rel):
                 continue   # readable on disk but not a listable key (e.g. a symlink out of the root): keep the row as it is
-            any_job = (await self.session.execute(
-                select(Job.id).where(Job.uploaded_file_id == row.id).limit(1)
-            )).first()
-            if any_job:
+            if await self._in_use(row):
                 row.missing = True
                 summary["missing"] += 1
             else:

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Isolated Themis instance for verification: own port, own data dir, built frontend served by FastAPI.
-// Usage: node .claude/skills/verify/scripts/instance.mjs <up|doctor|seed|down> [--job]
+// Usage: node .claude/skills/verify/scripts/instance.mjs <up|doctor|seed [--job]|down [--keep-evidence]>
 // Never touches :8001/:5173 or <repo>/data. State lives in .claude/verify-run/ (gitignored).
 import { spawn, execFileSync, execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync, statSync } from 'node:fs';
@@ -29,6 +29,7 @@ const api = async (path, init) => {
 const healthy = async () => { try { return await api('/health'); } catch { return null; } };
 
 async function up() {
+  mkdirSync(run, { recursive: true });
   const st = readState();
   if (st && alive(st.pid) && (await healthy())) { console.log(`already up: pid ${st.pid} ${base}`); return; }
   if (await healthy()) throw new Error(`:${port} is answering but is not our instance (no live pid in state.json). Set VERIFY_PORT to a free port; do not kill it.`);
@@ -117,7 +118,7 @@ async function doctor() {
   if (bad) process.exitCode = 1;
 }
 
-async function down() {
+async function down(keepEvidence) {
   const st = readState();
   // Only kill if the recorded pid is alive AND our instance still answers on its port (guards against a reused pid).
   const ours = st && alive(st.pid) && await fetch(`http://127.0.0.1:${st.port}/api/v1/health`).then(r => r.ok, () => false);
@@ -127,18 +128,20 @@ async function down() {
       if (win) execFileSync('taskkill', ['/PID', String(st.pid), '/T', '/F'], { stdio: 'ignore' });
       else process.kill(-st.pid, 'SIGTERM');
     } catch (e) { console.log('kill failed:', e.message); }
+    for (let i = 0; i < 40 && alive(st.pid); i++) await sleep(250);      // it writes its last files while stopping
     console.log(`stopped pid ${st.pid}`);
   } else console.log('no live instance of ours');
-  rmSync(dataDir, { recursive: true, force: true });      // scratch data only; evidence/ and backend.log are kept
-  rmSync(stateFile, { force: true });
+  // Everything in verify-run/ is ours. On Windows the stopped backend can hold its database for a moment: retry.
+  const gone = keepEvidence ? [dataDir, stateFile] : [run];
+  for (const path of gone) rmSync(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  if (keepEvidence) console.log(`kept evidence/ and backend.log in ${run}`);
 }
 
-mkdirSync(run, { recursive: true });
 const [cmd, ...rest] = process.argv.slice(2);
 try {
   if (cmd === 'up') { await up(); await seed(false); }
   else if (cmd === 'seed') await seed(rest.includes('--job'));
   else if (cmd === 'doctor') await doctor();
-  else if (cmd === 'down') await down();
-  else { console.error('usage: instance.mjs <up|doctor|seed [--job]|down>'); process.exitCode = 2; }
+  else if (cmd === 'down') await down(rest.includes('--keep-evidence'));
+  else { console.error('usage: instance.mjs <up|doctor|seed [--job]|down [--keep-evidence]>'); process.exitCode = 2; }
 } catch (e) { console.error('ERROR:', e.message); process.exitCode = 1; }

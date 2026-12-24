@@ -1,6 +1,8 @@
 """BIZ-363: Project Builder Review checks, the X/Y/Z fit check, printer bed height, and adding an item to a chosen group."""
 from unittest.mock import patch
 
+from sqlalchemy import text
+
 from app.services.providers import contract as c
 from tests.fake_providers import FakeProjectConstructor
 
@@ -47,6 +49,18 @@ async def test_a_part_too_big_for_every_eligible_bed_is_an_error_that_blocks_que
     (err,) = [ch for ch in body["checks"] if ch["level"] == "error"]
     assert body["open"] == 1 and err["tab"] == "items" and err["item_id"] == ids["big.stl"] and err["group_id"] == gid
     assert "200 × 50 × 20 mm" in err["message"] and "fits none" in err["message"]
+
+
+async def test_a_file_missing_from_disk_is_an_error_that_names_it(client, upload_3mf, create_printer, session_factory, tmp_path):
+    a = await create_printer(name="Small", bed_x_mm=180.0, bed_y_mm=180.0, bed_z_mm=180.0)
+    pid, gid, ids = await _project(client, upload_3mf, [{"target_key": str(a), "process_profile": "0.2"}], ["arm.stl", "leg.stl"])
+    async with session_factory() as s:
+        await s.execute(text("UPDATE uploaded_files SET missing = 1 WHERE original_filename = 'arm.stl'"))
+        await s.commit()
+    body = await _review(client, pid, Measurer({"arm.stl": (10.0, 10.0, 10.0), "leg.stl": (10.0, 10.0, 10.0)}), tmp_path)
+    (err,) = [ch for ch in body["checks"] if ch["level"] == "error"]
+    assert (body["open"], err["item_id"], err["group_id"]) == (1, ids["arm.stl"], gid)
+    assert err["message"].startswith("arm.stl is missing from disk")
 
 
 async def test_a_part_that_fits_some_printers_is_a_note_and_rotation_counts(client, upload_3mf, create_printer, tmp_path):

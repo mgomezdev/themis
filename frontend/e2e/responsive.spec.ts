@@ -140,6 +140,34 @@ for (const { name, viewport } of SIZES) {
   });
 }
 
+test.describe('phone file list', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Select all is in view at the top of the page and at its end', async ({ page }) => {
+    await mockApi(page, { files: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, original_filename: `part-${i + 1}.stl`, kind: 'stl',
+      plate_count: 1, relative_path: `part-${i + 1}.stl`, folder: '/', missing: false, size_bytes: 1, uploaded_at: '2026-01-01T00:00:00Z',
+      tags: [], part_names: [], thumbnail_url: null, plate_thumbnails: [], sliced_version_count: 0, sliced_version: null, eligibility: null })) });
+    await page.goto('/files');
+    await expect(page.getByLabel(/^Select all/)).toBeInViewport({ ratio: 1 });
+    await page.locator('.content').evaluate(e => e.scrollTo(0, e.scrollHeight));
+    await expect(page.getByLabel(/^Select all/)).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test.describe('small phone', () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test('the folders scroll away with the page instead of covering the file buttons', async ({ page }) => {
+    await setup(page);
+    await page.goto('/files');
+    const list = page.getByRole('button', { name: 'List view' });
+    await list.evaluate(e => e.scrollIntoView({ block: 'start' }));
+    expect(await list.evaluate(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
+    await list.click({ timeout: 3000 });
+    await expect(list).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
 test.describe('phone shop-floor controls', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 

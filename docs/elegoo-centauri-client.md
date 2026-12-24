@@ -9,7 +9,7 @@ C-01…C-41) runs on your network with `python protocol_verification/run_elegoo.
 
 Everything below is what the code does. Where it rests on the SDCP V3 spec rather than a capture from a real
 Centauri, it says **unconfirmed**. BIZ-425 covers the hardware capture that settles those points: run the contract suite
-and attach its `captures/` files.
+with `--keep-capture` and attach its `captures/` files.
 
 ---
 

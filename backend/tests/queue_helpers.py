@@ -1,4 +1,5 @@
 """Queue-engine test helpers shared across modules: a mock PrinterManager, an inline slice queue, seeded jobs and outbox reads."""
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -95,7 +96,7 @@ async def _seed_completing_job(db, grams=17.5):
         session.add(GcodeFile(job_id=job_id, printer_id=printer_id, path="/fake.gcode"))
         await session.commit()
     slicer = MagicMock(spec=SlicerService)
-    slicer._data_dir = Path("/tmp")
+    slicer._data_dir = Path(tempfile.mkdtemp())
     return QueueEngine(db, _make_mock_printer_manager([printer_id]), slicer), printer_id, job_id
 
 

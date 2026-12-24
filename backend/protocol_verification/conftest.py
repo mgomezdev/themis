@@ -11,6 +11,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))      # make `app` importable when run from anywhere
 
+from tests import run_dir  # noqa: E402
+run_dir.enter()                      # temp files and the data dir of a run live in one folder, removed when it ends
+
+
+def pytest_unconfigure(config):
+    left_over = run_dir.leave()
+    if left_over:
+        print(f"\n{left_over}")
+
 
 def pytest_collection_modifyitems(items):
     for item in items:

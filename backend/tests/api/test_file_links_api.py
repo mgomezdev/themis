@@ -204,7 +204,7 @@ async def test_an_stl_cannot_name_a_part(client, lib):
     gcode = await _upload(client, "kit.gcode", GCODE)
     cube = await _upload(client, "Cube.stl", b"solid cube\nendsolid\n")
     r = await _put(client, gcode, {"model_file_id": cube, "target_kind": "3mf_plate", "target_ref": "1"})
-    assert r.status_code == 422 and "linked whole" in r.json()["detail"]
+    assert r.status_code == 422 and "only a 3MF has plates and objects" in r.json()["detail"]
 
 
 async def test_without_a_project_builder_an_object_link_keeps_its_id_as_the_label(client, lib):

@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from tests.fake_providers import FakeProjectConstructor
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.models import Job, ProjectItem, ProjectLink, ProjectPart, UploadedFile
 
@@ -277,6 +277,19 @@ async def test_generate_packs_a_3mf_plate_item(client, project, tmp_path, upload
 
     assert resp.status_code == 200, resp.text
     assert len(resp.json()["jobs"]) == 1
+
+
+async def test_generate_refuses_an_entry_marked_missing_even_when_another_file_took_its_place(client, project, tmp_path, upload_3mf, session_factory):
+    fid = await upload_3mf(filename="gone.stl", data=_STL)
+    await _add_item(client, project, fid)
+    async with session_factory() as s:
+        await s.execute(text("UPDATE uploaded_files SET missing = 1 WHERE id = :f"), {"f": fid})
+        await s.commit()
+
+    resp = await _generate(client, project, tmp_path)
+
+    assert resp.status_code == 422 and "missing from disk" in resp.json()["detail"]
+    await _assert_no_jobs(client, project)
 
 
 async def test_generate_reports_an_stl_missing_from_disk(client, project, tmp_path, upload_3mf):

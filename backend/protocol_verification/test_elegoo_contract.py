@@ -13,8 +13,9 @@ Tiers (each needs the one before it to be meaningful, but runs on its own):
                                  plate clear; with MOTION too, a start with bed levelling (heats and probes the bed)
   THEMIS_VERIFY_SLOW=1           multi-minute observations (idle link, camera timeout)
 
-Each run writes `captures/elegoo-<time>.jsonl` (every frame, both directions) and `elegoo-<time>-findings.json` (what each
-test observed). Run with `python protocol_verification/run_elegoo.py <printer-ip> [--write --motion --print --slow]`.
+A run that fails keeps `captures/elegoo-<time>.jsonl` (every frame, both directions) and `elegoo-<time>-findings.json` (what
+each test observed); one that passes removes them (`captures.py`). Run with
+`python protocol_verification/run_elegoo.py <printer-ip> [--write --motion --print --slow]`.
 """
 from __future__ import annotations
 
@@ -22,8 +23,6 @@ import hashlib
 import os
 import threading
 import time
-from datetime import datetime
-from pathlib import Path
 
 import httpx
 import pytest
@@ -31,6 +30,7 @@ import pytest
 from app.plugins.elegoo_centauri.client import (
     _ACTIVE, _PRINT_INFO_STATE, _START_ACK_REASONS, ElegooCentauriClient, _relative_id, derive_print_state,
 )
+from protocol_verification import captures
 from protocol_verification.sdcp_probe import SdcpProbe, current_codes, print_code, status_of, upload_ok
 
 ACTIVE_CODES = {code for code, name in _PRINT_INFO_STATE.items() if name in _ACTIVE}      # 1, 5, 6, 13, 20
@@ -52,29 +52,18 @@ def _name(tag: str) -> str:
 
 # ---------------------------------------------------------------------------------------------------------------- fixtures
 
-def _capture_paths() -> tuple[Path | None, Path | None]:
-    if os.environ.get("THEMIS_VERIFY_CAPTURE") == "0":
-        return None, None
-    base = Path(os.environ.get("THEMIS_VERIFY_CAPTURE_DIR") or Path(__file__).parent / "captures")
-    base.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return base / f"elegoo-{stamp}.jsonl", base / f"elegoo-{stamp}-findings.json"
-
-
 @pytest.fixture(scope="module")
-def probe(elegoo_cfg):
-    capture, findings = _capture_paths()
-    p = SdcpProbe(elegoo_cfg["host"], elegoo_cfg["port"], capture=capture, findings=findings)
-    if capture:
-        print(f"\nSDCP capture: {capture}\nfindings:     {findings}")
-    try:
-        p.connect()
-    except Exception as exc:
-        pytest.fail(f"C-01: could not open {p.ws_url}: {exc!r}")
-    p.request(1, {})                     # attributes (also teaches the probe the MainboardID)
-    yield p
-    p.write_findings()
-    p.close()
+def probe(request, elegoo_cfg):
+    with captures.recording("elegoo", request.session) as (capture, findings):
+        p = SdcpProbe(elegoo_cfg["host"], elegoo_cfg["port"], capture=capture, findings=findings)
+        try:
+            p.connect()
+        except Exception as exc:
+            pytest.fail(f"C-01: could not open {p.ws_url}: {exc!r}")
+        p.request(1, {})                     # attributes (also teaches the probe the MainboardID)
+        yield p
+        p.write_findings()
+        p.close()
 
 
 @pytest.fixture(scope="module")

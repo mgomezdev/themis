@@ -10,7 +10,6 @@ import asyncio
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -19,16 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..enums import JobStatus
 from ..ids import FileId
 from ..models import FileLink, Job, UploadedFile
+from .file_targets import TargetError as LinkError, TargetResolver, is_3mf_model
 from .library_scanner import is_presliced_name, presliced_suffix
 from .library_store import get_library_store, with_local_path
 from .providers.slicing import get_format_provider
 
 _WORD = re.compile(r"[a-z0-9]+")
 _MODEL_EXT = re.compile(r"\.(stl|3mf|step|stp|obj)$", re.I)
-
-
-class LinkError(ValueError):
-    """The link set can't be saved (the message says why)."""
 
 
 def _words(name: str) -> list[str]:
@@ -49,19 +45,12 @@ async def _completed(session: AsyncSession, file_ids: list[FileId]) -> dict[int,
     return {fid: n for fid, n in rows.all()}
 
 
-_KINDS = ("file", "3mf_plate", "3mf_object")
-
-
 @dataclass(frozen=True)
 class LinkTarget:
     """One link to make: a model file and, for a 3MF, which plate or object of it (BIZ-392: "the link to parts")."""
     model_file_id: int
     kind: str = "file"
     ref: str | None = None
-
-
-def _is_3mf_model(name: str) -> bool:
-    return name.lower().endswith(".3mf") and not is_presliced_name(name)
 
 
 def _entry(file_id: int, filename: str, kind: str, ref: str, label: str | None, completed: int) -> dict[str, Any]:
@@ -92,20 +81,6 @@ async def links_of(session: AsyncSession, file: UploadedFile) -> dict[str, Any]:
     return {"prints": [], "printed_by": by, "completed_jobs": done.get(file.id, 0) + sum(done.get(i, 0) for i in linked)}
 
 
-def _object_names(relative_path: str) -> dict[str, str] | None:
-    """{object id: name} of a 3MF from the project builder; None when no builder is configured or it can't read the file
-    (blocking: reads the artifact)."""
-    from .providers.construction import get_project_constructor
-    constructor = get_project_constructor()
-    if constructor is None:
-        return None
-    try:
-        objects = with_local_path(get_library_store(), relative_path, lambda p: constructor.list_objects(Path(p)), None)
-    except Exception:                                   # noqa: BLE001 - an unreadable file only skips the object check
-        return None
-    return None if objects is None else {o.id: o.name for o in objects}
-
-
 async def set_links(session: AsyncSession, file: UploadedFile, targets: list[LinkTarget]) -> None:
     """Replace what a pre-sliced file prints. Each target is a library model file (not pre-sliced, not the file itself): an
     STL links whole (`file`); a 3MF names a plate it has (`3mf_plate`) or one of its objects (`3mf_object`). A whole-file
@@ -123,36 +98,14 @@ async def set_links(session: AsyncSession, file: UploadedFile, targets: list[Lin
         raise LinkError(f"File {sliced[0]} is pre-sliced, not a model")
     legacy = set((await session.execute(select(FileLink.model_file_id).where(
         FileLink.sliced_file_id == file.id, FileLink.target_kind == "file"))).scalars())
-    objects: dict[int, dict[str, str] | None] = {}
+    resolver = TargetResolver()
     rows: dict[tuple[int, str, str], str | None] = {}
     for t in targets:
-        model = found[t.model_file_id]
-        name, kind, ref = model.original_filename, t.kind or "file", (t.ref or "").strip()
-        if kind not in _KINDS:
-            raise LinkError(f"Unknown link target {kind!r}")
-        if not _is_3mf_model(name):
-            if kind != "file":
-                raise LinkError(f"{name} is linked whole: only a 3MF has plates and objects")
-            rows[(model.id, "file", "")] = None
-            continue
-        if kind == "file":
-            if model.id not in legacy:
-                raise LinkError(f"Choose the plate or object of {name} that this file prints")
-            rows[(model.id, "file", "")] = None
-        elif kind == "3mf_plate":
-            plates = {p.get("plate_number") for p in (model.plates or []) if p.get("plate_number") is not None}
-            if not (ref.isascii() and ref.isdigit() and int(ref) >= 1) or (plates and int(ref) not in plates):
-                raise LinkError(f"{name} has no plate {ref or '(none)'}" + (f" (plates {sorted(plates)})" if plates else ""))
-            rows[(model.id, kind, str(int(ref)))] = f"Plate {int(ref)}"
-        else:
-            if not ref or len(ref) > 64:
-                raise LinkError(f"Name the object of {name} that this file prints")
-            if model.id not in objects:
-                objects[model.id] = await asyncio.to_thread(_object_names, model.relative_path)
-            names = objects[model.id]
-            if names is not None and ref not in names:
-                raise LinkError(f"{name} has no object {ref}")
-            rows[(model.id, kind, ref)] = (names or {}).get(ref) or f"Object {ref}"
+        model, kind = found[t.model_file_id], t.kind or "file"
+        if kind == "file" and is_3mf_model(model.original_filename) and model.id not in legacy:
+            raise LinkError(f"Choose the plate or object of {model.original_filename} that this file prints")
+        ref, label = await resolver.resolve(model, kind, t.ref)
+        rows[(model.id, kind, ref)] = label
     await session.execute(delete(FileLink).where(FileLink.sliced_file_id == file.id))
     now = datetime.now(timezone.utc).isoformat()
     session.add_all([FileLink(sliced_file_id=file.id, model_file_id=FileId(i), target_kind=k, target_ref=r, target_label=lb,
@@ -188,7 +141,7 @@ async def suggestions(session: AsyncSession, file: UploadedFile) -> list[dict[st
     out: list[dict[str, Any]] = []
     for i, n in sorted(models, key=lambda m: (-len(_words(m[1])), m[1])):
         if any(_stem_matches(n, lb) for lb in labels):
-            out.append({"file_id": i, "filename": n, "reason": "object", "needs_part": _is_3mf_model(n)})
+            out.append({"file_id": i, "filename": n, "reason": "object", "needs_part": is_3mf_model(n)})
         elif _stem_matches(n, own):
-            out.append({"file_id": i, "filename": n, "reason": "filename", "needs_part": _is_3mf_model(n)})
+            out.append({"file_id": i, "filename": n, "reason": "filename", "needs_part": is_3mf_model(n)})
     return out

@@ -10,7 +10,7 @@ Themis = FastAPI backend + React SPA, SQLite. This skill runs a **separate** ins
 All commands run from the repo root, using Node (any shell):
 
 ```
-node .claude/skills/verify/scripts/instance.mjs <up|doctor|seed [--job]|down>
+node .claude/skills/verify/scripts/instance.mjs <up|doctor|seed [--job]|down [--keep-evidence]>
 node .claude/skills/verify/scripts/drive.mjs <shot <route-no-leading-slash> <name> | plate-clear>
 ```
 
@@ -46,7 +46,7 @@ Written to `.claude/verify-run/evidence/` (gitignored): screenshots plus `journe
 
 ## Cleanup
 
-`instance.mjs down` — kills only the pid recorded in state.json (never by name), and only if that instance still answers /health, removes the scratch data dir and state; **keeps** `evidence/` and `backend.log`. Run it after every attempt, including failed ones. Confirm with `netstat -ano | findstr :8011` (Windows) that nothing listens.
+`instance.mjs down` — kills only the pid recorded in state.json (never by name), and only if that instance still answers /health, then removes `.claude/verify-run/` whole: data, state, `backend.log` and `evidence/`. Look at (or copy) the evidence first, or run `down --keep-evidence` to keep `evidence/` and `backend.log` for the user, and say where they are. Run it after every attempt, including failed ones. Confirm with `netstat -ano | findstr :8011` (Windows) that nothing listens.
 
 Do not use `/themis-start` for verification: it kills whatever holds :8001 and opens the user's dev servers.
 

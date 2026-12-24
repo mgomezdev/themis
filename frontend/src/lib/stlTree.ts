@@ -14,13 +14,13 @@ export function isPickableModel(f: Pick<LibraryFile, 'original_filename' | 'miss
 
 /** The folder tree of `files`, rooted at "All files" (path `''`). Each node's `path` is its canonical folder path. */
 export function buildStlTree(files: Pick<LibraryFile, 'folder'>[]): FolderNode {
-  const root: FolderNode = { name: 'All files', path: '', count: 0, children: {} };
+  const root: FolderNode = { name: 'All files', path: '', count: 0, others: 0, children: {} };
   for (const f of files) {
     const parts = normalizeFolder(f.folder).split('/').filter(Boolean);
     let node = root;
     parts.forEach((part, i) => {
       if (!node.children[part]) {
-        node.children[part] = { name: part, path: parts.slice(0, i + 1).join('/'), count: 0, children: {} };
+        node.children[part] = { name: part, path: parts.slice(0, i + 1).join('/'), count: 0, others: 0, children: {} };
       }
       node = node.children[part];
     });

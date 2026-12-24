@@ -131,6 +131,22 @@ npx vitest run                  # tests (CI: `npm run test:cov`, thresholds in v
 npx playwright test             # e2e specs (mocked API; `e2e/mock-api.ts`)
 ```
 
+### Tests clean up after themselves
+
+A run on a developer's machine leaves no test files or folders behind, whether it passes or fails.
+
+- **pytest:** `tests/run_dir.py` puts everything a run writes (`tmp_path`, `tempfile`, subprocesses, `THEMIS_DATA_DIR`) in one
+  `<temp>/themis-tests-*` folder and removes it at the end; the next run removes what a killed one left. So never hard-code
+  `/tmp` or a repo path as a place to write: use `tmp_path` or `tempfile`. `THEMIS_TEST_KEEP=1` keeps the folder and prints it.
+- **Playwright:** `scripts/leaveNothing.ts` removes `test-results/` after a passing run (`--list` touches nothing; a failing one keeps its traces until
+  the next run) and the real backend's data dir always.
+- **Printer checks** keep `captures/` only when a check fails, or with `--keep-capture`. **`verify` skill:** `down` removes
+  `.claude/verify-run/`, or keeps its evidence with `--keep-evidence`.
+- Not removed, because they are tool caches or the report you asked for: `.pytest_cache`, `__pycache__`, `node_modules/.tmp`,
+  Playwright's and Node's compile caches in the temp folder, and `.coverage` / `frontend/coverage/` from a coverage run.
+- `<data>/job-history/` is not test output: it is the job history of the Themis that data dir belongs to, and its
+  `README.txt` says so. Tests write theirs inside the run's own folder.
+
 ## Style conventions
 
 - `HTTPException(404, "message")` — **positional** detail (matches existing routes).

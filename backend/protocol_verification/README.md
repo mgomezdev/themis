@@ -113,9 +113,11 @@ metadata — C-30 then fails at the start with the Ack). That is a **real print*
 Restores: light, fans and setpoints are put back after each check. Fans go back to the speed they *reported*, which can
 pin a fan that was on automatic control; the setpoint checks skip unless the targets start at 0.
 
-**Output.** Each run writes `backend/protocol_verification/captures/elegoo-<time>.jsonl` (every frame both ways, with
-timestamps) and `elegoo-<time>-findings.json` (what each check observed, incl. the observation-only ones). Override the
-folder with `THEMIS_VERIFY_CAPTURE_DIR`, turn capture off with `THEMIS_VERIFY_CAPTURE=0`. `captures/` is git-ignored.
+**Output.** What each check observed is printed (`[observed] …`). A run that fails or is interrupted also keeps
+`backend/protocol_verification/captures/elegoo-<time>.jsonl` (every frame both ways, with timestamps) and
+`elegoo-<time>-findings.json`, and prints their paths; a run that passes removes them. `--keep-capture`
+(`THEMIS_VERIFY_CAPTURE=1`) keeps them always, `THEMIS_VERIFY_CAPTURE_DIR` puts them in a folder of yours (kept too),
+`THEMIS_VERIFY_CAPTURE=0` records nothing. `captures/` is git-ignored.
 A failing check names its assumption (C-xx): fix the client **and** `fake_sdcp.py` together, then re-run.
 
 | ID | Tier | Assumption |
@@ -180,10 +182,9 @@ a job between checks.
 Restores: setpoints go back to 0, the tool to T0, the printer to absolute mode, its test files are deleted. Homing (U-30) is
 left as is. `--print-timeout` (default 600 s) bounds the wait for the test print.
 
-**Output.** Each run writes `backend/protocol_verification/captures/u1-<time>.jsonl` (every WebSocket message both ways,
-timestamped, minus the once-a-second `notify_proc_stat_update`) and `u1-<time>-findings.json` (what each check observed,
-including BIZ-434's open questions: fan objects, chamber sensor, tool-change timings). `THEMIS_VERIFY_CAPTURE_DIR` /
-`THEMIS_VERIFY_CAPTURE=0` as above. A failing check names its assumption (U-xx): fix the client **and** `fake_moonraker.py`
+**Output.** As above, kept only when a run fails or is asked to keep it: `captures/u1-<time>.jsonl` (every WebSocket message
+both ways, timestamped, minus the once-a-second `notify_proc_stat_update`) and `u1-<time>-findings.json` (what each check
+observed, including BIZ-434's open questions: fan objects, chamber sensor, tool-change timings). A failing check names its assumption (U-xx): fix the client **and** `fake_moonraker.py`
 together, then re-run.
 
 | ID | Tier | Assumption |

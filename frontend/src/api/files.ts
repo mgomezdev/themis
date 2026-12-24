@@ -1,10 +1,12 @@
 import { useResource, type LoadStatus } from './resource';
 import type { LibraryFile, FolderNode } from '../data/types';
-import { api, errorInfo, makeRequest, statusAndText, uploadForm, urlSearchQuery } from './client';
+import { api, errorInfo, makeRequest, statusAndText, uploadForm, urlSearchQuery, validationDetailOrStatus } from './client';
 import type { Refine, Schemas } from './schemaTypes';
 import type { FileId, TagId } from './ids';
 
 const request = makeRequest(statusAndText);
+/** For calls whose error is shown in the page: the server's own sentence, not `409 {"detail":…}`. */
+const requestInWords = makeRequest(validationDetailOrStatus);
 
 export type FileKindFilter = 'all' | 'models' | 'sliced';
 export interface FileFilter { folder?: string; tags?: string[]; search?: string; sort?: string; kind?: FileKindFilter; }
@@ -47,6 +49,18 @@ export const setFileLinks = (id: FileId, targets: FileLinkTarget[]) =>
 export const getFileLinkSuggestions = (id: FileId) =>
   request<FileLinkSuggestion[]>(api.GET('/api/v1/files/{file_id}/link-suggestions', { params: { path: { file_id: id } } }));
 
+/** A named part of a file: the whole file, or a plate / object of a 3MF. */
+export type FilePart = Schemas['FilePartOut'];
+export type FilePartInput = Pick<FilePart, 'name' | 'target_kind' | 'target_ref'>;
+
+export const getFileParts = (id: FileId) =>
+  requestInWords<FilePart[]>(api.GET('/api/v1/files/{file_id}/parts', { params: { path: { file_id: id } } }));
+/** Replace the file's part names. */
+export const setFileParts = (id: FileId, parts: FilePartInput[]) =>
+  requestInWords<FilePart[]>(api.PUT('/api/v1/files/{file_id}/parts', { params: { path: { file_id: id } }, body: { parts } }));
+/** Every part name in use, for picking an existing one. */
+export const getPartNames = () => requestInWords<string[]>(api.GET('/api/v1/files/part-names'));
+
 export async function uploadLibraryFile(file: File, folder?: string, eligibleModelUuids: string[] = []): Promise<LibraryFile> {
   const body = new FormData();
   body.append('file', file);
@@ -58,7 +72,7 @@ export async function uploadLibraryFile(file: File, folder?: string, eligibleMod
 export const createFolder = (path: string) =>
   request<Schemas['FolderPathOut']>(api.POST('/api/v1/files/folders', { body: { path } }));
 export const deleteFolder = (path: string) =>
-  request<Schemas['FolderDeletedOut']>(api.DELETE('/api/v1/files/folders', { params: { query: { path } } }));
+  requestInWords<Schemas['FolderDeletedOut']>(api.DELETE('/api/v1/files/folders', { params: { query: { path } } }));
 export const updateFile = (id: FileId, b: { name?: string; folder?: string }) =>
   request<LibraryFile>(api.PATCH('/api/v1/files/{file_id}', { params: { path: { file_id: id } }, body: b }));
 export type CachedVersionRef = { id: number; file_id: FileId; name: string; folder: string };
@@ -111,4 +125,4 @@ export function useFiles(filter: FileFilter): { files: LibraryFile[]; refetch: (
 /** One object of a 3MF (BIZ-356), for picking a project item. */
 export type ModelObject = Schemas['ModelObjectOut'];
 
-export const getModelObjects = (id: FileId) => request<ModelObject[]>(api.GET('/api/v1/files/{file_id}/objects', { params: { path: { file_id: id } } }));
+export const getModelObjects = (id: FileId) => requestInWords<ModelObject[]>(api.GET('/api/v1/files/{file_id}/objects', { params: { path: { file_id: id } } }));

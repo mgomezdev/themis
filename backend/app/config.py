@@ -34,11 +34,26 @@ def get_library_dir() -> Path:
     return path
 
 
+JOB_HISTORY_README = """This folder is Themis's job history.
+
+Themis keeps here what it made for each job: sliced files, plate packs, snapshots taken when a plate was cleared, and files
+plugins saved for a job. They are kept on purpose and are not test or temp files. Jobs in Themis link to them, so moving or
+deleting one breaks that link. Your own models are not here: they are in the library folder.
+"""
+
+
 def get_job_history_dir() -> Path:
     """Themis-owned job history store (BIZ-441): per-job outputs (saved slices, pack 3MFs, closeout snapshots, plugin
-    outputs). Never inside the model library, whatever THEMIS_LIBRARY_DIR says."""
+    outputs). Never inside the model library, whatever THEMIS_LIBRARY_DIR says. A README.txt in it says what it is to someone
+    who finds the folder on disk."""
     path = _resolve_data_dir() / "job-history"
     path.mkdir(parents=True, exist_ok=True)
+    readme = path / "README.txt"
+    if not readme.exists():
+        try:
+            readme.write_text(JOB_HISTORY_README, encoding="utf-8")
+        except OSError:
+            pass                                    # a label only: never fail a job over it
     return path
 
 

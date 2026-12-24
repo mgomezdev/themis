@@ -29,6 +29,7 @@ plugin_configs      (plugin_id PK; enabled, settings, secrets, state JSON; v034)
 printer_models      (id UUID PK; unique (plugin_id, manufacturer_id, model_id); v043 — see its own section)
 file_machine_eligibility (file_id CASCADE → uploaded_files, model_uuid → printer_models; unique pair; v044 — see its own section)
 file_links (sliced_file_id, model_file_id both CASCADE → uploaded_files; target_kind file|3mf_plate|3mf_object, target_ref '' or plate number / object id, target_label?; unique (sliced, model, target_kind, target_ref); v091, targets v098 — BIZ-392: a person's link from a pre-sliced file to a model, or for a 3MF the plate/object of it, that it prints; not a slice-cache row)
+file_parts (file_id CASCADE → uploaded_files; target_kind/target_ref/target_label as file_links; name; unique (file_id, target_kind, target_ref); v102: the part name a person gave the file, or a plate/object of a 3MF; one name on several targets = one part)
 capability_selections (capability PK → plugin_id NULL, explicit; v040, replaced extension_slots)
 plugin_schema_versions (plugin_id, version PK; plugin-owned migrations; v034)
 inventory_config    (id=1 singleton; deduct_on_complete, low_stock_default_g, low_stock_overrides, low_stock_alerted; v035)
@@ -142,7 +143,12 @@ trigger math, never reset except by construction (per-item resets live on `print
 Library index fields (filesystem is source of truth; these cache it):
 `relative_path, folder, size_bytes, content_hash, mtime: float, missing: bool`.
 - `plates`: `[{plate_number, estimated_time(min), filament_g, thumbnail_path}]` (parsed at upload; `thumbnail_path` is a filecache key `<file_id>/thumbnails/<name>` or null, BIZ-286).
-- `folder` defaults to `"/"`. `missing` is set by `library_scanner` when the file can't be found.
+- One library row per `relative_path`: an upload that lands on the path of a row whose file is gone becomes that row's next version (links kept;
+  G-code eligibility and unfinished jobs' `eligibility_confirmed` asked again), and a rename skips paths other rows hold, missing ones too.
+  "A file is at that path" is not "it is this row's": ask `_owns_file` (`routes/files.py`) before moving, deleting or reusing one. A `missing` row's
+  file counts only when it has the row's `content_hash`; it is back then.
+- `folder` defaults to `"/"`. `missing` is set by `library_scanner` when the file can't be found. A row nothing uses is deleted instead; one a job, a project item or a part
+  name points at stays (`LibraryScanner._in_use`), so a drive that was away costs no links.
 - `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
   sha256 recorded at save; never offered for cache or pack reuse. History rows are excluded from library views (`UploadedFile.in_history()`).
 - File kind is derived from the name (`library_scanner.file_kind`: `3mf` | `stl` | `gcode` | `gcode_3mf`), exposed as `kind`

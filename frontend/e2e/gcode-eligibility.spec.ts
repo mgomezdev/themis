@@ -8,7 +8,7 @@ import { mockApi } from './mock-api';
 
 const GCODE = {
   id: 7, original_filename: 'bracket.gcode', relative_path: 'bracket.gcode', folder: '/', size_bytes: 100, plate_count: 1,
-  uploaded_at: '2026-01-01T00:00:00Z', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [], kind: 'gcode',
+  uploaded_at: '2026-01-01T00:00:00Z', missing: false, tags: [], thumbnail_url: null, part_names: [], plate_thumbnails: [], kind: 'gcode',
   sliced_version_count: 0, sliced_version: null, eligibility: { known: false, model_uuids: [] },
 };
 const model = (id: string, name: string) => ({

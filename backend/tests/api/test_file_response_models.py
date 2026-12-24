@@ -11,7 +11,7 @@ from app.api.schemas.files import (
 _FILE = {
     "id": 1, "original_filename": "a.stl", "relative_path": "a.stl", "folder": "/", "size_bytes": 0, "plate_count": 0,
     "uploaded_at": "t", "missing": True, "kind": "stl", "sliced_version_count": 0, "sliced_version": None, "eligibility": None,
-    "tags": [], "thumbnail_url": None, "plate_thumbnails": [],
+    "tags": [], "part_names": [], "thumbnail_url": None, "plate_thumbnails": [],
 }
 
 
@@ -24,7 +24,7 @@ def test_file_with_no_version_eligibility_thumbnail_or_tags_round_trips():
 
 
 def test_presliced_file_with_a_version_and_eligibility_round_trips():
-    full = {**_FILE, "kind": "gcode", "sliced_version_count": 2, "thumbnail_url": "/u", "tags": [{"id": 1, "name": "n", "color": "c", "category": ""}],
+    full = {**_FILE, "kind": "gcode", "sliced_version_count": 2, "thumbnail_url": "/u", "part_names": ["Hull"], "tags": [{"id": 1, "name": "n", "color": "c", "category": ""}],
             "plate_thumbnails": [{"plate_number": 1, "thumbnail_url": "/u"}],
             "eligibility": {"known": False, "model_uuids": []},
             "sliced_version": {"id": 1, "source_file_id": None, "source_filename": None, "plate_number": 1, "machine_preset": "m",
@@ -45,8 +45,8 @@ def test_plate_numbers_keep_their_python_type():
 
 
 def test_folder_tree_keeps_children_as_a_name_keyed_object():
-    tree = {"name": "All files", "path": "", "count": 1,
-            "children": {"A": {"name": "A", "path": "/A", "count": 1, "children": {}}}}
+    tree = {"name": "All files", "path": "", "count": 1, "others": 0,
+            "children": {"A": {"name": "A", "path": "/A", "count": 1, "others": 2, "children": {}}}}
     assert _round_trip(FolderNodeOut, tree) == tree
 
 

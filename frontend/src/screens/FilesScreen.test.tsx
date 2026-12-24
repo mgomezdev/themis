@@ -6,7 +6,7 @@ import { FilesScreen } from './FilesScreen';
 const FILES = [
   { id: 1, original_filename: 'arm.3mf', relative_path: 'Customers/Vela/arm.3mf',
     folder: '/Customers/Vela', size_bytes: 4200000, plate_count: 1, uploaded_at: '2026-06-01',
-    missing: false, tags: [{ id: 1, name: 'PLA', color: '#fff', category: 'Material' }], thumbnail_url: null, plate_thumbnails: [] },
+    missing: false, tags: [{ id: 1, name: 'PLA', color: '#fff', category: 'Material' }], thumbnail_url: null, part_names: [], plate_thumbnails: [] },
 ];
 const TAGS = [{ id: 1, name: 'PLA', color: '#fff', category: 'Material', usage_count: 1 }];
 
@@ -22,6 +22,7 @@ beforeEach(() => {
       { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
     if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
     if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
     if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(FILES), { status: 200 }));
     return Promise.resolve(new Response('[]', { status: 200 }));
   }));
@@ -42,9 +43,9 @@ describe('FilesScreen', () => {
   it('selects multiple files and bulk-deletes them', async () => {
     const TWO = [
       { id: 1, original_filename: 'a.3mf', relative_path: 'a.3mf', folder: '/', size_bytes: 100,
-        plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
+        plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, part_names: [], plate_thumbnails: [] },
       { id: 2, original_filename: 'b.3mf', relative_path: 'b.3mf', folder: '/', size_bytes: 200,
-        plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
+        plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, part_names: [], plate_thumbnails: [] },
     ];
     const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
       if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
@@ -56,6 +57,7 @@ describe('FilesScreen', () => {
         { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
       if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
       if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(TWO), { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     });
@@ -69,7 +71,7 @@ describe('FilesScreen', () => {
     fireEvent.click(screen.getByLabelText('Select b.3mf'));
     expect(screen.getByText('2 selected')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
 
     await waitFor(() => {
       const deletes = fetchMock.mock.calls.filter(
@@ -81,7 +83,7 @@ describe('FilesScreen', () => {
   it('opens the folder picker (with real dirs + New folder) for a bulk move', async () => {
     const ONE = [
       { id: 1, original_filename: 'a.3mf', relative_path: 'a.3mf', folder: '/', size_bytes: 100,
-        plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [] },
+        plate_count: 1, uploaded_at: 't', missing: false, tags: [], thumbnail_url: null, part_names: [], plate_thumbnails: [] },
     ];
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.startsWith('/api/v1/library/sources')) return Promise.resolve(new Response(JSON.stringify({ sources: [] }), { status: 200 }));
@@ -95,6 +97,7 @@ describe('FilesScreen', () => {
         { name: 'All files', path: '', count: 1, children: {} }), { status: 200 }));
       if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
       if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response(JSON.stringify(ONE), { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     }));
@@ -103,7 +106,7 @@ describe('FilesScreen', () => {
     await waitFor(() => expect(screen.getByText('a.3mf')).toBeInTheDocument());
 
     fireEvent.click(screen.getByLabelText('Select a.3mf'));
-    fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move selected' }));
 
     await waitFor(() => expect(screen.getByText(/Move 1 file to/i)).toBeInTheDocument());
     // the empty on-disk folder is selectable (appears in the sidebar and the picker)
@@ -124,18 +127,18 @@ describe('FilesScreen', () => {
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
       if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
       if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 })); // no files anywhere
       return Promise.resolve(new Response('[]', { status: 200 }));
     });
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('confirm', vi.fn(() => true));
 
     render(<MemoryRouter><FilesScreen /></MemoryRouter>);
     // empty folder is visible in the bar despite having zero files
     await waitFor(() => expect(screen.getByText('Empty')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByText('Empty'));                       // select it
-    fireEvent.click(screen.getByRole('button', { name: /Delete folder/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete folder Empty' }));   // in its row, without selecting it
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
       const dels = fetchMock.mock.calls.filter(c =>
@@ -162,6 +165,7 @@ describe('FilesScreen', () => {
         JSON.stringify({ path: '/Customers/Sub' }), { status: 201 }));
       if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
       if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     });
@@ -200,6 +204,7 @@ describe('FilesScreen', () => {
       if (url.startsWith('/api/v1/files/tree')) return Promise.resolve(new Response(JSON.stringify(dirsTree), { status: 200 }));
       if (/\/api\/v1\/files\/\d+\/links$/.test(url)) return Promise.resolve(new Response(JSON.stringify({ prints: [], printed_by: [], completed_jobs: 0 }), { status: 200 }));   // BIZ-392
       if (/\/api\/v1\/files\/\d+\/link-suggestions$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (/\/api\/v1\/files\/(\d+\/parts|part-names)$/.test(url)) return Promise.resolve(new Response('[]', { status: 200 }));
       if (url.startsWith('/api/v1/files')) return Promise.resolve(new Response('[]', { status: 200 }));
       return Promise.resolve(new Response('[]', { status: 200 }));
     }));
@@ -212,9 +217,10 @@ describe('FilesScreen', () => {
     const aaa = screen.getByText('Aaa');
     expect(ju.compareDocumentPosition(aaa) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    // selecting Job Uploads disables the delete-folder button
+    // a folder has its own delete button; Job Uploads and the library root have none, in the tree or beside the title
     fireEvent.click(ju);
-    expect(screen.getByRole('button', { name: 'Delete folder' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Delete (this )?folder/ }).map(b => b.getAttribute('aria-label')))
+      .toEqual(['Delete folder Aaa']);
   });
 });
 
