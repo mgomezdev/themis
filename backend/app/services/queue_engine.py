@@ -193,6 +193,10 @@ def build_slice_request(job_id: JobId, printer_id: PrinterId, plate_number: int,
             if [e["model_filament"] for e in ordered] != list(range(1, len(ordered) + 1)):
                 raise ValueError("Filament mapping must include every model filament in order")
             multi_presets = [by_model.get(e["model_filament"]) or override or loaded[e["tool_index"]].get("filament_profile") for e in ordered]
+    single_presets = [filament_profile] if (filament_profile := p["filament_profile"]) else []
+    if single_presets and slice_tool:
+        # Presets are indexed by tool: with only one, the slicer prints the objects routed to T<n> with T0.
+        single_presets *= slice_tool + 1
     plate_config = {"curr_bed_type": p["build_plate_type"]} if p["build_plate_type"] else {}
     plate_config.update(p["overrides"])  # the job's overrides; the printer's travel separately (lowest precedence)
     filament_profile, filament_color = p["filament_profile"], p["filament_color"]
@@ -203,7 +207,7 @@ def build_slice_request(job_id: JobId, printer_id: PrinterId, plate_number: int,
         plate_number=plate_number,
         machine_preset=p["machine_preset"],
         process_preset=p["print_profile"],
-        filament_presets=multi_presets if filament_map else ([filament_profile] if filament_profile else []),
+        filament_presets=multi_presets if filament_map else single_presets,
         filament_colours=[filament_color] if filament_color else [],
         output_kind=output_kind,
         artifact_basename=file_base,

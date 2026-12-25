@@ -85,3 +85,42 @@ def test_remap_3mf_noop_when_both_none(tmp_path):
     before = p.read_bytes()
     remap_3mf(p)
     assert p.read_bytes() == before
+
+
+def test_remap_3mf_tool_index_leaves_nothing_on_another_tool(tmp_path):
+    """One tool prints everything: per-part extruders and painted colours must not pull in others."""
+    p = tmp_path / "parts.3mf"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("3D/3dmodel.model", "<model/>")
+        z.writestr("3D/Objects/o.model", f'<model><triangle v1="0" paint_color="{encode_nodes(("L", 4))}"/></model>')
+        z.writestr("Metadata/model_settings.config",
+                   '<?xml version="1.0"?>\n<config><object id="1"><metadata key="extruder" value="1"/>'
+                   '<part id="1"><metadata key="extruder" value="3"/><metadata key="name" value="eye"/></part>'
+                   '</object></config>')
+    remap_3mf(p, tool_index=1)
+    with zipfile.ZipFile(p) as z:
+        assert z.read("3D/Objects/o.model") == b'<model><triangle v1="0"/></model>'
+        ms = z.read("Metadata/model_settings.config").decode("utf-8")
+    assert re.findall(r'key="extruder" value="(\d+)"', ms) == ["2"]
+    assert 'value="eye"' in ms
+
+
+@pytest.mark.parametrize("existing", ["", '<metadata name="Application">PrusaSlicer-2.8</metadata>'])
+def test_remap_3mf_tags_a_generic_project_so_the_slicer_reads_the_routing(tmp_path, existing):
+    p = tmp_path / "generic.3mf"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("3D/3dmodel.model", f'<model>{existing}<resources><object id="1"/></resources></model>')
+    remap_3mf(p, tool_index=1)
+    with zipfile.ZipFile(p) as z:
+        model = z.read("3D/3dmodel.model").decode()
+    assert re.findall(r'name="Application">([^<]*)<', model) == ["BambuStudio-02.02.00.00"]
+
+
+def test_remap_3mf_keeps_the_tag_of_a_bambu_project(tmp_path):
+    tagged = '<model><metadata name="Application">BambuStudio-02.08.02.61</metadata><resources/></model>'
+    p = tmp_path / "bambu.3mf"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("3D/3dmodel.model", tagged)
+    remap_3mf(p, tool_index=1)
+    with zipfile.ZipFile(p) as z:
+        assert z.read("3D/3dmodel.model").decode() == tagged

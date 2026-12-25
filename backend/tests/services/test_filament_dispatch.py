@@ -66,7 +66,7 @@ def test_single_ask_tracks_current_tool_and_cache_key(mapped, monkeypatch):
             assert len(request.filament_presets) == 4
         else:
             assert request.tool_index == tool
-            assert request.filament_presets == ["Green PLA"]
+            assert request.filament_presets == ["Green PLA"] * (tool + 1)     # indexed by tool: T<n> needs entry n
         debug = _build_slice_request(Job(id=1, plate_number=1), config, printer,
                                      UploadedFile(original_filename="part.3mf", relative_path="part.3mf"), "Machine")
         assert (debug.tool_index, debug.filament_map, debug.filament_presets) == (request.tool_index, request.filament_map, request.filament_presets)

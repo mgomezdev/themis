@@ -10,7 +10,7 @@ Two routing modes (mutually exclusive):
     remap ``paint_color`` attributes in all ``3D/*.model`` files **and** patch
     each object's base extruder in ``model_settings.config`` per the map.
   - ``tool_index`` (int, 0-based): set all objects to a single extruder
-    (extruder = tool_index + 1).
+    (extruder = tool_index + 1), dropping per-part extruders and painted colours.
   - Both ``None`` / ``filament_map=[]``: no-op (returns immediately without
     touching the file).
 """
@@ -47,6 +47,19 @@ def _find_model_part(entries: dict[str, bytes]) -> str | None:
 _3D_MODEL_RE = re.compile(r"3D/.*\.model$", re.IGNORECASE)
 
 
+# Orca reads model_settings.config (the extruder assignments written below) only from a project it takes
+# for Bambu's or its own, which it decides from this tag.
+_SLICER_TAG_RE = re.compile(rb'<metadata\s+name="Application"\s*>\s*(?:BambuStudio|OrcaSlicer)-')
+_APPLICATION_RE = re.compile(rb'<metadata\s+name="Application"\s*(?:/>|>[^<]*</metadata>)')
+_APPLICATION_TAG = b'<metadata name="Application">BambuStudio-02.02.00.00</metadata>\n '
+
+
+def _tag_as_slicer_project(model_xml: bytes) -> bytes:
+    if _SLICER_TAG_RE.search(model_xml):
+        return model_xml
+    return _APPLICATION_RE.sub(b"", model_xml).replace(b"<resources", _APPLICATION_TAG + b"<resources", 1)
+
+
 def _model_settings_with_extruder(object_ids: list[str], extruder_1based: int) -> bytes:
     """A fresh model_settings.config assigning each object id to the given extruder."""
     objs = "".join(
@@ -62,7 +75,7 @@ def _object_ids_from_model(model_xml: bytes) -> list[str]:
 
 
 def _patch_model_settings_extruder(model_settings: bytes, extruder_1based: int) -> bytes:
-    """Set/override every <object>'s extruder metadata, preserving all other content."""
+    """Route every <object> to one extruder; per-part assignments are removed so parts follow their object."""
     root = ET.fromstring(model_settings)
     for obj in root.findall("object"):
         for md in list(obj.findall("metadata")):
@@ -71,6 +84,10 @@ def _patch_model_settings_extruder(model_settings: bytes, extruder_1based: int) 
         md = SubElement(obj, "metadata")
         md.set("key", "extruder")
         md.set("value", str(extruder_1based))
+        for part in obj.findall("part"):
+            for part_md in list(part.findall("metadata")):
+                if part_md.get("key") == "extruder":
+                    part.remove(part_md)
     body = tostring(root, encoding="unicode")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n' + body).encode("utf-8")
 
@@ -139,7 +156,10 @@ def remap_3mf(
         entries = {n: zin.read(n) for n in zin.namelist()}
 
     model_part = _find_model_part(entries)
-    model_xml = entries.get(model_part, b"") if model_part else b""
+    model_part = model_part or "3D/3dmodel.model"
+    model_xml = entries.get(model_part, b"")
+    if model_part in entries:
+        entries[model_part] = _tag_as_slicer_project(model_xml)
     src_ms = entries.get("Metadata/model_settings.config", b"")
     mapping = {e["model_filament"]: e["tool_index"] for e in (filament_map or [])}
 
@@ -155,6 +175,9 @@ def remap_3mf(
                     data.decode("utf-8"),
                 )
                 zout.writestr(name, txt.encode("utf-8"))
+            elif not use_map and _3D_MODEL_RE.match(name):
+                # One tool prints everything, so painted colours must not pull in other tools.
+                zout.writestr(name, re.sub(rb'\s+paint_color="[^"]*"', b"", data))
             else:
                 zout.writestr(name, data)
         if use_map:
