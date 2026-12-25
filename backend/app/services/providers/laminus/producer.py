@@ -140,7 +140,7 @@ class LaminusGcodeProducer(GcodeProducer):
         if cancel is not None and cancel.cancelled:     # cancelled while downloading: never hand back a result
             path.unlink(missing_ok=True)
             raise ProviderError(ErrorCode.CANCELLED)
-        return Artifact(path, request.want, self.identity)
+        return Artifact(path, request.want, self.identity, tuple(spec.warnings))
 
 
 def _check(cancel: CancelToken | None) -> None:

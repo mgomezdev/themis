@@ -121,6 +121,14 @@ describe('JobDetailScreen — low_stock_warning', () => {
   });
 });
 
+describe('JobDetailScreen — slicer warnings', () => {
+  it('shows what the slicer warned about', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, slice_warnings: ['Broken mesh: repaired automatically.'] });
+    renderJobDetail();
+    expect(await screen.findByText('Slicer warning: Broken mesh: repaired automatically.')).toBeInTheDocument();
+  });
+});
+
 describe('JobDetailScreen — manual completion', () => {
   it('shows the button for a queued job', async () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'queued' });

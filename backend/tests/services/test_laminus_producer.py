@@ -361,3 +361,32 @@ def test_produce_unpinned_names_no_engine_version(sidecar, primed, tmp_path):  #
     _produce(tmp_path)
     body = next(r for r in sidecar.requests if r.url.path == "/api/v1/jobs").content.decode(errors="ignore")
     assert "slicer_version" not in body
+
+
+@pytest.mark.parametrize("sent", [["Broken mesh: repaired."], None])
+def test_slicer_service_hands_the_sidecar_warnings_back_on_the_request(sidecar, tmp_path, monkeypatch, sent):  # noqa: F811
+    from app.services import slicer_service
+
+    def handler(request):
+        path = request.url.path
+        if path == "/api/v1/profiles":
+            data = [{**e, "type": kind} for kind, es in _RAW_CATALOG.items() for e in es]
+            return httpx.Response(200, json={"data": data, "page": {"limit": 200, "next_cursor": None}})
+        if path == "/api/v1/jobs":
+            return httpx.Response(202, json={"id": "job-1", "status": "pending"})
+        if path == "/api/v1/jobs/job-1":
+            body = {"status": "completed", "artifact": {"name": "out.gcode", "available": True}}
+            return httpx.Response(200, json=body if sent is None else {**body, "warnings": sent})
+        return httpx.Response(200, content=b"G1 X0\n")
+
+    sidecar.handler = handler
+    monkeypatch.setattr(slicer_service, "gcode_producer_for", lambda pid: producer())
+    model = tmp_path / "m.stl"
+    model.write_bytes(b"solid")
+    req = slicer_service.SliceRequest(
+        job_id=1, source_3mf=str(model), plate_number=1, machine_preset="Printer A", process_preset="0.20mm Standard",
+        filament_presets=["PLA @A"], provider_id=PROVIDER_ID)
+
+    slicer_service.SlicerService(str(tmp_path)).slice(req)
+
+    assert req.warnings == (sent or [])

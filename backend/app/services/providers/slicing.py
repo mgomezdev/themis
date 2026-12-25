@@ -108,6 +108,7 @@ class SliceSpec:
     extra_config: dict[str, Any] = field(default_factory=dict[str, Any])
     prepared: bool = False   # source_file is a ready-to-slice project (needs PREPARED_PROJECT)
     engine_version: str | None = None   # a pinned engine release (BIZ-416); None = the provider's default
+    warnings: list[str] = field(default_factory=list[str])   # output: `slice` appends what the slicer warned about
 
 
 def default_compatible_presets(catalog: Catalog, machine_preset: str | None, kind: str) -> list[Preset]:
