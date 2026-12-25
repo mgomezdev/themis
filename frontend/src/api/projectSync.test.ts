@@ -14,7 +14,7 @@ const part = (localId: string, name: string, extra: Partial<LocalPart> = {}): Lo
   localId, name, quantity: 1, allocated: false, unitCost: '', ...extra,
 });
 const DRAFT: ProjectDraft = {
-  name: 'Shelf', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: true,
+  name: 'Shelf', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: true, holdOnWarning: true,
   dueDate: '2026-12-01', notes: 'rush', price: '40', items: [], links: [], parts: [],
 };
 const P = asProjectId(7);
@@ -25,7 +25,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('projectFieldsOf', () => {
   it('sends every header field of a customer project', () => {
     expect(projectFieldsOf(DRAFT)).toEqual({
-      name: 'Shelf', customer: 'Acme', order_type: 'customer', on_hold: true, due_date: '2026-12-01',
+      name: 'Shelf', customer: 'Acme', order_type: 'customer', on_hold: true, hold_on_warning: true, due_date: '2026-12-01',
       notes: 'rush', price: 40, customer_id: 3,
     });
   });

@@ -11,7 +11,7 @@ export function ProjectMetaFields({ fields, projectId, onChange }: {
   projectId: ProjectId | null;
   onChange: (patch: Partial<HeaderFields>) => void;
 }) {
-  const { name, customer, customerId, orderType, onHold, dueDate, notes, price } = fields;
+  const { name, customer, customerId, orderType, onHold, holdOnWarning, dueDate, notes, price } = fields;
   return (
     <>
       {/* Project metadata fields */}
@@ -97,6 +97,14 @@ export function ProjectMetaFields({ fields, projectId, onChange }: {
             onChange={e => onChange({ onHold: e.target.checked })}
           />
           On hold
+        </label>
+        <label className="touch-check row gap-2 small">
+          <input
+            type="checkbox"
+            checked={holdOnWarning}
+            onChange={e => onChange({ holdOnWarning: e.target.checked })}
+          />
+          Hold jobs on slicer warnings
         </label>
       </div>
 

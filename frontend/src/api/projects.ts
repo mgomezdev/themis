@@ -31,6 +31,7 @@ export interface ProjectCreate {
   customer?: string;
   order_type?: OrderType;
   on_hold?: boolean;
+  hold_on_warning?: boolean;
   due_date?: string | null;
   notes?: string | null;
   source_app?: string | null;

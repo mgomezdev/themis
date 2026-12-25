@@ -62,7 +62,8 @@ def _base_dict(j: Job) -> dict:
         "sliced_version_id": j.sliced_version_id,
         "slice_cache_info": j.slice_cache_info,
         "pool_group_id": j.pool_group_id,          # BIZ-362: the pool this plate was packed from at claim time
-        "waiting_reason": power_budget.waiting_reason(j.id),   # BIZ-412: sliced, but its printer has no heating slot yet
+        # sliced but not starting: held on a warning, or (BIZ-412) its printer has no heating slot yet
+        "waiting_reason": power_budget.job_waiting_reason(j),
     }
 
 

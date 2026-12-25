@@ -55,6 +55,7 @@ export interface ProjectDraft {
   customerId: CustomerId | null;
   orderType: OrderType;
   onHold: boolean;
+  holdOnWarning: boolean;
   dueDate: string;
   notes: string;
   price: string;
@@ -86,7 +87,7 @@ export function draftSnapshot(d: ProjectDraft, deletedItemIds: readonly number[]
   const isCustomer = d.orderType === 'customer';
   return JSON.stringify({
     name: d.name, customer: isCustomer ? d.customer : '', customerId: isCustomer ? d.customerId : null, orderType: d.orderType,
-    onHold: d.onHold, dueDate: d.dueDate, notes: d.notes, price: d.price,
+    onHold: d.onHold, holdOnWarning: d.holdOnWarning, dueDate: d.dueDate, notes: d.notes, price: d.price,
     items: d.items.map(i => ({
       fid: i.file_id, qty: i.quantity, kind: i.kind, source: i.source_ref, rule: i.pack_rule, gid: i.group_id,
       fm: i.filament_manufacturer, ft: i.filament_type, fs: i.filament_subtype, fc: i.filament_color, so: i.sort_order,
@@ -99,7 +100,7 @@ export function draftSnapshot(d: ProjectDraft, deletedItemIds: readonly number[]
 }
 
 export type LoadedProject = Pick<
-  Project, 'name' | 'customer' | 'order_type' | 'on_hold' | 'due_date' | 'notes' | 'price' | 'customer_id' | 'customer_name' | 'items'
+  Project, 'name' | 'customer' | 'order_type' | 'on_hold' | 'hold_on_warning' | 'due_date' | 'notes' | 'price' | 'customer_id' | 'customer_name' | 'items'
 > & { links?: Project['links'] | null; parts?: Project['parts'] | null };
 
 /** A loaded project as an editable draft. Items saved before BIZ-356/363 default to an STL, split, in the Default Group. */
@@ -114,6 +115,7 @@ export function projectToDraft(p: LoadedProject): ProjectDraft {
     // otherwise an unrelated save would unlink it.
     orderType: customerId != null ? 'customer' : (p.order_type ?? 'internal'),
     onHold: p.on_hold ?? false,
+    holdOnWarning: p.hold_on_warning ?? true,
     dueDate: p.due_date ?? '',
     notes: p.notes ?? '',
     price: p.price != null ? String(p.price) : '',

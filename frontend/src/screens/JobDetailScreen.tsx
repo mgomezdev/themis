@@ -68,6 +68,7 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
 
         {!!job.slice_warnings?.length && (
           <div className="tint tone-text tone-warn fs-base jd-reason">
+            {job.warning_held && <div>Held until you choose Print anyway or remove it.</div>}
             {job.slice_warnings.map(w => <div key={w}>Slicer warning: {w}</div>)}
           </div>
         )}

@@ -69,14 +69,14 @@ async def test_job_and_queue_frames_from_the_queue_engine_fit_their_models_and_g
 
     assert [e for e, _ in rec.frames] == ["job_update", "queue_update"]
     (_, job_update), (_, queue_update) = rec.frames
-    assert list(job_update) == ["id", "status", "assigned_printer_id", "queue_position", "project_id"]
+    assert list(job_update) == ["id", "status", "assigned_printer_id", "queue_position", "project_id", "waiting_reason"]
     for event, data in rec.frames:
         _fits_model(event, data)
         assert await _sent(event, data) == _wire(event, data)
     # the exact text a socket receives for a job update
     assert await _sent("job_update", job_update) == (
         f'{{"type": "job_update", "data": {{"id": {job_id}, "status": "queued", "assigned_printer_id": null, '
-        f'"queue_position": {job_update["queue_position"]}, "project_id": null}}}}')
+        f'"queue_position": {job_update["queue_position"]}, "project_id": null, "waiting_reason": null}}}}')
 
 
 async def test_printer_state_frame_from_the_manager_fits_its_model_and_goes_out_as_built():

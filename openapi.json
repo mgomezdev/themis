@@ -7079,6 +7079,56 @@
         }
       }
     },
+    "/api/v1/jobs/{job_id}/release-warning-hold": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Print a job held on a slicer warning",
+        "description": "Let a held job print the G-code it was sliced to (no re-slice).",
+        "operationId": "release_warning_hold_api_v1_jobs__job_id__release_warning_hold_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "409": {
+            "description": "Job is not held on a warning"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}/unblock": {
       "post": {
         "tags": [
@@ -22328,6 +22378,17 @@
             ],
             "title": "Save Slice Name"
           },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
+          },
           "confirm_unknown_eligibility": {
             "type": "boolean",
             "title": "Confirm Unknown Eligibility",
@@ -22777,6 +22838,21 @@
             ],
             "title": "Slice Warnings"
           },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
+          },
+          "warning_held": {
+            "type": "boolean",
+            "title": "Warning Held"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -22931,6 +23007,8 @@
           "sliced_version_id",
           "slice_cache_info",
           "slice_warnings",
+          "hold_on_warning",
+          "warning_held",
           "plate_closeout",
           "print_record",
           "block_reason",
@@ -23531,6 +23609,21 @@
             ],
             "title": "Slice Warnings"
           },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
+          },
+          "warning_held": {
+            "type": "boolean",
+            "title": "Warning Held"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -23628,6 +23721,8 @@
           "sliced_version_id",
           "slice_cache_info",
           "slice_warnings",
+          "hold_on_warning",
+          "warning_held",
           "plate_closeout",
           "print_record",
           "file_name",
@@ -24052,6 +24147,21 @@
             ],
             "title": "Slice Warnings"
           },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
+          },
+          "warning_held": {
+            "type": "boolean",
+            "title": "Warning Held"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -24137,6 +24247,8 @@
           "sliced_version_id",
           "slice_cache_info",
           "slice_warnings",
+          "hold_on_warning",
+          "warning_held",
           "plate_closeout",
           "print_record",
           "materials",
@@ -24561,6 +24673,21 @@
             ],
             "title": "Slice Warnings"
           },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
+          },
+          "warning_held": {
+            "type": "boolean",
+            "title": "Warning Held"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -24625,6 +24752,8 @@
           "sliced_version_id",
           "slice_cache_info",
           "slice_warnings",
+          "hold_on_warning",
+          "warning_held",
           "plate_closeout",
           "print_record"
         ],
@@ -25046,6 +25175,21 @@
             ],
             "title": "Slice Warnings"
           },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
+          },
+          "warning_held": {
+            "type": "boolean",
+            "title": "Warning Held"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -25117,6 +25261,8 @@
           "sliced_version_id",
           "slice_cache_info",
           "slice_warnings",
+          "hold_on_warning",
+          "warning_held",
           "plate_closeout",
           "print_record",
           "failures"
@@ -33669,6 +33815,11 @@
             "title": "On Hold",
             "default": false
           },
+          "hold_on_warning": {
+            "type": "boolean",
+            "title": "Hold On Warning",
+            "default": true
+          },
           "due_date": {
             "anyOf": [
               {
@@ -34546,6 +34697,10 @@
             "type": "boolean",
             "title": "On Hold"
           },
+          "hold_on_warning": {
+            "type": "boolean",
+            "title": "Hold On Warning"
+          },
           "due_date": {
             "anyOf": [
               {
@@ -34881,6 +35036,7 @@
           "customer",
           "order_type",
           "on_hold",
+          "hold_on_warning",
           "due_date",
           "notes",
           "result_file_id",
@@ -35163,6 +35319,17 @@
               }
             ],
             "title": "On Hold"
+          },
+          "hold_on_warning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold On Warning"
           },
           "due_date": {
             "anyOf": [
@@ -40266,6 +40433,18 @@
               }
             ],
             "title": "Project Id"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Waiting Reason"
           }
         },
         "required": [

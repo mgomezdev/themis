@@ -63,7 +63,7 @@ export function initialBuilderState(newForCustomerId: CustomerId | null = null):
   return {
     draft: {
       name: '', customer: '', customerId: newForCustomerId, orderType: newForCustomerId ? 'customer' : 'internal',
-      onHold: false, dueDate: '', notes: '', price: '', items: [], links: [], parts: [],
+      onHold: false, holdOnWarning: true, dueDate: '', notes: '', price: '', items: [], links: [], parts: [],
     },
     deleted: NO_DELETIONS,
     cleanSnap: '',

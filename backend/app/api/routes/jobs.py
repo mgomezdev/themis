@@ -315,6 +315,8 @@ class JobCreate(BaseModel):
     not_before: str | None = None
     # Every production slice is saved to the job history store (BIZ-441); this optional name labels the saved version.
     save_slice_name: str | None = Field(default=None, max_length=200)
+    # Wait for a release if slicing returns a warning. Omitted = follow the project's setting (on without a project).
+    hold_on_warning: bool | None = None
     # A pre-sliced file with no recorded machine eligibility (legacy) is refused until the user confirms it fits (BIZ-263).
     confirm_unknown_eligibility: bool = False
 
@@ -377,6 +379,8 @@ def _to_dict(j: Job) -> dict:
         "sliced_version_id": j.sliced_version_id,
         "slice_cache_info": j.slice_cache_info,
         "slice_warnings": j.slice_warnings,
+        "hold_on_warning": j.hold_on_warning,
+        "warning_held": j.status == JobStatus.SLICED and bool(j.warning_held),
         "plate_closeout": j.plate_closeout,
         "print_record": j.print_record,
     }
@@ -476,6 +480,7 @@ async def create_job(
         uploaded_file_id=body.uploaded_file_id,
         plate_number=body.plate_number,
         order_id=project.order_id if project is not None and project.order_id is not None else body.order_id,
+        hold_on_warning=body.hold_on_warning,
         project_id=project.id if project is not None else None,
         customer_id=project.customer_id if project is not None else body.customer_id,
         # Slicing overrides mean nothing to pre-sliced gcode; they are dropped, not stored.

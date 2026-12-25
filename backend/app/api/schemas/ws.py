@@ -83,6 +83,7 @@ class WsJobUpdate(_Closed):
     assigned_printer_id: PrinterId | None
     queue_position: Number | None
     project_id: ProjectId | None
+    waiting_reason: str | None = None   # why a `sliced` job isn't starting (as in `GET /queue`)
 
 
 class WsQueueEntry(_Closed):

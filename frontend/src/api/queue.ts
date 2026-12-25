@@ -177,6 +177,8 @@ export async function createJob(body: {
   save_slice_name?: string | null;
   /** Pre-sliced file with unknown machine eligibility: the user confirmed it fits the chosen printers (BIZ-263). */
   confirm_unknown_eligibility?: boolean;
+  /** Wait for a release if slicing returns a warning. Omitted = the project's setting, on without a project. */
+  hold_on_warning?: boolean;
 }): Promise<ApiJobOut> {
   return request(api.POST('/api/v1/jobs', { body }));
 }
@@ -258,6 +260,10 @@ export async function cancelJob(jobId: JobId): Promise<ApiJobOut> {
 
 export async function unblockJob(jobId: JobId): Promise<ApiJobOut> {
   return request(api.POST('/api/v1/jobs/{job_id}/unblock', { params: { path: { job_id: jobId } } }));
+}
+
+export async function releaseWarningHold(jobId: JobId): Promise<ApiJobOut> {
+  return request(api.POST('/api/v1/jobs/{job_id}/release-warning-hold', { params: { path: { job_id: jobId } } }));
 }
 
 export async function reorderJob(

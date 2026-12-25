@@ -90,6 +90,7 @@ async def build(session: AsyncSession, now: datetime, live: Callable[[int], dict
     waiting = (await session.execute(
         select(Job).outerjoin(Project, Project.id == Job.project_id)
         .where(Job.status.in_(_WAITING), Job.queue_position.is_not(None))
+        .where(or_(Job.status != JobStatus.SLICED, Job.warning_held.is_(False)))   # held: not starting on its own
         .where(or_(Job.project_id.is_(None), Project.stage == "queued"))
         .order_by(Job.queue_position, Job.id).limit(MAX_JOBS))).scalars().all()
     # A job claimed for a printer (sliced, about to start there) goes ahead of the queue on that printer.

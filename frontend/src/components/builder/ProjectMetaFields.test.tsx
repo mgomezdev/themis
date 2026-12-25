@@ -8,7 +8,7 @@ import type { ProjectId } from '../../api/ids';
 import { asProjectId } from '../../api/ids';
 
 const FIELDS: HeaderFields = {
-  name: 'Shelf', customer: '', customerId: null, orderType: 'internal', onHold: false,
+  name: 'Shelf', customer: '', customerId: null, orderType: 'internal', onHold: false, holdOnWarning: false,
   dueDate: '', notes: '', price: '',
 };
 afterEach(() => vi.unstubAllGlobals());
@@ -38,6 +38,7 @@ describe('ProjectMetaFields', () => {
     ['due date', () => fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-12-02' } }), { dueDate: '2026-12-02' }],
     ['notes', () => fireEvent.change(screen.getByPlaceholderText('Optional notes'), { target: { value: 'n' } }), { notes: 'n' }],
     ['on hold', () => userEvent.click(screen.getByRole('checkbox', { name: /On hold/ })), { onHold: true }],
+    ['hold on warnings', () => userEvent.click(screen.getByRole('checkbox', { name: /slicer warnings/ })), { holdOnWarning: true }],
     ['price', () => fireEvent.change(screen.getByLabelText('Price'), { target: { value: '9.5' } }), { price: '9.5' }],
   ])('reports a %s change', async (_f, change, patch) => {
     const onChange = setup({}, null);

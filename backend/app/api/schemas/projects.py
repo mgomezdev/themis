@@ -79,6 +79,7 @@ class ProjectOut(ApiModel):
     customer: str
     order_type: OrderType
     on_hold: bool
+    hold_on_warning: bool
     due_date: str | None
     notes: str | None
     result_file_id: FileId | None

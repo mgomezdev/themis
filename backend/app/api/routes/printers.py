@@ -960,6 +960,13 @@ async def delete_printer(
     gcode_rows = (await session.execute(
         select(GcodeFile).where(GcodeFile.printer_id == printer_id)
     )).scalars().all()
+    # A job parked on this G-code (held on a warning, or waiting for this printer) goes back to the queue: nothing would
+    # ever pick up a `sliced` job without it.
+    await session.execute(
+        update(Job)
+        .where(Job.id.in_([g.job_id for g in gcode_rows]), Job.status == JobStatus.SLICED)
+        .values(status=JobStatus.QUEUED, assigned_printer_id=None, warning_held=False)
+    )
     for gcode in gcode_rows:
         try:
             os.remove(gcode.path)
