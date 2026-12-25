@@ -62,8 +62,10 @@ async def unflag_returned(session: AsyncSession, store: ArtifactStore) -> None:
     def look() -> list[dict[str, Any]]:
         back = []
         for file_id, path, content_hash, size, mtime in rows:
+            if is_taken(store, there, file_id, path):            # first: it saves reading another entry's file each time
+                continue
             fresh = fresh_content_hash(store, path, content_hash, size, mtime)
-            if fresh is None or not content_hash or fresh[0] != content_hash or is_taken(store, there, file_id, path):
+            if fresh is None or not content_hash or fresh[0] != content_hash:
                 continue
             there.setdefault(fold(path), []).append((file_id, path))
             back.append({"id_": file_id, "path_": path, "hash_": content_hash, "size_": fresh[1], "mtime_": fresh[2]})
@@ -72,11 +74,10 @@ async def unflag_returned(session: AsyncSession, store: ArtifactStore) -> None:
     if back := await asyncio.to_thread(look):
         t = UploadedFile.__table__.c                             # only those that are still as they were read
         await (await session.connection()).execute(
-            update(UploadedFile.__table__).where(t.id == bindparam("id_"), t.missing.is_(True), t.relative_path == bindparam("path_"),   # type: ignore[arg-type]
+            update(UploadedFile.__table__).where(t.id == bindparam("id_"), t.removed.is_(False), t.relative_path == bindparam("path_"),   # type: ignore[arg-type]
                                                  t.content_hash == bindparam("hash_"))
             .values(missing=False, size_bytes=bindparam("size_"), mtime=bindparam("mtime_")), back)
         await session.commit()
-        session.expire_all()
 
 
 async def uses(session: AsyncSession, file_ids: Sequence[int]) -> dict[int, dict[str, int]]:
@@ -202,7 +203,7 @@ async def _take_over(session: AsyncSession, scanner: LibraryScanner, entry: Uplo
             # Both rows as they are now: a rename, a scan or another repair may have come in between.
             now = {r.id: r for r in (await session.execute(select(UploadedFile).where(UploadedFile.id.in_((entry_id, file_id)))
                                                            .execution_options(populate_existing=True))).scalars()}
-            if (len(now) < 2 or not entry.missing or file.relative_path != was
+            if (len(now) < 2 or not entry.missing or file.missing or file.relative_path != was   # deleting flags the row first, then takes the file
                     or not await asyncio.to_thread(scanner.library_store.exists, file.relative_path)):
                 raise RepairConflict(f"{name} or the lost entry was just changed by someone else. Reload and try again")
             await _refuse(session, entry, file)

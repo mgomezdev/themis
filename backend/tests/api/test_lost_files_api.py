@@ -3,10 +3,11 @@ import asyncio
 import hashlib
 import os
 import shutil
+import unicodedata
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app import config
@@ -173,6 +174,25 @@ async def test_a_file_that_is_back_is_not_given_to_another_entry_with_the_same_b
     assert {i: f["missing"] for i, f in (await _files(client)).items()} == {a: False, b: True}
 
 
+async def test_a_file_that_vanishes_during_a_scan_does_not_stop_it(client, lib, monkeypatch):
+    a = await _upload(client, "a.stl", b"x")
+    (lib / "A" / "a.stl").rename(lib.parent / "a.stl")
+    await client.post(RESCAN)
+    (lib.parent / "a.stl").rename(lib / "A" / "a.stl")                                         # back as it was, and gone again when its copy is read
+    (lib / "B").mkdir()
+    (lib / "B" / "copy.stl").write_bytes(b"x")
+    real = LocalDiskArtifactStore.sha256
+
+    def reading(self, key):
+        digest = real(self, key)
+        (lib / "A" / "a.stl").unlink(missing_ok=True)
+        return digest
+    monkeypatch.setattr(LocalDiskArtifactStore, "sha256", reading)
+    r = await client.post(RESCAN)
+    assert (r.status_code, r.json()) == (200, {"added": 0, "moved": 1, "missing": 0})
+    assert {i: f["relative_path"] for i, f in (await _files(client)).items()} == {a: "B/copy.stl"}
+
+
 async def test_a_scan_finds_every_lost_files_own_bytes_before_it_gives_any_entry_others(client, lib):
     a, c = await _upload(client, "a.stl", b"x"), await _upload(client, "c.stl", b"z")
     await _make_lost(client, lib, "A/a.stl", "A/c.stl")
@@ -250,6 +270,10 @@ async def test_one_file_that_cannot_be_read_does_not_stop_the_scan(client, lib, 
 
 # ---- a disk that ignores case -------------------------------------------------------------------------------------------
 
+def _spelling(name: str) -> str:
+    return unicodedata.normalize("NFC", name.casefold())
+
+
 @pytest.fixture
 def ignores_case(monkeypatch):
     """Windows and macOS disks: any spelling of a name finds the file."""
@@ -257,7 +281,7 @@ def ignores_case(monkeypatch):
 
     def as_on_disk(self, key: str) -> Path:
         path = real(self, key)
-        there = next((p for p in path.parent.glob("*") if p.name.casefold() == path.name.casefold()), None) if path.parent.is_dir() else None
+        there = next((p for p in path.parent.glob("*") if _spelling(p.name) == _spelling(path.name)), None) if path.parent.is_dir() else None
         return there or path
     monkeypatch.setattr(LocalDiskArtifactStore, "_path", as_on_disk)
 
@@ -289,7 +313,7 @@ async def test_a_link_out_of_the_library_is_not_lost_next_to_another_spelling(cl
     assert (await _files(client))[linked]["missing"] is False
 
 
-@pytest.mark.parametrize("now, was", [("foot.stl", "Foot.stl"), ("élan.stl", "Élan.stl")])
+@pytest.mark.parametrize("now, was", [("foot.stl", "Foot.stl"), ("élan.stl", "Élan.stl"), ("\u00e9.stl", "e\u0301.stl")])
 async def test_two_entries_for_one_file_are_not_duplicates_and_deleting_the_wrong_one_keeps_it(client, lib, session_factory, ignores_case, now, was):
     """What an older version left after such a rename."""
     real = await _upload(client, now, b"foot")
@@ -428,6 +452,36 @@ async def test_looking_for_what_is_back_holds_nobody_up(client, lib, session_fac
     monkeypatch.setattr(lost_files, "fresh_content_hash", reading)
     assert await _lost(client) == {}
     assert len(written) == 3 and not any(f["missing"] for f in (await _files(client)).values())
+
+
+@pytest.mark.parametrize("change", [{"relative_path": "A/z.stl"}, {"content_hash": "other"}, {"removed": True}])
+async def test_an_entry_that_changes_while_the_disk_is_read_is_left_alone(client, lib, session_factory, monkeypatch, change):
+    fid = await _upload(client, "a.stl", b"a")
+    await _make_lost(client, lib, "A/a.stl")
+    (lib / "A" / "a.stl").write_bytes(b"a")
+    loop, real = asyncio.get_running_loop(), lost_files.fresh_content_hash
+
+    async def changes():
+        async with session_factory() as s:
+            await s.execute(update(UploadedFile).values(**change))
+            await s.commit()
+
+    def reading(*a):
+        asyncio.run_coroutine_threadsafe(changes(), loop).result(10)
+        return real(*a)
+    monkeypatch.setattr(lost_files, "fresh_content_hash", reading)
+    await _lost(client)
+    async with session_factory() as s:
+        assert (await s.get(UploadedFile, fid)).missing is True
+
+
+async def test_another_entrys_file_at_a_lost_place_is_not_read_for_each_look(client, lib, monkeypatch):
+    lost, other = await _upload(client, "a.stl", b"a"), await _upload(client, "b.stl", b"b")
+    await _make_lost(client, lib, "A/a.stl")
+    (lib / "A" / "b.stl").rename(lib / "A" / "a.stl")
+    await client.post(RESCAN)
+    monkeypatch.setattr(LocalDiskArtifactStore, "sha256", lambda *a: pytest.fail("read the file"))
+    assert list(await _lost(client)) == [lost] and (await _files(client))[other]["relative_path"] == "A/a.stl"
 
 
 async def test_of_two_lost_entries_at_one_path_one_is_back(client, lib, session_factory):
@@ -773,6 +827,35 @@ async def test_a_file_that_goes_during_a_repair_leaves_the_entry_lost(client, li
     _during_the_read(monkeypatch, it_goes)
     assert (await _repair(client, lost, file)).status_code == 409
     assert (await _files(client))[lost]["relative_path"] == "A/a.stl"
+
+
+async def test_a_file_that_is_being_deleted_is_not_taken(client, lib, session_factory, monkeypatch):
+    """Deleting flags the row of a printed file first and takes the file after that: in between it looks as if it were there."""
+    lost, file = await _upload(client, "a.stl", b"a"), await _upload(client, "b.stl", b"b")
+    async with session_factory() as s:
+        s.add(_job(file, "complete"))
+        await s.commit()
+    await _make_lost(client, lib, "A/a.stl")
+    repaired, flagged, loop = asyncio.Event(), asyncio.Event(), asyncio.get_running_loop()
+    delete, deleting = LocalDiskArtifactStore.delete, []
+
+    def slow(self, key, **kw):
+        if key == "A/b.stl":
+            loop.call_soon_threadsafe(flagged.set)
+            asyncio.run_coroutine_threadsafe(repaired.wait(), loop).result(10)
+        return delete(self, key, **kw)
+    monkeypatch.setattr(LocalDiskArtifactStore, "delete", slow)
+
+    async def someone_deletes():
+        deleting.append(asyncio.create_task(client.delete(f"/api/v1/files/{file}")))
+        await flagged.wait()
+    _during_the_read(monkeypatch, someone_deletes)
+    r = await _repair(client, lost, file)
+    repaired.set()
+    assert (await deleting[0]).status_code == 200
+    assert (r.status_code, r.json()["detail"]) == (409, CHANGED)
+    f = (await _files(client))[lost]
+    assert (f["relative_path"], f["missing"]) == ("A/a.stl", True)
 
 
 async def test_a_file_that_goes_before_it_is_read_is_a_409(client, lib, monkeypatch):

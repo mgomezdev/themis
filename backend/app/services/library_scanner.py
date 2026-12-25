@@ -369,10 +369,12 @@ class LibraryScanner:
         async def index(info: ArtifactInfo) -> None:
             rel = info.key
             row = by_path.get(rel)
-            if row is not None:
-                if content_changed(info, row.content_hash, row.size_bytes, row.mtime):
-                    await self.refresh(row, digests.get(rel) or info.sha256 or await asyncio.to_thread(store.sha256, rel), info.size, info.mtime)
+            if row is not None and not content_changed(info, row.content_hash, row.size_bytes, row.mtime):
                 row.missing = row.removed = False
+                return
+            digest = digests.get(rel) or info.sha256 or await asyncio.to_thread(store.sha256, rel)
+            if row is not None:
+                await self.refresh(row, digest, info.size, info.mtime)
                 return
 
             # Genuinely new file.
@@ -381,7 +383,7 @@ class LibraryScanner:
                 relative_path=rel,
                 folder=folder_of(rel),
                 size_bytes=info.size,
-                content_hash=digests[rel],
+                content_hash=digest,
                 mtime=info.mtime,
                 plates=[],
                 missing=False,
