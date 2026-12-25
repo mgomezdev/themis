@@ -18,6 +18,7 @@ from ...models import (
     Job,
     JobPrinterConfig,
     Printer,
+    Project,
     QueueConfig,
     SlicedVersion,
     UploadedFile,
@@ -321,7 +322,10 @@ class SlicingMixin(EngineContract):
                     }
                     for i, g in enumerate(extruder_grams)
                 ]
-            if slice_only or not self._mgr.is_printer_ready(printer_id):
+            project = await session.get(Project, job.project_id) if job.project_id is not None else None
+            asked = job.hold_on_warning if job.hold_on_warning is not None else project is None or project.hold_on_warning
+            job.warning_held = bool(job.slice_warnings) and asked
+            if job.warning_held or slice_only or not self._mgr.is_printer_ready(printer_id):
                 job.status = JobStatus.SLICED
                 job.assigned_printer_id = None
                 job.updated_at = _qe._now()

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import select
 
-from app.models import GcodeFile, Job, Printer, QueueConfig, SlicedVersion, UploadedFile
+from app.models import GcodeFile, Job, Printer, Project, QueueConfig, SlicedVersion, UploadedFile
 from app.services import slice_cache
 from app.services.slicer_service import SliceError
 from tests.waiting import settle_background_tasks, wait_until
@@ -66,6 +66,12 @@ async def _set_policy(factory, use_latest: bool):
     async with factory() as s:
         s.add(QueueConfig(id=1, check_interval_minutes=5, snapshot_interval_seconds=2, estimates_enabled=False,
                           slice_cache_use_latest_settings=use_latest))
+        await s.commit()
+
+
+async def _no_hold(factory, job_id) -> None:
+    async with factory() as s:
+        (await s.get(Job, job_id)).hold_on_warning = False
         await s.commit()
 
 
@@ -437,6 +443,7 @@ async def test_a_slicer_warning_stays_on_the_job_and_comes_back_with_the_saved_s
 
     qe._slicer.slice.side_effect = warn_and_slice
     first = await _seed_allowing(session_factory, save=True)
+    await _no_hold(session_factory, first)
     await _run_to_printing(qe, session_factory, first)
     assert (await _job(session_factory, first)).slice_warnings == [warning]
     async with session_factory() as s:
@@ -445,6 +452,7 @@ async def test_a_slicer_warning_stays_on_the_job_and_comes_back_with_the_saved_s
         await s.commit()
 
     second = await _seed_allowing(session_factory)
+    await _no_hold(session_factory, second)
     await _run_to_printing(qe, session_factory, second)
 
     assert qe._slicer.slice.call_count == 1   # the second printed the saved slice
@@ -464,7 +472,7 @@ async def test_a_hand_picked_slice_keeps_its_warnings_when_it_prints(session_fac
         s.add(f)
         await s.flush()
         job = await s.get(Job, job_id)
-        job.uploaded_file_id, job.slice_warnings = f.id, ["repaired"]
+        job.uploaded_file_id, job.slice_warnings, job.hold_on_warning = f.id, ["repaired"], False
         await s.commit()
 
     await _run_to_printing(qe, session_factory, job_id)
@@ -488,3 +496,59 @@ async def test_a_failed_reslice_drops_the_earlier_warnings(session_factory, tmp_
     await wait_until(_blocked, what="job to block")
     await settle_background_tasks()
     assert (await _job(session_factory, job_id)).slice_warnings is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("job_asks,project_asks,warnings,held", [
+    (None, None, ["repaired"], True),      # no project, no choice: on by default
+    (None, True, ["repaired"], True),      # the project's setting covers its jobs
+    (None, False, ["repaired"], False),
+    (True, False, ["repaired"], True),     # the job's own choice wins
+    (False, True, ["repaired"], False),
+    (None, None, [], False),               # nothing to hold on
+])
+async def test_a_warned_slice_waits_only_when_asked_to(session_factory, tmp_path, env, job_asks, project_asks, warnings, held):
+    qe, mgr = _engine(session_factory, tmp_path)
+    write_gcode = qe._slicer.slice.side_effect
+
+    def warn_and_slice(req, *args):
+        req.warnings.extend(warnings)
+        return write_gcode(req, *args)
+
+    qe._slicer.slice.side_effect = warn_and_slice
+    job_id = await _seed(session_factory, save=False)
+    async with session_factory() as s:
+        job = await s.get(Job, job_id)
+        job.hold_on_warning = job_asks
+        if project_asks is not None:
+            project = Project(name="P", stage="queued", hold_on_warning=project_asks, created_at=_now(), updated_at=_now())
+            s.add(project)
+            await s.flush()
+            job.project_id = project.id
+        await s.commit()
+
+    await qe._process_queue()
+    expected = "sliced" if held else "printing"
+
+    async def _settled():
+        return (await _job(session_factory, job_id)).status == expected
+    await wait_until(_settled, what=f"job to be {expected}")
+    await settle_background_tasks()
+    if held:
+        await qe._process_queue()                      # a later pass doesn't pick it up
+        await settle_background_tasks()
+
+    job = await _job(session_factory, job_id)
+    assert (job.status, job.warning_held) == (expected, held)
+    assert mgr.get_client.return_value.start_print.call_count == (0 if held else 1)
+    if held:
+        async with session_factory() as s:             # what the release route does
+            (await s.get(Job, job_id)).warning_held = False
+            await s.commit()
+        await qe._process_queue()
+
+        async def _printing():
+            return (await _job(session_factory, job_id)).status == "printing"
+        await wait_until(_printing, what="released job to print")
+        await settle_background_tasks()
+        assert qe._slicer.slice.call_count == 1        # printed what was sliced, no re-slice

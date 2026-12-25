@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icons } from '../../components/icons';
-import { cancelJob, completeJobManually, getJobDetails, unblockJob, type ApiJobDetails } from '../../api/queue';
+import { cancelJob, completeJobManually, getJobDetails, releaseWarningHold, unblockJob, type ApiJobDetails } from '../../api/queue';
 import { asPrinterId, type PrinterId } from '../../api/ids';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -63,12 +63,13 @@ export function JobActions({ job, onJobChanged, onError }: {
 }) {
   const navigate = useNavigate();
   const [unblocking, setUnblocking] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
   const isBlocked = job.status === 'blocked';
   const editable = isBlocked || job.status === 'failed' || job.status === 'queued';
   const canComplete = !['complete', 'cancelled', 'failed'].includes(job.status);
-  const cancellable = ['queued', 'slicing', 'uploading', 'printing', 'paused', 'failed', 'blocked'].includes(job.status);
+  const cancellable = ['queued', 'slicing', 'uploading', 'printing', 'paused', 'failed', 'blocked'].includes(job.status) || job.warning_held;
   if (!editable && !isBlocked && !canComplete && !cancellable) return null;
 
   async function unblock() {
@@ -77,6 +78,14 @@ export function JobActions({ job, onJobChanged, onError }: {
     try { await unblockJob(job.id); navigate('/queue'); }
     catch (e) { onError(`Unblock failed: ${message(e)}`); }
     finally { setUnblocking(false); }
+  }
+
+  async function release() {
+    if (releasing) return;
+    setReleasing(true);
+    try { onJobChanged({ ...job, ...await releaseWarningHold(job.id) }); }
+    catch (e) { onError(`Release failed: ${message(e)}`); }
+    finally { setReleasing(false); }
   }
 
   async function cancel() {
@@ -90,6 +99,11 @@ export function JobActions({ job, onJobChanged, onError }: {
   return (
     <div className="card jd-side-card col gap-2" data-testid="job-actions">
       <div className="tag-key">Actions</div>
+      {job.warning_held && (
+        <button className="btn primary sm w-full" disabled={releasing} onClick={() => void release()}>
+          {Icons.check} Print anyway
+        </button>
+      )}
       {isBlocked && (
         <button className="btn primary sm w-full" disabled={unblocking} onClick={() => void unblock()}>
           {Icons.refresh} Unblock — retry at top of queue

@@ -16,6 +16,7 @@ vi.mock('../api/queue', async (importOriginal) => {
     unblockJob: vi.fn(),
     completeJobManually: vi.fn(),
     setJobSchedule: vi.fn(),
+    releaseWarningHold: vi.fn(),
   };
 });
 
@@ -126,6 +127,18 @@ describe('JobDetailScreen — slicer warnings', () => {
     vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, slice_warnings: ['Broken mesh: repaired automatically.'] });
     renderJobDetail();
     expect(await screen.findByText('Slicer warning: Broken mesh: repaired automatically.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /print anyway/i })).toBeNull();
+  });
+
+  it('releases a held job', async () => {
+    const held = { ...BASE_JOB, status: 'sliced' as const, warning_held: true, slice_warnings: ['Broken mesh.'] };
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue(held);
+    vi.mocked(queueApi.releaseWarningHold).mockResolvedValue(apiJobOut({ id: held.id, status: 'sliced', warning_held: false }));
+    renderJobDetail();
+    expect(await screen.findByRole('button', { name: /remove from queue/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /print anyway/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /print anyway/i })).toBeNull());
+    expect(queueApi.releaseWarningHold).toHaveBeenCalledWith(held.id);
   });
 });
 

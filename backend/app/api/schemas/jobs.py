@@ -127,6 +127,8 @@ class JobOut(ApiModel):
     sliced_version_id: SlicedVersionId | None
     slice_cache_info: JsonObject | None
     slice_warnings: list[str] | None   # what the slicer warned about for the G-code this job prints
+    hold_on_warning: bool | None   # the job's own choice; null = the project's, on without a project
+    warning_held: bool   # sliced and waiting for `POST /jobs/{id}/release-warning-hold`
     # BIZ-404: the recorded plate closeout ({"objects": {label: {state, project_item_id, skipped}}, "whole_plate_failed",
     # "snapshot", "at"}); `snapshot` true = GET /jobs/{id}/closeout/snapshot serves its plate image.
     plate_closeout: JsonObject | None
