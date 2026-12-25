@@ -136,7 +136,10 @@ def key_inputs(
         provider=provider_id,
         printer_overrides=dict(getattr(req, "printer_overrides", None) or {}),
         nozzle_sizes_mm=tuple(req.nozzle_sizes_mm),
-        provider_salt=provider_cache_salt(provider_id),
+        provider_salt=provider_cache_salt(provider_id) + (
+            # Slices routed to tools or using several filaments were wrong before this revision (lost colours, wrong
+            # head, one-layer output): they key apart so none is reused.
+            "|routing-2" if tool_index is not None or filament_map or len(req.filament_presets or ()) > 1 else ""),
         # The raw release name: "2.3.1-beta" and "2.3.1" are different installs, so they never share a key.
         slicer_version_pin=(getattr(req, "slicer_version", None) or "").strip(),
     )

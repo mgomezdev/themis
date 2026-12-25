@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import httpx
 import pytest
@@ -25,7 +26,7 @@ def provider(request, sidecar):
 def _spec(tmp_path, **kw) -> SliceSpec:
     src = tmp_path / "model.3mf"
     src.write_bytes(b"PK")
-    return SliceSpec(source_file=src, plate=1, machine_ref="m-1", process_ref="p-1", filament_refs=["f-1"], **kw)
+    return SliceSpec(source_file=src, plate=1, machine_ref="m-1", process_ref="p-1", **{"filament_refs": ["f-1"], **kw})
 
 
 def test_capabilities_declared(provider):
@@ -90,6 +91,13 @@ def test_laminus_slice_sends_resolved_refs_plate_and_extra_config(sidecar, tmp_p
     body = start.content.decode(errors="ignore")
     for needle in ('name="machine_uuid"', "m-1", "p-1", '["f-1"]', 'name="plate"', "Textured PEI", "geometry_only_retry"):
         assert needle in body
+
+
+@pytest.mark.parametrize("filaments, retry", [(["f-1"], "true"), (["f-1", "f-1"], "false")])
+def test_laminus_geometry_only_retry_is_off_when_several_filaments_would_be_lost(sidecar, tmp_path, filaments, retry):
+    LaminusSlicingProvider(URL).slice(_spec(tmp_path, filament_refs=filaments), tmp_path)
+    body = next(r for r in sidecar.requests if r.url.path == "/api/v1/jobs").content.decode(errors="ignore")
+    assert re.search(r'name="geometry_only_retry"\s+(\w+)', body).group(1) == retry
 
 
 def test_laminus_omits_empty_extra_config_and_names_the_3mf_export(sidecar, tmp_path):

@@ -10,7 +10,7 @@ Two routing modes (mutually exclusive):
     remap ``paint_color`` attributes in all ``3D/*.model`` files **and** patch
     each object's base extruder in ``model_settings.config`` per the map.
   - ``tool_index`` (int, 0-based): set all objects to a single extruder
-    (extruder = tool_index + 1).
+    (extruder = tool_index + 1), dropping per-part extruders and painted colours.
   - Both ``None`` / ``filament_map=[]``: no-op (returns immediately without
     touching the file).
 """
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 import defusedxml.ElementTree as ET  # safe parsing of untrusted XML
-from xml.etree.ElementTree import SubElement, tostring  # serialization only — no parsing risk
+from xml.etree.ElementTree import Element, SubElement, tostring  # serialization only — no parsing risk
 import zipfile
 from pathlib import Path
 
@@ -47,6 +47,19 @@ def _find_model_part(entries: dict[str, bytes]) -> str | None:
 _3D_MODEL_RE = re.compile(r"3D/.*\.model$", re.IGNORECASE)
 
 
+# Orca reads model_settings.config (the extruder assignments written below) only from a project it takes
+# for Bambu's or its own, which it decides from this tag.
+_SLICER_TAG_RE = re.compile(rb'<metadata\s+name="Application"\s*>\s*(?:BambuStudio|OrcaSlicer)-')
+_APPLICATION_RE = re.compile(rb'<metadata\s+name="Application"\s*(?:/>|>[^<]*</metadata>)')
+_APPLICATION_TAG = b'<metadata name="Application">BambuStudio-02.02.00.00</metadata>\n '
+
+
+def _tag_as_slicer_project(model_xml: bytes) -> bytes:
+    if _SLICER_TAG_RE.search(model_xml):
+        return model_xml
+    return _APPLICATION_RE.sub(b"", model_xml).replace(b"<resources", _APPLICATION_TAG + b"<resources", 1)
+
+
 def _model_settings_with_extruder(object_ids: list[str], extruder_1based: int) -> bytes:
     """A fresh model_settings.config assigning each object id to the given extruder."""
     objs = "".join(
@@ -61,8 +74,33 @@ def _object_ids_from_model(model_xml: bytes) -> list[str]:
     return [m.decode() for m in re.findall(rb'<object[^>]*\bid="([^"]+)"', model_xml)]
 
 
+# Per-object / per-part settings that name a filament (1-based; 0 = "the object's own").
+_FILAMENT_KEYS = ("wall_filament", "sparse_infill_filament", "sparse_infill_filament_id", "solid_infill_filament",
+                  "support_filament", "support_interface_filament")
+_CUSTOM_GCODE = "Metadata/custom_gcode_per_layer.xml"
+_TOOL_CHANGE_TYPE = "2"
+
+
+def _serialise(root: Element) -> bytes:
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n' + tostring(root, encoding="unicode")).encode("utf-8")
+
+
+def _route_custom_gcode(data: bytes, mapping: dict[int, int] | None) -> bytes:
+    """Layer colour changes: follow the map, or (``mapping`` None, one tool prints everything) drop them."""
+    root = ET.fromstring(data)
+    for plate in root.iter():
+        for layer in list(plate.findall("layer")):
+            if mapping is None:
+                if layer.get("type") == _TOOL_CHANGE_TYPE:
+                    plate.remove(layer)
+            elif (layer.get("extruder") or "").isdigit():
+                e = int(layer.get("extruder", "1"))
+                layer.set("extruder", str(mapping.get(e, e - 1) + 1))
+    return _serialise(root)
+
+
 def _patch_model_settings_extruder(model_settings: bytes, extruder_1based: int) -> bytes:
-    """Set/override every <object>'s extruder metadata, preserving all other content."""
+    """Route every <object> to one extruder; per-part assignments are removed so parts follow their object."""
     root = ET.fromstring(model_settings)
     for obj in root.findall("object"):
         for md in list(obj.findall("metadata")):
@@ -71,35 +109,32 @@ def _patch_model_settings_extruder(model_settings: bytes, extruder_1based: int) 
         md = SubElement(obj, "metadata")
         md.set("key", "extruder")
         md.set("value", str(extruder_1based))
-    body = tostring(root, encoding="unicode")
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n' + body).encode("utf-8")
+        for node in (obj, *obj.findall("part")):
+            for other in list(node.findall("metadata")):
+                if other.get("key") in _FILAMENT_KEYS or (node is not obj and other.get("key") == "extruder"):
+                    node.remove(other)
+    return _serialise(root)
 
 
 def _patch_model_settings_filament_map(model_settings: bytes, mapping: dict[int, int]) -> bytes:
-    """Remap each <object>'s base extruder per the filament mapping.
+    """Remap every filament reference of each <object> and <part> per the filament mapping.
 
-    For each object's extruder value ``e`` (1-based filament):
-      new value = mapping.get(e, e - 1) + 1
-    i.e. if ``e`` is in the mapping → its tool's extruder number (1-based);
-    else identity (extruder stays the same as the logical filament).
-
-    All other metadata on each object is preserved unchanged.
+    A 1-based filament ``e`` becomes ``mapping.get(e, e - 1) + 1``. An object with no extruder is on filament 1;
+    a part with none follows its object. All other metadata is preserved unchanged.
     """
     root = ET.fromstring(model_settings)
     for obj in root.findall("object"):
-        for md in list(obj.findall("metadata")):
-            if md.get("key") == "extruder":
-                try:
-                    old_e = int(md.get("value", "1"))
-                except ValueError:
-                    old_e = 1
-                new_e = mapping.get(old_e, old_e - 1) + 1
-                obj.remove(md)
-                new_md = SubElement(obj, "metadata")
-                new_md.set("key", "extruder")
-                new_md.set("value", str(new_e))
-    body = tostring(root, encoding="unicode")
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n' + body).encode("utf-8")
+        if not any(md.get("key") == "extruder" for md in obj.findall("metadata")):
+            SubElement(obj, "metadata", {"key": "extruder", "value": "1"})
+        for node in (obj, *obj.findall("part")):
+            for md in node.findall("metadata"):
+                key, value = md.get("key"), md.get("value", "")
+                if key != "extruder" and key not in _FILAMENT_KEYS:
+                    continue
+                e = int(value) if value.isdigit() else 1
+                if e:        # 0 = inherit
+                    md.set("value", str(mapping.get(e, e - 1) + 1))
+    return _serialise(root)
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +174,10 @@ def remap_3mf(
         entries = {n: zin.read(n) for n in zin.namelist()}
 
     model_part = _find_model_part(entries)
-    model_xml = entries.get(model_part, b"") if model_part else b""
+    model_part = model_part or "3D/3dmodel.model"
+    model_xml = entries.get(model_part, b"")
+    if model_part in entries:
+        entries[model_part] = _tag_as_slicer_project(model_xml)
     src_ms = entries.get("Metadata/model_settings.config", b"")
     mapping = {e["model_filament"]: e["tool_index"] for e in (filament_map or [])}
 
@@ -155,6 +193,11 @@ def remap_3mf(
                     data.decode("utf-8"),
                 )
                 zout.writestr(name, txt.encode("utf-8"))
+            elif not use_map and _3D_MODEL_RE.match(name):
+                # One tool prints everything, so painted colours must not pull in other tools.
+                zout.writestr(name, re.sub(rb'\s+paint_color="[^"]*"', b"", data))
+            elif name == _CUSTOM_GCODE:
+                zout.writestr(name, _route_custom_gcode(data, mapping if use_map else None))
             else:
                 zout.writestr(name, data)
         if use_map:
