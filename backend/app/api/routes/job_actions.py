@@ -246,6 +246,7 @@ async def release_warning_hold(job_id: JobId, session: AsyncSession = Depends(ge
     job.warning_held = False
     job.updated_at = datetime.now(timezone.utc).isoformat()
     await session.commit()
+    await _jobs.queue_engine._broadcast_job(job_id)
     _jobs.queue_engine.wake()
     return _to_dict(job)
 

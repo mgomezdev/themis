@@ -326,7 +326,7 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
 `warnings`, e.g. a repaired broken mesh) for the G-code the job prints; a cache hit copies the version's; null = nothing.
 A warned slice holds the print by default (v105): `jobs.hold_on_warning` is the job's own choice, NULL = follow
 `projects.hold_on_warning` (default on), on without a project. A held slice stays `sliced` with `jobs.warning_held` set, its printer takes other work, and
-`POST /jobs/{id}/release-warning-hold` lets the parked G-code print (no re-slice).
+`POST /jobs/{id}/release-warning-hold` lets the parked G-code print (no re-slice). Deleting its printer requeues it.
 
 ### gcode_files
 `id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).

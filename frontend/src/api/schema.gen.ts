@@ -12544,6 +12544,11 @@ export interface components {
             queue_position: number | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /**
+             * Waiting Reason
+             * @default null
+             */
+            waiting_reason: string | null;
         };
         /** WsJobUpdateMessage */
         WsJobUpdateMessage: {

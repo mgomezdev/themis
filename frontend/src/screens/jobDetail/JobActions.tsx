@@ -69,7 +69,7 @@ export function JobActions({ job, onJobChanged, onError }: {
   const isBlocked = job.status === 'blocked';
   const editable = isBlocked || job.status === 'failed' || job.status === 'queued';
   const canComplete = !['complete', 'cancelled', 'failed'].includes(job.status);
-  const cancellable = ['queued', 'slicing', 'uploading', 'printing', 'paused', 'failed', 'blocked'].includes(job.status) || job.warning_held;
+  const cancellable = ['queued', 'slicing', 'uploading', 'printing', 'paused', 'failed', 'blocked', 'sliced'].includes(job.status);
   if (!editable && !isBlocked && !canComplete && !cancellable) return null;
 
   async function unblock() {

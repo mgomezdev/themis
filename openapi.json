@@ -40433,6 +40433,18 @@
               }
             ],
             "title": "Project Id"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Waiting Reason"
           }
         },
         "required": [

@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from .. import power_budget
 from ...models import (
     Job,
     Printer,
@@ -105,6 +106,7 @@ class EventsMixin(EngineContract):
                         "assigned_printer_id": job.assigned_printer_id,
                         "queue_position": job.queue_position,
                         "project_id": job.project_id,
+                        "waiting_reason": power_budget.job_waiting_reason(job),
                     })
                 # Full queue broadcast (active jobs only)
                 result = await session.execute(

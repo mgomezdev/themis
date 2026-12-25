@@ -63,8 +63,7 @@ def _base_dict(j: Job) -> dict:
         "slice_cache_info": j.slice_cache_info,
         "pool_group_id": j.pool_group_id,          # BIZ-362: the pool this plate was packed from at claim time
         # sliced but not starting: held on a warning, or (BIZ-412) its printer has no heating slot yet
-        "waiting_reason": "Held: slicer warning" if j.status == JobStatus.SLICED and j.warning_held
-        else power_budget.waiting_reason(j.id),
+        "waiting_reason": power_budget.job_waiting_reason(j),
     }
 
 

@@ -552,3 +552,46 @@ async def test_a_warned_slice_waits_only_when_asked_to(session_factory, tmp_path
         await wait_until(_printing, what="released job to print")
         await settle_background_tasks()
         assert qe._slicer.slice.call_count == 1        # printed what was sliced, no re-slice
+
+
+@pytest.mark.asyncio
+async def test_a_held_job_does_not_count_as_the_printers_next_job(session_factory, tmp_path, env):
+    """Its printer still slices ahead, and still slices while it waits for a heating slot."""
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory, save=False)
+    async with session_factory() as s:
+        job = await s.get(Job, job_id)
+        job.status, job.warning_held = "sliced", True
+        s.add(GcodeFile(job_id=job_id, printer_id=1, path=str(tmp_path / "held.gcode")))
+        await s.commit()
+
+    with patch.object(qe, "_try_claim_for_printer") as claim:
+        async with session_factory() as s:
+            assert await qe._has_pending_sliced_job(s, 1) is False
+            await qe._wait_for_power(s, 1)
+    assert claim.await_args.kwargs == {"slice_only": True}
+
+    async with session_factory() as s:                 # released: it is the next job again
+        (await s.get(Job, job_id)).warning_held = False
+        await s.commit()
+    async with session_factory() as s:
+        assert await qe._has_pending_sliced_job(s, 1) is True
+
+
+@pytest.mark.asyncio
+async def test_a_job_frame_says_why_a_held_job_waits(session_factory, tmp_path, env):
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory, save=False)
+    async with session_factory() as s:
+        job = await s.get(Job, job_id)
+        job.status, job.warning_held = "sliced", True
+        await s.commit()
+    frames: list = []
+
+    async def record(kind, data):
+        frames.append((kind, data))
+    qe._broadcast_cb = record
+
+    await qe._broadcast_job(job_id)
+
+    assert dict(frames)["job_update"]["waiting_reason"] == "Held: slicer warning"
