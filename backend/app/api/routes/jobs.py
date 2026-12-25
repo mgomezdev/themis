@@ -491,6 +491,7 @@ async def create_job(
     )
     if version is not None:   # printing a cached version picked by hand: always honoured, stale or not (BIZ-193)
         job.sliced_version_id = version.id
+        job.slice_warnings = version.slice_warnings
         job.slice_cache_info = slice_cache.decision_info(
             "hit", reason="user_selected", cache_key=version.cache_key, version=version,
             cached_file_hash=uploaded_file.content_hash)

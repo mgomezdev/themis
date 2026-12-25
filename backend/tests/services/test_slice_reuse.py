@@ -10,6 +10,8 @@ from sqlalchemy import select
 
 from app.models import GcodeFile, Job, Printer, QueueConfig, SlicedVersion, UploadedFile
 from app.services import slice_cache
+from app.services.slicer_service import SliceError
+from tests.waiting import settle_background_tasks, wait_until
 from tests.slice_save_env import FINGERPRINT, GCODE, MACHINE, _engine, _run_to_printing, _seed, env  # noqa: F401 (fixtures)
 
 CACHED = b"; cached\n; filament used [g] = 3.0\n; estimated printing time (normal mode) = 10m 0s\nG28\n"
@@ -447,3 +449,42 @@ async def test_a_slicer_warning_stays_on_the_job_and_comes_back_with_the_saved_s
 
     assert qe._slicer.slice.call_count == 1   # the second printed the saved slice
     assert (await _job(session_factory, second)).slice_warnings == [warning]
+
+
+@pytest.mark.asyncio
+async def test_a_hand_picked_slice_keeps_its_warnings_when_it_prints(session_factory, tmp_path, env):
+    qe, _ = _engine(session_factory, tmp_path)
+    job_id = await _seed(session_factory, save=False)
+    (env / "Prints" / "Picked.gcode").write_bytes(CACHED)
+    async with session_factory() as s:
+        st = (env / "Prints" / "Picked.gcode").stat()
+        f = UploadedFile(original_filename="Picked.gcode", relative_path="Prints/Picked.gcode", folder="/Prints",
+                         content_hash="picked", plates=[{"plate_number": 1}], uploaded_at=_now(),
+                         size_bytes=st.st_size, mtime=st.st_mtime)
+        s.add(f)
+        await s.flush()
+        job = await s.get(Job, job_id)
+        job.uploaded_file_id, job.slice_warnings = f.id, ["repaired"]
+        await s.commit()
+
+    await _run_to_printing(qe, session_factory, job_id)
+
+    assert (await _job(session_factory, job_id)).slice_warnings == ["repaired"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_reslice_drops_the_earlier_warnings(session_factory, tmp_path, env):
+    qe, _ = _engine(session_factory, tmp_path)
+    qe._slicer.slice.side_effect = SliceError("boom")
+    job_id = await _seed(session_factory, save=False)
+    async with session_factory() as s:
+        (await s.get(Job, job_id)).slice_warnings = ["about an earlier slice"]
+        await s.commit()
+
+    await qe._process_queue()
+
+    async def _blocked():
+        return (await _job(session_factory, job_id)).status == "blocked"
+    await wait_until(_blocked, what="job to block")
+    await settle_background_tasks()
+    assert (await _job(session_factory, job_id)).slice_warnings is None
