@@ -157,7 +157,7 @@ Library index fields (filesystem is source of truth; these cache it):
   "the entry whose path this is", also where another lost file was (a scan matches all checksums first); an entry a person deleted comes last. Empty files match nothing.
 - Two paths can be one file (a disk that ignores case, a link): ask the store (`ArtifactStore.identity`, `library_scanner.same_artifact`) before calling
   them two copies or deleting one. A rename that only changes case moves the entry.
-- `removed: bool` (v105): a person deleted the file, and the row stays only for the jobs that printed it (`missing` too). Not lost, not in any library view
+- `removed: bool` (v106): a person deleted the file, and the row stays only for the jobs that printed it (`missing` too). Not lost, not in any library view
   (`UploadedFile.in_library()`; `GET /files?include_removed=true` for a job's file name); on again when the same bytes come back.
 - `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
   sha256 recorded at save; never offered for cache or pack reuse. History rows are excluded from library views (`UploadedFile.in_history()`).
@@ -332,7 +332,9 @@ hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack
 
 `jobs.slice_warnings` / `sliced_versions.slice_warnings: JSON[str]?` (v104): what the slicer warned about (Laminus job
 `warnings`, e.g. a repaired broken mesh) for the G-code the job prints; a cache hit copies the version's; null = nothing.
-Informational: it never holds a print.
+A warned slice holds the print by default (v105): `jobs.hold_on_warning` is the job's own choice, NULL = follow
+`projects.hold_on_warning` (default on), on without a project. A held slice stays `sliced` with `jobs.warning_held` set, its printer takes other work, and
+`POST /jobs/{id}/release-warning-hold` lets the parked G-code print (no re-slice). Deleting its printer requeues it.
 
 ### gcode_files
 `id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).

@@ -601,7 +601,8 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         """BIZ-412: no heating slot for this printer. Its next sliced job shows as waiting; with none, slice one ahead."""
         job_id = (await session.execute(
             select(Job.id).join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
-            .where(Job.status == JobStatus.SLICED).order_by(Job.queue_position.asc()).limit(1))).scalar()
+            .where(Job.status == JobStatus.SLICED, Job.warning_held.is_(False))
+            .order_by(Job.queue_position.asc()).limit(1))).scalar()
         if job_id is not None:
             power_budget.mark_waiting(job_id)
         else:

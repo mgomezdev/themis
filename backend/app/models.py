@@ -255,7 +255,7 @@ class UploadedFile(Base):
     # Job history files only (BIZ-441): set when a read found bytes that no longer match `content_hash` (changed or damaged
     # outside Themis). A damaged file is never reused by the slice cache or pack reuse.
     damaged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
-    # A person removed the file and only the job history needs the row (v105). Always `missing` too: `missing` alone is a lost file.
+    # A person removed the file and only the job history needs the row (v106). Always `missing` too: `missing` alone is a lost file.
     removed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
 
     @classmethod
@@ -367,6 +367,10 @@ class Job(Base):
     block_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # What the slicer warned about for the G-code this job prints (a list of sentences; null = nothing).
     slice_warnings: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    # A slice with warnings waits as `sliced` + `warning_held` until released. The job's own choice; NULL = follow its
+    # project's setting, on without a project.
+    hold_on_warning: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    warning_held: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Printer id -> all unmatched model filament numbers, captured by the fleet-wide block sweep.
     unmatched_filaments: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # The user confirmed sending a pre-sliced file whose machine eligibility is unknown (BIZ-263).
@@ -662,6 +666,7 @@ class Project(Base):
     # When the customer accepted the shown quote; cleared if the price changes afterwards.
     quote_accepted_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     stage: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
+    hold_on_warning: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")   # for jobs with no choice of their own
     customer_id: Mapped[Optional[CustomerId]] = mapped_column(
         ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
     )

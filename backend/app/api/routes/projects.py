@@ -70,6 +70,7 @@ class ProjectCreate(BaseModel):
     customer: str = ""
     order_type: OrderType = "internal"
     on_hold: bool = False
+    hold_on_warning: bool = True
     due_date: Optional[str] = None
     notes: Optional[str] = None
     source_app: Optional[str] = None
@@ -104,6 +105,7 @@ class ProjectPatch(BaseModel):
     customer: Optional[str] = None
     order_type: Optional[OrderType] = None
     on_hold: Optional[bool] = None
+    hold_on_warning: Optional[bool] = None
     due_date: Optional[str] = None
     notes: Optional[str] = None
     amount_paid: Optional[float] = None
@@ -390,6 +392,7 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "customer": project.customer,
         "order_type": project.order_type,
         "on_hold": project.on_hold,
+        "hold_on_warning": project.hold_on_warning,
         "due_date": project.due_date,
         "notes": project.notes,
         "result_file_id": project.result_file_id,
@@ -490,6 +493,7 @@ async def _create_project(body: ProjectCreate, session: AsyncSession, progress: 
         customer=body.customer,
         order_type=body.order_type,
         on_hold=body.on_hold,
+        hold_on_warning=body.hold_on_warning,
         due_date=body.due_date,
         notes=body.notes,
         result_file_id=None,
@@ -642,6 +646,8 @@ async def patch_project(
         proj.order_type = body.order_type
     if body.on_hold is not None:
         proj.on_hold = body.on_hold
+    if body.hold_on_warning is not None:
+        proj.hold_on_warning = body.hold_on_warning
     if body.due_date is not None:
         proj.due_date = body.due_date
     if body.notes is not None:

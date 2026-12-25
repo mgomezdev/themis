@@ -24,8 +24,9 @@ from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..enums import JobStatus
 from ..ids import JobId, PrinterId
-from ..models import QueueConfig
+from ..models import Job, QueueConfig
 
 WAITING_REASON = "Waiting for power slot"
 DEFAULT_HEAT_WATTS = 350          # a printer with no estimate counts as this much against a watts budget
@@ -187,6 +188,13 @@ def mark_waiting(job_id: JobId) -> None:
 
 def clear_waiting() -> None:
     _waiting.clear()
+
+
+def job_waiting_reason(job: Job) -> str | None:
+    """Why a `sliced` job isn't starting, as the queue shows it: held on a warning, else no heating slot."""
+    if job.status == JobStatus.SLICED and job.warning_held:
+        return "Held: slicer warning"
+    return waiting_reason(job.id)
 
 
 def waiting_reason(job_id: JobId) -> str | None:

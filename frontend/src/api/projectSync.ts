@@ -38,6 +38,7 @@ export function projectFieldsOf(d: ProjectDraft): ProjectCreate {
     customer: isCustomer ? d.customer : '',
     order_type: d.orderType,
     on_hold: d.onHold,
+    hold_on_warning: d.holdOnWarning,
     due_date: d.dueDate || null,
     notes: d.notes || null,
     price: d.price.trim() ? Number(d.price) : null,

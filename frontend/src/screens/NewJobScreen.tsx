@@ -14,6 +14,7 @@ import {
   type EmbeddedSetting,
   type ModelFilament,
 } from '../api/queue';
+import { useProjects } from '../api/projects';
 import { useFiles, getFiles, getSlicedVersions, type SlicedVersion } from '../api/files';
 import { defaultPerPrinterCfg, type PerPrinterCfg } from '../components/PerPrinterConfig';
 import { buildEligibility, modelKey } from '../components/ModelTargets';
@@ -68,6 +69,8 @@ export function NewJobScreen() {
 
   // Slicing cache (BIZ-194): keep the slice in the library, or print a cached version instead of slicing.
   const [saveSliceName, setSaveSliceName] = useState('');
+  const [holdChoice, setHoldChoice] = useState<boolean | null>(null);   // null = untouched: the project's setting, else on
+  const { projects } = useProjects();
   const [cachedFrom, setCachedFrom] = useState<{ modelId: FileId; model: FileInfo; version: SlicedVersion } | null>(null);
   const [versionPrompt, setVersionPrompt] = useState<{ fileId: FileId; plate: number; versions: SlicedVersion[] } | null>(null);
   const [dismissedPrompts, setDismissedPrompts] = useState<Set<string>>(new Set());
@@ -93,6 +96,8 @@ export function NewJobScreen() {
 
   // Cached versions of this model for the plate being configured: offer them before the user sets up a reslice.
   const activePlateIndex = plates.find(p => p.id === activePlateId)?.index ?? null;
+  const activeProjectId = activePlateId ? plateConfigs[activePlateId]?.projectId : null;
+  const holdShown = holdChoice ?? projects.find(p => p.id === activeProjectId)?.hold_on_warning ?? true;
   useEffect(() => {
     if (uploadedFileId == null || activePlateIndex == null || !file || isPreslicedKind(file.type) || cachedFrom) {
       setVersionPrompt(null);
@@ -248,7 +253,7 @@ export function NewJobScreen() {
   function clearFile() {
     setFile(null); setUploadedFileId(null); setPlates([]);
     setPlateConfigs({}); setActivePlateId(null); setError(null); setModelFilaments([]); setEmbeddedSettings([]); setSettingTranslations([]);
-    setCachedFrom(null); setVersionPrompt(null); setSaveSliceName('');
+    setCachedFrom(null); setVersionPrompt(null); setSaveSliceName(''); setHoldChoice(null);
   }
 
   // ---- plate config mutators ----
@@ -345,6 +350,7 @@ export function NewJobScreen() {
           ...(cfg.projectId == null && cfg.customerId != null ? { customer_id: cfg.customerId } : {}),
           ...buildEligibility(cfg.selectedPrinters, cfg.perPrinter),
           ...(confirmUnknownEligibility ? { confirm_unknown_eligibility: true } : {}),
+          ...(holdChoice != null ? { hold_on_warning: holdChoice } : {}),
           overrides: Object.keys(cfg.confirmedOverrides).length > 0 ? cfg.confirmedOverrides : null,
           ...(!isPreslicedKind(file?.type) && saveSliceName.trim() ? { save_slice_name: saveSliceName.trim() } : {}),
         });
@@ -521,6 +527,13 @@ export function NewJobScreen() {
                      placeholder={`${file.name.replace(/\.(3mf|stl)$/i, '')} - <filament> - <process> - <printer model>`} />
               <span className="tiny muted">Every slice is saved to the job history, so the next identical job can reuse it instead of slicing again.</span>
             </div>
+          )}
+
+          {file && (
+            <label className="card touch-check row gap-2 small jd-side-card">
+              <input type="checkbox" checked={holdShown} onChange={e => setHoldChoice(e.target.checked)} />
+              Hold on slicer warnings (wait for me instead of printing)
+            </label>
           )}
 
           {/* Step 2: per-plate config */}

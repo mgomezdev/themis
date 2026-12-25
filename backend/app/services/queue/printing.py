@@ -93,7 +93,7 @@ class PrintingMixin(EngineContract):
         stmt = (
             select(Job.id)
             .join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
-            .where(Job.status == JobStatus.SLICED)
+            .where(Job.status == JobStatus.SLICED, Job.warning_held.is_(False))
             .limit(1)
         )
         return (await session.execute(stmt)).first() is not None
@@ -103,7 +103,7 @@ class PrintingMixin(EngineContract):
         stmt = (
             select(Job, GcodeFile)
             .join(GcodeFile, and_(GcodeFile.job_id == Job.id, GcodeFile.printer_id == printer_id))
-            .where(Job.status == JobStatus.SLICED)
+            .where(Job.status == JobStatus.SLICED, Job.warning_held.is_(False))
             .order_by(Job.queue_position.asc())
             .limit(1)
         )

@@ -14,7 +14,7 @@ const ITEM = {
 const LINK = { localId: 'L2', serverId: 70, url: 'https://example.test', label: 'Spec' };
 const PART = { localId: 'L3', serverId: 80, name: 'magnet', quantity: 4, allocated: false, unitCost: '0.25' };
 const DRAFT: ProjectDraft = {
-  name: 'Gridfinity', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: false,
+  name: 'Gridfinity', customer: 'Acme', customerId: asCustomerId(3), orderType: 'customer', onHold: false, holdOnWarning: false,
   dueDate: '2026-12-01', notes: 'rush', price: '40', items: [ITEM], links: [LINK], parts: [PART],
 };
 
@@ -67,6 +67,7 @@ describe('draftSnapshot', () => {
     ['customer account', { customerId: asCustomerId(4) }],
     ['order type', { orderType: 'internal' }],
     ['on hold', { onHold: true }],
+    ['hold on warnings', { holdOnWarning: true }],
     ['due date', { dueDate: '' }],
     ['notes', { notes: '' }],
     ['price', { price: '41' }],
@@ -102,7 +103,7 @@ describe('draftSnapshot', () => {
 
   it('fingerprints a loaded project like the same draft built by hand (load then compare is clean)', () => {
     const byHand: ProjectDraft = {
-      name: 'Gridfinity', customer: 'typed name', customerId: null, orderType: 'internal', onHold: true,
+      name: 'Gridfinity', customer: 'typed name', customerId: null, orderType: 'internal', onHold: true, holdOnWarning: false,
       dueDate: '2026-12-01', notes: 'rush', price: '40',
       items: [{ localId: 'a', serverId: asProjectItemId(50), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, sort_order: 3,
                 kind: '3mf_plate', source_ref: '2', pack_rule: 'together', group_id: asGroupId(4),
@@ -119,7 +120,7 @@ describe('draftSnapshot', () => {
 });
 
 const LOADED: LoadedProject = {
-  name: 'Gridfinity', customer: 'typed name', order_type: 'internal', on_hold: true, due_date: '2026-12-01',
+  name: 'Gridfinity', customer: 'typed name', order_type: 'internal', on_hold: true, hold_on_warning: false, due_date: '2026-12-01',
   notes: 'rush', price: 40, customer_id: null, customer_name: null,
   items: [{
     id: 50, project_id: asProjectId(7), file_id: asFileId(1), file_name: 'Bracket.stl', quantity: 2, quantity_completed: 1, quantity_failed: 0,
@@ -137,7 +138,7 @@ describe('projectToDraft', () => {
   it('maps every field, keeping server ids and dropping server-only ones', () => {
     const d = projectToDraft(LOADED);
     expect({ ...d, items: [], links: [], parts: [] }).toEqual({
-      name: 'Gridfinity', customer: 'typed name', customerId: null, orderType: 'internal', onHold: true,
+      name: 'Gridfinity', customer: 'typed name', customerId: null, orderType: 'internal', onHold: true, holdOnWarning: false,
       dueDate: '2026-12-01', notes: 'rush', price: '40', items: [], links: [], parts: [],
     });
     expect(d.items).toEqual([{
@@ -164,7 +165,7 @@ describe('projectToDraft', () => {
       ...LOADED, due_date: null, notes: null, price: null, customer: null as unknown as string,
       on_hold: undefined as unknown as boolean, order_type: undefined as unknown as LoadedProject['order_type'], links: undefined, parts: null,
     });
-    expect(d).toMatchObject({ dueDate: '', notes: '', price: '', customer: '', onHold: false, orderType: 'internal', links: [], parts: [] });
+    expect(d).toMatchObject({ dueDate: '', notes: '', price: '', customer: '', onHold: false, holdOnWarning: false, orderType: 'internal', links: [], parts: [] });
   });
 
   it('defaults an item saved before 3MF sources and groups to a split STL in the Default Group', () => {

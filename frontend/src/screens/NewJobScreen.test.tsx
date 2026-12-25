@@ -161,6 +161,34 @@ describe('Filament ask — no inventory', () => {
     expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject(ASK_NONE);
   });
 
+  it('holds on slicer warnings by default and sends a choice only when the box is changed', async () => {
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+    await selectPrinter(user);
+    await selectPrintProfile(user);
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: /hold on slicer warnings/i });
+    expect(box.checked).toBe(true);
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: /add.*job/i }));
+    await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].hold_on_warning).toBe(false);
+  });
+
+  it("shows the chosen project's hold setting while the box is untouched", async () => {
+    const base = mockFetch.getMockImplementation() as (url: string) => Promise<Response>;
+    mockFetch.mockImplementation((url: string) => (url.startsWith('/api/v1/projects')
+      ? Promise.resolve(jsonResponse([{ id: 1, name: 'Quiet shelf', stage: 'planning', hold_on_warning: false, items: [] }]))
+      : base(url)));
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+    const box = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /hold on slicer warnings/i });
+    expect(box().checked).toBe(true);
+    await user.click(await screen.findByRole('button', { name: /quiet shelf/i }));
+    await waitFor(() => expect(box().checked).toBe(false));
+  });
+
   it('submits a hand-typed tuple: a type gets subtype "any" until changed, and no material reference is sent', async () => {
     const user = userEvent.setup();
     render(<NewJobScreen />, { wrapper });

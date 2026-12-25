@@ -113,7 +113,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
 
     await waitFor(() => expect(where()).toBe('/projects/7/edit'));
     expect(api.to('POST', '/api/v1/projects')[0]!.body).toEqual({
-      name: 'Vela order', customer: 'Vela Robotics', order_type: 'customer', on_hold: true, due_date: '2026-12-01',
+      name: 'Vela order', customer: 'Vela Robotics', order_type: 'customer', on_hold: true, hold_on_warning: true, due_date: '2026-12-01',
       notes: 'rush', price: 99.5, customer_id: null,
     });
     expect(api.to('POST', '/api/v1/projects/7/items').map(c => (c.body as { file_id: number; sort_order: number })))

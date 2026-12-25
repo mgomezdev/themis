@@ -9,7 +9,7 @@ from app.api.schemas.projects import (
 )
 
 _PROJECT = {
-    "id": 1, "name": "P", "customer": "", "order_type": "internal", "on_hold": False, "due_date": None, "notes": None,
+    "id": 1, "name": "P", "customer": "", "order_type": "internal", "on_hold": False, "hold_on_warning": True, "due_date": None, "notes": None,
     "result_file_id": None, "source_app": None, "source_user": None, "source_layout_id": None, "external_ref": None,
     "amount_paid": None, "price": None, "payment_status": "unpaid", "price_visible": False, "quote_accepted_at": None,
     "stage": "draft", "customer_id": None, "customer_name": None, "created_at": "t", "updated_at": "t",

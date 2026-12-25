@@ -2545,6 +2545,26 @@ export interface paths {
         patch: operations["update_job_configs_api_v1_jobs__job_id__configs_patch"];
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/release-warning-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print a job held on a slicer warning
+         * @description Let a held job print the G-code it was sliced to (no re-slice).
+         */
+        post: operations["release_warning_hold_api_v1_jobs__job_id__release_warning_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/unblock": {
         parameters: {
             query?: never;
@@ -7572,6 +7592,8 @@ export interface components {
             not_before?: string | null;
             /** Save Slice Name */
             save_slice_name?: string | null;
+            /** Hold On Warning */
+            hold_on_warning?: boolean | null;
             /**
              * Confirm Unknown Eligibility
              * @default false
@@ -7678,6 +7700,10 @@ export interface components {
             } | null;
             /** Slice Warnings */
             slice_warnings: string[] | null;
+            /** Hold On Warning */
+            hold_on_warning: boolean | null;
+            /** Warning Held */
+            warning_held: boolean;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -7842,6 +7868,10 @@ export interface components {
             } | null;
             /** Slice Warnings */
             slice_warnings: string[] | null;
+            /** Hold On Warning */
+            hold_on_warning: boolean | null;
+            /** Warning Held */
+            warning_held: boolean;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -7945,6 +7975,10 @@ export interface components {
             } | null;
             /** Slice Warnings */
             slice_warnings: string[] | null;
+            /** Hold On Warning */
+            hold_on_warning: boolean | null;
+            /** Warning Held */
+            warning_held: boolean;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -8048,6 +8082,10 @@ export interface components {
             } | null;
             /** Slice Warnings */
             slice_warnings: string[] | null;
+            /** Hold On Warning */
+            hold_on_warning: boolean | null;
+            /** Warning Held */
+            warning_held: boolean;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -8142,6 +8180,10 @@ export interface components {
             } | null;
             /** Slice Warnings */
             slice_warnings: string[] | null;
+            /** Hold On Warning */
+            hold_on_warning: boolean | null;
+            /** Warning Held */
+            warning_held: boolean;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -10698,6 +10740,11 @@ export interface components {
              * @default false
              */
             on_hold: boolean;
+            /**
+             * Hold On Warning
+             * @default true
+             */
+            hold_on_warning: boolean;
             /** Due Date */
             due_date?: string | null;
             /** Notes */
@@ -10929,6 +10976,8 @@ export interface components {
             order_type: "customer" | "internal";
             /** On Hold */
             on_hold: boolean;
+            /** Hold On Warning */
+            hold_on_warning: boolean;
             /** Due Date */
             due_date: string | null;
             /** Notes */
@@ -11078,6 +11127,8 @@ export interface components {
             order_type?: ("customer" | "internal") | null;
             /** On Hold */
             on_hold?: boolean | null;
+            /** Hold On Warning */
+            hold_on_warning?: boolean | null;
             /** Due Date */
             due_date?: string | null;
             /** Notes */
@@ -12625,6 +12676,11 @@ export interface components {
             queue_position: number | null;
             /** Project Id */
             project_id: ProjectId | null;
+            /**
+             * Waiting Reason
+             * @default null
+             */
+            waiting_reason: string | null;
         };
         /** WsJobUpdateMessage */
         WsJobUpdateMessage: {
@@ -18658,6 +18714,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    release_warning_hold_api_v1_jobs__job_id__release_warning_hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: JobId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job is not held on a warning */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

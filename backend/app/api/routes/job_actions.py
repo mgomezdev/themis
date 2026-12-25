@@ -232,6 +232,26 @@ async def update_job_configs(
 
 
 @router.post(
+    "/{job_id}/release-warning-hold",
+    summary="Print a job held on a slicer warning",
+    response_model=JobOut,
+    responses={404: {"description": "Job not found"}, 409: {"description": "Job is not held on a warning"}},
+    dependencies=[Depends(require_scope("jobs:write"))],
+)
+async def release_warning_hold(job_id: JobId, session: AsyncSession = Depends(get_session)) -> dict:
+    """Let a held job print the G-code it was sliced to (no re-slice)."""
+    job = await _get_or_404(job_id, session)
+    if job.status != JobStatus.SLICED or not job.warning_held:
+        raise HTTPException(409, f"Job {job_id} is not held on a warning")
+    job.warning_held = False
+    job.updated_at = datetime.now(timezone.utc).isoformat()
+    await session.commit()
+    await _jobs.queue_engine._broadcast_job(job_id)
+    _jobs.queue_engine.wake()
+    return _to_dict(job)
+
+
+@router.post(
     "/{job_id}/unblock",
     summary="Unblock job",
     response_model=JobOut,
