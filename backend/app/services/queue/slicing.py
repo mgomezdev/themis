@@ -223,6 +223,9 @@ class SlicingMixin(EngineContract):
                 await self._release_cache_only_claim(job_id, printer_id, down)
                 return
             else:
+                async with self._factory() as session:   # an earlier slice's warnings don't describe this one
+                    await session.execute(update(Job).where(Job.id == job_id).values(slice_warnings=None))
+                    await session.commit()
                 fut: asyncio.Future[str] = loop.create_future()
                 token = CancelToken()
                 self._slice_cancels[job_id] = (printer_id, token)
@@ -307,6 +310,8 @@ class SlicingMixin(EngineContract):
             # Persist actuals on Job NOW — before GcodeFile is ever deleted.
             job.actual_filament_grams = grams
             job.actual_seconds = secs
+            if req is not None and not cache_hit:   # a saved or hand-picked slice already carries its warnings
+                job.slice_warnings = req.warnings or None
             if extruder_grams is not None:
                 job.actual_filament_breakdown = [
                     {
@@ -431,6 +436,7 @@ class SlicingMixin(EngineContract):
             job = await session.get(Job, job_id)
             if job is not None:
                 job.sliced_version_id = version.id
+                job.slice_warnings = version.slice_warnings
                 job.slice_cache_info = slice_cache.decision_info(
                     "hit", previous=job.slice_cache_info, **info_kw)
                 await session.commit()

@@ -12,8 +12,8 @@ Repair points the entry at another file and keeps its history, tags and links. C
 1. A scan never deletes. No file and no match ⇒ `missing`. `RescanOut.removed` goes; `missing` = how many are lost now.
 2. Checksum match looks at every entry without a file, lost in this scan or long ago; also when the bytes are uploaded to another folder.
    Preference: not removed by a person, same name, oldest. The entry takes the file's new name.
-3. New `uploaded_files.removed` (v104): a person removed the file and only job history needs the row. Hidden from the library, never "lost".
-   Its tags and part links go, as they do with a deleted row. Rows from before v104 can't be told apart: they show as lost once.
+3. New `uploaded_files.removed` (v105): a person removed the file and only job history needs the row. Hidden from the library, never "lost".
+   Its tags and part links go, as they do with a deleted row. Rows from before v105 can't be told apart: they show as lost once.
 4. `GET /files/lost`: entry + what uses it + suggestions (`same_content`, then `same_name`).
    `POST /files/{id}/repair {file_id}`: the lost entry keeps its id and takes over the target's path and bytes; everything that hung on the
    target's row is moved to it and that row goes. Nothing is dropped silently: two different parts on one file ⇒ 409.

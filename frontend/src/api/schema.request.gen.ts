@@ -7676,6 +7676,8 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Slice Warnings */
+            slice_warnings: string[] | null;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -7838,6 +7840,8 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Slice Warnings */
+            slice_warnings: string[] | null;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -7939,6 +7943,8 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Slice Warnings */
+            slice_warnings: string[] | null;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -8040,6 +8046,8 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Slice Warnings */
+            slice_warnings: string[] | null;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -8132,6 +8140,8 @@ export interface components {
             slice_cache_info: {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
+            /** Slice Warnings */
+            slice_warnings: string[] | null;
             /** Plate Closeout */
             plate_closeout: {
                 [key: string]: components["schemas"]["JsonValue"];

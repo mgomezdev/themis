@@ -157,7 +157,7 @@ Library index fields (filesystem is source of truth; these cache it):
   "the entry whose path this is", also where another lost file was (a scan matches all checksums first); an entry a person deleted comes last. Empty files match nothing.
 - Two paths can be one file (a disk that ignores case, a link): ask the store (`ArtifactStore.identity`, `library_scanner.same_artifact`) before calling
   them two copies or deleting one. A rename that only changes case moves the entry.
-- `removed: bool` (v104): a person deleted the file, and the row stays only for the jobs that printed it (`missing` too). Not lost, not in any library view
+- `removed: bool` (v105): a person deleted the file, and the row stays only for the jobs that printed it (`missing` too). Not lost, not in any library view
   (`UploadedFile.in_library()`; `GET /files?include_removed=true` for a job's file name); on again when the same bytes come back.
 - `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
   sha256 recorded at save; never offered for cache or pack reuse. History rows are excluded from library views (`UploadedFile.in_history()`).
@@ -329,6 +329,10 @@ saved|duplicate|failed, sliced_version_id?, cache_key, file_id?, error?, at}}`).
 version; off: it still prints, flagged stale). Every decision also logs one line `slice_cache event=<lookup|
 hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack_new> key=value …` on logger
 `app.services.slice_cache` (`grep slice_cache` in `docker compose logs themis`).
+
+`jobs.slice_warnings` / `sliced_versions.slice_warnings: JSON[str]?` (v104): what the slicer warned about (Laminus job
+`warnings`, e.g. a repaired broken mesh) for the G-code the job prints; a cache hit copies the version's; null = nothing.
+Informational: it never holds a print.
 
 ### gcode_files
 `id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).

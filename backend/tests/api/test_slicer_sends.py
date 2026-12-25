@@ -32,6 +32,9 @@ async def test_update_replaces_file_targets_and_footprint_but_never_started_work
     body = await job_body(upload_3mf,create_printer)
     first = (await client.post("/api/v1/slicer-sends",json=body)).json()
     jid = first["created"]["job_id"]
+    async with session_factory() as s:
+        (await s.get(Job,jid)).slice_warnings = ["about the old file"]
+        await s.commit()
     body["update"] = True
     newfile = await upload_3mf(filename="new.3mf",data=b"new model")
     body["job"] = {"uploaded_file_id":newfile,"printer_configs":[{"printer_id":b,"print_profile":"Fine",
@@ -43,6 +46,7 @@ async def test_update_replaces_file_targets_and_footprint_but_never_started_work
     async with session_factory() as s:
         job = await s.get(Job,jid)
         assert job.uploaded_file_id == newfile and job.status == "queued" and job.min_bed_mm["x"] == 200
+        assert job.slice_warnings is None
         assert [(c.printer_id,c.overrides) for c in (await s.execute(select(JobPrinterConfig))).scalars()] == [(b,{"wall_loops":"3"})]
         job.status = "slicing"
         await s.commit()

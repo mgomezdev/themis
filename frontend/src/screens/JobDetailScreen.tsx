@@ -66,6 +66,12 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
           />
         </div>
 
+        {!!job.slice_warnings?.length && (
+          <div className="tint tone-text tone-warn fs-base jd-reason">
+            {job.slice_warnings.map(w => <div key={w}>Slicer warning: {w}</div>)}
+          </div>
+        )}
+
         {job.block_reason && (
           <div className={`tint tone-text fs-base jd-reason ${job.status === 'failed' ? 'tone-err' : 'tone-warn'}`}>
             {job.status === 'failed' ? 'Failure Reason: ' : 'Blocked: '}{job.block_reason}

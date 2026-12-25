@@ -1,11 +1,11 @@
-"""v104: `uploaded_files.removed`: a person removed the file and its row only stays for the job history. Without it a file that was
+"""v105: `uploaded_files.removed`: a person removed the file and its row only stays for the job history. Without it a file that was
 lost and one that was deleted on purpose look the same (both `missing`)."""
 from __future__ import annotations
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-version = 104
+version = 105
 name = "removed_files"
 
 

@@ -253,6 +253,8 @@ class LaminusSlicingProvider(SlicingProvider):
                     extra_config=spec.extra_config or None, slicer_version=spec.engine_version,
                 )
             status = client.poll_status(job_id, timeout=self._poll_timeout_s, should_stop=should_stop)
-            return str(client.download(job_id, output_dir / status["artifact"]["name"]))
+            path = str(client.download(job_id, output_dir / status["artifact"]["name"]))
+            spec.warnings.extend(str(w) for w in status.get("warnings") or [])
+            return path
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e

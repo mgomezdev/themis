@@ -126,7 +126,7 @@ async def _replace_job(session: AsyncSession, old: Job, fresh: Job) -> JobId:
         for row in (await session.execute(select(model).where(model.job_id == new_id))).scalars():
             row.job_id = old_id
     fields = ("uploaded_file_id","plate_number","order_id","project_id","overrides","min_bed_mm","printer_preference",
-              "save_slice","save_slice_name","eligibility_confirmed","not_before","sliced_version_id","slice_cache_info",
+              "save_slice","save_slice_name","eligibility_confirmed","not_before","sliced_version_id","slice_cache_info","slice_warnings",
               "estimate_seconds","estimate_filament_grams","estimate_filament_breakdown","estimate_preset_label","filament_cost")
     for field in fields:
         setattr(old,field,getattr(fresh,field))

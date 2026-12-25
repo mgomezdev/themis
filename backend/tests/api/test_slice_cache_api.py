@@ -28,6 +28,7 @@ async def test_job_details_carry_the_cache_flags_and_the_last_decision(client, c
         job = await s.get(Job, job_id)
         job.save_slice, job.save_slice_name, job.allow_cached_slice = True, "Benchy PETG", True
         job.sliced_version_id, job.slice_cache_info = 4, info
+        job.slice_warnings = ["repaired"]
         await s.commit()
 
     body = (await client.get(f"/api/v1/jobs/{job_id}/details")).json()
@@ -36,6 +37,7 @@ async def test_job_details_carry_the_cache_flags_and_the_last_decision(client, c
                                  "slice_cache_info")} == {
         "save_slice": True, "save_slice_name": "Benchy PETG", "allow_cached_slice": True, "sliced_version_id": 4,
         "slice_cache_info": info}
+    assert body["slice_warnings"] == ["repaired"]
 
 
 async def test_a_new_job_is_saved_but_not_cache_reusing_by_default(client, create_job):
@@ -420,6 +422,9 @@ async def test_a_job_on_a_cached_version_records_the_hand_picked_hit(
     caplog.set_level(logging.INFO, logger="app.services.slice_cache")
     pid = await create_printer(machine_profile_override=P1S, orca_printer_profiles=[P1S])
     version_id, cached = await _version_for(session_factory, library, await upload_3mf())
+    async with session_factory() as s:
+        (await s.get(SlicedVersion, version_id)).slice_warnings = ["repaired"]
+        await s.commit()
 
     resp = await _post_job(client, {"uploaded_file_id": cached, "printer_configs": [
         {"printer_id": pid, "filament_type": "PETG", "filament_subtype": "any", "filament_color": "#112233"}]})
@@ -428,6 +433,7 @@ async def test_a_job_on_a_cached_version_records_the_hand_picked_hit(
     async with session_factory() as s:
         job = await s.get(Job, resp.json()["id"])
     assert job.sliced_version_id == version_id
+    assert job.slice_warnings == ["repaired"]
     assert (job.slice_cache_info["decision"], job.slice_cache_info["reason"]) == ("hit", "user_selected")
     assert any("reason=user_selected" in r.getMessage() for r in caplog.records)
 

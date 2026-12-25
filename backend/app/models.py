@@ -255,7 +255,7 @@ class UploadedFile(Base):
     # Job history files only (BIZ-441): set when a read found bytes that no longer match `content_hash` (changed or damaged
     # outside Themis). A damaged file is never reused by the slice cache or pack reuse.
     damaged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
-    # A person removed the file and only the job history needs the row (v104). Always `missing` too: `missing` alone is a lost file.
+    # A person removed the file and only the job history needs the row (v105). Always `missing` too: `missing` alone is a lost file.
     removed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
 
     @classmethod
@@ -303,6 +303,7 @@ class SlicedVersion(Base):
     filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     created_from_job_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # plain int: jobs get deleted
+    slice_warnings: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
 
 
@@ -364,6 +365,8 @@ class Job(Base):
     status: Mapped[JobStatus] = mapped_column(String(20), default=JobStatus.QUEUED)
     project_id: Mapped[Optional[ProjectId]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
     block_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # What the slicer warned about for the G-code this job prints (a list of sentences; null = nothing).
+    slice_warnings: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     # Printer id -> all unmatched model filament numbers, captured by the fleet-wide block sweep.
     unmatched_filaments: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # The user confirmed sending a pre-sliced file whose machine eligibility is unknown (BIZ-263).

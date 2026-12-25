@@ -139,7 +139,9 @@ class LaminusSidecarClient:
             "process_uuid": process_uuid,
             "filament_uuids": _json.dumps(filament_uuids),
             "plate": str(plate),
-            "geometry_only_retry": "true",
+            # The retry drops model_settings.config: every colour/tool assignment goes with it, so with more than one
+            # filament it would "succeed" in the wrong colour. Fail instead.
+            "geometry_only_retry": "true" if len(filament_uuids) <= 1 else "false",
         }
         if export_3mf:
             data["export_3mf"] = source_file.stem + ".gcode.3mf"

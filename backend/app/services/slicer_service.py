@@ -72,6 +72,7 @@ class SliceRequest:
     nozzle_sizes_mm: tuple[float, ...] = ()
     # The printer's pinned slicer engine release (BIZ-416); None = the provider's default engine.
     slicer_version: str | None = None
+    warnings: list[str] = field(default_factory=list)   # output: `SlicerService.slice` appends the slicer's warnings
 
 
 def slice_side_mapping(client: AbstractPrinterClient, tool_index: int | None, filament_map: list[dict[str, Any]] | None) -> "tuple[int | None, list | None]":
@@ -222,6 +223,7 @@ class SlicerService:
                 raise SliceCancelled(e.message or "the slice was cancelled") from e
             raise SliceError(e.message or str(e)) from e
 
+        req.warnings.extend(artifact.warnings)
         suffix = SUFFIXES[kind]
         if artifact.kind != kind or not artifact.path.name.lower().endswith(suffix):
             raise SliceError(f"{pid} did not return the requested {suffix} artifact")
