@@ -24,7 +24,7 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import FileMachineEligibility, UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
-    LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
+    LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, same_artifact, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
 from ...services import file_links, file_parts, file_targets, gcode_eligibility, lost_files, model_targets, part_library, slice_cache, slicer_profiles
 from ...services.artifact_store import (
@@ -381,8 +381,13 @@ async def upload_file(
     # rescan would see it. A second row for the same path would let one delete the other's file.
     record = (await session.execute(select(UploadedFile).where(UploadedFile.relative_path == key)
                                     .order_by(UploadedFile.missing, UploadedFile.id).limit(1))).scalar_one_or_none()
-    returned = await scanner.without_file(incoming_hash, clean_name) if record is None else None
-    if returned is not None:                                     # a lost file came back, in another folder
+    # A lost file came back in another folder: its entry goes with it, also to where some other lost file was.
+    returned = None
+    if record is None or (record.missing and record.content_hash != incoming_hash):
+        returned = await scanner.without_file(incoming_hash, clean_name)
+        if record is not None and returned is not None and returned.removed:
+            returned = None
+    if returned is not None:
         record = returned
         scanner.place(record, key, placed.size, placed.mtime)
     elif record is None:
@@ -718,6 +723,9 @@ async def delete_file(
     if is_history_key(f.relative_path):
         raise HTTPException(409, "Job history files are not library files and can't be deleted from the library")
     await _refuse_if_in_use(session, f)
+    if f.missing and await _owns_file(session, get_library_store(), f):   # asked to remove a lost entry, not to delete a file
+        await session.commit()
+        raise HTTPException(409, f"{f.original_filename} is back on the disk, so it is not lost any more. Nothing was removed")
     # Saved slices in the job history (BIZ-441) are never deleted with their model: the FK unlinks them when the model's
     # row goes, and they stay as the job's record. Only legacy library-side versions follow `versions`.
     linked = (await session.execute(
@@ -776,9 +784,12 @@ async def delete_file(
 
 
 async def _shares_path(session: AsyncSession, f: UploadedFile) -> bool:
-    """Does another row, one that isn't missing, stand at this row's path? Then the file there is that row's."""
-    return (await session.execute(select(UploadedFile.id).where(
-        UploadedFile.relative_path == f.relative_path, UploadedFile.id != f.id, UploadedFile.missing.is_(False)).limit(1))).first() is not None
+    """Does another row, one that isn't missing, stand at this row's path? Then the file there is that row's. On a disk that ignores
+    case, a path that differs only in that is the same one."""
+    others = (await session.execute(select(UploadedFile.relative_path).where(
+        func.lower(UploadedFile.relative_path) == func.lower(f.relative_path), UploadedFile.id != f.id, UploadedFile.missing.is_(False)))).scalars().all()
+    store = get_library_store()
+    return any([o == f.relative_path or await asyncio.to_thread(same_artifact, store, o, f.relative_path) for o in others])
 
 
 async def _owns_file(session: AsyncSession, store: ArtifactStore, f: UploadedFile, *, check: bool = False) -> bool:
@@ -824,8 +835,11 @@ async def _refuse_if_in_use(session: AsyncSession, f: UploadedFile) -> None:
 @router.get("/lost", summary="Files that are gone from the disk", response_model=list[LostFileOut], dependencies=[Depends(require_scope("files:read"))])
 async def list_lost(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:
-    the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it."""
-    rows = await lost_files.lost(session)
+    the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it. One whose file
+    is back where it was (a drive that was away) is not lost any more, without a rescan."""
+    store = get_library_store()
+    rows = [r for r in await lost_files.lost(session) if not await _owns_file(session, store, r)]
+    await session.commit()
     ids: list[int] = [r.id for r in rows]
     tags, cache, used = await _tags_for(session, ids), await _cache_for(session, ids), await lost_files.uses(session, ids)
     suggested = await lost_files.suggestions(session, rows)
@@ -838,7 +852,7 @@ async def list_lost(session: AsyncSession = Depends(get_session)) -> list[dict]:
             dependencies=[Depends(require_scope("files:read"))])
 async def list_duplicates(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Library files with the same content (sha256) at more than one path, the most wasted space first. A report: copies can be on purpose."""
-    groups = await lost_files.duplicates(session)
+    groups = await lost_files.duplicates(session, get_library_store())
     ids: list[int] = [f.id for g in groups for f in g]
     tags, cache = await _tags_for(session, ids), await _cache_for(session, ids)
     return [{"content_hash": g[0].content_hash, "size_bytes": g[0].size_bytes, "files": [_to_dict(f, tags.get(f.id, []), cache) for f in g]}

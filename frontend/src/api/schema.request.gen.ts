@@ -1848,7 +1848,8 @@ export interface paths {
         /**
          * Files that are gone from the disk
          * @description Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:
-         *     the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it.
+         *     the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it. One whose file
+         *     is back where it was (a drive that was away) is not lost any more, without a rescan.
          */
         get: operations["list_lost_api_v1_files_lost_get"];
         put?: never;
@@ -6557,6 +6558,11 @@ export interface components {
             file_id: number;
             /** Filename */
             filename: string;
+            /**
+             * Removed
+             * @description A person deleted the file; the link stays for its completed jobs
+             */
+            removed: boolean;
             /**
              * Target Kind
              * @description file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object

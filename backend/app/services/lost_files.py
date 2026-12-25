@@ -6,8 +6,10 @@ That file's own entry goes, and what hung on it moves to the repaired one. Also 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
-from collections.abc import Sequence
+import uuid
+from collections.abc import Hashable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,8 @@ from ..models import (
     Project, ProjectItem, SlicedVersion, UploadedFile,
 )
 from . import part_library
-from .library_scanner import ACTIVE_JOB_STATUSES, LibraryScanner, file_kind, folder_of, fresh_content_hash
+from .artifact_store import ArtifactError, ArtifactStore
+from .library_scanner import ACTIVE_JOB_STATUSES, EMPTY_HASH, LibraryScanner, file_kind, folder_of, fresh_content_hash
 
 IN_THE_MACHINE = {JobStatus.SLICING, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED}   # these hold the file id outside the database
 SUGGESTED = 5
@@ -55,8 +58,10 @@ async def uses(session: AsyncSession, file_ids: Sequence[int]) -> dict[int, dict
     }
     out: dict[int, dict[str, int]] = {i: dict.fromkeys(("jobs", "projects", "parts", "sliced_versions", "linked_files"), 0) for i in file_ids}
     for what, (file_id, thing) in counted.items():
-        for i, n in (await session.execute(select(file_id, func.count(thing.distinct())).where(file_id.in_(file_ids))
-                                           .group_by(file_id))).all():
+        query = select(file_id, func.count(thing.distinct())).where(file_id.in_(file_ids)).group_by(file_id)
+        if what in ("prints", "printed_by"):                     # not the files a person deleted
+            query = query.join(UploadedFile, UploadedFile.id == thing).where(UploadedFile.removed.is_(False))
+        for i, n in (await session.execute(query)).all():
             out[i]["linked_files" if what in ("prints", "printed_by") else what] += n
     return out
 
@@ -74,7 +79,7 @@ async def suggestions(session: AsyncSession, entries: Sequence[UploadedFile]) ->
     by_name: dict[tuple[str, str], list[UploadedFile]] = {}
     for f in present:
         kind = file_kind(f.original_filename)
-        if f.content_hash:
+        if f.content_hash and f.content_hash != EMPTY_HASH:
             by_hash.setdefault((kind, f.content_hash), []).append(f)
         by_name.setdefault((kind, _plain_name(f.original_filename)), []).append(f)
     out: dict[int, list[tuple[UploadedFile, str]]] = {}
@@ -86,15 +91,25 @@ async def suggestions(session: AsyncSession, entries: Sequence[UploadedFile]) ->
     return out
 
 
-async def duplicates(session: AsyncSession) -> list[list[UploadedFile]]:
-    """Library files with the same bytes at more than one path, the most wasted space first."""
+async def duplicates(session: AsyncSession, store: ArtifactStore) -> list[list[UploadedFile]]:
+    """Library files with the same bytes in more than one place, the most wasted space first. Two names of one file (a link, or a
+    disk that ignores case) are not two copies: deleting one would take the only one."""
     rows = (await session.execute(select(UploadedFile).where(
-        UploadedFile.in_library(), UploadedFile.missing.is_(False), UploadedFile.content_hash != "")
+        UploadedFile.in_library(), UploadedFile.missing.is_(False), UploadedFile.content_hash.not_in(("", EMPTY_HASH)))
         .order_by(UploadedFile.folder, UploadedFile.original_filename, UploadedFile.id))).scalars().all()
-    groups: dict[str, dict[str, UploadedFile]] = {}
+    by_hash: dict[str, list[UploadedFile]] = {}
     for f in rows:
-        groups.setdefault(f.content_hash, {}).setdefault(f.relative_path, f)
-    return sorted((list(g.values()) for g in groups.values() if len(g) > 1), key=lambda g: -g[0].size_bytes * (len(g) - 1))
+        by_hash.setdefault(f.content_hash, []).append(f)
+
+    def places(files: list[UploadedFile]) -> list[UploadedFile]:
+        found: dict[Hashable, UploadedFile] = {}
+        for f in files:
+            with contextlib.suppress(ArtifactError):             # gone since the last scan
+                found.setdefault(store.identity(f.relative_path), f)
+        return list(found.values())
+
+    groups = [await asyncio.to_thread(places, g) for g in by_hash.values() if len(g) > 1]
+    return sorted((g for g in groups if len(g) > 1), key=lambda g: -g[0].size_bytes * (len(g) - 1))
 
 
 async def _refuse(session: AsyncSession, entry: UploadedFile, file: UploadedFile) -> None:
@@ -125,12 +140,41 @@ async def repair(session: AsyncSession, scanner: LibraryScanner, entry: Uploaded
     changed = content_hash != entry.content_hash
     entry_id, file_id = entry.id, file.id
     await _refuse(session, entry, file)                          # before the slow part, and again below when nobody else can write
-    plates = await asyncio.to_thread(scanner.parse_plates, file.relative_path, entry_id)
+    was = (file.relative_path, entry.content_hash)
+    try:                                                         # under names of their own: the entry's thumbnails stay if this is refused
+        plates = await asyncio.to_thread(scanner.parse_plates, file.relative_path, entry_id, f"{uuid.uuid4().hex[:8]}-")
+    except ArtifactError as e:
+        raise RepairConflict(f"{file.original_filename} can't be read") from e
+    old_thumbs, new_thumbs = [[p["thumbnail_path"] for p in ps or [] if p.get("thumbnail_path")] for ps in (entry.plates, plates)]
+    try:
+        await _take_over(session, scanner, entry, file, was, content_hash, size, mtime, plates, changed)
+    except BaseException:
+        await _drop_thumbnails(scanner, new_thumbs)
+        raise
+    await _drop_thumbnails(scanner, old_thumbs)
+    return file_id
 
+
+async def _drop_thumbnails(scanner: LibraryScanner, keys: list[str]) -> None:
+    for key in keys:
+        with contextlib.suppress(ArtifactError):
+            await asyncio.to_thread(scanner.filecache_store.delete, key, missing_ok=True)
+
+
+async def _take_over(session: AsyncSession, scanner: LibraryScanner, entry: UploadedFile, file: UploadedFile, was: tuple[str, str],
+                     content_hash: str, size: int, mtime: float, plates: list[dict], changed: bool) -> None:
+    """The database side of `repair`, in one transaction. `was`: the file's path and the entry's hash when the file was read."""
+    entry_id, file_id, name = entry.id, file.id, file.original_filename
     async with part_library.write_lock:
         try:
             # The first write locks the database: a job that starts now either is seen by the check or sees the repaired entry.
-            await session.execute(update(UploadedFile).where(UploadedFile.id == file_id).values(missing=False))
+            await session.execute(update(UploadedFile).where(UploadedFile.id == file_id).values(missing=UploadedFile.missing))
+            # Both rows as they are now: a rename, a scan or another repair may have come in between.
+            now = {r.id: r for r in (await session.execute(select(UploadedFile).where(UploadedFile.id.in_((entry_id, file_id)))
+                                                           .execution_options(populate_existing=True))).scalars()}
+            if (len(now) < 2 or not entry.missing or file.missing or file.removed or (file.relative_path, entry.content_hash) != was
+                    or not await asyncio.to_thread(scanner.library_store.exists, file.relative_path)):
+                raise RepairConflict(f"{name} or the lost entry was just changed by someone else. Reload and try again")
             await _refuse(session, entry, file)
             if changed:
                 await scanner.detach_edited_version(entry, content_hash)
@@ -152,12 +196,11 @@ async def repair(session: AsyncSession, scanner: LibraryScanner, entry: Uploaded
             await session.commit()
         except IntegrityError as e:                              # something new points at the file since the check
             await session.rollback()
-            raise RepairConflict(f"{file.original_filename} was just changed by someone else. Reload and try again") from e
+            raise RepairConflict(f"{name} was just changed by someone else. Reload and try again") from e
         except BaseException:
             await session.rollback()
             raise
     session.expire_all()
-    return file_id
 
 
 async def _hand_over_facts(session: AsyncSession, entry: UploadedFile, file: UploadedFile, changed: bool) -> None:
@@ -166,7 +209,12 @@ async def _hand_over_facts(session: AsyncSession, entry: UploadedFile, file: Upl
     entry_id, file_id = entry.id, file.id
     version, its_version = [await session.scalar(select(SlicedVersion.id).where(SlicedVersion.file_id == i)) for i in (entry_id, file_id)]
     if its_version is not None:
-        if version is not None and changed:                      # one version per file
+        sources = dict((await session.execute(select(SlicedVersion.id, SlicedVersion.source_file_id).where(
+            SlicedVersion.id.in_((version or its_version, its_version))))).tuples().all())
+        # One version per file: the new one for other bytes, and for the same bytes the one that knows its model.
+        if version is not None and (changed or (sources[version] is None and sources[its_version] is not None)):
+            if not changed:
+                await session.execute(update(Job).where(Job.sliced_version_id == version).values(sliced_version_id=its_version))
             await session.execute(delete(SlicedVersion).where(SlicedVersion.id == version))
             version = None
         if version is None:

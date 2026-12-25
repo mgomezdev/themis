@@ -82,11 +82,11 @@ describe('FileLinksCard', () => {
   it('on a model lists the files that print it with the jobs counted for it, and hides when there are none', async () => {
     stubFetch({
       'GET /api/v1/files/1/links': { prints: [], completed_jobs: 5,
-                                    printed_by: [{ file_id: 7, filename: 'history_plate.gcode', completed_jobs: 3,
+                                    printed_by: [{ file_id: 7, filename: 'history_plate.gcode', removed: true, completed_jobs: 3,
                                                    target_kind: 'file', target_ref: null, target_label: null }] },
     });
     const { unmount } = render(<FileLinksCard file={MODEL} />);
-    expect(await screen.findByText('history_plate.gcode')).toBeTruthy();
+    expect((await screen.findByText('history_plate.gcode')).textContent).toBe('history_plate.gcode (file deleted)');
     expect(screen.getByText('5 completed jobs in all')).toBeTruthy();
     expect(screen.getByText('3 completed jobs')).toBeTruthy();
     unmount();

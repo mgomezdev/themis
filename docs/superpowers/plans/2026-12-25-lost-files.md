@@ -24,6 +24,13 @@ Repair points the entry at another file and keeps its history, tags and links. C
 7. UI: Files gets a tab "Lost & duplicates (n)" and a notice in Library while n > 0; cards and rows say "Lost"; the detail panel offers Repair.
    Repair dialog: suggestions, search in the library, or upload the file (goes to the entry's folder, then repair).
 
+## After the review
+- Remove on a lost entry never deletes a file: when the entry's bytes are back (a drive that was away), 409, and it is no longer lost.
+- Repair checks both rows again once nobody else can write, and refuses with 409 if either changed while the file was read.
+- One file under two names (disk that ignores case, link) is one file: a case-only rename moves the entry, and it is no duplicate.
+- Checksum before path, also on upload; empty files match nothing; one unreadable file does not stop a scan.
+- A deleted G-code stays in a model's "printed by" (its prints count), marked as deleted.
+
 ## Not done
 - No timed scan: runs at startup and on Rescan. A move and an edit at once can't be matched by checksum: that is what Repair is for.
 

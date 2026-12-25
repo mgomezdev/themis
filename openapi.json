@@ -5356,7 +5356,7 @@
           "files"
         ],
         "summary": "Files that are gone from the disk",
-        "description": "Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:\nthe same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it.",
+        "description": "Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:\nthe same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it. One whose file\nis back where it was (a drive that was away) is not lost any more, without a rescan.",
         "operationId": "list_lost_api_v1_files_lost_get",
         "responses": {
           "200": {
@@ -19314,6 +19314,11 @@
             "type": "string",
             "title": "Filename"
           },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "description": "A person deleted the file; the link stays for its completed jobs"
+          },
           "target_kind": {
             "type": "string",
             "enum": [
@@ -19357,6 +19362,7 @@
         "required": [
           "file_id",
           "filename",
+          "removed",
           "target_kind",
           "target_ref",
           "target_label",

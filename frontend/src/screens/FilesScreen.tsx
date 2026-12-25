@@ -207,7 +207,13 @@ export function FilesScreen() {
       const res = await deleteFile(f.id);
       if ('needsChoice' in res) { setDeleteChoice({ file: f, versions: res.versions }); return; }
       setSelected(null); refetch();
-    } catch (err) { window.alert(String(err)); }
+    } catch (err) { deleteFailed(err); }
+  }
+
+  /** The reason can be that the list is out of date: a lost file that is back on the disk is not lost any more. */
+  function deleteFailed(err: unknown) {
+    window.alert(err instanceof Error ? err.message : String(err));
+    setSelected(null); refetch();
   }
 
   async function finishDelete(choice: 'delete' | 'keep') {
@@ -215,7 +221,7 @@ export function FilesScreen() {
     setDeleteChoice(null);
     if (!pending) return;
     try { await deleteFile(pending.file.id, choice); setSelected(null); refetch(); }
-    catch (err) { window.alert(String(err)); }
+    catch (err) { deleteFailed(err); }
   }
 
   // -- bulk selection ----------------------------------------------------

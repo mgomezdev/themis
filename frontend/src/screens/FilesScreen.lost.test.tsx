@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Reply, stubFetch, type Call } from '../test/fetchStub';
 import { FilesScreen } from './FilesScreen';
 
@@ -189,6 +189,26 @@ describe('FilesScreen — lost files', () => {
     expect(screen.getByRole('button', { name: /^Remove$/ })).toBeInTheDocument();
     fireEvent.click(within(box).getByRole('button', { name: 'Repair…' }));
     expect(within(await screen.findByRole('dialog', { name: 'Repair foot.stl' })).getByRole('list', { name: 'Suggested files' })).toBeInTheDocument();
+  });
+
+  it('shows a file that turned out to be back as there again when its removal is refused', async () => {
+    const back = 'foot.stl is back on the disk, so it is not lost any more. Nothing was removed';
+    const state = { back: false };
+    const list = () => FILES.map(f => (f.id === 1 && state.back ? { ...f, missing: false } : f));
+    setup({
+      'GET /api/v1/files?sort=updated': list, 'GET /api/v1/files': list,
+      'GET /api/v1/files/lost': () => (state.back ? LOST.slice(1) : LOST),
+      'DELETE /api/v1/files/1': () => { state.back = true; return new Reply(409, { detail: back }); },
+    });
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    show();
+    fireEvent.click(await screen.findByText('foot.stl'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Remove$/ }));
+    await waitFor(() => expect(screen.getAllByText('Lost: not on the disk')).toHaveLength(1));
+    expect(alert).toHaveBeenCalledWith(back);
+    expect(screen.queryByText('File details')).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('tells what a rescan found', async () => {

@@ -137,7 +137,7 @@ export function FileLinksCard({ file }: { file: Pick<LibraryFile, 'id' | 'kind'>
         </div>
         {links.printed_by.map(p => (
           <div key={`${p.file_id}:${p.target_kind}:${p.target_ref ?? ''}`} className="row between">
-            <span className="small">{named(p)}</span>
+            <span className="small">{named(p)}{p.removed && <span className="tiny muted"> (file deleted)</span>}</span>
             <span className="tiny muted">{plural(p.completed_jobs, 'completed job')}</span>
           </div>
         ))}

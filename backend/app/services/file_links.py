@@ -53,8 +53,8 @@ class LinkTarget:
     ref: str | None = None
 
 
-def _entry(file_id: int, filename: str, kind: str, ref: str, label: str | None, completed: int) -> dict[str, Any]:
-    return {"file_id": file_id, "filename": filename, "target_kind": kind, "target_ref": ref or None,
+def _entry(file_id: int, filename: str, removed: bool, kind: str, ref: str, label: str | None, completed: int) -> dict[str, Any]:
+    return {"file_id": file_id, "filename": filename, "removed": removed, "target_kind": kind, "target_ref": ref or None,
             "target_label": label, "completed_jobs": completed}
 
 
@@ -64,20 +64,20 @@ async def links_of(session: AsyncSession, file: UploadedFile) -> dict[str, Any]:
     linked file's once, however many of its parts that file links. Every completed job of a linked file counts."""
     if is_presliced_name(file.original_filename):
         rows = (await session.execute(
-            select(UploadedFile.id, UploadedFile.original_filename, FileLink.target_kind, FileLink.target_ref,
+            select(UploadedFile.id, UploadedFile.original_filename, UploadedFile.removed, FileLink.target_kind, FileLink.target_ref,
                    FileLink.target_label)
             .join(FileLink, FileLink.model_file_id == UploadedFile.id).where(FileLink.sliced_file_id == file.id)
             .order_by(UploadedFile.original_filename, FileLink.target_kind, FileLink.target_ref))).all()
         done = await _completed(session, [file.id])
-        return {"prints": [_entry(i, n, k, r, lb, 0) for i, n, k, r, lb in rows], "printed_by": [],
+        return {"prints": [_entry(i, n, gone, k, r, lb, 0) for i, n, gone, k, r, lb in rows], "printed_by": [],
                 "completed_jobs": done.get(file.id, 0)}
     rows = (await session.execute(
-        select(UploadedFile.id, UploadedFile.original_filename, FileLink.target_kind, FileLink.target_ref, FileLink.target_label)
+        select(UploadedFile.id, UploadedFile.original_filename, UploadedFile.removed, FileLink.target_kind, FileLink.target_ref, FileLink.target_label)
         .join(FileLink, FileLink.sliced_file_id == UploadedFile.id).where(FileLink.model_file_id == file.id)
         .order_by(UploadedFile.original_filename, FileLink.target_kind, FileLink.target_ref))).all()
     linked = sorted({i for i, *_ in rows})
     done = await _completed(session, [file.id, *linked])
-    by = [_entry(i, n, k, r, lb, done.get(i, 0)) for i, n, k, r, lb in rows]
+    by = [_entry(i, n, gone, k, r, lb, done.get(i, 0)) for i, n, gone, k, r, lb in rows]
     return {"prints": [], "printed_by": by, "completed_jobs": done.get(file.id, 0) + sum(done.get(i, 0) for i in linked)}
 
 

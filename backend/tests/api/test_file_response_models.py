@@ -69,7 +69,7 @@ def test_model_filament_without_a_type_and_the_small_bodies_round_trip():
     tag = {"id": 1, "name": "n", "color": "c", "category": "", "usage_count": 0}
     assert _round_trip(TagWithUsageOut, tag) == tag
     for model, body in ((FileDeletedOut, {"deleted": 1, "deleted_versions": []}),
-                        (RescanOut, {"added": 0, "moved": 0, "removed": 0, "missing": 0})):
+                        (RescanOut, {"added": 0, "moved": 0, "missing": 0})):
         assert _round_trip(model, body) == body
 
 

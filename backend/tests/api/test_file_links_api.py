@@ -47,7 +47,7 @@ async def test_a_gcode_links_to_the_models_it_prints_and_their_prints_count_for_
     assert [(p["file_id"], p["filename"]) for p in put.json()["prints"]] == [(hull, "Benchy Hull.stl"), (cube, "Cube.stl")]
     assert put.json()["completed_jobs"] == 2
     model = (await client.get(f"/api/v1/files/{hull}/links")).json()
-    assert model["printed_by"] == [{"file_id": gcode, "filename": "history_plate.gcode", "target_kind": "file",
+    assert model["printed_by"] == [{"file_id": gcode, "filename": "history_plate.gcode", "removed": False, "target_kind": "file",
                                     "target_ref": None, "target_label": None, "completed_jobs": 2}]
     assert model["completed_jobs"] == 3                                      # its own job plus the linked G-code's
 

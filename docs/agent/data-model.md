@@ -153,7 +153,10 @@ Library index fields (filesystem is source of truth; these cache it):
   until a person repairs the entry (`services/lost_files.repair`: it becomes another file's entry, everything that names that file moves to it) or removes it.
   A new foreign key to `uploaded_files` must be added to one of the three lists in `lost_files.py` (a test compares them with the schema).
 - `content_hash` (sha256, read again only when size or mtime changed) is how a moved file is recognised: a file at a new path, found by a scan or uploaded to
-  another folder, goes to the lost entry with its content (`LibraryScanner.best_match`: same kind, then same name, then oldest), however long it was away.
+  another folder, goes to the lost entry with its content (`LibraryScanner.best_match`: same kind, then same name, then oldest), however long it was away. That goes before
+  "the entry whose path this is", also where another lost file was; an entry a person deleted comes last. Empty files match nothing.
+- Two paths can be one file (a disk that ignores case, a link): ask the store (`ArtifactStore.identity`, `library_scanner.same_artifact`) before calling
+  them two copies or deleting one. A rename that only changes case moves the entry.
 - `removed: bool` (v104): a person deleted the file, and the row stays only for the jobs that printed it (`missing` too). Not lost, not in any library view
   (`UploadedFile.in_library()`; `GET /files?include_removed=true` for a job's file name); on again when the same bytes come back.
 - `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
