@@ -1,11 +1,12 @@
 """Lost library files: a scan flags them, a person repairs or removes them. Also duplicates, and matching a file to its entry by checksum."""
 import asyncio
 import hashlib
+import os
 import shutil
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app import config
@@ -163,6 +164,25 @@ async def test_a_scan_gives_a_file_at_a_lost_place_to_the_entry_with_its_bytes(c
     assert {i: f["missing"] for i, f in (await _files(client)).items()} == {a: True, b: False}
 
 
+async def test_a_file_that_is_back_is_not_given_to_another_entry_with_the_same_bytes(client, lib):
+    b, a = await _upload(client, "b.stl", b"x", "/B"), await _upload(client, "a.stl", b"x")
+    await _make_lost(client, lib, "A/a.stl", "B/b.stl")
+    (lib / "A" / "a.stl").write_bytes(b"x")
+    os.utime(lib / "A" / "a.stl", (1, 1))
+    assert (await client.post(RESCAN)).json() == {"added": 0, "moved": 0, "missing": 1}
+    assert {i: f["missing"] for i, f in (await _files(client)).items()} == {a: False, b: True}
+
+
+async def test_a_scan_finds_every_lost_files_own_bytes_before_it_gives_any_entry_others(client, lib):
+    a, c = await _upload(client, "a.stl", b"x"), await _upload(client, "c.stl", b"z")
+    await _make_lost(client, lib, "A/a.stl", "A/c.stl")
+    (lib / "A" / "a.stl").write_bytes(b"another")
+    (lib / "A" / "c.stl").write_bytes(b"x")
+    assert (await client.post(RESCAN)).json() == {"added": 1, "moved": 1, "missing": 1}
+    files = await _files(client)
+    assert (files[a]["relative_path"], files[a]["missing"], files[c]["missing"]) == ("A/c.stl", False, True)
+
+
 @pytest.mark.parametrize("by_scan", [True, False])
 async def test_a_file_at_a_lost_place_is_that_entrys_even_when_a_deleted_one_had_its_bytes(client, lib, session_factory, by_scan):
     a, b = await _upload(client, "a.stl", b"a"), await _upload(client, "b.stl", b"b", "/B")
@@ -198,31 +218,34 @@ async def test_an_upload_never_takes_over_a_job_history_file(client, session_fac
 
 
 async def test_one_file_that_cannot_be_read_does_not_stop_the_scan(client, lib, monkeypatch):
-    changed, gone = await _upload(client, "changed.stl", b"one"), await _upload(client, "gone.stl", b"gone")
+    changed, gone, parsed = [await _upload(client, n, n.encode()) for n in ("changed.stl", "gone.stl", "parsed.stl")]
+    (lib / "A" / "parsed.stl").write_bytes(b"other")
     (lib / "A" / "changed.stl").write_bytes(b"three")
     (lib / "A" / "new.stl").write_bytes(b"new")
+    (lib / "A" / "unhashed.stl").write_bytes(b"new too")
     (lib / "A" / "gone.stl").unlink()
     sha256, materialize = LocalDiskArtifactStore.sha256, LocalDiskArtifactStore.materialize
 
     def no_hash(self, key):
-        if key == "A/changed.stl":
+        if key in ("A/changed.stl", "A/unhashed.stl"):
             raise ArtifactStoreError("bad disk")
         return sha256(self, key)
 
     def no_read(self, key):
-        if key == "A/new.stl":
+        if key in ("A/new.stl", "A/parsed.stl"):
             raise ArtifactStoreError("bad disk")
         return materialize(self, key)
     monkeypatch.setattr(LocalDiskArtifactStore, "sha256", no_hash)
     monkeypatch.setattr(LocalDiskArtifactStore, "materialize", no_read)
     assert (await client.post(RESCAN)).json() == {"added": 0, "moved": 0, "missing": 1}
-    assert {i: f["missing"] for i, f in (await _files(client)).items()} == {changed: False, gone: True}
+    assert {i: f["missing"] for i, f in (await _files(client)).items()} == {changed: False, gone: True, parsed: False}
+    assert (await _files(client))[parsed]["size_bytes"] == len("parsed.stl")
 
     monkeypatch.undo()                                                                         # readable again: nothing was half done
     monkeypatch.setattr(config, "get_library_dir", lambda: lib)
     monkeypatch.setattr(config, "get_filecache_dir", lambda: lib.parent / "filecache")
-    assert (await client.post(RESCAN)).json() == {"added": 1, "moved": 0, "missing": 1}
-    assert (await _files(client))[changed]["size_bytes"] == 5
+    assert (await client.post(RESCAN)).json() == {"added": 2, "moved": 0, "missing": 1}
+    assert [(await _files(client))[i]["size_bytes"] for i in (changed, parsed)] == [5, 5]
 
 
 # ---- a disk that ignores case -------------------------------------------------------------------------------------------
@@ -266,19 +289,20 @@ async def test_a_link_out_of_the_library_is_not_lost_next_to_another_spelling(cl
     assert (await _files(client))[linked]["missing"] is False
 
 
-async def test_two_entries_for_one_file_are_not_duplicates_and_deleting_the_wrong_one_keeps_it(client, lib, session_factory, ignores_case):
+@pytest.mark.parametrize("now, was", [("foot.stl", "Foot.stl"), ("élan.stl", "Élan.stl")])
+async def test_two_entries_for_one_file_are_not_duplicates_and_deleting_the_wrong_one_keeps_it(client, lib, session_factory, ignores_case, now, was):
     """What an older version left after such a rename."""
-    real = await _upload(client, "foot.stl", b"foot")
+    real = await _upload(client, now, b"foot")
     async with session_factory() as s:
-        other = UploadedFile(original_filename="Foot.stl", relative_path="A/Foot.stl", folder="/A", content_hash=hashlib.sha256(b"foot").hexdigest(),
-                             size_bytes=4, mtime=(lib / "A" / "foot.stl").stat().st_mtime, plates=[], uploaded_at="t")
+        other = UploadedFile(original_filename=was, relative_path=f"A/{was}", folder="/A", content_hash=hashlib.sha256(b"foot").hexdigest(),
+                             size_bytes=4, mtime=(lib / "A" / now).stat().st_mtime, plates=[], uploaded_at="t")
         s.add(other)
         await s.commit()
     assert (await client.get("/api/v1/files/duplicates")).json() == []
     assert (await client.post(RESCAN)).json() == {"added": 0, "moved": 0, "missing": 1}
     assert list(await _lost(client)) == [other.id]
     assert (await client.delete(f"/api/v1/files/{other.id}")).status_code == 200
-    assert (lib / "A" / "foot.stl").read_bytes() == b"foot" and list(await _files(client)) == [real]
+    assert (lib / "A" / now).read_bytes() == b"foot" and list(await _files(client)) == [real]
 
 
 async def test_a_copy_that_went_since_the_last_scan_is_no_duplicate(client, lib):
@@ -381,6 +405,43 @@ async def test_the_review_leaves_out_what_is_back_where_it_was(client, lib):
     (lib / "A" / "arm.stl").write_bytes(b"not the arm")
     assert list(await _lost(client)) == [other]
     assert {i: f["missing"] for i, f in (await _files(client)).items()} == {back: False, other: True}
+
+
+async def test_looking_for_what_is_back_holds_nobody_up(client, lib, session_factory, monkeypatch):
+    """A drive with thousands of files returns: while they are read, a job must still be able to write its status."""
+    ids = [await _upload(client, f"{n}.stl", n.encode(), "/NAS") for n in "abc"]
+    (lib / "NAS").rename(lib.parent / "away")
+    await client.post(RESCAN)
+    (lib.parent / "away").rename(lib / "NAS")
+    loop, real, written = asyncio.get_running_loop(), lost_files.fresh_content_hash, []
+
+    async def someone_writes():
+        async with session_factory() as s:
+            await s.execute(text("PRAGMA busy_timeout = 50"))
+            s.add(_job(ids[0], "complete"))
+            await s.commit()
+
+    def reading(store, key, *a):
+        asyncio.run_coroutine_threadsafe(someone_writes(), loop).result(10)
+        written.append(key)
+        return real(store, key, *a)
+    monkeypatch.setattr(lost_files, "fresh_content_hash", reading)
+    assert await _lost(client) == {}
+    assert len(written) == 3 and not any(f["missing"] for f in (await _files(client)).values())
+
+
+async def test_of_two_lost_entries_at_one_path_one_is_back(client, lib, session_factory):
+    fid = await _upload(client, "foot.stl", b"foot")
+    await _make_lost(client, lib, "A/foot.stl")
+    async with session_factory() as s:
+        twin = UploadedFile(original_filename="foot.stl", relative_path="A/foot.stl", folder="/A", content_hash=hashlib.sha256(b"foot").hexdigest(),
+                            size_bytes=4, plates=[], uploaded_at="t", missing=True)
+        s.add(twin)
+        await s.commit()
+    (lib / "A" / "foot.stl").write_bytes(b"foot")
+    assert list(await _lost(client)) == [twin.id]
+    assert (await client.delete(f"/api/v1/files/{twin.id}")).status_code == 200
+    assert (lib / "A" / "foot.stl").exists() and list(await _files(client)) == [fid]
 
 
 async def test_a_deleted_file_is_no_use_of_the_model_it_printed_but_its_prints_count(client, lib, session_factory):
@@ -649,6 +710,15 @@ async def test_a_repair_keeps_what_part_each_piece_is(client, lib, session_facto
     async with session_factory() as s:
         links = (await s.execute(select(PartFile.file_id, PartFile.target_ref).order_by(PartFile.id))).all()
     assert links == [(lost, mine[1]), (file if why else lost, theirs[1])]
+
+
+async def test_a_lost_file_that_is_back_is_not_repaired(client, lib):
+    lost, file = await _upload(client, "a.stl", b"a"), await _upload(client, "b.stl", b"b")
+    await _make_lost(client, lib, "A/a.stl")
+    (lib / "A" / "a.stl").write_bytes(b"a")
+    r = await _repair(client, lost, file)
+    assert (r.status_code, r.json()["detail"]) == (409, "a.stl is back on the disk, so it is not lost any more")
+    assert {i: (f["relative_path"], f["missing"]) for i, f in (await _files(client)).items()} == {lost: ("A/a.stl", False), file: ("A/b.stl", False)}
 
 
 def _during_the_read(monkeypatch, what) -> None:

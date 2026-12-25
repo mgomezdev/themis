@@ -62,6 +62,14 @@ describe('FilesScreen — lost files', () => {
     expect(screen.getAllByText('Lost: not on the disk')).toHaveLength(2);
   });
 
+  it('does not call a file lost that is back by the time the lost ones are looked up', async () => {
+    setup({ 'GET /api/v1/files?sort=updated': FILES, 'GET /api/v1/files': FILES }, LOST.slice(1));
+    show();
+    expect(await screen.findByText('1 file is not on the disk any more. Tags, links and history are kept.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('Lost: not on the disk')).toHaveLength(1));
+    expect(screen.getByText('foot.stl')).toBeInTheDocument();
+  });
+
   it('says nothing when nothing is lost', async () => {
     setup({}, []);
     show();

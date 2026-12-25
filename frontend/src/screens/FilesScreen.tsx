@@ -88,15 +88,24 @@ export function FilesScreen() {
     sort,
     kind,
   }), [currentFolder, activeTags, sort, kind]);
-  const { files, refetch, status: loadStatus, error: loadError } = useFiles(filter);
+  const { files: loaded, refetch, status: loadStatus, error: loadError } = useFiles(filter);
   const { tags } = useTags();
 
+  // The lost list looks at the disk: a file that is back (a drive that was away) is not lost any more, whatever the older file list says.
+  const lostNow = useResource<{ of: LibraryFile[] | null; list: LostFile[] }>(
+    () => getLostFiles().then(list => ({ of: loaded, list })), { of: null, list: [] }, [loaded]);
+  const lost = { ...lostNow, data: lostNow.data.list };
+  const files = useMemo(() => {
+    if (lostNow.data.of !== loaded) return loaded;
+    const gone = new Set(lostNow.data.list.map(l => l.file.id));
+    return loaded.map(f => (f.missing && !gone.has(f.id) ? { ...f, missing: false } : f));
+  }, [loaded, lostNow.data]);
+
   // Folder tree comes from the real on-disk dirs (so empty folders show too);
-  // re-fetched whenever `files` changes (every mutation calls refetch()).
+  // re-fetched whenever the files are (every mutation calls refetch()).
   const [dirs, setDirs] = useState<FolderNode>(EMPTY_TREE);
-  useEffect(() => { getFolderDirs().then(setDirs).catch(console.error); }, [files]);
+  useEffect(() => { getFolderDirs().then(setDirs).catch(console.error); }, [loaded]);
   const tree = dirs;
-  const lost = useResource<LostFile[]>(getLostFiles, [], [files]);
 
   const tagCounts = useMemo(() => {
     const c: Record<string, number> = {};

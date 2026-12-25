@@ -24,7 +24,8 @@ from ...auth import require_scope
 from ...database import get_session
 from ...models import FileMachineEligibility, UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
-    LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, same_artifact, ACTIVE_JOB_STATUSES, MODEL_EXTS,
+    LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, is_taken, paths_there, ACTIVE_JOB_STATUSES,
+    MODEL_EXTS,
 )
 from ...services import file_links, file_parts, file_targets, gcode_eligibility, lost_files, model_targets, part_library, slice_cache, slicer_profiles
 from ...services.artifact_store import (
@@ -725,7 +726,7 @@ async def delete_file(
     await _refuse_if_in_use(session, f)
     if f.missing and await _owns_file(session, get_library_store(), f):   # asked to remove a lost entry, not to delete a file
         await session.commit()
-        raise HTTPException(409, f"{f.original_filename} is back on the disk, so it is not lost any more. Nothing was removed")
+        raise HTTPException(409, f"{f.original_filename} {BACK}. Nothing was removed")
     # Saved slices in the job history (BIZ-441) are never deleted with their model: the FK unlinks them when the model's
     # row goes, and they stay as the job's record. Only legacy library-side versions follow `versions`.
     linked = (await session.execute(
@@ -783,13 +784,13 @@ async def delete_file(
     return {"deleted": file_id, "deleted_versions": [d.id for d in doomed[1:]]}
 
 
+BACK = "is back on the disk, so it is not lost any more"
+
+
 async def _shares_path(session: AsyncSession, f: UploadedFile) -> bool:
     """Does another row, one that isn't missing, stand at this row's path? Then the file there is that row's. On a disk that ignores
     case, a path that differs only in that is the same one."""
-    others = (await session.execute(select(UploadedFile.relative_path).where(
-        func.lower(UploadedFile.relative_path) == func.lower(f.relative_path), UploadedFile.id != f.id, UploadedFile.missing.is_(False)))).scalars().all()
-    store = get_library_store()
-    return any([o == f.relative_path or await asyncio.to_thread(same_artifact, store, o, f.relative_path) for o in others])
+    return await asyncio.to_thread(is_taken, get_library_store(), await paths_there(session), f.id, f.relative_path)
 
 
 async def _owns_file(session: AsyncSession, store: ArtifactStore, f: UploadedFile, *, check: bool = False) -> bool:
@@ -837,9 +838,8 @@ async def list_lost(session: AsyncSession = Depends(get_session)) -> list[dict]:
     """Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:
     the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it. One whose file
     is back where it was (a drive that was away) is not lost any more, without a rescan."""
-    store = get_library_store()
-    rows = [r for r in await lost_files.lost(session) if not await _owns_file(session, store, r)]
-    await session.commit()
+    await lost_files.unflag_returned(session, get_library_store())
+    rows = await lost_files.lost(session)
     ids: list[int] = [r.id for r in rows]
     tags, cache, used = await _tags_for(session, ids), await _cache_for(session, ids), await lost_files.uses(session, ids)
     suggested = await lost_files.suggestions(session, rows)
@@ -878,6 +878,9 @@ async def repair_file(file_id: FileId, body: RepairBody, session: AsyncSession =
     if not entry.missing:
         raise HTTPException(409, f"{entry.original_filename} is not lost")
     store = get_library_store()
+    if await _owns_file(session, store, entry):
+        await session.commit()
+        raise HTTPException(409, f"{entry.original_filename} {BACK}")
     if not await _owns_file(session, store, file):
         raise HTTPException(409, f"{file.original_filename} is not on the disk")
     await session.commit()                                       # it may just have been found back; don't hold the database while reading it

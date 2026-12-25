@@ -5,6 +5,7 @@ import asyncio
 import logging
 import re
 import tempfile
+import unicodedata
 
 import hashlib
 from datetime import datetime, timezone
@@ -167,12 +168,30 @@ def name_candidates(filename: str) -> Iterator[str]:
 EMPTY_HASH = hashlib.sha256(b"").hexdigest()
 
 
+def fold(path: str) -> str:
+    """`path` as a disk that ignores case (and how an accent is written) sees it. Equal is only a hint: ask `same_artifact`."""
+    return unicodedata.normalize("NFC", path.casefold())
+
+
 def same_artifact(store: ArtifactStore, key: str, other: str) -> bool:
     """Are these two names of one file (a disk that ignores case, a link)? Blocking."""
     try:
         return store.identity(key) == store.identity(other)
     except ArtifactError:
         return False
+
+
+async def paths_there(session: AsyncSession) -> dict[str, list[tuple[int, str]]]:
+    """`(id, path)` of the entries that aren't missing, by folded path."""
+    found: dict[str, list[tuple[int, str]]] = {}
+    for i, path in (await session.execute(select(UploadedFile.id, UploadedFile.relative_path).where(UploadedFile.missing.is_(False)))).all():
+        found.setdefault(fold(path), []).append((i, path))
+    return found
+
+
+def is_taken(store: ArtifactStore, there: dict[str, list[tuple[int, str]]], file_id: int, path: str) -> bool:
+    """Is the file at `path` that of another entry, under this name or another spelling of it? Blocking."""
+    return any(i != file_id and (p == path or same_artifact(store, p, path)) for i, p in there.get(fold(path), ()))
 
 
 def best_match(rows: list[UploadedFile], name: str) -> UploadedFile | None:
@@ -304,11 +323,11 @@ class LibraryScanner:
         store = self.library_store
         listing = await asyncio.to_thread(lambda: [i for i in store.list() if Path(i.key).suffix.lower() in MODEL_EXTS])
         listed = {info.key for info in listing}
-        by_folded = {info.key.casefold(): info.key for info in listing}
+        by_folded = {fold(info.key): info.key for info in listing}
 
         # On a disk that ignores case, `Foot.stl` renamed `foot.stl` is still there under its old name: one file, one entry.
         for row in rows:
-            now = by_folded.get(row.relative_path.casefold())
+            now = by_folded.get(fold(row.relative_path))
             if (now and row.relative_path not in listed and now not in by_path and by_path.get(row.relative_path) is row
                     and await asyncio.to_thread(same_artifact, store, row.relative_path, now)):
                 del by_path[row.relative_path]
@@ -319,32 +338,41 @@ class LibraryScanner:
         async def has_file(row: UploadedFile) -> bool:
             if by_path.get(row.relative_path) is not row:
                 return False
-            now = by_folded.get(row.relative_path.casefold())    # the other name of a file that has its own entry
+            now = by_folded.get(fold(row.relative_path))         # the other name of a file that has its own entry
             if (now and row.relative_path not in listed and by_path.get(now) is not None
                     and await asyncio.to_thread(same_artifact, store, row.relative_path, now)):
                 return False
             # Present on disk but not listed: not a listable key (e.g. a symlink out of the root). The entry stays as it is.
             return (row.relative_path in listed and not row.missing) or await self._still_there(row)
 
+        digests: dict[str, str] = {}
+        unreadable: set[str] = set()
+
+        async def claim(info: ArtifactInfo) -> None:
+            """A new file, or one where a lost file was: it belongs to the entry that lost these very bytes, if there is one."""
+            rel = info.key
+            row = by_path.get(rel)
+            if row is not None and not (row.missing and content_changed(info, row.content_hash, row.size_bytes, row.mtime)):
+                return
+            digest = digests[rel] = info.sha256 or await asyncio.to_thread(store.sha256, rel)
+            if row is not None and digest == row.content_hash:
+                return
+            moved = best_match([r for r in by_hash.get(digest, []) if not await has_file(r)], Path(rel).name)
+            if moved is None or (row is not None and moved.removed):
+                return
+            if by_path.get(moved.relative_path) is moved:
+                del by_path[moved.relative_path]
+            self.place(moved, rel, info.size, info.mtime)
+            by_path[rel] = moved
+            summary["moved"] += 1
+
         async def index(info: ArtifactInfo) -> None:
             rel = info.key
             row = by_path.get(rel)
-            if row is not None and not content_changed(info, row.content_hash, row.size_bytes, row.mtime):
-                row.missing = row.removed = False
-                return
-            digest = info.sha256 or await asyncio.to_thread(store.sha256, rel)
-            if row is None or (row.missing and digest != row.content_hash):
-                # A new file, or one where a lost file was: it belongs to the entry that lost these very bytes, if there is one.
-                moved = best_match([r for r in by_hash.get(digest, []) if not await has_file(r)], Path(rel).name)
-                if moved is not None and (row is None or not moved.removed):
-                    if by_path.get(moved.relative_path) is moved:
-                        del by_path[moved.relative_path]
-                    self.place(moved, rel, info.size, info.mtime)
-                    by_path[rel] = moved
-                    summary["moved"] += 1
-                    return
             if row is not None:
-                await self.refresh(row, digest, info.size, info.mtime)
+                if content_changed(info, row.content_hash, row.size_bytes, row.mtime):
+                    await self.refresh(row, digests.get(rel) or info.sha256 or await asyncio.to_thread(store.sha256, rel), info.size, info.mtime)
+                row.missing = row.removed = False
                 return
 
             # Genuinely new file.
@@ -353,7 +381,7 @@ class LibraryScanner:
                 relative_path=rel,
                 folder=folder_of(rel),
                 size_bytes=info.size,
-                content_hash=digest,
+                content_hash=digests[rel],
                 mtime=info.mtime,
                 plates=[],
                 missing=False,
@@ -369,12 +397,16 @@ class LibraryScanner:
             by_path[rel] = record
             summary["added"] += 1
 
-        # New paths first: a lost entry goes to its own bytes, wherever they are, before it takes what is now at its old path.
-        for info in sorted(listing, key=lambda i: i.key in by_path):
-            try:
-                await index(info)
-            except ArtifactError:                                # one file that can't be read (rights, a bad disk) must not stop the scan
-                logger.exception("library scan: %r can't be read, left as it is", info.key)
+        # First every lost entry goes to its own bytes, wherever they are; only then does one take what is now at its old path.
+        for step in (claim, index):
+            for info in listing:
+                if info.key in unreadable:
+                    continue
+                try:
+                    await step(info)
+                except ArtifactError:                            # one file that can't be read (rights, a bad disk) must not stop the scan
+                    logger.exception("library scan: %r can't be read, left as it is", info.key)
+                    unreadable.add(info.key)
 
         for row in rows:
             if not await has_file(row):

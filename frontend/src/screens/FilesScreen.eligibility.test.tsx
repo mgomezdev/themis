@@ -20,6 +20,7 @@ function stub(files: unknown[], uploaded?: unknown) {
     const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
     if (init?.method === 'POST' && url === '/api/v1/files/upload') return Promise.resolve(json(uploaded));
     if (url.startsWith('/api/v1/tags')) return Promise.resolve(json([]));
+    if (url === '/api/v1/files/lost') return Promise.resolve(new Response('[]', { status: 200 }));
     if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(json({ name: 'All files', path: '', count: 1, children: {} }));
     if (url === '/api/v1/printer-models') return Promise.resolve(json([X1]));
     if (/\/api\/v1\/files\/\d+\/eligibility$/.test(url)) {

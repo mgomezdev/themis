@@ -13,7 +13,7 @@ from collections.abc import Hashable, Sequence
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import bindparam, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,7 +24,9 @@ from ..models import (
 )
 from . import part_library
 from .artifact_store import ArtifactError, ArtifactStore
-from .library_scanner import ACTIVE_JOB_STATUSES, EMPTY_HASH, LibraryScanner, file_kind, folder_of, fresh_content_hash
+from .library_scanner import (
+    ACTIVE_JOB_STATUSES, EMPTY_HASH, LibraryScanner, file_kind, fold, folder_of, fresh_content_hash, is_taken, paths_there,
+)
 
 IN_THE_MACHINE = {JobStatus.SLICING, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED}   # these hold the file id outside the database
 SUGGESTED = 5
@@ -47,6 +49,34 @@ class RepairConflict(RepairError):
 async def lost(session: AsyncSession) -> list[UploadedFile]:
     return list((await session.execute(select(UploadedFile).where(UploadedFile.in_library(), UploadedFile.missing.is_(True))
                                        .order_by(UploadedFile.folder, UploadedFile.original_filename, UploadedFile.id))).scalars())
+
+
+async def unflag_returned(session: AsyncSession, store: ArtifactStore) -> None:
+    """Entries whose own bytes are back where they were (a drive that was away) are not lost any more. Commits. The disk is read with
+    no transaction open: thousands of files can come back at once, and nobody else could write meanwhile."""
+    rows = [(r.id, r.relative_path, r.content_hash, r.size_bytes, r.mtime) for r in await lost(session)]
+    if not rows:
+        return
+    there = await paths_there(session)
+
+    def look() -> list[dict[str, Any]]:
+        back = []
+        for file_id, path, content_hash, size, mtime in rows:
+            fresh = fresh_content_hash(store, path, content_hash, size, mtime)
+            if fresh is None or not content_hash or fresh[0] != content_hash or is_taken(store, there, file_id, path):
+                continue
+            there.setdefault(fold(path), []).append((file_id, path))
+            back.append({"id_": file_id, "path_": path, "hash_": content_hash, "size_": fresh[1], "mtime_": fresh[2]})
+        return back
+
+    if back := await asyncio.to_thread(look):
+        t = UploadedFile.__table__.c                             # only those that are still as they were read
+        await (await session.connection()).execute(
+            update(UploadedFile.__table__).where(t.id == bindparam("id_"), t.missing.is_(True), t.relative_path == bindparam("path_"),   # type: ignore[arg-type]
+                                                 t.content_hash == bindparam("hash_"))
+            .values(missing=False, size_bytes=bindparam("size_"), mtime=bindparam("mtime_")), back)
+        await session.commit()
+        session.expire_all()
 
 
 async def uses(session: AsyncSession, file_ids: Sequence[int]) -> dict[int, dict[str, int]]:
@@ -140,7 +170,7 @@ async def repair(session: AsyncSession, scanner: LibraryScanner, entry: Uploaded
     changed = content_hash != entry.content_hash
     entry_id, file_id = entry.id, file.id
     await _refuse(session, entry, file)                          # before the slow part, and again below when nobody else can write
-    was = (file.relative_path, entry.content_hash)
+    was = file.relative_path
     try:                                                         # under names of their own: the entry's thumbnails stay if this is refused
         plates = await asyncio.to_thread(scanner.parse_plates, file.relative_path, entry_id, f"{uuid.uuid4().hex[:8]}-")
     except ArtifactError as e:
@@ -161,9 +191,9 @@ async def _drop_thumbnails(scanner: LibraryScanner, keys: list[str]) -> None:
             await asyncio.to_thread(scanner.filecache_store.delete, key, missing_ok=True)
 
 
-async def _take_over(session: AsyncSession, scanner: LibraryScanner, entry: UploadedFile, file: UploadedFile, was: tuple[str, str],
+async def _take_over(session: AsyncSession, scanner: LibraryScanner, entry: UploadedFile, file: UploadedFile, was: str,
                      content_hash: str, size: int, mtime: float, plates: list[dict], changed: bool) -> None:
-    """The database side of `repair`, in one transaction. `was`: the file's path and the entry's hash when the file was read."""
+    """The database side of `repair`, in one transaction. `was`: the file's path when it was read."""
     entry_id, file_id, name = entry.id, file.id, file.original_filename
     async with part_library.write_lock:
         try:
@@ -172,7 +202,7 @@ async def _take_over(session: AsyncSession, scanner: LibraryScanner, entry: Uplo
             # Both rows as they are now: a rename, a scan or another repair may have come in between.
             now = {r.id: r for r in (await session.execute(select(UploadedFile).where(UploadedFile.id.in_((entry_id, file_id)))
                                                            .execution_options(populate_existing=True))).scalars()}
-            if (len(now) < 2 or not entry.missing or file.missing or file.removed or (file.relative_path, entry.content_hash) != was
+            if (len(now) < 2 or not entry.missing or file.relative_path != was
                     or not await asyncio.to_thread(scanner.library_store.exists, file.relative_path)):
                 raise RepairConflict(f"{name} or the lost entry was just changed by someone else. Reload and try again")
             await _refuse(session, entry, file)

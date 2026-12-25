@@ -25,7 +25,7 @@ function holds(file: LibraryFile, uses?: FileUses): string {
 const path = (f: LibraryFile) => `${f.folder === '/' ? '' : f.folder}/${f.original_filename}`;
 
 export function LostFilesPanel({ lost, onRepair, onOpen, onChanged }: {
-  lost: Resource<LostFile[]>; onRepair: (entry: LostFile) => void; onOpen: (f: LibraryFile) => void; onChanged: () => void;
+  lost: Omit<Resource<LostFile[]>, 'setData'>; onRepair: (entry: LostFile) => void; onOpen: (f: LibraryFile) => void; onChanged: () => void;
 }) {
   const dup = useResource<DuplicateFiles[]>(getDuplicateFiles, [], [lost.data]);
   const [ticked, setTicked] = useState<ReadonlySet<FileId>>(new Set());
