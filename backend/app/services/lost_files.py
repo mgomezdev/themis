@@ -150,7 +150,7 @@ async def _refuse(session: AsyncSession, entry: UploadedFile, file: UploadedFile
     if changed:                                                  # its history would say that it printed the other content
         sliced = await session.scalar(select(Job.id).where(Job.uploaded_file_id == entry.id, Job.status.in_(IN_THE_MACHINE | {JobStatus.SLICED})).limit(1))
         if sliced:
-            raise RepairConflict(f"Job #{sliced} is still printing what the lost file was, and {file.original_filename} has other content. "
+            raise RepairConflict(f"Job #{sliced} was sliced from the lost file and is not done, and {file.original_filename} has other content. "
                                  "Finish or cancel that job first")
     links = (await session.execute(select(PartFile.file_id, PartFile.target_kind, PartFile.target_ref, Part.id, Part.name)
                                    .join(Part, Part.id == PartFile.part_id).where(PartFile.file_id.in_((entry.id, file.id))))).all()

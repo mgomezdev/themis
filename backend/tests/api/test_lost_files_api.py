@@ -894,7 +894,7 @@ async def test_a_job_that_was_sliced_from_the_lost_file_keeps_it_until_it_is_don
     r = await _repair(client, lost, file)
     assert r.status_code == code
     if code == 409:
-        assert r.json()["detail"].startswith("Job #1 is still printing what the lost file was, and b.stl has other content.")
+        assert r.json()["detail"].startswith("Job #1 was sliced from the lost file and is not done, and b.stl has other content.")
         assert (await _files(client))[lost]["missing"] is True
 
 
