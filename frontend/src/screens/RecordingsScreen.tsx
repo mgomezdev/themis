@@ -9,6 +9,7 @@ import {
   SPEEDS, dayLabel, flatten, groupItems, type Grouping, type RecordingItem,
 } from './recordingsModel';
 import type { PrinterId } from '../api/ids';
+import { useDialogFocus } from '../lib/dialogFocus';
 
 type View = 'grid' | 'list';
 const VIEW_KEY = 'themis.recordings.view';
@@ -102,20 +103,7 @@ export function RecordingPlayer({ items, index, onIndex, onClose }: {
   const prev = pos > 0 ? playable[pos - 1]!.i : null;
   const next = pos >= 0 && pos < playable.length - 1 ? playable[pos + 1]!.i : null;
 
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {                                   // focus moves into the dialog and back to where it was on close
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    body.current?.querySelector<HTMLElement>('button')?.focus();
-    return () => { before?.focus(); };
-  }, []);
-  const trapTab = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Tab' || !body.current) return;
-    const f = [...body.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], video, [tabindex]:not([tabindex="-1"])')];
-    if (!f.length) return;
-    const first = f[0]!, last = f[f.length - 1]!;
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  };
+  const body = useDialogFocus<HTMLDivElement>();
 
   useEffect(() => { setError(false); }, [index]);
   useEffect(() => { if (video.current) video.current.playbackRate = speed; }, [speed, index]);
@@ -132,7 +120,7 @@ export function RecordingPlayer({ items, index, onIndex, onClose }: {
 
   return (
     <div className="rec-modal" role="dialog" aria-modal="true" aria-label={`Recording ${item.rec.name}`} onClick={onClose}>
-      <div className="card rec-modal-body" ref={body} onKeyDown={trapTab} onClick={e => e.stopPropagation()}>
+      <div className="card rec-modal-body" ref={body.ref} onKeyDown={body.onKeyDown} onClick={e => e.stopPropagation()}>
         <div className="row gap-3 between" style={{ marginBottom: 10 }}>
           <div className="min-0">
             <div className="fw-600 rec-title" title={item.rec.name}>{title(item.rec)}</div>

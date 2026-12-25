@@ -207,6 +207,33 @@ test.describe('phone part list', () => {
   });
 });
 
+test.describe('lost files on a narrow phone', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test('the review and the repair window fit, buttons in reach', async ({ page }) => {
+    const file = (id: number, name: string, over: object = {}) => ({ id, original_filename: name, kind: 'stl', plate_count: 1, relative_path: name,
+      folder: '/Customers/Vela/Bracket_with_a_very_long_folder_name', missing: false, size_bytes: 1, uploaded_at: '2026-01-01T00:00:00Z', tags: [], part_names: [],
+      thumbnail_url: null, plate_thumbnails: [], sliced_version_count: 0, sliced_version: null, eligibility: null, ...over });
+    const lost = file(1, 'left_side_bracket_final_version_3_really.stl', { missing: true });
+    const others = Array.from({ length: 12 }, (_, i) => file(i + 2, `another_long_file_name_that_wraps_${i}.stl`));
+    await mockApi(page, { files: [lost, ...others], duplicateFiles: [{ content_hash: 'h', size_bytes: 1, files: others.slice(0, 2) }],
+      lostFiles: [{ file: lost, used_by: { jobs: 1, projects: 2, parts: 1, sliced_versions: 3, linked_files: 0 },
+        suggestions: [{ file_id: 2, filename: others[0]!.original_filename, folder: lost.folder, size_bytes: 1, reason: 'same_content' }] }] });
+    const fits = () => page.evaluate(() => [...document.querySelectorAll('.content, .repair-dialog, .content .card')].every(e => e.scrollWidth <= e.clientWidth));
+    await page.goto('/files');
+    await page.getByRole('button', { name: 'Review lost files' }).click();
+    await expect(page.getByRole('group', { name: /^2 copies/ })).toBeVisible();
+    expect(await fits()).toBe(true);
+    await page.getByRole('button', { name: /^Repair \/Customers/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('list', { name: 'Suggested files' }).getByRole('button').click();
+    expect(await fits()).toBe(true);
+    await dialog.getByRole('button', { name: 'Repair', exact: true }).click({ trial: true });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+});
+
 test.describe('phone file list', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

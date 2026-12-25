@@ -255,6 +255,13 @@ class UploadedFile(Base):
     # Job history files only (BIZ-441): set when a read found bytes that no longer match `content_hash` (changed or damaged
     # outside Themis). A damaged file is never reused by the slice cache or pack reuse.
     damaged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # A person removed the file and only the job history needs the row (v104). Always `missing` too: `missing` alone is a lost file.
+    removed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+
+    @classmethod
+    def in_library(cls) -> Any:
+        """SQL: a file of the library as people see it, lost ones too: no job history file, none a person removed."""
+        return ~cls.in_history() & cls.removed.is_(False)
 
     @classmethod
     def in_history(cls) -> Any:

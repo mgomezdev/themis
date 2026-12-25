@@ -289,7 +289,7 @@ async def test_move_rejects_folder_traversal(client, lib):
 # POST /files/rescan — the route around LibraryScanner
 # ---------------------------------------------------------------------------
 
-async def test_rescan_indexes_files_dropped_on_disk_and_forgets_deleted_ones(client, lib):
+async def test_rescan_indexes_files_dropped_on_disk_and_flags_vanished_ones(client, lib):
     (lib / "Customers").mkdir()
     dropped = lib / "Customers" / "dropped.stl"
     dropped.write_bytes(b"solid dropped\nendsolid dropped\n")
@@ -298,14 +298,14 @@ async def test_rescan_indexes_files_dropped_on_disk_and_forgets_deleted_ones(cli
     listed = (await client.get("/api/v1/files")).json()
     second = await client.post("/api/v1/files/rescan")
 
-    assert (first.status_code, first.json()) == (200, {"added": 1, "moved": 0, "removed": 0, "missing": 0})
+    assert (first.status_code, first.json()) == (200, {"added": 1, "moved": 0, "missing": 0})
     assert [(f["original_filename"], f["folder"], f["missing"]) for f in listed] == [("dropped.stl", "/Customers", False)]
-    assert second.json() == {"added": 0, "moved": 0, "removed": 0, "missing": 0}  # idempotent
+    assert second.json() == {"added": 0, "moved": 0, "missing": 0}  # idempotent
 
     dropped.unlink()
     third = await client.post("/api/v1/files/rescan")
-    assert third.json() == {"added": 0, "moved": 0, "removed": 1, "missing": 0}
-    assert (await client.get("/api/v1/files")).json() == []
+    assert third.json() == {"added": 0, "moved": 0, "missing": 1}
+    assert [(f["original_filename"], f["missing"]) for f in (await client.get("/api/v1/files")).json()] == [("dropped.stl", True)]
 
 
 async def test_rescan_flags_a_vanished_file_that_a_job_still_references_instead_of_deleting_it(client, lib, create_job, upload_3mf):
@@ -315,7 +315,7 @@ async def test_rescan_flags_a_vanished_file_that_a_job_still_references_instead_
 
     resp = await client.post("/api/v1/files/rescan")
 
-    assert resp.json() == {"added": 0, "moved": 0, "removed": 0, "missing": 1}
+    assert resp.json() == {"added": 0, "moved": 0, "missing": 1}
     (row,) = (await client.get("/api/v1/files")).json()
     assert (row["id"], row["missing"]) == (file_id, True)
     assert (await client.get(f"/api/v1/jobs/{job_id}")).json()["uploaded_file_id"] == file_id  # job untouched
@@ -459,7 +459,7 @@ async def test_a_new_upload_in_the_place_of_a_file_that_went_missing_is_its_next
     assert (new["id"], new["missing"], new["size_bytes"]) == (fid, False, 9)
     assert [f["id"] for f in (await client.get("/api/v1/files")).json()] == [fid]              # one entry, not an old and a new one
     assert (await client.get(f"/api/v1/files/{fid}/download")).content == b"new bytes"
-    assert (await client.post("/api/v1/files/rescan")).json() == {"added": 0, "moved": 0, "removed": 0, "missing": 0}
+    assert (await client.post("/api/v1/files/rescan")).json() == {"added": 0, "moved": 0, "missing": 0}
 
 
 async def test_a_replacement_of_presliced_gcode_does_not_inherit_its_printers(client, lib, session_factory, create_job, upload_3mf):
@@ -546,10 +546,11 @@ async def test_uploading_a_missing_file_again_never_hands_out_what_took_its_plac
             (await s.get(UploadedFile, other)).relative_path = "A/foot.stl"
             await s.commit()
     again = await _upload(client, "foot.stl", b"old bytes")
-    assert again != gone and await _content(client, again) == b"old bytes"                     # kept, as a file of its own
-    assert await _content(client, gone) == 404
+    assert again == gone and await _content(client, gone) == b"old bytes"                      # the entry's own bytes, beside the other file
     assert (lib / "A" / "foot.stl").read_bytes() == b"something else"
-    assert {f["id"]: f["missing"] for f in (await client.get("/api/v1/files")).json()}[gone] is True
+    await client.post("/api/v1/files/rescan")
+    assert sorted((f["relative_path"], f["id"] == gone, f["missing"]) for f in (await client.get("/api/v1/files")).json()) == [
+        ("A/foot (2).stl", True, False), ("A/foot.stl", False, False)]
 
 
 @pytest.mark.parametrize("rescan", [True, False])
@@ -578,7 +579,8 @@ async def test_an_old_entry_is_not_put_back_over_the_path_of_another(client, lib
         await s.commit()
     (lib / "A" / "foot.stl").unlink()                                                          # the present entry's file is away
     again = await _upload(client, "bar.stl", b"old bytes")
-    assert again not in (old, new) and not (lib / "A" / "foot.stl").exists()
+    assert again == old and await _content(client, old) == b"old bytes"
+    assert (lib / "A" / "bar.stl").exists() and not (lib / "A" / "foot.stl").exists()
 
 
 async def test_uploading_a_missing_file_again_puts_it_back(client, lib, session_factory):

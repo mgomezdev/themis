@@ -144,7 +144,7 @@ export function PartFilesEditor({ part, onChange }: { part: Part; onChange: (par
               <span className="col min-0 grow">
                 <Link className="builder-item-name part-link-to" to={`/files?file=${f.file_id}`}>{fileLabel(f)}</Link>
                 <span className="tiny muted builder-item-name">{f.folder || '/'}{several && f.is_default ? ' · default' : ''}</span>
-                {f.missing && <span className="tiny text-err">Missing on disk</span>}
+                {f.missing && <span className="tiny text-err">Lost: not on the disk</span>}
               </span>
               <button className="btn ghost sm" disabled={busy} aria-label={`Unlink ${f.filename}`}
                       onClick={() => void run(() => setPartFiles(part.id, current.filter(t => t.file_id !== f.file_id)))}>Unlink</button>

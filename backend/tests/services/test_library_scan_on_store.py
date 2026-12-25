@@ -153,7 +153,7 @@ async def test_a_backend_hash_means_a_touched_but_identical_file_is_not_reparsed
             summary = await sc.scan()
         rows = (await s.execute(select(UploadedFile))).scalars().all()
     parse.assert_not_called()
-    assert (summary["added"], summary["removed"], summary["moved"]) == (0, 0, 0)
+    assert (summary["added"], summary["missing"], summary["moved"]) == (0, 0, 0)
     assert [r.original_filename for r in rows] == ["m.3mf"]               # still the one indexed file
 
 
@@ -166,7 +166,7 @@ async def test_a_moved_file_is_recognised_by_hash_through_the_store(tmp_path, se
         lib.move("old/p.stl", "new/p.stl")
         summary = await sc.scan()
         row = (await s.execute(select(UploadedFile))).scalars().one()
-    assert (summary["moved"], summary["added"], summary["removed"]) == (1, 0, 0)
+    assert (summary["moved"], summary["added"], summary["missing"]) == (1, 0, 0)
     assert (row.relative_path, row.folder) == ("new/p.stl", "/new")
 
 
@@ -210,19 +210,19 @@ async def test_a_row_whose_file_is_readable_but_not_listable_is_kept_not_deleted
         (lib_dir / "gone.stl").unlink()
         summary = await LibraryScanner(s, lib_dir, cache_dir).scan()
         rows = {r.relative_path: r for r in (await s.execute(select(UploadedFile))).scalars()}
-    assert set(rows) == {"Models/foo.stl", "back\\slash.stl"}        # only the truly vanished row was removed
-    assert not rows["Models/foo.stl"].missing and not rows["back\\slash.stl"].missing
-    assert (summary["removed"], summary["missing"], summary["added"]) == (1, 0, 0)
+    assert {p: r.missing for p, r in rows.items()} == {"Models/foo.stl": False, "back\\slash.stl": False, "gone.stl": True}
+    assert (summary["missing"], summary["added"]) == (1, 0)
 
 
-async def test_a_vanished_file_is_removed_from_the_index(tmp_path, session_factory):
+async def test_a_vanished_file_is_lost_not_removed_from_the_index(tmp_path, session_factory):
     lib, cache = InMemoryArtifactStore(), InMemoryArtifactStore()
     lib.put("a.stl", io.BytesIO(b"x"))
     async with session_factory() as s:
         sc = _scanner(s, lib, cache, tmp_path)
         await sc.scan()
         lib.delete("a.stl")
-        assert (await sc.scan())["removed"] == 1
+        assert (await sc.scan())["missing"] == 1
+        assert (await s.execute(select(UploadedFile.missing))).scalars().all() == [True]
 
 
 # ---- parse_plates scratch dir -----------------------------------------------------------------------------------

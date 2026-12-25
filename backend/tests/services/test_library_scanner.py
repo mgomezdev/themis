@@ -95,7 +95,7 @@ async def test_scan_marks_missing_when_job_references(tmp_path, session_factory)
 
 
 @pytest.mark.asyncio
-async def test_scan_deletes_unreferenced_vanished(tmp_path, session_factory):
+async def test_scan_flags_a_vanished_file_nothing_uses(tmp_path, session_factory):
     lib, cache = tmp_path / "library", tmp_path / "filecache"
     lib.mkdir(); cache.mkdir()
     _write(lib, "y.stl")
@@ -105,9 +105,8 @@ async def test_scan_deletes_unreferenced_vanished(tmp_path, session_factory):
         await scanner.scan()
         (lib / "y.stl").unlink()
         summary = await scanner.scan()
-        assert summary["removed"] == 1
-        rows = (await s.execute(select(UploadedFile))).scalars().all()
-        assert rows == []
+        assert summary["missing"] == 1
+        assert (await s.execute(select(UploadedFile.missing))).scalars().all() == [True]
 
 
 @pytest.mark.asyncio
@@ -133,7 +132,7 @@ async def test_a_file_someone_linked_survives_being_away_for_a_scan(tmp_path, se
             s.add(ProjectItem(project_id=project.id, file_id=fid))
         await s.commit()
         (lib / "lid.stl").rename(away); (lib / "loose.stl").unlink()
-        assert (await scanner.scan()) == {"added": 0, "moved": 0, "removed": 1, "missing": 1}
+        assert (await scanner.scan()) == {"added": 0, "moved": 0, "missing": 2}
         assert (await s.get(UploadedFile, fid)).missing is True
         away.rename(lib / "lid.stl")
         assert (await scanner.scan())["added"] == 0

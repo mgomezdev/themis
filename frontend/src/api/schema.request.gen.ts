@@ -1587,7 +1587,7 @@ export interface paths {
         };
         /**
          * List files
-         * @description All files in the library. Optional filters: `folder` (prefix match),
+         * @description All files in the library, lost ones (`missing`) too. Optional filters: `folder` (prefix match),
          *     `tags` (all supplied tags must be present), `search` (substring of the filename or a part name),
          *     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
          *     `sort` accepts `updated` (default), `name`, or `size`.
@@ -1838,6 +1838,69 @@ export interface paths {
         patch: operations["update_file_api_v1_files__file_id__patch"];
         trace?: never;
     };
+    "/api/v1/files/lost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Files that are gone from the disk
+         * @description Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:
+         *     the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it.
+         */
+        get: operations["list_lost_api_v1_files_lost_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Files stored more than once
+         * @description Library files with the same content (sha256) at more than one path, the most wasted space first. A report: copies can be on purpose.
+         */
+        get: operations["list_duplicates_api_v1_files_duplicates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Point a lost file at another library file
+         * @description The lost entry keeps its id, tags, jobs, projects, parts and sliced versions, and takes over the other file where it is. The other
+         *     file's own entry goes; what hung on it moves here. With other content it counts as a changed file: sliced versions read
+         *     `source_changed`, and pre-sliced G-code has the other file's printer models.
+         */
+        post: operations["repair_file_api_v1_files__file_id__repair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}/tags": {
         parameters: {
             query?: never;
@@ -1889,8 +1952,8 @@ export interface paths {
         put?: never;
         /**
          * Rescan library
-         * @description Walk the library directory and sync the file index — adds missing records,
-         *     marks orphaned records as missing, and re-parses plate metadata.
+         * @description Walk the library directory and sync the file index: new files are added, moved ones recognised by content (sha256), and entries
+         *     whose file is gone flagged `missing`, never deleted (`GET /files/lost`).
          */
         post: operations["rescan_api_v1_files_rescan_post"];
         delete?: never;
@@ -6269,6 +6332,18 @@ export interface components {
             /** Snoozed Until */
             snoozed_until: string | null;
         };
+        /** DuplicateFilesOut */
+        DuplicateFilesOut: {
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Size Bytes
+             * @description Of one copy
+             */
+            size_bytes: number;
+            /** Files */
+            files: components["schemas"]["LibraryFileOut"][];
+        };
         /** EligibilityBody */
         EligibilityBody: {
             /** Model Uuids */
@@ -6646,12 +6721,41 @@ export interface components {
         FileSourceOriginResponse: {
             origin: components["schemas"]["FileSourceOriginOut"] | null;
         };
+        /** FileSuggestionOut */
+        FileSuggestionOut: {
+            /** File Id */
+            file_id: FileId;
+            /** Filename */
+            filename: string;
+            /** Folder */
+            folder: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "same_content" | "same_name";
+        };
         /** FileTagLinkOut */
         FileTagLinkOut: {
             /** File Id */
             file_id: FileId;
             /** Tag Id */
             tag_id: TagId;
+        };
+        /** FileUsesOut */
+        FileUsesOut: {
+            /** Jobs */
+            jobs: number;
+            /** Projects */
+            projects: number;
+            /** Parts */
+            parts: number;
+            /** Sliced Versions */
+            sliced_versions: number;
+            /** Linked Files */
+            linked_files: number;
         };
         /** FinancialWindowOut */
         FinancialWindowOut: {
@@ -8278,6 +8382,16 @@ export interface components {
             customer: components["schemas"]["SessionCustomerOut"] | null;
             /** Admin */
             admin?: boolean | null;
+        };
+        /** LostFileOut */
+        LostFileOut: {
+            file: components["schemas"]["LibraryFileOut"];
+            used_by: components["schemas"]["FileUsesOut"];
+            /**
+             * Suggestions
+             * @description Library files it could be: the same content first, then the same name
+             */
+            suggestions: components["schemas"]["FileSuggestionOut"][];
         };
         /**
          * LowStock
@@ -11341,6 +11455,14 @@ export interface components {
             /** Positions */
             positions: components["schemas"]["PositionUpdate"][];
         };
+        /** RepairBody */
+        RepairBody: {
+            /**
+             * File Id
+             * @description The library file this lost entry is from now on
+             */
+            file_id: FileId;
+        };
         /** ReprintFilamentOut */
         ReprintFilamentOut: {
             /** Manufacturer */
@@ -12438,11 +12560,15 @@ export interface components {
         app__api__schemas__files__RescanOut: {
             /** Added */
             added: number;
-            /** Moved */
+            /**
+             * Moved
+             * @description Files found at another path by their content
+             */
             moved: number;
-            /** Removed */
-            removed: number;
-            /** Missing */
+            /**
+             * Missing
+             * @description Entries without a file on the disk now, lost in this scan or before (GET /files/lost)
+             */
             missing: number;
         };
         /** RescanOut */
@@ -16553,6 +16679,8 @@ export interface operations {
                 eligible_model?: string | null;
                 /** @description With eligible_model: also list pre-sliced files whose eligibility is unknown */
                 include_unknown_eligibility?: boolean;
+                /** @description Also files a person removed that finished jobs printed (to name them) */
+                include_removed?: boolean;
             };
             header?: never;
             path?: never;
@@ -17128,6 +17256,93 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_lost_api_v1_files_lost_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostFileOut"][];
+                };
+            };
+        };
+    };
+    list_duplicates_api_v1_files_duplicates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateFilesOut"][];
+                };
+            };
+        };
+    };
+    repair_file_api_v1_files__file_id__repair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The entry isn't lost, the other file is not on the disk or in use by a running job, or both make different parts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The other file is of another kind, or not a library file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

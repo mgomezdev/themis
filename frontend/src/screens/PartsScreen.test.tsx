@@ -137,7 +137,7 @@ describe('PartDetailScreen', () => {
     const two = (def: number | null) => part(1, 'Lid', { default_file_id: def, files: [linked(11, 'v1.stl', { is_default: def === 11 }), linked(12, 'v2.stl', { is_default: def === 12, missing: true })] });
     const api = open('/parts/1', { 'GET /api/v1/parts/1': two(null), 'PUT /api/v1/parts/1/files': part(1, 'Lid', { files: [linked(11, 'v1.stl')] }),
                                    'PATCH /api/v1/parts/1': (c: Call) => two((c.body as { default_file_id: number | null }).default_file_id) });
-    expect(await screen.findByText('Missing on disk')).toBeInTheDocument();
+    expect(await screen.findByText('Lost: not on the disk')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /No default/ })).not.toBeInTheDocument();
     await user.click(screen.getByLabelText('Use v2.stl by default'));
     await waitFor(() => expect(screen.getByLabelText('Use v2.stl by default')).toBeChecked());

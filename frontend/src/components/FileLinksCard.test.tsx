@@ -30,7 +30,7 @@ describe('FileLinksCard', () => {
     stubFetch({
       'GET /api/v1/files/7/links': links([], 2),
       'GET /api/v1/files/7/link-suggestions': () => (saved ? [] : [{ file_id: 1, filename: 'Benchy.stl', reason: 'object', needs_part: false }]),
-      'GET /api/v1/files?kind=models': [lib(1, 'Benchy.stl'), lib(2, 'Cube.stl')],
+      'GET /api/v1/files?kind=models': [lib(1, 'Benchy.stl'), lib(2, 'Cube.stl'), { ...lib(3, 'Lost.stl'), missing: true }],
       'PUT /api/v1/files/7/links': ({ body }: { body: unknown }) => { saved = body; return links([{ file_id: 1, filename: 'Benchy.stl' }], 2); },
     });
     render(<FileLinksCard file={GCODE} />);
@@ -43,7 +43,7 @@ describe('FileLinksCard', () => {
     expect(saved).toEqual({ links: [{ model_file_id: 1 }] });
     expect(screen.queryByRole('button', { name: 'Link Benchy.stl' })).toBeNull();
     expect([...screen.getByRole('combobox', { name: 'Link another model' }).querySelectorAll('option')].map(o => o.textContent))
-      .toEqual(['Link another model…', 'Cube.stl']);                       // a linked model isn't offered again
+      .toEqual(['Link another model…', 'Cube.stl']);                       // nor a linked model again, nor a lost one
   });
 
   it('unlinks a model and adds one by hand, keeping the rest of the set', async () => {

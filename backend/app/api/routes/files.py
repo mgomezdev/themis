@@ -26,7 +26,7 @@ from ...models import FileMachineEligibility, UploadedFile, Part, PartFile, Tag,
 from ...services.library_scanner import (
     LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, ACTIVE_JOB_STATUSES, MODEL_EXTS,
 )
-from ...services import file_links, file_parts, file_targets, gcode_eligibility, model_targets, slice_cache, slicer_profiles
+from ...services import file_links, file_parts, file_targets, gcode_eligibility, lost_files, model_targets, part_library, slice_cache, slicer_profiles
 from ...services.artifact_store import (
     ArtifactError, ArtifactExists, ArtifactNotFound, ArtifactStore, InvalidArtifactKey, PART_SUFFIX, validate_key,
 )
@@ -40,8 +40,8 @@ from ...services.providers.slicing import slicing_provider_for
 from ...ids import FileId, TagId
 from ..schemas.jobs import SettingTranslationOut
 from ..schemas.files import (
-    EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FileLinkSuggestionOut, FileLinksOut, FilePartOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
-    FolderPathOut, LibraryFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
+    DuplicateFilesOut, EmbeddedSettingOut, FileDeletedOut, FileEligibilityOut, FileLinkSuggestionOut, FileLinksOut, FilePartOut, FilePlatesOut, FileTagLinkOut, FolderDeletedOut, FolderNodeOut,
+    FolderPathOut, LibraryFileOut, LostFileOut, ModelFilamentOut, ModelObjectOut, RescanOut, SlicedVersionOut,
 )
 
 logger = logging.getLogger(__name__)
@@ -204,13 +204,15 @@ async def list_files(
     kind: Literal["all", "models", "sliced"] = Query("all"),
     eligible_model: str | None = Query(None, description="Only pre-sliced files eligible for this printer-model UUID"),
     include_unknown_eligibility: bool = Query(False, description="With eligible_model: also list pre-sliced files whose eligibility is unknown"),
+    include_removed: bool = Query(False, description="Also files a person removed that finished jobs printed (to name them)"),
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
-    """All files in the library. Optional filters: `folder` (prefix match),
+    """All files in the library, lost ones (`missing`) too. Optional filters: `folder` (prefix match),
     `tags` (all supplied tags must be present), `search` (substring of the filename or a part name),
     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
     `sort` accepts `updated` (default), `name`, or `size`."""
-    rows = list((await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all())
+    rows = list((await session.execute(select(UploadedFile).where(
+        ~UploadedFile.in_history() if include_removed else UploadedFile.in_library()))).scalars().all())
     if kind != "all":
         want_sliced = kind == "sliced"
         rows = [r for r in rows if is_presliced_name(r.original_filename) == want_sliced]
@@ -244,7 +246,7 @@ async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
     """Hierarchical folder tree derived from the file index. Each node has
     `name`, `path`, `count` (files in this folder and below), and `children`.
     Empty folders are not included — use `/dirs` for those."""
-    rows = (await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
+    rows = (await session.execute(select(UploadedFile).where(UploadedFile.in_library()))).scalars().all()
     root: dict = {"name": "All files", "path": "", "count": 0, "others": 0, "children": {}}
     for r in rows:
         root["count"] += 1
@@ -281,7 +283,7 @@ async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
         await asyncio.to_thread(_walk)
 
     # 2) overlay recursive file counts from the index
-    rows = (await session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
+    rows = (await session.execute(select(UploadedFile).where(UploadedFile.in_library()))).scalars().all()
     for r in rows:
         root["count"] += 1
         _tree_insert(root, r.folder)
@@ -379,7 +381,11 @@ async def upload_file(
     # rescan would see it. A second row for the same path would let one delete the other's file.
     record = (await session.execute(select(UploadedFile).where(UploadedFile.relative_path == key)
                                     .order_by(UploadedFile.missing, UploadedFile.id).limit(1))).scalar_one_or_none()
-    if record is None:
+    returned = await scanner.without_file(incoming_hash, clean_name) if record is None else None
+    if returned is not None:                                     # a lost file came back, in another folder
+        record = returned
+        scanner.place(record, key, placed.size, placed.mtime)
+    elif record is None:
         record = UploadedFile(original_filename=key_name(key), relative_path=key, folder=folder_of(key), plates=[],
                               uploaded_at=datetime.now(timezone.utc).isoformat())
         session.add(record)
@@ -741,11 +747,14 @@ async def delete_file(
     keys = [(d.id, d.relative_path if await _owns_file(session, store, d) else None, d.id not in printed) for d in doomed]
     for d in doomed:
         if d.id in printed:
-            d.missing = True
+            d.missing = d.removed = True                         # on purpose, so not a lost file; tags and part links go as with the others
+            await session.execute(delete(PartFile).where(PartFile.file_id == d.id))
+            await session.execute(delete(FileTag).where(FileTag.file_id == d.id))
             continue
         for link in (await session.execute(select(FileTag).where(FileTag.file_id == d.id))).scalars().all():
             await session.delete(link)
         await session.delete(d)
+    await part_library.drop_stale_defaults(session)
     await session.commit()
 
     # Only touch the filesystem after the DB is committed — otherwise a commit failure (e.g. an unanticipated FK
@@ -786,7 +795,7 @@ async def _owns_file(session: AsyncSession, store: ArtifactStore, f: UploadedFil
     fresh = await asyncio.to_thread(fresh_content_hash, store, f.relative_path, f.content_hash, f.size_bytes, f.mtime)
     if fresh is None or not f.content_hash or fresh[0] != f.content_hash:
         return False
-    f.size_bytes, f.mtime, f.missing = fresh[1], fresh[2], False
+    f.size_bytes, f.mtime, f.missing, f.removed = fresh[1], fresh[2], False, False
     return True
 
 
@@ -808,6 +817,70 @@ async def _refuse_if_in_use(session: AsyncSession, f: UploadedFile) -> None:
     )).first()
     if referenced:
         raise HTTPException(409, f"{f.original_filename} is referenced by a project item")
+
+
+# ---------- lost files and duplicates ----------
+
+@router.get("/lost", summary="Files that are gone from the disk", response_model=list[LostFileOut], dependencies=[Depends(require_scope("files:read"))])
+async def list_lost(session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:
+    the same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it."""
+    rows = await lost_files.lost(session)
+    ids: list[int] = [r.id for r in rows]
+    tags, cache, used = await _tags_for(session, ids), await _cache_for(session, ids), await lost_files.uses(session, ids)
+    suggested = await lost_files.suggestions(session, rows)
+    return [{"file": _to_dict(r, tags.get(r.id, []), cache), "used_by": used[r.id],
+             "suggestions": [{"file_id": f.id, "filename": f.original_filename, "folder": f.folder, "size_bytes": f.size_bytes, "reason": why}
+                             for f, why in suggested[r.id]]} for r in rows]
+
+
+@router.get("/duplicates", summary="Files stored more than once", response_model=list[DuplicateFilesOut],
+            dependencies=[Depends(require_scope("files:read"))])
+async def list_duplicates(session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """Library files with the same content (sha256) at more than one path, the most wasted space first. A report: copies can be on purpose."""
+    groups = await lost_files.duplicates(session)
+    ids: list[int] = [f.id for g in groups for f in g]
+    tags, cache = await _tags_for(session, ids), await _cache_for(session, ids)
+    return [{"content_hash": g[0].content_hash, "size_bytes": g[0].size_bytes, "files": [_to_dict(f, tags.get(f.id, []), cache) for f in g]}
+            for g in groups]
+
+
+class RepairBody(BaseModel):
+    file_id: FileId = Field(description="The library file this lost entry is from now on")
+
+
+@router.post("/{file_id}/repair", summary="Point a lost file at another library file", response_model=LibraryFileOut,
+             responses={404: {"description": "File not found"},
+                        409: {"description": "The entry isn't lost, the other file is not on the disk or in use by a running job, or both make different parts"},
+                        422: {"description": "The other file is of another kind, or not a library file"}},
+             dependencies=[Depends(require_scope("files:write"))])
+async def repair_file(file_id: FileId, body: RepairBody, session: AsyncSession = Depends(get_session)) -> dict:
+    """The lost entry keeps its id, tags, jobs, projects, parts and sliced versions, and takes over the other file where it is. The other
+    file's own entry goes; what hung on it moves here. With other content it counts as a changed file: sliced versions read
+    `source_changed`, and pre-sliced G-code has the other file's printer models."""
+    entry, file = await _file_or_404(session, file_id), await _file_or_404(session, body.file_id)
+    if file.id == entry.id or file.removed or is_history_key(file.relative_path) or is_history_key(entry.relative_path):
+        raise HTTPException(422, "Choose another file of the library")
+    if not entry.missing:
+        raise HTTPException(409, f"{entry.original_filename} is not lost")
+    store = get_library_store()
+    if not await _owns_file(session, store, file):
+        raise HTTPException(409, f"{file.original_filename} is not on the disk")
+    await session.commit()                                       # it may just have been found back; don't hold the database while reading it
+    scanner = LibraryScanner(session, config.get_library_dir(), config.get_filecache_dir(), library_store=store, filecache_store=get_filecache_store())
+    try:
+        gone = await lost_files.repair(session, scanner, entry, file)
+    except lost_files.RepairConflict as e:
+        raise HTTPException(409, str(e)) from e
+    except lost_files.RepairError as e:
+        raise HTTPException(422, str(e)) from e
+    try:
+        await asyncio.to_thread(get_filecache_store().delete_prefix, str(gone))
+    except ArtifactError:
+        logger.exception("Couldn't remove thumbnails of record %s, now part of %s", gone, file_id)
+    queue_engine.wake()                                          # a queued job may have been waiting for this file
+    entry = await _file_or_404(session, file_id)
+    return _to_dict(entry, (await _tags_for(session, [file_id])).get(file_id, []), await _cache_for(session, [file_id]))
 
 
 # ---------- tag assign / unassign ----------
@@ -859,8 +932,8 @@ async def remove_file_tag(file_id: FileId, tag_id: TagId,
 
 @router.post("/rescan", summary="Rescan library", response_model=RescanOut, dependencies=[Depends(require_scope("files:write"))])
 async def rescan(session: AsyncSession = Depends(get_session)) -> dict:
-    """Walk the library directory and sync the file index — adds missing records,
-    marks orphaned records as missing, and re-parses plate metadata."""
+    """Walk the library directory and sync the file index: new files are added, moved ones recognised by content (sha256), and entries
+    whose file is gone flagged `missing`, never deleted (`GET /files/lost`)."""
     scanner = LibraryScanner(session, config.get_library_dir(), config.get_filecache_dir(),
                              library_store=get_library_store(), filecache_store=get_filecache_store())
     return await scanner.scan()
