@@ -130,6 +130,7 @@
       "project_id": 1,
       "project_item_quantities": null,
       "queue_position": 1.0,
+      "slice_warnings": null,
       "status": "queued",
       "updated_at": "2026-01-01T00:00:00",
       "uploaded_file_id": 1

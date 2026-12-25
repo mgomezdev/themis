@@ -126,6 +126,7 @@ class JobOut(ApiModel):
     allow_cached_slice: bool
     sliced_version_id: SlicedVersionId | None
     slice_cache_info: JsonObject | None
+    slice_warnings: list[str] | None   # what the slicer warned about for the G-code this job prints
     # BIZ-404: the recorded plate closeout ({"objects": {label: {state, project_item_id, skipped}}, "whole_plate_failed",
     # "snapshot", "at"}); `snapshot` true = GET /jobs/{id}/closeout/snapshot serves its plate image.
     plate_closeout: JsonObject | None

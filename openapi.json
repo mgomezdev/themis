@@ -22763,6 +22763,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "slice_warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Warnings"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -22916,6 +22930,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "slice_warnings",
           "plate_closeout",
           "print_record",
           "block_reason",
@@ -23502,6 +23517,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "slice_warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Warnings"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -23598,6 +23627,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "slice_warnings",
           "plate_closeout",
           "print_record",
           "file_name",
@@ -24008,6 +24038,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "slice_warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Warnings"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -24092,6 +24136,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "slice_warnings",
           "plate_closeout",
           "print_record",
           "materials",
@@ -24502,6 +24547,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "slice_warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Warnings"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -24565,6 +24624,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "slice_warnings",
           "plate_closeout",
           "print_record"
         ],
@@ -24972,6 +25032,20 @@
             ],
             "title": "Slice Cache Info"
           },
+          "slice_warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Warnings"
+          },
           "plate_closeout": {
             "anyOf": [
               {
@@ -25042,6 +25116,7 @@
           "allow_cached_slice",
           "sliced_version_id",
           "slice_cache_info",
+          "slice_warnings",
           "plate_closeout",
           "print_record",
           "failures"

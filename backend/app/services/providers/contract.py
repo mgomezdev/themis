@@ -248,6 +248,7 @@ class Artifact:
     path: Path
     kind: ArtifactKind
     produced_by: ProviderIdentity
+    warnings: tuple[str, ...] = ()
 
 
 # ── neutral inspection DTOs (BIZ-259 decision; offline FormatProvider is BIZ-281) ─────────────────────────────────

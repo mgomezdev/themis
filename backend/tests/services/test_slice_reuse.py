@@ -421,3 +421,29 @@ async def test_a_tampered_history_slice_is_refused_flagged_and_resliced(session_
     assert job.slice_cache_info["reason"] == "file_damaged" and job.sliced_version_id is None
     async with session_factory() as s:
         assert (await s.get(UploadedFile, (await s.get(SlicedVersion, version_id)).file_id)).damaged is True
+
+
+@pytest.mark.asyncio
+async def test_a_slicer_warning_stays_on_the_job_and_comes_back_with_the_saved_slice(session_factory, tmp_path, env):
+    warning = "Broken mesh (3 bad edges): repaired automatically."
+    qe, _ = _engine(session_factory, tmp_path)
+    write_gcode = qe._slicer.slice.side_effect
+
+    def warn_and_slice(req, *args):
+        req.warnings.append(warning)
+        return write_gcode(req, *args)
+
+    qe._slicer.slice.side_effect = warn_and_slice
+    first = await _seed_allowing(session_factory, save=True)
+    await _run_to_printing(qe, session_factory, first)
+    assert (await _job(session_factory, first)).slice_warnings == [warning]
+    async with session_factory() as s:
+        (await s.get(Job, first)).status = "complete"
+        (await s.get(Printer, 1)).awaiting_plate_clear = False
+        await s.commit()
+
+    second = await _seed_allowing(session_factory)
+    await _run_to_printing(qe, session_factory, second)
+
+    assert qe._slicer.slice.call_count == 1   # the second printed the saved slice
+    assert (await _job(session_factory, second)).slice_warnings == [warning]

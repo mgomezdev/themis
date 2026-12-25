@@ -196,7 +196,7 @@ async def _save_locked(session: AsyncSession, job_id: int, printer_id: int, arti
             slicer_pinned=bool(inputs.slicer_version_pin),
             filament_type=filament_type, filament_color=filament_color,
             estimated_seconds=secs, filament_grams=grams, filament_breakdown=job.actual_filament_breakdown,
-            created_from_job_id=job_id, created_at=slice_cache.now_iso(),
+            created_from_job_id=job_id, created_at=slice_cache.now_iso(), slice_warnings=job.slice_warnings,
         )
         session.add(version)
         await session.flush()

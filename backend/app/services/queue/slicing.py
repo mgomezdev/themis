@@ -307,6 +307,8 @@ class SlicingMixin(EngineContract):
             # Persist actuals on Job NOW — before GcodeFile is ever deleted.
             job.actual_filament_grams = grams
             job.actual_seconds = secs
+            if not cache_hit:   # a cache hit already copied the saved slice's warnings onto the job
+                job.slice_warnings = (req.warnings or None) if req is not None else None
             if extruder_grams is not None:
                 job.actual_filament_breakdown = [
                     {
@@ -431,6 +433,7 @@ class SlicingMixin(EngineContract):
             job = await session.get(Job, job_id)
             if job is not None:
                 job.sliced_version_id = version.id
+                job.slice_warnings = version.slice_warnings
                 job.slice_cache_info = slice_cache.decision_info(
                     "hit", previous=job.slice_cache_info, **info_kw)
                 await session.commit()

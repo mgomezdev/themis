@@ -322,6 +322,10 @@ version; off: it still prints, flagged stale). Every decision also logs one line
 hit_slice_skipped|miss|saved|save_duplicate_skipped|save_failed|pack_reused|pack_new> key=value …` on logger
 `app.services.slice_cache` (`grep slice_cache` in `docker compose logs themis`).
 
+`jobs.slice_warnings` / `sliced_versions.slice_warnings: JSON[str]?` (v104): what the slicer warned about (Laminus job
+`warnings`, e.g. a repaired broken mesh) for the G-code the job prints; a cache hit copies the version's; null = nothing.
+Informational: it never holds a print.
+
 ### gcode_files
 `id, job_id FK, printer_id FK, path, filament_grams: float?, estimated_seconds: int?, plate_objects: JSON?` (v085).
 - `plate_objects` (BIZ-404): the artifact's labelled objects + footprints + bed (`{"bed": {width, depth, origin{x,y}}|null,
