@@ -205,3 +205,19 @@ def test_an_out_of_range_filament_number_is_refused_before_building_the_mapping(
     assert len(_ams_mapping([SlotUse(MAX_MODEL_FILAMENTS, 0)], loaded)) == MAX_MODEL_FILAMENTS
     with pytest.raises(ValueError):
         _ams_mapping([SlotUse(10**9, 0)], loaded)
+
+
+def test_routed_and_multi_filament_slices_key_apart_from_those_made_before_the_routing_fix():
+    """Earlier saved slices of these lost colours or used the wrong head, so none may be reused."""
+    from types import SimpleNamespace
+
+    def salt(presets, tool=None, fmap=None):
+        req = SimpleNamespace(plate_number=1, machine_preset="M", process_preset="P", filament_presets=presets,
+                              extra_config={}, output_kind=SimpleNamespace(value="gcode"), provider_id="laminus",
+                              printer_overrides={}, nozzle_sizes_mm=(), slicer_version=None)
+        return slice_cache.key_inputs(req, "hash", tool, fmap).provider_salt
+
+    plain = salt(["A"])
+    assert "routing" not in plain
+    for routed in (salt(["A"], tool=0), salt(["A", "A"]), salt(["A"], fmap=[{"model_filament": 1, "tool_index": 0}])):
+        assert routed != plain
