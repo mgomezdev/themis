@@ -36,6 +36,9 @@ const ok: Json = (route, body = {}) => route.fulfill({ status: 200, contentType:
 
 export async function mockApi(page: Page, over: Partial<{
   printers: any[]; fleet: any[] | (() => any[]); profiles: any; files: any[]; plates: any[]; modelFilaments: any[]; jobDetails: any;
+  /** GET /files/lost and GET /files/duplicates bodies (default: none). */
+  lostFiles?: unknown[];
+  duplicateFiles?: unknown[];
   /** GET /files/{id}/sliced-versions body (slicing cache), keyed by model file id. */
   slicedVersions: Record<number, any[]>;
   /** GET /files/{id}/plates per file id (default: `plates` for every file). */
@@ -100,6 +103,8 @@ export async function mockApi(page: Page, over: Partial<{
     if ((m = path.match(/^\/printers\/(\d+)\/profiles$/))) return ok(route, profiles);
     if ((m = path.match(/^\/printers\/(\d+)$/))) return ok(route, printers.find(p => p.id === +m[1]) ?? {});
     if (path === '/files') return ok(route, files);
+    if (path === '/files/lost') return ok(route, over.lostFiles ?? []);
+    if (path === '/files/duplicates') return ok(route, over.duplicateFiles ?? []);
     if (path === '/files/dirs') return ok(route, { name: 'All files', path: '', count: files.length, others: 0, children: {} });
     if (path === '/tags') return ok(route, []);
     if ((m = path.match(/^\/files\/(\d+)\/plates$/))) {

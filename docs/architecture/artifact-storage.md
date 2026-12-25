@@ -61,7 +61,7 @@ without migration. Flat namespace: directories are not objects (`delete_prefix`,
 | `writer(key, overwrite=False, expected_sha256=None)` | context manager yielding `ArtifactWriter.write(bytes)`; sha256 + size computed while streaming; commits at exit, aborts (nothing visible, temp removed) if the block raises; `info` set after commit |
 | `put(key, stream)`, `put_file(key, path)` | convenience over `writer`, 1 MiB chunks, never whole-body in memory |
 | `open(key)` | binary read stream; a later overwrite does not disturb an open reader |
-| `stat(key)` / `exists` | `ArtifactInfo(key, size, mtime, sha256=None)`; `sha256(key)` streams a hash (a full read: the caller opts in) |
+| `stat(key)` / `exists` | `ArtifactInfo(key, size, mtime, sha256=None)`; `sha256(key)` streams a hash (a full read: the caller opts in). `identity(key)`: equal for two keys that are one artifact (case-insensitive disk, link) |
 | `list(prefix="")` | sorted by key, excludes in-flight temps |
 | `materialize(key)` | context manager -> **read-only** local `Path`; final name segment preserved (kind detection is by suffix, `.gcode.3mf`) |
 | `delete(key, missing_ok)`, `delete_prefix(prefix)` | `delete_prefix` returns count, idempotent |

@@ -143,14 +143,22 @@ trigger math, never reset except by construction (per-item resets live on `print
 ### uploaded_files
 `id, original_filename, stored_path, plates: JSON, uploaded_at`.
 Library index fields (filesystem is source of truth; these cache it):
-`relative_path, folder, size_bytes, content_hash, mtime: float, missing: bool`.
+`relative_path, folder, size_bytes, content_hash, mtime: float, missing: bool, removed: bool`.
 - `plates`: `[{plate_number, estimated_time(min), filament_g, thumbnail_path}]` (parsed at upload; `thumbnail_path` is a filecache key `<file_id>/thumbnails/<name>` or null, BIZ-286).
 - One library row per `relative_path`: an upload that lands on the path of a row whose file is gone becomes that row's next version (links kept;
   G-code eligibility and unfinished jobs' `eligibility_confirmed` asked again), and a rename skips paths other rows hold, missing ones too.
   "A file is at that path" is not "it is this row's": ask `_owns_file` (`routes/files.py`) before moving, deleting or reusing one. A `missing` row's
   file counts only when it has the row's `content_hash`; it is back then.
-- `folder` defaults to `"/"`. `missing` is set by `library_scanner` when the file can't be found. A row nothing uses is deleted instead; one a job, a project item or a part
-  name points at stays (`LibraryScanner._in_use`), so a drive that was away costs no links.
+- `folder` defaults to `"/"`. `missing` = lost: `library_scanner` sets it when the file can't be found. **A scan never deletes a row**: tags, links and history stay
+  until a person repairs the entry (`services/lost_files.repair`: it becomes another file's entry, everything that names that file moves to it) or removes it.
+  A new foreign key to `uploaded_files` must be added to one of the three lists in `lost_files.py` (a test compares them with the schema).
+- `content_hash` (sha256, read again only when size or mtime changed) is how a moved file is recognised: a file at a new path, found by a scan or uploaded to
+  another folder, goes to the lost entry with its content (`LibraryScanner.best_match`: same kind, then same name, then oldest), however long it was away. That goes before
+  "the entry whose path this is", also where another lost file was (a scan matches all checksums first); an entry a person deleted comes last. Empty files match nothing.
+- Two paths can be one file (a disk that ignores case, a link): ask the store (`ArtifactStore.identity`, `library_scanner.same_artifact`) before calling
+  them two copies or deleting one. A rename that only changes case moves the entry.
+- `removed: bool` (v106): a person deleted the file, and the row stays only for the jobs that printed it (`missing` too). Not lost, not in any library view
+  (`UploadedFile.in_library()`; `GET /files?include_removed=true` for a job's file name); on again when the same bytes come back.
 - `damaged: bool` (v101, BIZ-441): a job history file (`relative_path` starts `job-history:/`) whose bytes no longer match the
   sha256 recorded at save; never offered for cache or pack reuse. History rows are excluded from library views (`UploadedFile.in_history()`).
 - File kind is derived from the name (`library_scanner.file_kind`: `3mf` | `stl` | `gcode` | `gcode_3mf`), exposed as `kind`

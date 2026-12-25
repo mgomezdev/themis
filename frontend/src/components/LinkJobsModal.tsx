@@ -14,7 +14,7 @@ export function LinkJobsModal({ projectId, projectName, projectStage, onClose, o
   const [jobs, setJobs] = useState<ApiJob[] | null>(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
-  const { files } = useFiles({});
+  const { files } = useFiles({ includeRemoved: true });
 
   useEffect(() => {
     let alive = true;

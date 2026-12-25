@@ -32,6 +32,7 @@ function stub(extra: Handler = () => undefined) {
     const hit = extra(url, init);
     if (hit) return Promise.resolve(hit);
     if (url.startsWith('/api/v1/tags')) return Promise.resolve(new Response('[]', { status: 200 }));
+    if (url === '/api/v1/files/lost') return Promise.resolve(new Response('[]', { status: 200 }));
     if (url.startsWith('/api/v1/files/dirs')) return Promise.resolve(new Response(JSON.stringify(
       { name: 'All files', path: '', count: 2, children: {} }), { status: 200 }));
     if (url.startsWith('/api/v1/files/1/sliced-versions')) return Promise.resolve(new Response(JSON.stringify(VERSIONS), { status: 200 }));

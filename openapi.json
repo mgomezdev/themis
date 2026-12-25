@@ -4528,7 +4528,7 @@
           "files"
         ],
         "summary": "List files",
-        "description": "All files in the library. Optional filters: `folder` (prefix match),\n`tags` (all supplied tags must be present), `search` (substring of the filename or a part name),\n`kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).\n`sort` accepts `updated` (default), `name`, or `size`.",
+        "description": "All files in the library, lost ones (`missing`) too. Optional filters: `folder` (prefix match),\n`tags` (all supplied tags must be present), `search` (substring of the filename or a part name),\n`kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).\n`sort` accepts `updated` (default), `name`, or `size`.",
         "operationId": "list_files_api_v1_files_get",
         "parameters": [
           {
@@ -4636,6 +4636,18 @@
               "title": "Include Unknown Eligibility"
             },
             "description": "With eligible_model: also list pre-sliced files whose eligibility is unknown"
+          },
+          {
+            "name": "include_removed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also files a person removed that finished jobs printed (to name them)",
+              "default": false,
+              "title": "Include Removed"
+            },
+            "description": "Also files a person removed that finished jobs printed (to name them)"
           }
         ],
         "responses": {
@@ -5338,6 +5350,111 @@
         }
       }
     },
+    "/api/v1/files/lost": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Files that are gone from the disk",
+        "description": "Library entries whose file is not on the disk, each with what hangs on it (`used_by`) and library files that could be it:\nthe same content (sha256), then the same name. `POST /{id}/repair` points one at a file, `DELETE /{id}` removes it. One whose file\nis back where it was (a drive that was away) is not lost any more, without a rescan.",
+        "operationId": "list_lost_api_v1_files_lost_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LostFileOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Lost Api V1 Files Lost Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/duplicates": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Files stored more than once",
+        "description": "Library files with the same content (sha256) at more than one path, the most wasted space first. A report: copies can be on purpose.",
+        "operationId": "list_duplicates_api_v1_files_duplicates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateFilesOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Duplicates Api V1 Files Duplicates Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{file_id}/repair": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Point a lost file at another library file",
+        "description": "The lost entry keeps its id, tags, jobs, projects, parts and sliced versions, and takes over the other file where it is. The other\nfile's own entry goes; what hung on it moves here. With other content it counts as a changed file: sliced versions read\n`source_changed`, and pre-sliced G-code has the other file's printer models.",
+        "operationId": "repair_file_api_v1_files__file_id__repair_post",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "409": {
+            "description": "The entry isn't lost, the other file is not on the disk or in use by a running job, or both make different parts"
+          },
+          "422": {
+            "description": "The other file is of another kind, or not a library file"
+          }
+        }
+      }
+    },
     "/api/v1/files/{file_id}/tags": {
       "post": {
         "tags": [
@@ -5455,7 +5572,7 @@
           "files"
         ],
         "summary": "Rescan library",
-        "description": "Walk the library directory and sync the file index \u2014 adds missing records,\nmarks orphaned records as missing, and re-parses plate metadata.",
+        "description": "Walk the library directory and sync the file index: new files are added, moved ones recognised by content (sha256), and entries\nwhose file is gone flagged `missing`, never deleted (`GET /files/lost`).",
         "operationId": "rescan_api_v1_files_rescan_post",
         "responses": {
           "200": {
@@ -18519,6 +18636,33 @@
         ],
         "title": "DueStatusOut"
       },
+      "DuplicateFilesOut": {
+        "properties": {
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "Of one copy"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryFileOut"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content_hash",
+          "size_bytes",
+          "files"
+        ],
+        "title": "DuplicateFilesOut"
+      },
       "EligibilityBody": {
         "properties": {
           "model_uuids": {
@@ -19220,6 +19364,11 @@
             "type": "string",
             "title": "Filename"
           },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "description": "A person deleted the file; the link stays for its completed jobs"
+          },
           "target_kind": {
             "type": "string",
             "enum": [
@@ -19263,6 +19412,7 @@
         "required": [
           "file_id",
           "filename",
+          "removed",
           "target_kind",
           "target_ref",
           "target_label",
@@ -19640,6 +19790,44 @@
         ],
         "title": "FileSourceOriginResponse"
       },
+      "FileSuggestionOut": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id",
+            "x-id-kind": "file"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "same_content",
+              "same_name"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "filename",
+          "folder",
+          "size_bytes",
+          "reason"
+        ],
+        "title": "FileSuggestionOut"
+      },
       "FileTagLinkOut": {
         "properties": {
           "file_id": {
@@ -19659,6 +19847,39 @@
           "tag_id"
         ],
         "title": "FileTagLinkOut"
+      },
+      "FileUsesOut": {
+        "properties": {
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          },
+          "projects": {
+            "type": "integer",
+            "title": "Projects"
+          },
+          "parts": {
+            "type": "integer",
+            "title": "Parts"
+          },
+          "sliced_versions": {
+            "type": "integer",
+            "title": "Sliced Versions"
+          },
+          "linked_files": {
+            "type": "integer",
+            "title": "Linked Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jobs",
+          "projects",
+          "parts",
+          "sliced_versions",
+          "linked_files"
+        ],
+        "title": "FileUsesOut"
       },
       "FinancialWindowOut": {
         "properties": {
@@ -26053,6 +26274,31 @@
         ],
         "title": "LoginOut",
         "description": "The new session key. `admin` is present (true) only for an admin login, absent for a customer login: serve with\n`response_model_exclude_unset=True`."
+      },
+      "LostFileOut": {
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/LibraryFileOut"
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/FileUsesOut"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/FileSuggestionOut"
+            },
+            "type": "array",
+            "title": "Suggestions",
+            "description": "Library files it could be: the same content first, then the same name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "used_by",
+          "suggestions"
+        ],
+        "title": "LostFileOut"
       },
       "LowStock": {
         "properties": {
@@ -36756,6 +37002,21 @@
         ],
         "title": "ReorderRequest"
       },
+      "RepairBody": {
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "title": "File Id",
+            "description": "The library file this lost entry is from now on",
+            "x-id-kind": "file"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id"
+        ],
+        "title": "RepairBody"
+      },
       "ReprintFilamentOut": {
         "properties": {
           "manufacturer": {
@@ -40295,22 +40556,19 @@
           },
           "moved": {
             "type": "integer",
-            "title": "Moved"
-          },
-          "removed": {
-            "type": "integer",
-            "title": "Removed"
+            "title": "Moved",
+            "description": "Files found at another path by their content"
           },
           "missing": {
             "type": "integer",
-            "title": "Missing"
+            "title": "Missing",
+            "description": "Entries without a file on the disk now, lost in this scan or before (GET /files/lost)"
           }
         },
         "type": "object",
         "required": [
           "added",
           "moved",
-          "removed",
           "missing"
         ],
         "title": "RescanOut"

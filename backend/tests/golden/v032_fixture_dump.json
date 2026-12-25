@@ -288,6 +288,7 @@
       "original_filename": "benchy.3mf",
       "plates": "[{\"plate_number\": 1, \"filament_g\": 12.5}]",
       "relative_path": "benchy.3mf",
+      "removed": 0,
       "size_bytes": 0,
       "stored_path": "",
       "uploaded_at": "2026-01-01T00:00:00"

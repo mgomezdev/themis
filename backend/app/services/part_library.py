@@ -173,7 +173,7 @@ async def set_files(session: AsyncSession, part: Part, links: Sequence[FileLinkI
     files: dict[FileId, UploadedFile] = {}
     for link in links:
         f = await session.get(UploadedFile, link.file_id)
-        if f is None or await session.scalar(select(exists().where(UploadedFile.id == link.file_id, UploadedFile.in_history()))):
+        if f is None or await session.scalar(select(exists().where(UploadedFile.id == link.file_id, ~UploadedFile.in_library()))):
             raise PartError(f"File {link.file_id} is not in the library")
         try:
             ref, label = await resolver.resolve(f, link.kind, link.ref)

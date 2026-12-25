@@ -5,16 +5,17 @@ import asyncio
 import logging
 import re
 import tempfile
+import unicodedata
 
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Job, PartFile, ProjectItem, UploadedFile
+from ..models import UploadedFile
 from .artifact_store import (
     ArtifactError, ArtifactInfo, ArtifactStore, InvalidArtifactKey, LocalDiskArtifactStore,
 )
@@ -164,6 +165,43 @@ def name_candidates(filename: str) -> Iterator[str]:
         n += 1
 
 
+EMPTY_HASH = hashlib.sha256(b"").hexdigest()
+
+
+def fold(path: str) -> str:
+    """`path` as a disk that ignores case (and how an accent is written) sees it. Equal is only a hint: ask `same_artifact`."""
+    return unicodedata.normalize("NFC", path.casefold())
+
+
+def same_artifact(store: ArtifactStore, key: str, other: str) -> bool:
+    """Are these two names of one file (a disk that ignores case, a link)? Blocking."""
+    try:
+        return store.identity(key) == store.identity(other)
+    except ArtifactError:
+        return False
+
+
+async def paths_there(session: AsyncSession) -> dict[str, list[tuple[int, str]]]:
+    """`(id, path)` of the entries that aren't missing, by folded path."""
+    found: dict[str, list[tuple[int, str]]] = {}
+    for i, path in (await session.execute(select(UploadedFile.id, UploadedFile.relative_path).where(UploadedFile.missing.is_(False)))).all():
+        found.setdefault(fold(path), []).append((i, path))
+    return found
+
+
+def is_taken(store: ArtifactStore, there: dict[str, list[tuple[int, str]]], file_id: int, path: str) -> bool:
+    """Is the file at `path` that of another entry, under this name or another spelling of it? Blocking."""
+    return any(i != file_id and (p == path or same_artifact(store, p, path)) for i, p in there.get(fold(path), ()))
+
+
+def best_match(rows: list[UploadedFile], name: str) -> UploadedFile | None:
+    """Which of these entries, all of the same bytes, a file called `name` is: one of its kind, best with its name, a removed one last."""
+    if rows and rows[0].content_hash == EMPTY_HASH:              # every empty file is "the same": that says nothing
+        return None
+    same_kind = [r for r in rows if file_kind(r.original_filename) == file_kind(name)]
+    return min(same_kind, key=lambda r: (r.removed, r.original_filename.lower() != name.lower(), r.id), default=None)
+
+
 class LibraryScanner:
     """Indexes the library into `uploaded_files`. Reads bytes only through the library `ArtifactStore` (list/stat/sha256) and
     its parsers through `materialize`; thumbnails are published to the filecache store (BIZ-286). By default the stores are
@@ -187,17 +225,18 @@ class LibraryScanner:
         raise AssertionError("unreachable")   # name_candidates never ends
 
     # ---- plate/thumbnail caching ----
-    def parse_plates(self, key: str, file_id: int) -> list[dict]:
+    def parse_plates(self, key: str, file_id: int, prefix: str = "") -> list[dict]:
         """Plates of the library artifact `key`. The parsers read a path, so the artifact is materialized; the thumbnails they
         extract land in a scratch dir and are published to the filecache as `<file_id>/thumbnails/<name>`, and each plate's
-        `thumbnail_path` is that filecache **key** (None when the plate has no PNG). Blocking: call from a worker thread."""
+        `thumbnail_path` is that filecache **key** (None when the plate has no PNG). `prefix` goes before the names, for thumbnails
+        that must not replace the ones there yet. Blocking: call from a worker thread."""
         with tempfile.TemporaryDirectory(prefix="themis-thumbs-") as scratch, self.library_store.materialize(key) as local:
             plates_raw = self._parse_local(Path(local), Path(scratch))
             plates = []
             for p in plates_raw:
                 thumb = None
                 if p.thumbnail_path:
-                    thumb = f"{file_id}/thumbnails/{Path(p.thumbnail_path).name}"
+                    thumb = f"{file_id}/thumbnails/{prefix}{Path(p.thumbnail_path).name}"
                     self.filecache_store.put_file(thumb, p.thumbnail_path, overwrite=True)
                 plates.append({"plate_number": p.plate_number, "thumbnail_path": thumb,
                                "estimated_time": p.estimated_time, "filament_g": p.filament_g})
@@ -218,7 +257,7 @@ class LibraryScanner:
                               estimated_time=secs or 0, filament_g=grams or 0.0)]
         return [PlateInfo(plate_number=1, thumbnail_path=None, estimated_time=0, filament_g=0.0)]
 
-    async def _detach_edited_version(self, row: UploadedFile, new_hash: str) -> None:
+    async def detach_edited_version(self, row: UploadedFile, new_hash: str) -> None:
         """A cached gcode edited on disk is no longer what was sliced: drop its link to the model (it stays a plain
         library file) so it is never offered or reused as that model's version (BIZ-195)."""
         from ..models import SlicedVersion   # local: keep the module's import surface small
@@ -240,59 +279,103 @@ class LibraryScanner:
         except InvalidArtifactKey:
             return (self.library_dir / rel).is_file()
 
-    async def _in_use(self, row: UploadedFile) -> bool:
-        """Does a job, a project or a part name hold on to this file? Then its row outlives it: the file may only be away (an
-        unmounted drive), and what a person linked to it can't be rebuilt from the file when it is back."""
-        return bool(await self.session.scalar(select(or_(
-            exists().where(Job.uploaded_file_id == row.id), exists().where(ProjectItem.file_id == row.id),
-            exists().where(PartFile.file_id == row.id)))))
+    async def _still_there(self, row: UploadedFile) -> bool:
+        """Is the file at `row`'s path its own? What stands where a lost file was is that file only with its bytes."""
+        if not row.missing:
+            return await asyncio.to_thread(self._unlisted_but_present, row.relative_path)
+        fresh = await asyncio.to_thread(fresh_content_hash, self.library_store, row.relative_path, row.content_hash, row.size_bytes, row.mtime)
+        return fresh is not None and fresh[0] == row.content_hash
+
+    async def without_file(self, content_hash: str, name: str) -> UploadedFile | None:
+        """The library entry that lost a file with these bytes: one with this name first, one a person removed last. None when every
+        entry with these bytes has its file."""
+        rows = (await self.session.execute(select(UploadedFile).where(
+            UploadedFile.content_hash == content_hash, ~UploadedFile.in_history()).order_by(UploadedFile.id))).scalars().all()
+        return best_match([r for r in rows if not await self._still_there(r)], name)
+
+    def place(self, row: UploadedFile, key: str, size: int, mtime: float) -> None:
+        """`row`'s own bytes are at `key`: the entry goes where its file went, and by the name it has there."""
+        row.relative_path, row.folder, row.original_filename = key, folder_of(key), Path(key).name
+        row.size_bytes, row.mtime, row.missing, row.removed = size, mtime, False, False
 
     async def refresh(self, row: UploadedFile, content_hash: str, size: int, mtime: float) -> None:
-        """The file at `row`'s path is there, with these bytes: the row, and all that is linked to it, now stands for them."""
+        """The file at `row`'s path is there, with these bytes: the row, and all that is linked to it, now stands for them. A file
+        that can't be read raises (`ArtifactError`) and leaves the row as it was."""
+        plates = await asyncio.to_thread(self.parse_plates, row.relative_path, row.id)
         if row.content_hash and content_hash != row.content_hash:
-            await self._detach_edited_version(row, content_hash)
+            await self.detach_edited_version(row, content_hash)
         row.content_hash, row.size_bytes, row.mtime, row.missing = content_hash, size, mtime, False
-        row.plates = await asyncio.to_thread(self.parse_plates, row.relative_path, row.id)
+        row.removed, row.plates = False, plates
 
     # ---- the scan ----
     async def scan(self) -> dict:
-        summary = {"added": 0, "moved": 0, "removed": 0, "missing": 0}
-        # Job history files (BIZ-441) are not library files: a scan never re-links, flags or deletes them.
+        """Bring the index up to date with the disk. Never deletes an entry: one whose file is nowhere is flagged `missing`, with all
+        that hangs on it, and is matched again by checksum when its file turns up, in this scan or a later one."""
+        summary = {"added": 0, "moved": 0, "missing": 0}
+        # Job history files (BIZ-441) are not library files: a scan never re-links or flags them.
         rows = (await self.session.execute(select(UploadedFile).where(~UploadedFile.in_history()))).scalars().all()
         # One row per path. Where an old, missing row shares the path of a file that is there, the file is the other row's.
         by_path = {r.relative_path: r for r in sorted(rows, key=lambda r: not r.missing)}
-        by_hash = {r.content_hash: r for r in rows if r.content_hash}
+        by_hash: dict[str, list[UploadedFile]] = {}
+        for r in rows:
+            if r.content_hash:
+                by_hash.setdefault(r.content_hash, []).append(r)
         store = self.library_store
-
-        seen_paths: set[str] = set()
         listing = await asyncio.to_thread(lambda: [i for i in store.list() if Path(i.key).suffix.lower() in MODEL_EXTS])
-        for info in listing:
-            rel = info.key
-            seen_paths.add(rel)
-            row = by_path.get(rel)
+        listed = {info.key for info in listing}
+        by_folded = {fold(info.key): info.key for info in listing}
 
-            if row is not None:
-                # Known path. Re-hash + re-parse only if it changed in the store.
-                if content_changed(info, row.content_hash, row.size_bytes, row.mtime):
-                    new_hash = info.sha256 or await asyncio.to_thread(store.sha256, rel)
-                    await self.refresh(row, new_hash, info.size, info.mtime)
-                row.missing = False
-                continue
-
-            # New path — could be a move (same hash at a different path).
-            digest = info.sha256 or await asyncio.to_thread(store.sha256, rel)
-            moved = by_hash.get(digest)
-            if moved is not None and moved.relative_path not in seen_paths \
-                    and not await asyncio.to_thread(store.exists, moved.relative_path):
-                by_path.pop(moved.relative_path, None)  # drop stale key so reconcile won't delete the moved row
-                moved.relative_path = rel
-                moved.folder = folder_of(rel)
-                moved.size_bytes = info.size
-                moved.mtime = info.mtime
-                moved.missing = False
-                by_path[rel] = moved
+        # On a disk that ignores case, `Foot.stl` renamed `foot.stl` is still there under its old name: one file, one entry.
+        for row in rows:
+            now = by_folded.get(fold(row.relative_path))
+            if (now and row.relative_path not in listed and now not in by_path and by_path.get(row.relative_path) is row
+                    and await asyncio.to_thread(same_artifact, store, row.relative_path, now)):
+                del by_path[row.relative_path]
+                row.relative_path, row.folder, row.original_filename = now, folder_of(now), Path(now).name
+                by_path[now] = row
                 summary["moved"] += 1
-                continue
+
+        async def has_file(row: UploadedFile) -> bool:
+            if by_path.get(row.relative_path) is not row:
+                return False
+            now = by_folded.get(fold(row.relative_path))         # the other name of a file that has its own entry
+            if (now and row.relative_path not in listed and by_path.get(now) is not None
+                    and await asyncio.to_thread(same_artifact, store, row.relative_path, now)):
+                return False
+            # Present on disk but not listed: not a listable key (e.g. a symlink out of the root). The entry stays as it is.
+            return (row.relative_path in listed and not row.missing) or await self._still_there(row)
+
+        digests: dict[str, str] = {}
+        unreadable: set[str] = set()
+
+        async def claim(info: ArtifactInfo) -> None:
+            """A new file, or one where a lost file was: it belongs to the entry that lost these very bytes, if there is one."""
+            rel = info.key
+            row = by_path.get(rel)
+            if row is not None and not (row.missing and content_changed(info, row.content_hash, row.size_bytes, row.mtime)):
+                return
+            digest = digests[rel] = info.sha256 or await asyncio.to_thread(store.sha256, rel)
+            if row is not None and digest == row.content_hash:
+                return
+            moved = best_match([r for r in by_hash.get(digest, []) if not await has_file(r)], Path(rel).name)
+            if moved is None or (row is not None and moved.removed):
+                return
+            if by_path.get(moved.relative_path) is moved:
+                del by_path[moved.relative_path]
+            self.place(moved, rel, info.size, info.mtime)
+            by_path[rel] = moved
+            summary["moved"] += 1
+
+        async def index(info: ArtifactInfo) -> None:
+            rel = info.key
+            row = by_path.get(rel)
+            if row is not None and not content_changed(info, row.content_hash, row.size_bytes, row.mtime):
+                row.missing = row.removed = False
+                return
+            digest = digests.get(rel) or info.sha256 or await asyncio.to_thread(store.sha256, rel)
+            if row is not None:
+                await self.refresh(row, digest, info.size, info.mtime)
+                return
 
             # Genuinely new file.
             record = UploadedFile(
@@ -308,23 +391,29 @@ class LibraryScanner:
             )
             self.session.add(record)
             await self.session.flush()  # assign id for thumbnail dir
-            record.plates = await asyncio.to_thread(self.parse_plates, rel, record.id)
+            try:
+                record.plates = await asyncio.to_thread(self.parse_plates, rel, record.id)
+            except ArtifactError:
+                await self.session.delete(record)                # not half an entry: the next scan tries again
+                raise
             by_path[rel] = record
-            by_hash[digest] = record
             summary["added"] += 1
 
-        # Reconcile vanished files.
-        for rel, row in list(by_path.items()):
-            if rel in seen_paths:
-                continue
-            if await asyncio.to_thread(self._unlisted_but_present, rel):
-                continue   # readable on disk but not a listable key (e.g. a symlink out of the root): keep the row as it is
-            if await self._in_use(row):
+        # First every lost entry goes to its own bytes, wherever they are; only then does one take what is now at its old path.
+        for step in (claim, index):
+            for info in listing:
+                if info.key in unreadable:
+                    continue
+                try:
+                    await step(info)
+                except ArtifactError:                            # one file that can't be read (rights, a bad disk) must not stop the scan
+                    logger.exception("library scan: %r can't be read, left as it is", info.key)
+                    unreadable.add(info.key)
+
+        for row in rows:
+            if not await has_file(row):
                 row.missing = True
-                summary["missing"] += 1
-            else:
-                await self.session.delete(row)
-                summary["removed"] += 1
+                summary["missing"] += not row.removed
 
         await self.session.commit()
         return summary

@@ -9,7 +9,9 @@ const request = makeRequest(statusAndText);
 const requestInWords = makeRequest(validationDetailOrStatus);
 
 export type FileKindFilter = 'all' | 'models' | 'sliced';
-export interface FileFilter { folder?: string; tags?: string[]; search?: string; sort?: string; kind?: FileKindFilter; }
+export interface FileFilter { folder?: string; tags?: string[]; search?: string; sort?: string; kind?: FileKindFilter;
+  /** Also files a person deleted that finished jobs printed: for looking up a job's file name, never for a list to choose from. */
+  includeRemoved?: boolean; }
 
 export function getFiles(filter: FileFilter = {}): Promise<LibraryFile[]> {
   const query = {
@@ -18,6 +20,7 @@ export function getFiles(filter: FileFilter = {}): Promise<LibraryFile[]> {
     ...(filter.sort ? { sort: filter.sort } : {}),
     ...(filter.kind && filter.kind !== 'all' ? { kind: filter.kind } : {}),
     ...(filter.tags?.length ? { tags: filter.tags } : {}),
+    ...(filter.includeRemoved ? { include_removed: true } : {}),
   };
   return request<LibraryFile[]>(api.GET('/api/v1/files', { params: { query }, querySerializer: urlSearchQuery }));
 }
@@ -92,7 +95,7 @@ export async function deleteFile(id: FileId, versions?: 'delete' | 'keep'): Prom
       return { needsChoice: true, versions: body.detail.versions };
     }
   }
-  if (!response.ok) throw statusAndText(errorInfo(response));
+  if (!response.ok) throw validationDetailOrStatus(errorInfo(response));
   return data as DeleteFileResult;
 }
 export const addFileTag = (id: FileId, tagId: TagId) =>
@@ -101,6 +104,18 @@ export const removeFileTag = (id: FileId, tagId: TagId) =>
   request<unknown>(api.DELETE('/api/v1/files/{file_id}/tags/{tag_id}', { params: { path: { file_id: id, tag_id: tagId } } }));
 export const rescanLibrary = () =>
   request<Schemas['app__api__schemas__files__RescanOut']>(api.POST('/api/v1/files/rescan'));
+
+/** An entry whose file is gone from the disk, what hangs on it, and library files it could be. */
+export type LostFile = Refine<Schemas['LostFileOut'], { file: LibraryFile }>;
+export type FileUses = Schemas['FileUsesOut'];
+export type FileSuggestion = Schemas['FileSuggestionOut'];
+export type DuplicateFiles = Refine<Schemas['DuplicateFilesOut'], { files: LibraryFile[] }>;
+export const getLostFiles = () => requestInWords<LostFile[]>(api.GET('/api/v1/files/lost'));
+export const getDuplicateFiles = () => requestInWords<DuplicateFiles[]>(api.GET('/api/v1/files/duplicates'));
+/** The lost entry `id` becomes the library file `fileId`, whose own entry goes: its tags, links and history join this one. */
+export const repairFile = (id: FileId, fileId: FileId) =>
+  requestInWords<LibraryFile>(api.POST('/api/v1/files/{file_id}/repair', { params: { path: { file_id: id } }, body: { file_id: fileId } }));
+
 /** A cached sliced version of a model (BIZ-193): what it was sliced with, and whether it's still a good match. */
 // `filament_presets`, `bed_type`, `overrides` and `stale_reasons` are looser in the OpenAPI schema, so they are narrowed here.
 // `stale`: presets or OrcaSlicer changed since (null = couldn't tell, sidecar unreachable). `printable_now`: an enabled printer of

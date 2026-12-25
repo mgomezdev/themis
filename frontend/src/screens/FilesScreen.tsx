@@ -15,8 +15,12 @@ import {
   removeFileTag,
   rescanLibrary,
   getFolderDirs,
+  getLostFiles,
 } from '../api/files';
-import type { CachedVersionRef, FileKindFilter } from '../api/files';
+import { useResource } from '../api/resource';
+import { LostFilesPanel } from './files/LostFilesPanel';
+import { RepairDialog } from './files/RepairDialog';
+import type { CachedVersionRef, FileKindFilter, LostFile } from '../api/files';
 import { useTags } from '../api/tags';
 import { DeleteFolderButton, FolderCard } from './files/FolderTree';
 import { FileListTable } from './files/FileListTable';
@@ -38,11 +42,15 @@ const EMPTY_TREE: FolderNode = { name: 'All files', path: '', count: 0, others: 
 const folderAt = (tree: FolderNode, path: string): FolderNode | undefined =>
   path.split('/').filter(Boolean).reduce<FolderNode | undefined>((node, name) => node?.children[name], tree);
 
-function FilesTabBar({ tab, setTab }: { tab: string; setTab: (t: 'library' | 'sources') => void }) {
+type FilesTab = 'library' | 'lost' | 'sources';
+
+function FilesTabBar({ tab, lost, setTab }: { tab: FilesTab; /** how many files are lost */ lost: number; setTab: (t: FilesTab) => void }) {
   return (
-    <div className="row gap-2" style={{ marginBottom: 14 }}>
+    <div className="row gap-2 wrap files-tabs">
       <button className={`btn sm ${tab === 'library' ? 'primary' : 'ghost'}`}
               onClick={() => setTab('library')}>Library</button>
+      <button className={`btn sm ${tab === 'lost' ? 'primary' : 'ghost'}`}
+              onClick={() => setTab('lost')}>Lost &amp; duplicates{lost > 0 ? ` (${lost})` : ''}</button>
       <button className={`btn sm ${tab === 'sources' ? 'primary' : 'ghost'}`}
               onClick={() => setTab('sources')}>Sources</button>
     </div>
@@ -58,7 +66,7 @@ export function FilesScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fileParam = searchParams.get('file') ?? '';
   const linkedFileId = /^\d+$/.test(fileParam) && Number.isSafeInteger(Number(fileParam)) && Number(fileParam) > 0 ? Number(fileParam) : null;
-  const [tab, setTab] = useState<'library' | 'sources'>('library');
+  const [tab, setTab] = useState<FilesTab>('library');
   const [currentFolder, setCurrentFolder] = useState('');
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const [sort, setSort] = useState('updated');
@@ -71,6 +79,8 @@ export function FilesScreen() {
   const [filterExpanded, setFilterExpanded] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<FileId>>(new Set());
   const [movePicker, setMovePicker] = useState<{ ids: FileId[] } | null>(null);
+  const [repairing, setRepairing] = useState<Pick<LostFile, 'file' | 'suggestions'> | null>(null);
+  const [done, setDone] = useState<string | null>(null);         // what the last rescan or repair did
 
   const filter = useMemo(() => ({
     folder: currentFolder || undefined,
@@ -78,13 +88,23 @@ export function FilesScreen() {
     sort,
     kind,
   }), [currentFolder, activeTags, sort, kind]);
-  const { files, refetch, status: loadStatus, error: loadError } = useFiles(filter);
+  const { files: loaded, refetch, status: loadStatus, error: loadError } = useFiles(filter);
   const { tags } = useTags();
 
+  // The lost list looks at the disk: a file that is back (a drive that was away) is not lost any more, whatever the older file list says.
+  const lostNow = useResource<{ of: LibraryFile[] | null; list: LostFile[] }>(
+    () => getLostFiles().then(list => ({ of: loaded, list })), { of: null, list: [] }, [loaded]);
+  const lost = { ...lostNow, data: lostNow.data.list };
+  const files = useMemo(() => {
+    if (lostNow.data.of !== loaded) return loaded;
+    const gone = new Set(lostNow.data.list.map(l => l.file.id));
+    return loaded.map(f => (f.missing && !gone.has(f.id) ? { ...f, missing: false } : f));
+  }, [loaded, lostNow.data]);
+
   // Folder tree comes from the real on-disk dirs (so empty folders show too);
-  // re-fetched whenever `files` changes (every mutation calls refetch()).
+  // re-fetched whenever the files are (every mutation calls refetch()).
   const [dirs, setDirs] = useState<FolderNode>(EMPTY_TREE);
-  useEffect(() => { getFolderDirs().then(setDirs).catch(console.error); }, [files]);
+  useEffect(() => { getFolderDirs().then(setDirs).catch(console.error); }, [loaded]);
   const tree = dirs;
 
   const tagCounts = useMemo(() => {
@@ -160,8 +180,21 @@ export function FilesScreen() {
   }
 
   async function handleRescan() {
-    try { await rescanLibrary(); refetch(); }
-    catch (err) { window.alert(String(err)); }
+    try {
+      const { added, moved, missing } = await rescanLibrary();
+      setDone(`Rescan done: ${added} new, ${moved} found in another place, ${missing} lost.`);
+      refetch();
+    } catch (err) { window.alert(String(err)); }
+  }
+
+  function openRepair(f: LibraryFile) {
+    setRepairing(lost.data.find(l => l.file.id === f.id) ?? { file: f, suggestions: [] });
+  }
+
+  function repaired(now: LibraryFile) {
+    setDone(`Repaired: ${repairing?.file.original_filename} is now ${now.folder === '/' ? '' : now.folder}/${now.original_filename}.`);
+    setRepairing(null);
+    refetch();
   }
 
   async function handleRename(f: LibraryFile) {
@@ -177,12 +210,19 @@ export function FilesScreen() {
 
   async function handleDelete(f: LibraryFile) {
     // A model with cached versions gets its own dialog (from the server's 409) instead of a second confirm.
-    if (!(f.sliced_version_count > 0) && !window.confirm(`Delete ${f.original_filename}?`)) return;
+    const ask = f.missing ? `Remove ${f.original_filename} with its tags and part links? Job history stays.` : `Delete ${f.original_filename}?`;
+    if (!(f.sliced_version_count > 0) && !window.confirm(ask)) return;
     try {
       const res = await deleteFile(f.id);
       if ('needsChoice' in res) { setDeleteChoice({ file: f, versions: res.versions }); return; }
       setSelected(null); refetch();
-    } catch (err) { window.alert(String(err)); }
+    } catch (err) { deleteFailed(err); }
+  }
+
+  /** The reason can be that the list is out of date: a lost file that is back on the disk is not lost any more. */
+  function deleteFailed(err: unknown) {
+    window.alert(err instanceof Error ? err.message : String(err));
+    setSelected(null); refetch();
   }
 
   async function finishDelete(choice: 'delete' | 'keep') {
@@ -190,7 +230,7 @@ export function FilesScreen() {
     setDeleteChoice(null);
     if (!pending) return;
     try { await deleteFile(pending.file.id, choice); setSelected(null); refetch(); }
-    catch (err) { window.alert(String(err)); }
+    catch (err) { deleteFailed(err); }
   }
 
   // -- bulk selection ----------------------------------------------------
@@ -236,7 +276,7 @@ export function FilesScreen() {
     const ids = [...selectedIds];
     if (!ids.length) return;
     if (!window.confirm(`Delete ${ids.length} file${ids.length > 1 ? 's' : ''}?`)) return;
-    const skipped: string[] = [];
+    const skipped: string[] = [];                                // with the server's reason
     const withVersions: string[] = [];
     let ok = 0;
     for (const id of ids) {
@@ -244,13 +284,13 @@ export function FilesScreen() {
         const res = await deleteFile(id);
         if ('needsChoice' in res) withVersions.push(nameOf(id)); else ok++;
       }
-      catch { skipped.push(nameOf(id)); }
+      catch (err) { skipped.push(`${nameOf(id)}: ${err instanceof Error ? err.message : String(err)}`); }
     }
     clearSelection();
     setSelected(null);
     refetch();
     if (skipped.length) {
-      window.alert(`Deleted ${ok}. Skipped ${skipped.length} (in use by a job): ${skipped.join(', ')}`);
+      window.alert(`Deleted ${ok}. Skipped ${skipped.length}:\n${skipped.join('\n')}`);
     }
     if (withVersions.length) {
       window.alert(`Not deleted — these have cached sliced versions; delete them one at a time to choose what happens `
@@ -276,7 +316,7 @@ export function FilesScreen() {
   const selectedLive = files.find(f => f.id === (linkedFileId ?? selected?.id)) ?? null;
 
   const activeTab = linkedFileId ? 'library' : tab;
-  function selectTab(next: 'library' | 'sources') {
+  function selectTab(next: FilesTab) {
     setTab(next);
     const params = new URLSearchParams(searchParams); params.delete('file'); setSearchParams(params, { replace: true });
   }
@@ -294,8 +334,33 @@ export function FilesScreen() {
   if (activeTab === 'sources') {
     return (
       <div>
-        <FilesTabBar tab={activeTab} setTab={selectTab} />
+        <FilesTabBar tab={activeTab} lost={lost.data.length} setTab={selectTab} />
         <SourceCatalogPanel />
+      </div>
+    );
+  }
+
+  const overlays = (
+    <>
+      {done && (
+        <div className="notice info row between gap-3 files-done">
+          <span className="small lost-path" role="status">{done}</span>
+          <button className="btn ghost sm icon" aria-label="Dismiss" onClick={() => setDone(null)}>{Icons.x}</button>
+        </div>
+      )}
+      {repairing && <RepairDialog file={repairing.file} suggestions={repairing.suggestions} onRepaired={repaired} onClose={() => setRepairing(null)} />}
+    </>
+  );
+
+  // -- lost files and duplicates ------------------------------------------
+
+  if (activeTab === 'lost') {
+    return (
+      <div>
+        <FilesTabBar tab={activeTab} lost={lost.data.length} setTab={selectTab} />
+        {overlays}
+        <LostFilesPanel lost={lost} onRepair={setRepairing} onChanged={refetch}
+                        onOpen={f => { setTab('library'); setCurrentFolder(''); setActiveTags([]); setKind('all'); openDetails(f); }} />
       </div>
     );
   }
@@ -304,7 +369,14 @@ export function FilesScreen() {
 
   return (
     <div>
-      <FilesTabBar tab={activeTab} setTab={selectTab} />
+      <FilesTabBar tab={activeTab} lost={lost.data.length} setTab={selectTab} />
+      {overlays}
+      {lost.data.length > 0 && (
+        <div className="notice warn row between gap-3 wrap files-done">
+          <span className="small">{lost.data.length === 1 ? '1 file is' : `${lost.data.length} files are`} not on the disk any more. Tags, links and history are kept.</span>
+          <button className="btn sm" onClick={() => selectTab('lost')}>Review lost files</button>
+        </div>
+      )}
       <div className="files-layout" style={{
         display: 'grid',
         gridTemplateColumns: folderExpanded ? '240px 1fr' : 'auto 1fr',
@@ -456,6 +528,7 @@ export function FilesScreen() {
                   }}>
                     {f.original_filename}
                   </div>
+                  {f.missing && <div className="tiny text-err">Lost: not on the disk</div>}
                   {f.part_names.length > 0 && (
                     <div className="tiny muted file-card-part" title={f.part_names.join(', ')}>{f.part_names.join(', ')}</div>
                   )}
@@ -513,6 +586,7 @@ export function FilesScreen() {
           onRename={f => void handleRename(f)}
           onMove={handleMove}
           onDelete={f => void handleDelete(f)}
+          onRepair={openRepair}
           onAddTag={(f, tagId) => void handleAddTag(f, tagId)}
           onRemoveTag={(f, tagId) => void handleRemoveTag(f, tagId)}
           onUseInJob={handleUseInJob}

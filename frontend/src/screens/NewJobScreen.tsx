@@ -63,7 +63,8 @@ export function NewJobScreen() {
 
   // Source selection: upload a new file or pick one from the library.
   const [source, setSource] = useState<'upload' | 'library'>('upload');
-  const { files: libraryFiles } = useFiles({});
+  const { files: everyFile } = useFiles({});
+  const libraryFiles = useMemo(() => everyFile.filter(f => !f.missing), [everyFile]);   // a lost file can't be printed
   const [saveFolder, setSaveFolder] = useState('/Job Uploads');
 
   // Slicing cache (BIZ-194): keep the slice in the library, or print a cached version instead of slicing.
@@ -217,8 +218,8 @@ export function NewJobScreen() {
         const all = await getFiles({});
         lib = all.find(f => f.id === fileId);
       }
-      if (!lib) {
-        setError('That library file could not be found.');
+      if (!lib || lib.missing) {
+        setError(lib ? `${lib.original_filename} is lost: it is not on the disk any more. Repair it in Files first.` : 'That library file could not be found.');
         return;
       }
       setCachedFrom(null);

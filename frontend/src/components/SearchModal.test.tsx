@@ -43,6 +43,7 @@ beforeEach(() => {
     }
     if (url.includes('/api/v1/files')) {
       return Promise.resolve(new Response(JSON.stringify([
+        ...(url.includes('include_removed=true') ? [{ id: 9, original_filename: 'thrown_away.stl', folder: '/', missing: true, kind: 'stl' }] : []),
         { id: 1, original_filename: 'bracket_v2.3mf', relative_path: 'bracket_v2.3mf', folder: '/', size_bytes: 100, plate_count: 1, uploaded_at: '', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [], kind: '3mf' },
         { id: 2, original_filename: 'clip PETG.gcode.3mf', relative_path: 'Prints/clip PETG.gcode.3mf', folder: '/Prints', size_bytes: 100, plate_count: 1, uploaded_at: '', missing: false, tags: [], thumbnail_url: null, plate_thumbnails: [], kind: 'gcode_3mf' },
       ]), { status: 200 }));
@@ -96,6 +97,14 @@ describe('SearchModal', () => {
     // uploaded_file_id) and once as the Files result itself.
     await waitFor(() => expect(screen.getAllByText('bracket_v2.3mf').length).toBe(2));
     expect(screen.getByText('Files')).toBeTruthy();
+  });
+
+  it('finds a job by a file that was deleted since, but does not offer the file', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchModal open onClose={vi.fn()} jobs={[{ ...JOBS[0]!, id: asJobId(77), uploaded_file_id: asFileId(9) }]} printers={[]} /></MemoryRouter>);
+    await user.type(screen.getByPlaceholderText(/search jobs/i), 'thrown');
+    expect(await screen.findByText('thrown_away.stl')).toBeInTheDocument();
+    expect(screen.queryByText('Files')).toBeNull();
   });
 
   it('labels a sliced gcode file as such (BIZ-196)', async () => {

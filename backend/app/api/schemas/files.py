@@ -107,9 +107,36 @@ class FileDeletedOut(ApiModel):
 
 class RescanOut(ApiModel):
     added: int
-    moved: int
-    removed: int
-    missing: int
+    moved: int = Field(description="Files found at another path by their content")
+    missing: int = Field(description="Entries without a file on the disk now, lost in this scan or before (GET /files/lost)")
+
+
+class FileUsesOut(ApiModel):
+    jobs: int
+    projects: int
+    parts: int
+    sliced_versions: int
+    linked_files: int
+
+
+class FileSuggestionOut(ApiModel):
+    file_id: FileId
+    filename: str
+    folder: str
+    size_bytes: int
+    reason: Literal["same_content", "same_name"]
+
+
+class LostFileOut(ApiModel):
+    file: LibraryFileOut
+    used_by: FileUsesOut
+    suggestions: list[FileSuggestionOut] = Field(description="Library files it could be: the same content first, then the same name")
+
+
+class DuplicateFilesOut(ApiModel):
+    content_hash: str
+    size_bytes: int = Field(description="Of one copy")
+    files: list[LibraryFileOut]
 
 
 class SlicedVersionOut(ApiModel):
@@ -178,6 +205,7 @@ class FilePartOut(ApiModel):
 class FileLinkOut(ApiModel):
     file_id: int
     filename: str
+    removed: bool = Field(description="A person deleted the file; the link stays for its completed jobs")
     target_kind: Literal["file", "3mf_plate", "3mf_object"] = Field(description="file (an STL, or a 3MF linked whole before parts were required) | 3mf_plate | 3mf_object")
     target_ref: str | None = Field(description="Plate number or object id; null for a whole file")
     target_label: str | None = Field(description="The part as shown: 'Plate 2' or the object's name; null for a whole file")

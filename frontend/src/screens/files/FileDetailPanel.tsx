@@ -59,6 +59,7 @@ interface FileDetailPanelProps {
   onRename: (f: LibraryFile) => void;
   onMove: (f: LibraryFile) => void;
   onDelete: (f: LibraryFile) => void;
+  onRepair: (f: LibraryFile) => void;
   onAddTag: (f: LibraryFile, tagId: TagId) => void;
   onRemoveTag: (f: LibraryFile, tagId: TagId) => void;
   onUseInJob: (f: LibraryFile) => void;
@@ -67,7 +68,7 @@ interface FileDetailPanelProps {
 }
 
 export function FileDetailPanel({
-  file, tags, onClose, onRename, onMove, onDelete, onAddTag, onRemoveTag, onUseInJob, onEligibilitySaved, onPartsSaved,
+  file, tags, onClose, onRename, onMove, onDelete, onRepair, onAddTag, onRemoveTag, onUseInJob, onEligibilitySaved, onPartsSaved,
 }: FileDetailPanelProps) {
   const fileTagIds = new Set(file.tags.map(t => t.id));
   const available = tags.filter(t => !fileTagIds.has(t.id));
@@ -148,8 +149,9 @@ export function FileDetailPanel({
       <FilePartsCard key={`parts-${file.id}`} file={file} onSaved={onPartsSaved} />
       <SourceAttribution fileId={file.id} />
       {file.missing && (
-        <div className="tiny" style={{ color: 'var(--err)', marginTop: 4 }}>
-          Missing on disk
+        <div className="notice err col gap-2 file-lost" role="group" aria-label="Lost file">
+          <span className="small">Lost: this file is not on the disk any more. Its tags, links and job history are kept.</span>
+          <button className="btn sm" onClick={() => onRepair(file)}>Repair…</button>
         </div>
       )}
 
@@ -208,7 +210,7 @@ export function FileDetailPanel({
       </div>
 
       <div className="col gap-2" style={{ marginTop: 18 }}>
-        <button className="btn primary" onClick={() => onUseInJob(file)}>
+        <button className="btn primary" disabled={file.missing} onClick={() => onUseInJob(file)}>
           <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.play}</span>
           Use in new job
         </button>
@@ -219,7 +221,7 @@ export function FileDetailPanel({
         <button className="btn ghost sm" onClick={() => onDelete(file)}
                 style={{ color: 'var(--err)' }}>
           <span style={{ width: 14, height: 14, display: 'inline-flex' }}>{Icons.trash}</span>
-          Delete
+          {file.missing ? 'Remove' : 'Delete'}
         </button>
       </div>
     </div>

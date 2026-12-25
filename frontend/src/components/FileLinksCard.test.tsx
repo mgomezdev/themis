@@ -30,7 +30,7 @@ describe('FileLinksCard', () => {
     stubFetch({
       'GET /api/v1/files/7/links': links([], 2),
       'GET /api/v1/files/7/link-suggestions': () => (saved ? [] : [{ file_id: 1, filename: 'Benchy.stl', reason: 'object', needs_part: false }]),
-      'GET /api/v1/files?kind=models': [lib(1, 'Benchy.stl'), lib(2, 'Cube.stl')],
+      'GET /api/v1/files?kind=models': [lib(1, 'Benchy.stl'), lib(2, 'Cube.stl'), { ...lib(3, 'Lost.stl'), missing: true }],
       'PUT /api/v1/files/7/links': ({ body }: { body: unknown }) => { saved = body; return links([{ file_id: 1, filename: 'Benchy.stl' }], 2); },
     });
     render(<FileLinksCard file={GCODE} />);
@@ -43,7 +43,7 @@ describe('FileLinksCard', () => {
     expect(saved).toEqual({ links: [{ model_file_id: 1 }] });
     expect(screen.queryByRole('button', { name: 'Link Benchy.stl' })).toBeNull();
     expect([...screen.getByRole('combobox', { name: 'Link another model' }).querySelectorAll('option')].map(o => o.textContent))
-      .toEqual(['Link another model…', 'Cube.stl']);                       // a linked model isn't offered again
+      .toEqual(['Link another model…', 'Cube.stl']);                       // nor a linked model again, nor a lost one
   });
 
   it('unlinks a model and adds one by hand, keeping the rest of the set', async () => {
@@ -82,11 +82,11 @@ describe('FileLinksCard', () => {
   it('on a model lists the files that print it with the jobs counted for it, and hides when there are none', async () => {
     stubFetch({
       'GET /api/v1/files/1/links': { prints: [], completed_jobs: 5,
-                                    printed_by: [{ file_id: 7, filename: 'history_plate.gcode', completed_jobs: 3,
+                                    printed_by: [{ file_id: 7, filename: 'history_plate.gcode', removed: true, completed_jobs: 3,
                                                    target_kind: 'file', target_ref: null, target_label: null }] },
     });
     const { unmount } = render(<FileLinksCard file={MODEL} />);
-    expect(await screen.findByText('history_plate.gcode')).toBeTruthy();
+    expect((await screen.findByText('history_plate.gcode')).textContent).toBe('history_plate.gcode (file deleted)');
     expect(screen.getByText('5 completed jobs in all')).toBeTruthy();
     expect(screen.getByText('3 completed jobs')).toBeTruthy();
     unmount();

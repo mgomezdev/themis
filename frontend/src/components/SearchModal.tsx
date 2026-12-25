@@ -28,6 +28,7 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
   const [query, setQuery] = useState('');
   const [orders, setOrders] = useState<ApiOrder[]>([]);
   const [files, setFiles] = useState<LibraryFile[]>([]);
+  const [named, setNamed] = useState<LibraryFile[]>([]);         // also files that are gone, for the names of the jobs that printed them
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -35,8 +36,8 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
     setQuery('');
     if (loaded) return;
     let alive = true;
-    Promise.all([getOrders(), getFiles()])
-      .then(([o, f]) => { if (alive) { setOrders(o); setFiles(f); setLoaded(true); } })
+    Promise.all([getOrders(), getFiles(), getFiles({ includeRemoved: true })])
+      .then(([o, f, n]) => { if (alive) { setOrders(o); setFiles(f); setNamed(n); setLoaded(true); } })
       .catch(console.error);
     return () => { alive = false; };
   }, [open, loaded]);
@@ -52,9 +53,9 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
 
   const fileNameById = useMemo(() => {
     const m = new Map<number, string>();
-    for (const f of files) m.set(f.id, f.original_filename);
+    for (const f of named) m.set(f.id, f.original_filename);
     return m;
-  }, [files]);
+  }, [named]);
 
   const orderById = useMemo(() => {
     const m = new Map<number, ApiOrder>();

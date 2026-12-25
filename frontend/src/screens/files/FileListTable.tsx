@@ -48,7 +48,7 @@ export function FileListTable({ files, selectedIds, onToggle, onOpen }: {
                         {f.sliced_version.source_filename ? `Sliced from ${f.sliced_version.source_filename}` : 'Sliced gcode'}</span>}
                       {f.sliced_version_count > 0 && <span className="tiny muted">
                         {f.sliced_version_count} sliced version{f.sliced_version_count === 1 ? '' : 's'}</span>}
-                      {f.missing && <span className="tiny text-err">Missing on disk</span>}
+                      {f.missing && <span className="tiny text-err">Lost: not on the disk</span>}
                     </span>
                   </div>
                 </td>

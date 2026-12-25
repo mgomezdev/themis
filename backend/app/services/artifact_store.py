@@ -19,7 +19,7 @@ import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, Iterator
+from typing import BinaryIO, Hashable, Iterator
 
 CHUNK_SIZE = 1024 * 1024
 PART_SUFFIX = ".part"   # in-flight writes; never listed, never visible under a final key
@@ -143,6 +143,13 @@ class ArtifactStore(ABC):
             return False
         return True
 
+    def identity(self, key: str) -> Hashable:
+        """What `key` really is: two keys with one identity are one artifact (`Foot.stl` and `foot.stl` on a disk that ignores
+        case, a link to a file). `ArtifactNotFound` when there is none. A backend without aliases keeps this default."""
+        if not self.exists(key):
+            raise ArtifactNotFound(key)
+        return key
+
     @abstractmethod
     def list(self, prefix: str = "") -> Iterator[ArtifactInfo]:
         """Every artifact whose key starts with `prefix` (a whole-segment prefix: "a/b" matches "a/b/c", not "a/bc"),
@@ -206,6 +213,14 @@ class LocalDiskArtifactStore(ArtifactStore):
         """The real filesystem path for `key` (existing or not). **Local-only escape hatch, intentionally not on the ABC**:
         it exists so today's path-bound callers can be migrated one at a time; a remote backend cannot offer it."""
         return self._path(key)
+
+    def identity(self, key: str) -> Hashable:
+        path = self.local_path(key)
+        try:
+            st = path.stat()
+        except OSError:
+            raise ArtifactNotFound(key) from None
+        return (st.st_dev, st.st_ino) if st.st_ino else str(path.resolve())   # some network drives have no file numbers
 
     def _info(self, key: str, path: Path, sha256: str | None = None) -> ArtifactInfo:
         st = path.stat()
