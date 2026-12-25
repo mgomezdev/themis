@@ -143,10 +143,15 @@ async def duplicates(session: AsyncSession, store: ArtifactStore) -> list[list[U
     return sorted((g for g in groups if len(g) > 1), key=lambda g: -g[0].size_bytes * (len(g) - 1))
 
 
-async def _refuse(session: AsyncSession, entry: UploadedFile, file: UploadedFile) -> None:
+async def _refuse(session: AsyncSession, entry: UploadedFile, file: UploadedFile, changed: bool) -> None:
     busy = await session.scalar(select(Job.id).where(Job.uploaded_file_id == file.id, Job.status.in_(IN_THE_MACHINE)).limit(1))
     if busy:
         raise RepairConflict(f"Job #{busy} is using {file.original_filename} right now. Try again when it is done")
+    if changed:                                                  # its history would say that it printed the other content
+        sliced = await session.scalar(select(Job.id).where(Job.uploaded_file_id == entry.id, Job.status.in_(IN_THE_MACHINE | {JobStatus.SLICED})).limit(1))
+        if sliced:
+            raise RepairConflict(f"Job #{sliced} is still printing what the lost file was, and {file.original_filename} has other content. "
+                                 "Finish or cancel that job first")
     links = (await session.execute(select(PartFile.file_id, PartFile.target_kind, PartFile.target_ref, Part.id, Part.name)
                                    .join(Part, Part.id == PartFile.part_id).where(PartFile.file_id.in_((entry.id, file.id))))).all()
     for _, kind, ref, part, name in (x for x in links if x.file_id == entry.id):
@@ -170,7 +175,7 @@ async def repair(session: AsyncSession, scanner: LibraryScanner, entry: Uploaded
     content_hash, size, mtime = fresh
     changed = content_hash != entry.content_hash
     entry_id, file_id = entry.id, file.id
-    await _refuse(session, entry, file)                          # before the slow part, and again below when nobody else can write
+    await _refuse(session, entry, file, changed)                          # before the slow part, and again below when nobody else can write
     was = file.relative_path
     try:                                                         # under names of their own: the entry's thumbnails stay if this is refused
         plates = await asyncio.to_thread(scanner.parse_plates, file.relative_path, entry_id, f"{uuid.uuid4().hex[:8]}-")
@@ -206,7 +211,7 @@ async def _take_over(session: AsyncSession, scanner: LibraryScanner, entry: Uplo
             if (len(now) < 2 or not entry.missing or file.missing or file.relative_path != was   # deleting flags the row first, then takes the file
                     or not await asyncio.to_thread(scanner.library_store.exists, file.relative_path)):
                 raise RepairConflict(f"{name} or the lost entry was just changed by someone else. Reload and try again")
-            await _refuse(session, entry, file)
+            await _refuse(session, entry, file, changed)
             if changed:
                 await scanner.detach_edited_version(entry, content_hash)
                 await session.flush()

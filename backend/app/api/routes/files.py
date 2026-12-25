@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ... import config
 from ...auth import require_scope
 from ...database import get_session
+from ...enums import JobStatus
 from ...models import FileMachineEligibility, UploadedFile, Part, PartFile, Tag, FileTag, Job, Printer, ProjectItem, SlicedVersion
 from ...services.library_scanner import (
     LibraryScanner, file_kind, folder_of, fresh_content_hash, is_presliced_name, is_taken, paths_there, ACTIVE_JOB_STATUSES,
@@ -820,7 +821,7 @@ async def _paths_in(session: AsyncSession, folder_k: str) -> set[str]:
 async def _refuse_if_in_use(session: AsyncSession, f: UploadedFile) -> None:
     active = (await session.execute(
         select(Job.id).where(Job.uploaded_file_id == f.id,
-                             Job.status.in_(ACTIVE_JOB_STATUSES)).limit(1)
+                             Job.status.in_(ACTIVE_JOB_STATUSES | {JobStatus.SLICED})).limit(1)   # sliced: may be sliced again
     )).first()
     if active:
         raise HTTPException(409, f"{f.original_filename} is referenced by an active job")

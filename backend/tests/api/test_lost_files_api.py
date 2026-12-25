@@ -713,8 +713,8 @@ async def test_a_job_that_starts_while_a_file_is_read_stops_the_repair(client, l
     await _make_lost(client, lib, "A/foot.stl")
     refuse, asked = lost_files._refuse, []
 
-    async def then_a_job_starts(session, entry, f):
-        await refuse(session, entry, f)
+    async def then_a_job_starts(*a):
+        await refuse(*a)
         if not asked:
             async with session_factory() as s:
                 s.add(_job(file, "slicing"))
@@ -880,6 +880,31 @@ async def test_something_new_that_points_at_the_file_stops_the_repair(client, li
     monkeypatch.setattr(lost_files, "_hand_over_facts", fails)
     r = await _repair(client, lost, file)
     assert (r.status_code, r.json()["detail"]) == (409, "b.stl was just changed by someone else. Reload and try again")
+
+
+@pytest.mark.parametrize("status", ["sliced", "printing"])
+@pytest.mark.parametrize("content, code", [(b"a", 200), (b"other", 409)])
+async def test_a_job_that_was_sliced_from_the_lost_file_keeps_it_until_it_is_done(client, lib, session_factory, status, content, code):
+    """Its G-code is ready (a slicer warning can hold it for days): the job must not end up as a print of other content."""
+    lost, file = await _upload(client, "a.stl", b"a"), await _upload(client, "b.stl", content, "/B")
+    async with session_factory() as s:
+        s.add(_job(lost, status))
+        await s.commit()
+    await _make_lost(client, lib, "A/a.stl")
+    r = await _repair(client, lost, file)
+    assert r.status_code == code
+    if code == 409:
+        assert r.json()["detail"].startswith("Job #1 is still printing what the lost file was, and b.stl has other content.")
+        assert (await _files(client))[lost]["missing"] is True
+
+
+async def test_the_file_of_a_sliced_job_is_not_deleted(client, lib, session_factory):
+    fid = await _upload(client, "a.stl", b"a")
+    async with session_factory() as s:
+        s.add(_job(fid, "sliced"))
+        await s.commit()
+    assert (await client.delete(f"/api/v1/files/{fid}")).status_code == 409
+    assert (lib / "A" / "a.stl").exists() and fid in await _files(client)
 
 
 async def test_a_repair_wakes_the_queue(client, lib, monkeypatch):
