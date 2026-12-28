@@ -195,9 +195,10 @@ Library index fields (filesystem is source of truth; these cache it):
 `id, uploaded_file_id FK, plate_number, order_id FK?, assigned_printer_id FK?, queue_position: float?`
 (float → reorder without renumber), `status, project_id FK?, block_reason: text?, overrides: JSON?,
 project_item_quantities: text?, created_at, updated_at, completed_at?, outcome?, plate_objects: JSON?, skipped_objects: JSON?,
-plate_closeout: JSON?` (v085, BIZ-404: the printed plate's geometry copied from its `gcode_files` row at print start; labels
+plate_closeout: JSON?, name: str(120)?` (v085, BIZ-404: the printed plate's geometry copied from its `gcode_files` row at print start; labels
 skipped during the print (BIZ-396); the closeout record `{"objects": {label: {state: failed|not_printed, project_item_id,
 skipped}}, "whole_plate_failed", "snapshot", "at"}`).
+- `name: str?` (v107): what a person called the job (`PATCH /jobs/{id}/name`, or `POST /jobs` `name`); null = UIs show "Plate N".
 - `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.
 - `customer_id: int?` (v100, BIZ-423; indexed, **no FK** so the column can be dropped on rollback): the customer the job is for.

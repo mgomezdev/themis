@@ -17,6 +17,8 @@ vi.mock('../api/queue', async (importOriginal) => {
     completeJobManually: vi.fn(),
     setJobSchedule: vi.fn(),
     releaseWarningHold: vi.fn(),
+    setJobName: vi.fn(),
+    reprintJob: vi.fn(),
   };
 });
 
@@ -398,5 +400,51 @@ describe('JobDetailScreen — plate closeout snapshot (BIZ-404)', () => {
     renderJobDetail();
     await screen.findByText(/part\.3mf/);
     expect(screen.queryByRole('img', { name: /Plate snapshot/ })).toBeNull();
+  });
+});
+
+describe('JobDetailScreen — name and reprint', () => {
+  const form = () => screen.getByRole('textbox', { name: 'Job name' }).closest('form') as HTMLElement;
+
+  it('renames the job, and saving it empty goes back to the plate number', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue(BASE_JOB);
+    vi.mocked(queueApi.setJobName).mockImplementation((_id, name) => Promise.resolve(apiJobOut({ id: asJobId(5), name })));
+    const user = userEvent.setup();
+    renderJobDetail();
+
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    await user.type(screen.getByRole('textbox', { name: 'Job name' }), '  Cake topper v2 ');
+    await user.click(within(form()).getByRole('button', { name: 'Save' }));
+
+    expect(queueApi.setJobName).toHaveBeenLastCalledWith(5, 'Cake topper v2');
+    expect(await screen.findByText(/Cake topper v2/)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Job name' }));
+    await user.click(within(form()).getByRole('button', { name: 'Save' }));
+
+    expect(queueApi.setJobName).toHaveBeenLastCalledWith(5, null);
+    expect(await screen.findByText(/Plate 1/)).toBeTruthy();
+  });
+
+  it('reprints a finished job without a project', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'complete', project_id: null });
+    vi.mocked(queueApi.reprintJob).mockResolvedValue(apiJobOut({ id: asJobId(9) }));
+    const user = userEvent.setup();
+    renderJobDetail();
+
+    await user.click(await screen.findByRole('button', { name: /Reprint/ }));
+    await user.click(screen.getByRole('button', { name: 'Add to queue' }));
+
+    expect(queueApi.reprintJob).toHaveBeenCalledWith(5);
+    await waitFor(() => expect(queueApi.getJobDetails).toHaveBeenLastCalledWith(9));
+  });
+
+  it.each([['queued', null], ['complete', asProjectId(4)]] as const)('offers no reprint for a %s job (project %s)', async (status, project_id) => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status, project_id });
+    renderJobDetail();
+
+    await screen.findByRole('button', { name: 'Rename' });
+    expect(screen.queryByRole('button', { name: /Reprint/ })).toBeNull();
   });
 });

@@ -845,6 +845,7 @@ async def list_project_jobs(
                 pass
         result.append({
             "id": job.id,
+            "name": job.name,
             "plate_number": job.plate_number,
             "status": job.status,
             "queue_position": job.queue_position,

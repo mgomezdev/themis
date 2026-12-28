@@ -346,6 +346,8 @@ export function NewJobScreen() {
         await createJob({
           uploaded_file_id: uploadedFileId,
           plate_number: plate.index,
+          // The field starts as the plate's default: only a name the user typed is stored.
+          ...(cfg.jobName.trim() !== plate.name ? { name: cfg.jobName.trim() } : {}),
           project_id: cfg.projectId,
           ...(cfg.projectId == null && cfg.customerId != null ? { customer_id: cfg.customerId } : {}),
           ...buildEligibility(cfg.selectedPrinters, cfg.perPrinter),

@@ -75,7 +75,7 @@ def test_a_payment_has_project_name_only_in_the_customer_history():
 def test_an_order_has_jobs_only_on_the_single_order_routes_and_keeps_free_form_parts():
     assert _round_trip(OrderOut, _ORDER) == _ORDER                               # no `jobs` key (list route)
     full = {**_ORDER, "amount_paid": 3, "parts": [{"id": "a", "name": "x"}, {"legacy": 1}],
-            "jobs": [{"id": 1, "status": "queued", "plate_number": 1, "uploaded_file_id": 2, "queue_position": None}]}
+            "jobs": [{"id": 1, "name": None, "status": "queued", "plate_number": 1, "uploaded_file_id": 2, "queue_position": None}]}
     out = _round_trip(OrderOut, full)
     assert out == full and type(out["amount_paid"]) is int
 

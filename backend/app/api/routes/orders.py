@@ -146,6 +146,7 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
         data["jobs"] = [
             {
                 "id": j.id,
+                "name": j.name,
                 "status": j.status,
                 "plate_number": j.plate_number,
                 "uploaded_file_id": j.uploaded_file_id,

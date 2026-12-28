@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { plateLabel } from '../lib/plateLabel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { SectionHeader } from '../components/ui';
@@ -174,7 +175,7 @@ export function EditJobScreen() {
           <div className="row gap-3">
             <span className="mono tiny muted">#{job.id}</span>
             <span className="small fw-500">
-              Plate {job.plate_number}
+              {plateLabel(job)}
               {job.file && <span className="muted" style={{ fontWeight: 400 }}> · {job.file.original_filename}</span>}
             </span>
             {job.status === 'blocked' && (
