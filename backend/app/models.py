@@ -348,6 +348,8 @@ class Order(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
+    # What a person called this job; NULL = the default "Plate N" (v107).
+    name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     printer_preference: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     planned_printer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # BIZ-397: fleet timeline plan (no DB FK)

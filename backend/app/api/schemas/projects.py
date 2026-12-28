@@ -122,6 +122,7 @@ class ProjectOut(ApiModel):
 
 class ProjectJobOut(ApiModel):
     id: JobId
+    name: str | None
     plate_number: int
     status: JobStatus
     queue_position: Number | None

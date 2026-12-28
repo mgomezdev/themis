@@ -236,6 +236,13 @@ describe('SearchModal', () => {
     expect(screen.queryByText('Projects')).toBeNull();   // "holder" is in no project
   });
 
+  it('finds a job by the name given to it and labels it with that name', async () => {
+    history = [pastJob({ name: 'Thank-you holder, gold' })];
+    const { user } = await search('holder gold');
+    await user.click(await screen.findByText('Thank-you holder, gold'));
+    expect(navigateMock).toHaveBeenCalledWith('/jobs/55');
+  });
+
   it('asks for more history than the server default', async () => {
     await search('card');
     await screen.findByText('card_holder.3mf · plate 2');

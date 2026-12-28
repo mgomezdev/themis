@@ -1361,3 +1361,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .rec-modal { padding: 0; }
   .rec-modal-body { max-height: 100vh; height: 100%; border-radius: 0; }
 }
+
+/* History: the link to a job and the column of row actions */
+.history-job { color: var(--accent); text-decoration: none; }
+.history-actions { padding: 8px 12px; }

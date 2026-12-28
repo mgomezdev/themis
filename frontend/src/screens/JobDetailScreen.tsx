@@ -16,6 +16,7 @@ import { PrinterConfigCard } from './jobDetail/PrinterConfigCard';
 import { EstimateCard, ActualCard } from './jobDetail/UsageCards';
 import { StartTimeCard, CostCard } from './jobDetail/EditableCards';
 import { JobActions } from './jobDetail/JobActions';
+import { JobName } from './jobDetail/JobName';
 
 // Job detail: header (plate, status, figures), its slicing configuration and usage, and a sidebar with the timeline,
 // project/order links and the actions. The cards live in ./jobDetail/.
@@ -41,7 +42,7 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
           <div>
             <div className="mono tiny muted">Job #{job.id}</div>
             <div className="jd-title">
-              Plate {job.plate_number}
+              <JobName job={job} onSaved={name => onJobChanged({ name })} />
               {job.file && <span className="muted jd-filename">· {job.file.original_filename}</span>}
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { plateLabel } from '../lib/plateLabel';
 import { Link, useNavigate } from 'react-router-dom';
 import { matColor, fmtTime } from '../data/helpers';
 import { StatusPill, Progress, MaterialChip, Empty, ListState, LoadError, ConfirmButton } from '../components/ui';
@@ -66,7 +67,7 @@ function JobsFilling({ jobs }: { jobs: OrderJobSummary[] }) {
           >
             <div className="row gap-3" style={{ alignItems: 'center', minWidth: 0 }}>
               <span className="mono tiny muted">#{j.id}</span>
-              <div style={{ fontWeight: 500, fontSize: 13 }}>Plate {j.plate_number}</div>
+              <div style={{ fontWeight: 500, fontSize: 13 }}>{plateLabel(j)}</div>
               <StatusPill status={j.status as never} />
             </div>
             <div className="row gap-3" style={{ alignItems: 'center', flexShrink: 0 }}>
