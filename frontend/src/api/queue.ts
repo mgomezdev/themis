@@ -192,8 +192,8 @@ export async function listJobs(): Promise<ApiJob[]> {
 export type ApiHistoryJob = Schemas['JobHistoryOut'];
 
 /** Finished, cancelled and failed jobs, newest first, with their file and project names. */
-export async function listJobHistory(limit: number): Promise<ApiHistoryJob[]> {
-  return request(api.GET('/api/v1/jobs/history', { params: { query: { limit } } }));
+export async function listJobHistory(limit: number, status?: string): Promise<ApiHistoryJob[]> {
+  return request(api.GET('/api/v1/jobs/history', { params: { query: { limit, ...(status ? { status } : {}) } } }));
 }
 
 /** Attach an existing job to a project, or detach it with null (a job moves between projects only via null first). */

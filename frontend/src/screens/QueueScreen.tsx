@@ -4,7 +4,11 @@ import { plateLabel } from '../lib/plateLabel';
 import { fmtTime } from '../data/helpers';
 import { Empty, ListState, LoadError } from '../components/ui';
 import { Icons } from '../components/icons';
-import { useQueue, useFilePlates, cancelJob, unblockJob, reorderJob } from '../api/queue';
+import { useQueue, useFilePlates, cancelJob, unblockJob, reorderJob, listJobHistory, type ApiHistoryJob } from '../api/queue';
+import { useResource } from '../api/resource';
+import { LateReportModal } from '../components/JobResults';
+import { needsResults } from '../lib/jobResults';
+import { FinishedJobCard } from './queue/FinishedJobCard';
 import { useFleetData } from '../api/fleet';
 import { useProjects } from '../api/projects';
 import { QueuePools } from '../components/QueuePools';
@@ -22,6 +26,10 @@ type FilterKey = 'all' | 'active' | 'queued' | 'done' | 'failed';
 
 /** Not started yet. A sliced job is parked until a printer is ready for it, so it is still in the queue. */
 const isWaiting = (status: string) => status === 'queued' || status === 'blocked' || status === 'sliced';
+
+/** Recent finished jobs: GET /queue (the live list) leaves completed ones out. */
+const getFinishedJobs = () => listJobHistory(100, 'complete,failed');
+const NO_FINISHED: ApiHistoryJob[] = [];
 
 export function QueueScreen() {
   const [filter, setFilter] = useState<FilterKey>('all');
@@ -146,11 +154,29 @@ export function QueueScreen() {
   const toClear = useMemo(() => printersToClear(printers, rawJobs), [printers, rawJobs]);
   const afterClear = () => { refetchFleet(); refetch(); };
 
+  const { data: finished, refetch: refetchFinished, status: finishedStatus, error: finishedError } =
+    useResource(getFinishedJobs, NO_FINISHED);
+  const [reportingId, setReportingId] = useState<JobId | null>(null);
+  // A job that finishes leaves the queue, and a plate-clear can record its results: reread when either happens.
+  const finishedKey = `${rawJobs.map(j => `${j.id}:${j.status}`).join()}|${toClear.map(p => p.id).join()}`;
+  const seenKey = React.useRef(finishedKey);
+  React.useEffect(() => {
+    if (seenKey.current === finishedKey) return;
+    seenKey.current = finishedKey;
+    refetchFinished();
+  }, [finishedKey, refetchFinished]);
+  const toReport = finished.filter(needsResults);
+  const completed = finished.filter(j => j.status === 'complete');
+  const shownFinished = filter === 'all' ? toReport : filter === 'done' ? completed : NO_FINISHED;
+  const finishedCards = shownFinished.map(j => (
+    <FinishedJobCard key={j.id} job={j} busy={reportingId !== null} onReport={() => setReportingId(j.id)} />
+  ));
+
   const filtered = jobs.filter(j => {
     if (filter === 'all') return true;
     if (filter === 'active') return j.status === 'printing' || j.status === 'paused' || j.status === 'slicing' || j.status === 'uploading';
     if (filter === 'queued') return isWaiting(j.status);
-    if (filter === 'done') return j.status === 'complete';
+    if (filter === 'done') return false;     // listed from history below
     if (filter === 'failed') return j.status === 'failed';
     return true;
   });
@@ -158,7 +184,7 @@ export function QueueScreen() {
   const totals = {
     active: jobs.filter(j => ['printing', 'paused', 'slicing', 'uploading'].includes(j.status)).length,
     queued: jobs.filter(j => isWaiting(j.status)).length,
-    done: jobs.filter(j => j.status === 'complete').length,
+    done: completed.length,
     failed: jobs.filter(j => j.status === 'failed').length,
     timeLeft: jobs.filter(j => isWaiting(j.status)).reduce((acc, j) => acc + j.estTime, 0),
   };
@@ -307,8 +333,25 @@ export function QueueScreen() {
           </label>
         </div>
 
+        {filter === 'done' && finishedStatus === 'error' && (
+          <LoadError what="finished jobs" error={finishedError} onRetry={refetchFinished} />
+        )}
+        {filter === 'all' && toReport.length > 0 && (
+          <section className="col" aria-label="Results to report" style={{ gap: 8, marginBottom: 18 }}>
+            <h2 className="finished-jobs-title">
+              {toReport.length === 1 ? '1 print' : `${toReport.length} prints`} to report
+            </h2>
+            {finishedCards}
+          </section>
+        )}
+        {reportingId !== null && (
+          <LateReportModal jobId={reportingId} onClose={() => setReportingId(null)}
+                           onSaved={() => { refetchFinished(); refetch(); }} />
+        )}
+
         {/* Job list */}
         <div className="col" style={{ gap: 8 }}>
+          {filter === 'done' && finishedCards}
           {filtered.map((job, i) => (
             <JobCardRich
               key={job.id}
@@ -321,8 +364,8 @@ export function QueueScreen() {
               onPlateCleared={afterClear}
             />
           ))}
-          {filtered.length === 0 && (
-            <ListState status={loadStatus} what="the queue"
+          {filtered.length === 0 && shownFinished.length === 0 && (
+            <ListState status={filter === 'done' ? finishedStatus : loadStatus} what="the queue"
                        empty={<Empty title="Nothing here" sub="Try a different filter or add a new job." icon={Icons.queue} />} />
           )}
         </div>
