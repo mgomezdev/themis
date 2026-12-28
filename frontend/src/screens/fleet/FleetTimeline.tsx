@@ -2,13 +2,14 @@
 // to another lane to plan it for that printer (the server refuses an ineligible printer and says why).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openLiveSocket } from '../../api/client';
+import { PrinterThumb } from '../../components/ui';
 import { getForecast, setPlannedPrinter, type Forecast, type ForecastItem } from '../../api/forecast';
 import { parseWsMessage } from '../../api/wsMessages';
 import { gridLines, HOUR_PX, span, ticks } from './forecastLayout';
 
 const REFRESH_MS = 60_000;
 const LANE_H = 44;
-const NAME_W = 140;
+const NAME_W = 180;
 const HEADER_H = 20;                        // the hour labels; half-hour lines start below it so they don't cross the text
 
 function clock(iso: string): string {
@@ -83,6 +84,7 @@ export function FleetTimeline() {
         <div style={{ width: NAME_W, flex: 'none', paddingTop: HEADER_H }}>
           {data.lanes.map(l => (
             <div key={l.printer_id} style={{ height: LANE_H, display: 'flex', alignItems: 'center', fontSize: 13, gap: 6 }}>
+              <PrinterThumb printerId={l.printer_id} printing={l.items.some(i => i.status === 'printing')} size={36} />
               <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</span>
               {!l.online && <span className="muted small">offline</span>}
             </div>

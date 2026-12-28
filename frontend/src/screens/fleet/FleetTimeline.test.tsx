@@ -46,6 +46,14 @@ describe('FleetTimeline (BIZ-397)', () => {
     expect(screen.getByText(/Not on the timeline: job12/)).toBeTruthy();
   });
 
+  it('shows each printer\'s picture in its lane, moving only where a job is printing', async () => {
+    stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
+    const { container } = render(<FleetTimeline />);
+    await screen.findByText('Atlas');
+    expect(Array.from(container.querySelectorAll('img')).map(i => i.getAttribute('src')))
+      .toEqual(['/api/v1/printers/1/image?animated=true', '/api/v1/printers/2/image']);
+  });
+
   it('dropping a job on another lane plans it there and reloads', async () => {
     const api = stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST, 'PUT /api/v1/jobs/11/planned-printer': { id: 11 } });
     render(<FleetTimeline />);

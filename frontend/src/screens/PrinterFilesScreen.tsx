@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtBytes } from '../data/helpers';
 import { Icons } from '../components/icons';
+import { PrinterThumb } from '../components/ui';
 import { AddToProjectDialog } from '../components/AddToProjectDialog';
 import { addFileToProject } from '../api/projects';
 import {
@@ -107,6 +108,7 @@ export function PrinterFilesScreen() {
           return (
             <div key={s.printer_id} className="card" style={{ padding: 18 }} data-testid={`printer-files-${s.printer_id}`}>
               <div className="row gap-3" style={{ alignItems: 'center', marginBottom: 10 }}>
+                <PrinterThumb printerId={s.printer_id} />
                 <div style={{ fontSize: 15, fontWeight: 600 }}>{s.printer_name}</div>
                 <span className="small muted">{s.dir === '/' ? '/' : `/${s.dir}`}</span>
                 {s.dir !== '/' && (

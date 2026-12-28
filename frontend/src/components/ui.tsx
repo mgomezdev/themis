@@ -3,6 +3,7 @@ import { Icons } from './icons';
 import type { StatusKey } from '../data/types';
 import { fmtClock } from '../data/helpers';
 import { withKeyParam } from '../api/client';
+import { useMediaQuery } from './useMediaQuery';
 import { describeColor, parseColor, swatchBackground } from '../lib/filamentColor';
 import { requestResync, type LoadStatus } from '../api/resource';
 
@@ -100,24 +101,45 @@ function CameraTileFeed({ printerId, interval, stream }: { printerId: string; in
     : <SnapshotFeed printerId={printerId} interval={interval} />;
 }
 
-/** The printer model's picture, served by the printer's plugin (`GET /printers/{id}/image`). No picture (no plugin
- * image, plugin disabled/removed): a generic printer icon. Makes no camera requests. */
-export function PrinterImage({ printerId }: { printerId: string }) {
+/** The printer model's picture, served by the printer's plugin (`GET /printers/{id}/image`), or `fallback` when there is none (no
+ * plugin image, plugin disabled/removed). While `printing` it asks for the moving version (the server sends the still when the
+ * model has none), unless the browser asks for reduced motion. Makes no camera requests. */
+function ModelPicture({ printerId, printing, fallback }: {
+  printerId: string | number; printing: boolean; fallback: React.ReactElement;
+}) {
   // The id whose image failed: a new printerId shows its image again. Kept as state (not reset in an effect) because a
   // mount-time reset effect can run after an early `error` event and wipe it.
-  const [failedFor, setFailedFor] = React.useState<string | null>(null);
-  const failed = failedFor === printerId;
+  const [failedFor, setFailedFor] = React.useState<string | number | null>(null);
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  if (failedFor === printerId) return fallback;
+  const query = printing && !reducedMotion ? '?animated=true' : '';
+  return <img src={withKeyParam(`/api/v1/printers/${printerId}/image${query}`)} alt="" className="printer-picture"
+              onError={() => setFailedFor(printerId)} />;
+}
+
+/** The model's picture filling a card's media area (Fleet's Image mode); a generic printer icon when there is none. */
+export function PrinterImage({ printerId, printing = false }: { printerId: string; printing?: boolean }) {
   return (
-    <div className="video" data-testid="printer-image"
-         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-1)' }}>
-      {failed
-        ? <span data-testid="printer-image-fallback" style={{ color: 'var(--text-3)' }}>
-            {React.cloneElement(Icons.printer, { size: 56 } as React.SVGProps<SVGSVGElement>)}
-          </span>
-        : <img src={withKeyParam(`/api/v1/printers/${printerId}/image`)} alt=""
-               style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', padding: 8 }}
-               onError={() => setFailedFor(printerId)} />}
+    <div className="video printer-image" data-testid="printer-image">
+      <ModelPicture printerId={printerId} printing={printing}
+        fallback={<span data-testid="printer-image-fallback">
+          {React.cloneElement(Icons.printer, { size: 56 } as React.SVGProps<SVGSVGElement>)}
+        </span>} />
     </div>
+  );
+}
+
+/** The model's picture as a small square beside a printer's name. Decorative: the name is always next to it. */
+export function PrinterThumb({ printerId, printing = false, size = 32, fallback }: {
+  printerId: string | number; printing?: boolean; size?: number;
+  /** Shown instead of the generic printer icon when the model has no picture. */
+  fallback?: React.ReactElement;
+}) {
+  return (
+    <span className="printer-thumb" data-testid="printer-thumb" aria-hidden="true" style={{ width: size, height: size }}>
+      <ModelPicture printerId={printerId} printing={printing}
+        fallback={fallback ?? React.cloneElement(Icons.printer, { size: Math.round(size * 0.6) } as React.SVGProps<SVGSVGElement>)} />
+    </span>
   );
 }
 

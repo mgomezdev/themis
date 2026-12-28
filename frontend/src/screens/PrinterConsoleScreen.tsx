@@ -5,6 +5,7 @@ import {
   jogAxis, homePrinter, setNozzleTemp, setBedTemp, setChamberTemp, selectTool, uploadToPrinter, type Axis,
 } from '../api/printers';
 import { Icons } from '../components/icons';
+import { PrinterThumb } from '../components/ui';
 import { TempChart } from '../components/TempChart';
 import { appendSample, HISTORY_WINDOW_MS, type TempSample } from '../lib/tempHistory';
 
@@ -127,6 +128,7 @@ export function PrinterConsoleScreen() {
       <div className="row gap-3" style={{ alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
         <button className="btn ghost sm" onClick={() => navigate('/fleet')}>{Icons.chevL} Fleet</button>
         <button className="btn icon sm" aria-label="Previous printer" disabled={printers.length < 2} onClick={() => go(-1)}>{Icons.chevL}</button>
+        <PrinterThumb printerId={printer.id} printing={printer.state === 'RUNNING'} size={40} />
         <h2 style={{ margin: 0 }}>{printer.name}</h2>
         <button className="btn icon sm" aria-label="Next printer" disabled={printers.length < 2} onClick={() => go(1)}>{Icons.chevR}</button>
         <span className="small muted">

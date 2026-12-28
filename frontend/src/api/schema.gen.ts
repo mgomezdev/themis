@@ -16363,7 +16363,10 @@ export interface operations {
     };
     printer_image_api_v1_printers__printer_id__image_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Prefer the model's animated GIF; the still PNG is returned when it has none */
+                animated?: boolean;
+            };
             header?: never;
             path: {
                 printer_id: PrinterId;

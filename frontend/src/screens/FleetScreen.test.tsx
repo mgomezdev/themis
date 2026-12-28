@@ -126,6 +126,31 @@ describe('FleetScreen', () => {
       expect(localStorage.getItem('themis.fleet.media')).toBe('camera');
     });
 
+    it('plays the animation only on the printer that is printing', async () => {
+      localStorage.setItem('themis.fleet.media', 'image');
+      mockFetch([PRINTER_1, { ...PRINTER_1, id: asPrinterId(2), name: 'Anvil', state: 'PAUSE' },
+                 { ...PRINTER_1, id: asPrinterId(3), name: 'Bellows', state: 'IDLE' }]);
+      const { container } = render(<FleetScreen />);
+      await screen.findByText('Bellows');
+      expect(imgSrcs(container)).toEqual([
+        '/api/v1/printers/1/image?animated=true', '/api/v1/printers/2/image', '/api/v1/printers/3/image',
+      ]);
+    });
+
+    it('shows the picture on collapsed rows whatever the card setting, and the model badge when there is none', async () => {
+      localStorage.setItem('themis.fleet.media', 'camera');
+      mockFetch([PRINTER_1, { ...PRINTER_1, id: asPrinterId(2), name: 'Anvil', state: 'IDLE' }]);
+      const { container } = render(<FleetScreen />);
+      fireEvent.click(await screen.findByTitle('Rows'));
+      await waitFor(() => expect(imgSrcs(container)).toEqual(['/api/v1/printers/1/image?animated=true', '/api/v1/printers/2/image']));
+
+      const thumb = screen.getAllByTestId('printer-thumb')[0]!;
+      expect(thumb.textContent).toBe('');
+      fireEvent.error(thumb.querySelector('img')!);
+      expect(thumb.querySelector('img')).toBeNull();
+      expect(thumb.textContent).not.toBe('');
+    });
+
     it('falls back to a generic printer icon when the plugin has no picture', async () => {
       localStorage.setItem('themis.fleet.media', 'image');
       mockFetch([PRINTER_1]);

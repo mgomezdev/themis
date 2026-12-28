@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getJobDispatch, getPrinterDispatch, type JobDispatch, type PrinterDispatch } from '../api/dispatch';
 import type { JobId, PrinterId } from '../api/ids';
+import { PrinterThumb } from './ui';
 
 function Verdict({ eligible, reason }: { eligible: boolean; reason: string | null | undefined }) {
   return eligible
@@ -30,8 +31,8 @@ export function JobDispatchExplainer({ jobId }: { jobId: JobId }) {
     <div className="col gap-1" data-testid="job-dispatch">
       {data.job_reason && <div className="tiny" style={{ color: 'var(--warn)' }}>{data.job_reason}</div>}
       {data.printers.map(p => (
-        <div key={p.printer_id} className="row between gap-2" style={{ alignItems: 'baseline' }}>
-          <span className="small">{p.printer_name}</span>
+        <div key={p.printer_id} className="row between gap-2" style={{ alignItems: 'center' }}>
+          <span className="small row gap-2"><PrinterThumb printerId={p.printer_id} size={24} />{p.printer_name}</span>
           <Verdict eligible={p.eligible} reason={p.reason} />
         </div>
       ))}

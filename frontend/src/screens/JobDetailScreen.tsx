@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { fmtTime } from '../data/helpers';
-import { StatusPill, Kv } from '../components/ui';
+import { StatusPill, Kv, PrinterThumb } from '../components/ui';
 import { Icons } from '../components/icons';
 import { SaveSliceControl, SliceCacheDebug, SliceCacheMarkers } from '../components/SliceCache';
 import { isPresliced } from '../lib/fileKind';
@@ -109,7 +109,8 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
           {job.queue_position != null && <Kv k="Queue pos." v={<span className="num small">#{job.queue_position}</span>} />}
           {job.assigned_printer && (
             <Kv k="Printing on" v={
-              <span className="small">
+              <span className="small row gap-2">
+                <PrinterThumb printerId={job.assigned_printer.id} printing={job.status === 'printing'} size={28} />
                 <span className="elig on jd-badge">{typeBadge(job.assigned_printer.printer_type)}</span>
                 {job.assigned_printer.name}
               </span>

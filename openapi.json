@@ -3817,6 +3817,18 @@
               "x-id-kind": "printer",
               "title": "Printer Id"
             }
+          },
+          {
+            "name": "animated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Prefer the model's animated GIF; the still PNG is returned when it has none",
+              "default": false,
+              "title": "Animated"
+            },
+            "description": "Prefer the model's animated GIF; the still PNG is returned when it has none"
           }
         ],
         "responses": {
