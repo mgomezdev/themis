@@ -618,6 +618,10 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
             if reused is not None:
                 new_file = reused
                 plate_nums = [p.get("plate_number") for p in (reused.plates or []) if p.get("plate_number") is not None]
+                if any(not p.get("thumbnail_path") for p in (reused.plates or [])):     # stored before previews were read
+                    thumbs = await asyncio.to_thread(_pack_thumbnails, session, pack_store, reused.relative_path, reused.id)
+                    if thumbs:
+                        reused.plates = [{**p, "thumbnail_path": thumbs.get(p.get("plate_number"))} for p in reused.plates]
                 slice_cache.log_event("pack_reused", project_id=proj.id, recipe_hash=recipe_hash, pack_file_id=reused.id,
                                       pack_content_hash=reused.content_hash)
             else:
