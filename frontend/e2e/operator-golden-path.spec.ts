@@ -27,7 +27,7 @@ test('operator golden path: create job, cancel it, clear the plate', async ({ pa
   const mocks = await mockApi(page, {
     plates: [{ plate_number: 1, estimated_time: 3600, filament_g: 12, thumbnail_path: null }],
     queue: () => queue,
-    fleet: () => [{ ...MONO_FLEET, awaiting_plate_clear: awaitingClear }],
+    fleet: () => [{ ...MONO_FLEET, idle: true, awaiting_plate_clear: awaitingClear }],
     respond: (method, path) => {
       if (method === 'POST' && path === '/jobs') { queue = [NEW_JOB]; return NEW_JOB; }
       if (method === 'POST' && path === '/jobs/501/cancel') { queue = []; return { ...NEW_JOB, status: 'cancelled' }; }

@@ -20527,6 +20527,17 @@
             ],
             "title": "Klippy State"
           },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
           "cover_url": {
             "anyOf": [
               {
@@ -41606,6 +41617,18 @@
             ],
             "default": null,
             "title": "Idle"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status Reason"
           }
         },
         "required": [

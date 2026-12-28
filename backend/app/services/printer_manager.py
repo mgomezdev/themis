@@ -309,6 +309,13 @@ class PrinterManager:
         # The client's own verdict (e.g. Bambu FINISH mid-calibration is busy, Moonraker FAILED is idle), so the UI never
         # rebuilds "may the plate be cleared" from `state`; plate-cleared refuses a connected printer whose client is not idle.
         state["idle"] = bool(client.connected) and bool(getattr(client, "is_idle", False))   # unknown = not idle
+        # Always present, so a resumed printer's frame clears the reason the UI is showing.
+        from .alarms import status_reason
+        try:
+            state["status_reason"] = status_reason(state.get("state"), client.get_alarms())
+        except Exception:
+            logger.exception("Reading alarms failed for printer %s", printer_id)
+            state["status_reason"] = None
         return state
 
     async def on_state_change(self, printer_id: PrinterId, vendor_state: object) -> None:

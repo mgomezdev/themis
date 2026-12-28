@@ -620,7 +620,7 @@ def test_the_completion_rereads_the_tool_data(monkeypatch):
     server.start_print("a.gcode")
     before = len(server.rpc)
     server.finish_print()
-    assert ("printer.objects.query", {"objects": {"print_task_config": None}}) in server.rpc[before:]
+    assert ("printer.objects.query", {"objects": {"print_task_config": None, "exception_manager": None}}) in server.rpc[before:]
 
 
 def test_json_rpc_replies_and_frames_survive_odd_payloads(monkeypatch):

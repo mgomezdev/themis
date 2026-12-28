@@ -51,6 +51,7 @@ class FleetPrinterOut(OpenModel):
     fan_box: Number | None = None
     speed_factor: Number | None = None
     klippy_state: str | None = None
+    status_reason: str | None = None   # why it is paused or in error, in the printer's words
     cover_url: str | None = None
     active_tool: int | None = None    # 0-based active tool of a multi-tool printer, when the plugin reports it
     idle: bool | None = None    # connected and the client's own is_idle (plate-cleared refuses a connected printer that is not idle)

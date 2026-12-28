@@ -48,6 +48,7 @@ class WsPrinterState(BaseModel):
     active_tool: int | None = None    # 0-based active tool of a multi-tool printer, when the plugin reports it
     awaiting_plate_clear: bool | None = None
     idle: bool | None = None    # connected and the client's own is_idle (plate-cleared refuses a connected printer that is not idle)
+    status_reason: str | None = None   # why it is paused or in error, in the printer's words
 
 
 class WsPrinterRef(_Closed):

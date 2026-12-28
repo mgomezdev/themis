@@ -66,6 +66,7 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
         },
     }
     objs["pause_resume"] = {"is_paused": False}
+    objs["exception_manager"] = {"exceptions": []}      # standing faults only; a one-shot one is never listed
     for n in names:
         objs[n] = {"temperature": 24.0, "target": 0.0}
     for s in sensors:
@@ -206,6 +207,13 @@ class VirtualMoonraker:
         self.printer_info = {**self.printer_info, "state": "ready", "state_message": "Printer is ready"}
         self.klippy_state = "ready"
         self.notify("notify_klippy_ready")
+
+    def tangle(self, tool: int = 0) -> None:
+        """The U1's filament tangle, as a live one reported it: a one-shot level-2 exception pushed once (never listed in
+        `exception_manager`), then a pause with an empty `print_stats.message`."""
+        self.notify("notify_exception_notification", [{"id": 523, "index": tool, "code": 38, "level": 2,
+                                                       "message": "detect filament tangled!", "timestamp": 0.0}])
+        self.update(print_stats={"state": "paused"})
 
     def runout(self, sensor: str = "e0_filament", *, pause: bool = True) -> None:
         """A filament switch sensor reports no filament; its runout_gcode pauses the print."""

@@ -204,10 +204,13 @@ export function JobCardRich({
       {isBlocked && job.blockReason && (
         <AlertStrip tone="warn" title="Blocked / Waiting" message={job.blockReason} />
       )}
+      {job.pauseReason && (
+        <AlertStrip tone="warn" title="Paused" message={job.pauseReason} />
+      )}
       {isFailed && (
         <AlertStrip tone="err" title={getErrorCategory(job.blockReason)} message={getErrorMessage(job.blockReason)} />
       )}
-      {!isBlocked && !isFailed && job.lowStockWarning && (
+      {!isBlocked && !isFailed && !job.pauseReason && job.lowStockWarning && (
         <AlertStrip tone="warn" title="Low filament" message={job.lowStockWarning.message} />
       )}
     </div>

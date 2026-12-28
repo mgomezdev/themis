@@ -35,6 +35,8 @@ export interface DisplayJob {
   /** The print is over on the printer (idle, plate gate set) but the job still reads printing/paused: show
    *  "Clear plate" and the ready button, not a live progress bar (`needsPlateClear`). */
   clearPlate: boolean;
+  /** Its printer is paused: why, in the printer's words (or that it gave no reason). Null while not paused. */
+  pauseReason: string | null;
   sliceCache: Pick<ApiJob, 'status' | 'save_slice' | 'sliced_version_id' | 'slice_cache_info'>;
 }
 

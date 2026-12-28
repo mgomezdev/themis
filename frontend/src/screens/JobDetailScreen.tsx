@@ -10,7 +10,8 @@ import type { StatusKey } from '../data/types';
 import { JobProjectControl } from '../components/JobProjectControl';
 import { PrintRecordCard } from '../components/PrintRecordCard';
 import { getProject } from '../api/projects';
-import { typeBadge } from '../api/fleet';
+import { typeBadge, useFleetData } from '../api/fleet';
+import { NO_REASON } from '../lib/statusReason';
 import { asJobId } from '../api/ids';
 import { PrinterConfigCard } from './jobDetail/PrinterConfigCard';
 import { EstimateCard, ActualCard } from './jobDetail/UsageCards';
@@ -25,6 +26,10 @@ import { JobName } from './jobDetail/JobName';
 function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged: (update: Partial<ApiJobDetails>) => void }) {
   const navigate = useNavigate();
   const isActive = job.status === 'printing' || job.status === 'paused';
+  // The job row stays "printing" while its printer pauses: say what the printer says, as the queue does.
+  const [printers] = useFleetData();
+  const printer = isActive ? printers.find(p => p.id === String(job.assigned_printer?.id)) : undefined;
+  const pauseReason = printer?.status === 'paused' ? (printer.statusReason ?? NO_REASON) : null;
   const thumbUrl = plateThumbnailUrl(job.uploaded_file_id, job.plate?.thumbnail_path);
   const liveTime = job.estimated_seconds_live ?? job.plate?.estimated_time ?? null;
   const liveGrams = job.filament_grams_live ?? job.plate?.filament_g ?? null;
@@ -47,7 +52,7 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
             </div>
           </div>
           <div className="col gap-1 jd-header-status">
-            <StatusPill status={job.status as StatusKey} />
+            <StatusPill status={(pauseReason ? 'paused' : job.status) as StatusKey} />
             <SliceCacheMarkers job={job} />
           </div>
         </div>
@@ -72,6 +77,10 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
             {job.warning_held && <div>Held until you choose Print anyway or remove it.</div>}
             {job.slice_warnings.map(w => <div key={w}>Slicer warning: {w}</div>)}
           </div>
+        )}
+
+        {pauseReason && (
+          <div className="tint tone-text tone-warn fs-base jd-reason" role="status">Paused: {pauseReason}</div>
         )}
 
         {job.block_reason && (

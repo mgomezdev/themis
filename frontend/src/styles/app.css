@@ -1081,6 +1081,13 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .queue-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .queue-grid[data-selected="true"] { grid-template-columns: minmax(0, 1fr) 360px; }
 .queue-card-title { flex: 1 1 120px; min-width: 0; }
+/* Why a printer is paused or in error, on its Fleet card and on the job */
+.status-reason { padding: 8px 10px; border-radius: 6px; align-items: flex-start; word-break: break-word; }
+.status-reason-icon { display: inline-flex; }
+.status-reason.in-tile { margin: 0 14px 8px; }
+.status-reason.in-row { grid-column: 1 / -1; }
+.status-reason.in-expanded { margin: 10px 18px 0; }
+.status-reason.in-panel { display: block; margin-bottom: 14px; border-radius: 0; line-height: 1.5; }
 .queue-card-controls { margin-left: auto; }
 
 /* ---------- "More" sheet above the bottom bar (mobile) ---------- */

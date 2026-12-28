@@ -15,7 +15,8 @@ import { EditPrinterModal } from './EditPrinterModal';
 import { FilamentPicker } from './FilamentPicker';
 import { QuickAddMaintenanceModal } from './QuickAddMaintenanceModal';
 import { AlarmBadge, DormantBadge, ReadyForWorkButton, ResumeHoldButton, WaiverBadge } from './PrinterTile';
-import { cardCueStyle } from './cardCue';
+import { canMarkReady, cardCueStyle } from './cardCue';
+import { StatusReason } from './StatusReason';
 import { asPrinterId } from '../../api/ids';
 import { getSchedules, type Schedule } from '../../api/schedules';
 import { ScheduleBadge } from './ScheduleBadge';
@@ -185,7 +186,7 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
                 {reconnecting ? 'Connecting…' : <>{Icons.refresh} Reconnect</>}
               </button>
             )}
-            {p.awaitingPlateClear && (
+            {canMarkReady(p) && (
               <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} />
             )}
             <ResumeHoldButton printer={p} refetchFleet={refetchFleet} />
@@ -220,6 +221,8 @@ export function PrinterExpandedCard({ printer: p, printerTypes, refetchFleet, on
             <button className="btn ghost sm" aria-label="Dismiss" onClick={() => setQueueNotice(null)}>{Icons.x}</button>
           </div>
         )}
+
+        <StatusReason printer={p} className="in-expanded" />
 
         {/* Body */}
         <div className="fleet-expanded">

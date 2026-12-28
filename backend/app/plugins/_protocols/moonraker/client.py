@@ -318,6 +318,10 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         """Apply vendor-only parts of a status update (caller holds the lock). True = loaded filaments changed."""
         return False
 
+    def _apply_notification(self, method: str, params: object) -> bool:
+        """A vendor-only Moonraker notification (caller holds the lock). True = what core sees may have changed."""
+        return False
+
     # ---- standard subscription ----
     def _subscribe_objects(self) -> dict:
         objs = {"configfile": None, "print_stats": None, "webhooks": None, "display_status": None, "heater_bed": None, "toolhead": None, "fan": None,
@@ -696,6 +700,11 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 # Moonraker doesn't push `webhooks` updates once Klippy is gone: ask for the reason (`printer.info`
                 # → state + state_message) so the alarm says WHY, not just "shutdown".
                 self._ws_send("printer.info", {})
+        elif isinstance(method, str):
+            with self._lock:
+                changed = self._apply_notification(method, data.get("params"))
+            if changed:
+                self._fire_state_change()
         elif "result" in data:
             result = data["result"]
             if isinstance(result, dict):

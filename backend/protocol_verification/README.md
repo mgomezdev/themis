@@ -194,8 +194,8 @@ together, then re-run.
 | U-03 | read | `server.info`: `klippy_state` "ready", `moonraker_version` |
 | U-04 | read | `printer.info`: `state` in startup/ready/shutdown/error, `state_message`, `hostname`, `software_version` |
 | U-05 | read | `machine.system_info.product_info` names a Snapmaker U1 (`is_u1`) with serial and firmware |
-| U-06 | read | `printer.objects.list` has `extruder`..`extruder3` and `print_task_config`; notes sensors, chamber, fan objects |
-| U-07 | read | the subscription returns every object and decodes with the client's models without a dropped field; 4-entry `print_task_config` lists; no `gcode_macro t0..t3` (native commands; only the extended slots T4..T31 are macros) |
+| U-06 | read | `printer.objects.list` has `extruder`..`extruder3`, `print_task_config` and `exception_manager`; notes sensors, chamber, fan objects |
+| U-07 | read | the subscription returns every object and decodes with the client's models without a dropped field; 4-entry `print_task_config` lists; `exception_manager.exceptions` is a list; no `gcode_macro t0..t3` (native commands; only the extended slots T4..T31 are macros) |
 | U-08 | read | `notify_status_update` = `[diff, eventtime]`, subscribed objects only, changed keys only |
 | U-09 | read | `notify_proc_stat_update` about every second (the client's 75 s stale-link timeout relies on traffic) |
 | U-10 | read | an unknown method → an error reply with the id and an integer `code`; the link stays up |
@@ -215,6 +215,12 @@ together, then re-run.
 | U-40 | print | the client's start runs the file: printing (filename set) → complete, durations counted; client follows; no usage reported for a file that extruded nothing |
 | U-41 | print + motion | a second start while printing is refused (the U1 answers HTTP 200 with `result.state` "error", which the client reports as a failure); pause → paused, resume → printing, cancel → cancelled, client follows; the cancel drops the bed to Z=200 and un-homes (`homed_axes` "") |
 | U-50 | slow | an idle link stays open past the 75 s stale timeout, no traffic gap that long, client never reconnects |
+
+## Not checkable read-only: the U1's pause reason
+
+A filament tangle reaches clients only as `notify_exception_notification` (`[{id, index, code, level, message}]`; the name is from
+Snapmaker's Moonraker fork, `components/exception_manager.py`; a live U1 logged the exception, the frame itself was not
+captured). Check on the next real fault: Fleet shows its text under the printer.
 
 ## Not checkable read-only: multi-filament `ams_mapping` (PR #173, BIZ-235)
 

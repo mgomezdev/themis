@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { NO_REASON } from '../lib/statusReason';
 import { plateLabel } from '../lib/plateLabel';
 import { fmtTime } from '../data/helpers';
 import { Empty, ListState, LoadError } from '../components/ui';
@@ -81,6 +82,7 @@ export function QueueScreen() {
       let layer: { now: number; total: number } | null = null;
       let printerName: string | null = null;
       let clearPlate = false;
+      let pauseReason: string | null = null;
       if (j.status === 'printing' || j.status === 'paused') {
         const printer = printers.find(p => p.id === String(j.assigned_printer_id));
         clearPlate = needsPlateClear(j, printer, now);
@@ -89,6 +91,8 @@ export function QueueScreen() {
           layer = printer.layer ?? null;
           elapsed = estTime - (printer.timeRemaining ?? 0);
           printerName = printer.name ?? null;
+          // The job row stays "printing" while the printer pauses (a tangle, a runout): show what the printer says.
+          if (printer.status === 'paused') pauseReason = printer.statusReason ?? NO_REASON;
         }
       }
 
@@ -107,7 +111,7 @@ export function QueueScreen() {
           slice_cache_info: j.slice_cache_info ?? null,
         },
         plateName: plateLabel(j),
-        status: j.status,
+        status: pauseReason ? 'paused' : j.status,
         blockReason: j.block_reason ?? null,
         waitingReason: j.waiting_reason ?? null,
         notBefore: j.not_before,
@@ -128,6 +132,7 @@ export function QueueScreen() {
         createdAt: j.created_at,
         printerId: j.assigned_printer_id != null ? String(j.assigned_printer_id) : null,
         clearPlate,
+        pauseReason,
       };
     });
     // The rank is the job's place in the real queue, whatever display order is picked.

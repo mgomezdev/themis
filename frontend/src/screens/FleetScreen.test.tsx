@@ -650,7 +650,7 @@ describe('FleetScreen — edit printer machine rate', () => {
 
 // ── Ready-for-work gate + reconnect (fetch-level: asserts the real request and the resulting UI) ───
 describe('FleetScreen — ready-for-work gate and reconnect', () => {
-  const AWAITING: FleetPrinter = { ...PRINTER_1, state: 'IDLE', progress: 0, remaining_time: 0, current_print: null, awaiting_plate_clear: true };
+  const AWAITING: FleetPrinter = { ...PRINTER_1, state: 'IDLE', progress: 0, remaining_time: 0, current_print: null, awaiting_plate_clear: true, idle: true };
   const OFFLINE: FleetPrinter = { ...PRINTER_1, connected: false, state: 'unknown', progress: 0, remaining_time: 0, current_print: null };
 
   type Call = { url: string; method: string };
@@ -683,6 +683,54 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     render(<FleetScreen />);
     fireEvent.click(await screen.findByText('Forge'));
     await screen.findByText(/capable:/i); // expanded card header is rendered
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+  });
+
+  it('says why a paused print stopped, and does not offer "Ready for new work" while it is on the bed', async () => {
+    let p: FleetPrinter = { ...PRINTER_1, state: 'PAUSE', awaiting_plate_clear: true, status_reason: 'T0: Detect filament tangled!' };
+    stubFleetApi(() => p);
+    const { unmount } = render(<FleetScreen />);
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: T0: Detect filament tangled!');
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    fireEvent.click(screen.getByText('Forge'));
+    await screen.findByText(/capable:/i);
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    unmount();
+    p = { ...p, status_reason: null };
+    render(<FleetScreen />);
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: No reason available. Check the printer\'s screen.');
+  });
+
+  it('keeps "Ready for new work" off a running print, and shows an error\'s reason with it on', async () => {
+    let p: FleetPrinter = { ...PRINTER_1, state: 'RUNNING', awaiting_plate_clear: true };
+    stubFleetApi(() => p);
+    const { unmount } = render(<FleetScreen />);
+    await screen.findByText('Forge');
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    expect(screen.queryByTestId('status-reason')).toBeNull();
+    unmount();
+    p = { ...AWAITING, state: 'FAILED', status_reason: 'Move out of range' };
+    render(<FleetScreen />);
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Error: Move out of range');
+    expect(screen.getByRole('button', { name: /ready for new work/i })).toBeInTheDocument();
+  });
+
+  it('shows the reason on a row and on the expanded card too, with no ready button on the row', async () => {
+    stubFleetApi(() => ({ ...AWAITING, state: 'PAUSE', idle: false, progress: 40, status_reason: 'T0: Tangle' }));
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByTitle('Rows'));
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: T0: Tangle');
+    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    fireEvent.click(screen.getAllByText('Forge')[0]!);
+    await screen.findByText(/capable:/i);
+    expect(screen.getAllByTestId('status-reason')).toHaveLength(2);
+  });
+
+  it('does not offer "Ready for new work" on a connected printer that is busy in some other state', async () => {
+    stubFleetApi(() => ({ ...AWAITING, state: 'UNKNOWN', idle: false }));
+    render(<FleetScreen />);
+    await screen.findByText('Forge');
     expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
   });
 

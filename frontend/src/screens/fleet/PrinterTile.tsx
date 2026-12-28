@@ -10,7 +10,8 @@ import { PrintResultsModal } from '../../components/PrintResultsModal';
 import { type MaintenanceStatusRow } from '../../api/maintenance';
 import { DueMaintenanceHat } from '../../components/DueMaintenanceHat';
 import { QueueStateBadges, SetupIncompleteCard } from '../../components/FleetSetup';
-import { cardCueStyle } from './cardCue';
+import { canMarkReady, cardCueStyle } from './cardCue';
+import { StatusReason } from './StatusReason';
 
 // Fleet: a printer as a card tile or a table row, with its status badges and the ready-for-work button.
 
@@ -100,7 +101,7 @@ export function AlarmBadge({ printer: p }: { printer: Printer }) {
 }
 
 export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotIntervalMs, dueRowsByPrinter, media = 'camera' }: { printer: Printer; onClick: () => void; refetchFleet: () => void; snapshotIntervalMs?: number; dueRowsByPrinter: Record<string, MaintenanceStatusRow[]>; media?: 'camera' | 'image' }) {
-  const isPrinting = p.status === 'printing';
+  const isPrinting = p.status === 'printing' || p.status === 'paused';    // a paused print is still on the bed
   return (
     <div className="card" onClick={onClick} style={{ cursor: 'pointer', padding: 0, overflow: 'hidden', transition: 'border-color 120ms ease', ...cardCueStyle(p) }}>
       <div className="row between" style={{ padding: '12px 14px 8px' }}>
@@ -118,6 +119,7 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
         </div>
       </div>
       <SetupIncompleteCard printer={p} refetchFleet={refetchFleet} />
+      <StatusReason printer={p} className="in-tile" />
       <div style={{ padding: '0 14px' }}>
         {media === 'image'
           ? <PrinterImage printerId={p.id} />
@@ -158,13 +160,13 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
           </div>
         </div>
       )}
-      {p.holdKind && !p.awaitingPlateClear && (
+      {p.holdKind && !canMarkReady(p) && (
         <div className="row gap-2" style={{ padding: '0 14px 14px', alignItems: 'center' }}>
           <span className="tiny muted grow">{(p.holds ?? [])[0]}</span>
           <ResumeHoldButton printer={p} refetchFleet={refetchFleet} />
         </div>
       )}
-      {p.awaitingPlateClear && (
+      {canMarkReady(p) && (
         <div style={{ padding: '0 14px 14px' }}>
           <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} block />
           <div className="tiny muted" style={{ textAlign: 'center', marginTop: 4 }}>
@@ -178,7 +180,7 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
 
 // ── PrinterRow (rows layout — no video feed) ──────────────────────────────────
 export function PrinterRow({ printer: p, expanded, onClick, refetchFleet, dueRowsByPrinter }: { printer: Printer; expanded: boolean; onClick: () => void; refetchFleet: () => void; dueRowsByPrinter: Record<string, MaintenanceStatusRow[]> }) {
-  const isPrinting = p.status === 'printing';
+  const isPrinting = p.status === 'printing' || p.status === 'paused';
   return (
     <div className="card" onClick={onClick} style={{
       cursor: 'pointer', padding: '12px 14px',
@@ -230,7 +232,7 @@ export function PrinterRow({ printer: p, expanded, onClick, refetchFleet, dueRow
           <span className="tiny muted">{p.note ?? '—'}</span>
         )}
       </div>
-      {p.awaitingPlateClear ? (
+      {canMarkReady(p) ? (
         <div style={{ justifySelf: 'end' }} onClick={e => e.stopPropagation()}>
           <ReadyForWorkButton printerId={p.id} refetchFleet={refetchFleet} />
         </div>
@@ -248,6 +250,7 @@ export function PrinterRow({ printer: p, expanded, onClick, refetchFleet, dueRow
       ) : (
         <div className="tiny muted" style={{ minWidth: 80, textAlign: 'right' }}>—</div>
       )}
+      <StatusReason printer={p} className="in-row" />
       {p.configured === false && (
         <div style={{ gridColumn: '1 / -1' }}>
           <SetupIncompleteCard printer={p} refetchFleet={refetchFleet} />

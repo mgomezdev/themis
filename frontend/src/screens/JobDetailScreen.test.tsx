@@ -4,8 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { JobDetailScreen } from './JobDetailScreen';
 import * as queueApi from '../api/queue';
+import * as fleetApi from '../api/fleet';
+import type { Printer } from '../data/types';
 import { apiJobDetails, apiJobOut, apiJobPrinterConfig, lowStockWarning } from '../test/apiFixtures';
 import { asFileId, asJobId, asPrinterId, asProjectId } from '../api/ids';
+
+vi.mock('../api/fleet', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/fleet')>()),
+  useFleetData: vi.fn(() => [[], vi.fn(), { status: 'ready', error: null }]),
+}));
 
 vi.mock('../api/queue', async (importOriginal) => {
   const actual = await importOriginal<typeof queueApi>();
@@ -87,6 +94,18 @@ beforeEach(() => {
 });
 
 describe('JobDetailScreen — low_stock_warning', () => {
+  it('shows a job whose printer is paused as paused, with the reason', async () => {
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([
+      [{ id: '2', status: 'paused', statusReason: 'T0: Tangle' } as Printer], vi.fn(), { status: 'ready', error: null }]);
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({
+      ...BASE_JOB, status: 'printing',
+      assigned_printer: { id: asPrinterId(2), name: 'lava', printer_type: 'snapmaker_extended' },
+    });
+    renderJobDetail();
+    expect(await screen.findByText('Paused: T0: Tangle')).toBeInTheDocument();
+    expect(screen.queryByText('Printing')).toBeNull();
+  });
+
   it('shows the low-stock warning on the printer config card when present', async () => {
     const job: queueApi.ApiJobDetails = {
       ...BASE_JOB,

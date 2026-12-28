@@ -52,6 +52,8 @@ export interface Printer {
   /** Why setup is incomplete (last test failure / missing field). */
   configError?: string | null;
   awaitingPlateClear: boolean;
+  /** Why it is paused or in error, in the printer's own words; null when it gives no reason. */
+  statusReason?: string | null;
   /** The backend client's own idle verdict (fleet/WS `idle`). `status` falls back to 'idle' when no state is reported, so plate-clear
    *  prompts check this instead: a printer that hasn't said it stopped is never asked to have its plate cleared. */
   confirmedIdle?: boolean;
