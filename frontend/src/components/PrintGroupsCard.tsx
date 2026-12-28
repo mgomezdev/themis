@@ -133,7 +133,8 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
   const label = (key: string) => (key === ANY_KEY ? 'Any printer' : isModelKey(key) ? `Any ${modelLabelOf(key, printers)}`
     : printers.find(p => String(p.id) === key)?.name ?? `Printer ${key}`);
   const setTargets = (next: string[]) => onPatch({
-    targets: next.map(k => ({ target_key: k, process_profile: group.targets.find(t => t.target_key === k)?.process_profile ?? '' })),
+    // A kept target keeps everything set on it (filament profile, overrides, colour map), not just its process profile.
+    targets: next.map(k => group.targets.find(t => t.target_key === k) ?? { target_key: k, process_profile: '' }),
   });
   const saveEnvelope = () => {
     const x = Number(env.x), y = Number(env.y);
@@ -160,10 +161,11 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
       {group.targets.length > 0 && (
         <div className="col gap-2" style={{ marginTop: 10 }}>
           {group.targets.map(t => (
-            <TargetProcess key={t.target_key} label={label(t.target_key)} value={t.process_profile}
-                           printerIds={printersOfKey(t.target_key, printers).map(p => p.id)}
-                           onChange={v => onPatch({ targets: group.targets.map(x => (x.target_key === t.target_key
-                             ? { ...x, process_profile: v } : x)) })} />
+            <TargetProfiles key={t.target_key} label={label(t.target_key)} process={t.process_profile}
+                            filament={t.filament_profile ?? ''}
+                            printerIds={printersOfKey(t.target_key, printers).map(p => p.id)}
+                            onChange={change => onPatch({ targets: group.targets.map(x => (x.target_key === t.target_key
+                              ? { ...x, ...change } : x)) })} />
           ))}
         </div>
       )}
@@ -249,31 +251,38 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
   );
 }
 
-/** A target's process profile: "Printer default", or a preset every printer the target covers supports. */
-function TargetProcess({ label, value, printerIds, onChange }: {
-  label: string; value: string; printerIds: PrinterId[]; onChange: (v: string) => void;
+/** A target's profiles: each "" (the printer's default process, the loaded slot's filament) or a preset every printer the
+ * target covers supports. */
+function TargetProfiles({ label, process, filament, printerIds, onChange }: {
+  label: string; process: string; filament: string; printerIds: PrinterId[];
+  onChange: (change: { process_profile: string } | { filament_profile: string | null }) => void;
 }) {
-  const [profiles, setProfiles] = useState<string[]>([]);
+  const [profiles, setProfiles] = useState<{ process: string[]; filament: string[] }>({ process: [], filament: [] });
   const key = [...printerIds].sort((a, b) => a - b).join(',');
   useEffect(() => {
     let alive = true;
     void Promise.all(printerIds.map(id => getPrinterProfiles(id).catch(() => ({ print_profiles: [], filament_profiles: [] }))))
       .then(rs => {
         if (!alive) return;
-        const sets = rs.map(r => new Set(r.print_profiles));
-        setProfiles(sets.length ? [...sets[0]!].filter(n => sets.every(s => s.has(n))).sort() : []);
+        const shared = (lists: string[][]) => (lists.length
+          ? [...new Set(lists[0])].filter(n => lists.every(l => l.includes(n))).sort() : []);
+        setProfiles({ process: shared(rs.map(r => r.print_profiles)), filament: shared(rs.map(r => r.filament_profiles)) });
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  const select = (kind: string, value: string, options: string[], none: string, onPick: (v: string) => void) => (
+    <select className="select" aria-label={`${kind} profile for ${label}`} value={value} onChange={e => onPick(e.target.value)}>
+      <option value="">{none}</option>
+      {value && !options.includes(value) && <option value={value}>{value}</option>}
+      {options.map(p => <option key={p} value={p}>{p}</option>)}
+    </select>
+  );
   return (
-    <label className="row gap-2 small">
+    <div className="row gap-2 small" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
       <span style={{ minWidth: 160 }}>{label}</span>
-      <select className="select" aria-label={`Process profile for ${label}`} value={value} onChange={e => onChange(e.target.value)}>
-        <option value="">Printer default</option>
-        {value && !profiles.includes(value) && <option value={value}>{value}</option>}
-        {profiles.map(p => <option key={p} value={p}>{p}</option>)}
-      </select>
-    </label>
+      {select('Process', process, profiles.process, 'Printer default', v => onChange({ process_profile: v }))}
+      {select('Filament', filament, profiles.filament, "Loaded slot's filament", v => onChange({ filament_profile: v || null }))}
+    </div>
   );
 }

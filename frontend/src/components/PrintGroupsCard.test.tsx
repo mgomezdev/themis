@@ -14,12 +14,13 @@ const ITEM = { id: 50, project_id: 7, file_id: 1, file_name: 'Bracket.stl', quan
   filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, sort_order: 0, group_id: 1 } as ProjectItem;
 const PRINTERS = [{ id: 3, name: 'Kepler', enabled: true, model_uuid: null, model_label: null, printer_type: 'bambu', bed_x_mm: 220, bed_y_mm: 230 }];
 
-function open(groups: ProjectGroup[]) {
+function open(groups: ProjectGroup[], printers = PRINTERS) {
   return stubFetch({
     'GET /api/v1/projects/7/groups': () => groups,
-    'GET /api/v1/printers': PRINTERS,
-    'GET /api/v1/printers/3/profiles': { print_profiles: ['0.12mm Fine', '0.20mm Standard'], filament_profiles: [] },
-    'PATCH /api/v1/projects/7/groups/2': (c: { body: unknown }) => ({ ...groups[1]!, ...(c.body as object) }),
+    'GET /api/v1/printers': printers,
+    'GET /api/v1/printers/3/profiles': { print_profiles: ['0.12mm Fine', '0.20mm Standard'], filament_profiles: ['Galaxy PLA', 'Generic PLA'] },
+    'GET /api/v1/printers/4/profiles': { print_profiles: [], filament_profiles: [] },
+    'PATCH /api/v1/projects/7/groups/2': (c: { body: unknown }) => (groups[1] = { ...groups[1]!, ...(c.body as object) }),
     'PATCH /api/v1/projects/7/groups/1': (c: { body: unknown }) => ({ ...groups[0]!, ...(c.body as object) }),
     'PUT /api/v1/projects/7/groups/order': [],
     'POST /api/v1/projects/7/groups': group(3, 'Draft'),
@@ -90,6 +91,35 @@ describe('PrintGroupsCard (BIZ-360)', () => {
     await waitFor(() => expect(api.to('PATCH', '/api/v1/projects/7/groups/2')).toHaveLength(1));
     expect(api.to('PATCH', '/api/v1/projects/7/groups/2')[0]!.body).toEqual({
       targets: [{ target_key: '3', process_profile: '0.12mm Fine' }, { target_key: 'any', process_profile: 'X' }] });
+  });
+
+  it("sets a target's filament profile, and clears it back to the loaded slot's", async () => {
+    const api = open([group(1, 'Default Group'),
+      group(2, 'Fine', { targets: [{ target_key: '3', process_profile: '0.12mm Fine' }] })]);
+    render(<PrintGroupsCard projectId={asProjectId(7)} items={[]} />);
+    const sel = await screen.findByLabelText('Filament profile for Kepler');
+    await waitFor(() => expect([...(sel as HTMLSelectElement).options].map(o => o.textContent)).toContain('Galaxy PLA'));
+    await userEvent.selectOptions(sel, 'Galaxy PLA');
+    await waitFor(() => expect(api.to('PATCH', '/api/v1/projects/7/groups/2')).toHaveLength(1));
+    await waitFor(() => expect(sel).toHaveValue('Galaxy PLA'));
+    await userEvent.selectOptions(sel, '');
+    await waitFor(() => expect(api.to('PATCH', '/api/v1/projects/7/groups/2').map(c => c.body)).toEqual([
+      { targets: [{ target_key: '3', process_profile: '0.12mm Fine', filament_profile: 'Galaxy PLA' }] },
+      { targets: [{ target_key: '3', process_profile: '0.12mm Fine', filament_profile: null }] },
+    ]));
+  });
+
+  it("keeps a target's filament profile when another printer is added", async () => {
+    const api = open([group(1, 'Default Group'),
+      group(2, 'Fine', { targets: [{ target_key: '4', process_profile: 'X', filament_profile: 'Galaxy PLA' }] })],
+      [...PRINTERS, { ...PRINTERS[0]!, id: 4, name: 'Galileo' }]);
+    render(<PrintGroupsCard projectId={asProjectId(7)} items={[]} />);
+    await screen.findByDisplayValue('Fine');
+    await userEvent.click(screen.getByTestId('group-2').querySelector('button.pill.idle') as HTMLElement);
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^Kepler/ }));
+    await waitFor(() => expect(api.to('PATCH', '/api/v1/projects/7/groups/2')).toHaveLength(1));
+    expect(api.to('PATCH', '/api/v1/projects/7/groups/2')[0]!.body).toEqual({ targets: [
+      { target_key: '4', process_profile: 'X', filament_profile: 'Galaxy PLA' }, { target_key: '3', process_profile: '' }] });
   });
 
   it('sets a custom envelope, reorders, adds a group and moves an item', async () => {
