@@ -18,6 +18,7 @@ import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
 import { scalarText } from '../../lib/scalarText';
 import { getSlicerVersions, installedVersions } from '../../api/slicerVersions';
 import { asPrinterId } from '../../api/ids';
+import { getPrinterProfiles } from '../../api/queue';
 
 export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted, onClose }: {
   printer: Printer;
@@ -30,6 +31,8 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const [draftConn, setDraftConn] = useState<Record<string, string>>({});
   const [slicing, setSlicing] = useState<PrinterSlicerDraft>({});
   const [apiPrinter, setApiPrinter] = useState<ApiPrinter | null>(null);
+  const [defaultProcess, setDefaultProcess] = useState('');  // '' = none
+  const [processProfiles, setProcessProfiles] = useState<string[]>([]);
   const [noSnapshotsWhileIdle, setNoSnapshotsWhileIdle] = useState(false);
   const [machineRate, setMachineRate] = useState('');   // '' = use the shop rate
   const [heatWatts, setHeatWatts] = useState('');       // BIZ-412: '' = the default estimate
@@ -61,6 +64,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           preferred_slicer_plugin_id: api.preferred_slicer_plugin_id ?? null,
           machine_profile_override: api.machine_profile_override ?? null,
         });
+        setDefaultProcess(api.default_process_profile ?? '');
         setNoSnapshotsWhileIdle(api.no_snapshots_while_idle ?? false);
         setMachineRate(api.machine_rate_per_hour != null ? String(api.machine_rate_per_hour) : '');
         setHeatWatts(api.heat_watts != null ? String(api.heat_watts) : '');
@@ -70,6 +74,14 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
       })
       .catch(console.error)
       .finally(() => setLoading(false));
+  }, [p.id]);
+
+  useEffect(() => {
+    let alive = true;
+    getPrinterProfiles(asPrinterId(Number(p.id)))
+      .then(r => { if (alive) setProcessProfiles(r.print_profiles ?? []); })
+      .catch(() => { /* catalog unavailable: the stored default still shows */ });
+    return () => { alive = false; };
   }, [p.id]);
 
   useEffect(() => {
@@ -104,6 +116,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
         name: draftName,
         connection_config: draftConn,
         ...printerSlicerPatch(slicing, apiPrinter),
+        default_process_profile: defaultProcess || null,
         no_snapshots_while_idle: noSnapshotsWhileIdle,
         machine_rate_per_hour: machineRate.trim() === '' ? null : Number(machineRate),
         heat_watts: heatWatts.trim() === '' ? null : Math.round(Number(heatWatts)),
@@ -224,6 +237,17 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           {loaded && apiPrinter && (
             <PrinterSlicerSettings printer={apiPrinter} value={slicing} onChange={setSlicing} />
           )}
+
+          <div className="col gap-2">
+            <label className="tag-key" htmlFor="default-process">Default process profile</label>
+            <select id="default-process" className="select" disabled={!loaded} value={defaultProcess}
+                    onChange={e => setDefaultProcess(e.target.value)}>
+              <option value="">— none —</option>
+              {defaultProcess && !processProfiles.includes(defaultProcess) && <option value={defaultProcess}>{defaultProcess}</option>}
+              {processProfiles.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <div className="tiny muted">Used by any job or print group set to “Printer default”.</div>
+          </div>
 
           <div className="col gap-2">
             <div className="tag-key">Machine cost</div>
