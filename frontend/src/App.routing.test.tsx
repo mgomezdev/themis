@@ -138,7 +138,7 @@ describe('App - top bar', () => {
     boot('/history');
     await screenText();
 
-    expect(within(topbar()).queryAllByRole('button')).toEqual([]);
+    expect(within(topbar()).queryAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Search']);   // search is on every screen
   });
 });
 
@@ -286,8 +286,19 @@ describe('App - navigation chrome', () => {
   });
 });
 
-describe('App - search shortcut', () => {
-  const search = () => screen.queryByPlaceholderText('Search jobs, orders, files, printers…');
+describe('App - search', () => {
+  it('the top-bar button opens the search box, for screens with no keyboard', async () => {
+    boot('/fleet');
+    await shellReady();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+    expect(await screen.findByPlaceholderText('Search projects, jobs, files…')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByPlaceholderText('Search projects, jobs, files…')).toBeNull());
+  });
+
+  const search = () => screen.queryByPlaceholderText('Search projects, jobs, files…');
 
   it.each([{ ctrlKey: true }, { metaKey: true }])('%o + K opens the search box, Escape closes it', async mods => {
     boot('/fleet');
@@ -295,7 +306,7 @@ describe('App - search shortcut', () => {
     expect(search()).toBeNull();
 
     fireEvent.keyDown(window, { key: 'k', ...mods });
-    expect(await screen.findByPlaceholderText('Search jobs, orders, files, printers…')).toBeTruthy();
+    expect(await screen.findByPlaceholderText('Search projects, jobs, files…')).toBeTruthy();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(search()).toBeNull());
