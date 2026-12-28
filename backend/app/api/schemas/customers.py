@@ -80,6 +80,7 @@ class FinancialsOut(ApiModel):
 class CustomerJobOut(ApiModel):
     """One of the customer's jobs (BIZ-423), current or past: project jobs and standalone jobs linked to the customer."""
     id: JobId
+    name: str | None
     status: JobStatus
     file_name: str | None
     plate_number: int

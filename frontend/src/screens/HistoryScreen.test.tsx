@@ -58,7 +58,7 @@ describe('HistoryScreen', () => {
 
     await screen.findByText('gear.3mf');
     const gear = rowOf('gear.3mf');
-    expect(gear.getByText('p2')).toBeTruthy();
+    expect(gear.getByRole('link', { name: 'Plate 2' }).getAttribute('href')).toBe('/jobs/1');
     expect(gear.getByText('Forge')).toBeTruthy();
     expect(gear.getByRole('link', { name: 'Widgets' }).getAttribute('href')).toBe('/projects/5');
     expect(gear.getByText('12.3 g')).toBeTruthy();   // estimate grams, 1 decimal
@@ -66,8 +66,7 @@ describe('HistoryScreen', () => {
     expect(gear.getByText('13.0 g')).toBeTruthy();   // actual grams
     expect(gear.getByText('1h 6m')).toBeTruthy();    // 3930 s rounds to 66 min
     const lid = rowOf('lid.3mf');
-    expect(lid.queryByRole('link')).toBeNull();
-    expect(lid.queryByText(/^p\d+$/)).toBeNull(); // plate 1 gets no suffix
+    expect(lid.getAllByRole('link')).toHaveLength(1);   // the job itself; no project
     expect(lid.getAllByText('—').length).toBeGreaterThanOrEqual(5); // printer, project, 4 numeric cells, outcome
   });
 
@@ -96,7 +95,7 @@ describe('HistoryScreen', () => {
     expect(bad.getByText('Assumed failed').getAttribute('title')).toBe('Cleared without results; its parts are being printed again');
     expect(bad.queryByRole('button')).toBeNull();
     for (const name of ['reviewed.3mf', 'loose.3mf', 'no-qty.3mf']) {
-      expect(rowOf(name).queryByRole('button')).toBeNull();
+      expect(rowOf(name).queryByRole('button', { name: /Report|Change/ })).toBeNull();
     }
   });
 
@@ -147,5 +146,27 @@ describe('HistoryScreen', () => {
     expect(api.to('POST', '/api/v1/jobs/3/results')[0]!.body).toEqual({ objects: [], whole_plate_failed: true });
     await screen.findByText('These parts are already being reprinted');
     expect(screen.getByRole('dialog', { name: 'Print results' })).toBeTruthy();
+  });
+
+  it('shows the given name, and offers Reprint only for a job without a project', async () => {
+    const api = stubFetch({
+      [`GET ${HISTORY_URL}`]: [
+        job({ id: 1, file_name: 'loose.3mf', name: 'Card holder' }),
+        job({ id: 2, file_name: 'owned.3mf', project_id: 5 }),
+      ],
+      'POST /api/v1/jobs/1/reprint': new Reply(409, { detail: 'The file this job printed is gone' }),
+    });
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByText('loose.3mf');
+    expect(rowOf('loose.3mf').getByRole('link', { name: 'Card holder' })).toBeTruthy();
+    expect(rowOf('owned.3mf').queryByRole('button', { name: /Reprint/ })).toBeNull();
+
+    await user.click(rowOf('loose.3mf').getByRole('button', { name: /Reprint/ }));
+    expect(api.to('POST', '/api/v1/jobs/1/reprint')).toHaveLength(0);      // asks first
+    await user.click(rowOf('loose.3mf').getByRole('button', { name: 'Add to queue' }));
+
+    expect((await rowOf('loose.3mf').findByRole('alert')).textContent).toContain('is gone');
+    expect(api.to('POST', '/api/v1/jobs/1/reprint')).toHaveLength(1);
   });
 });

@@ -4,6 +4,8 @@ import { Icons } from '../components/icons';
 import { Empty } from '../components/ui';
 import { StatusPill } from '../components/ui';
 import { PrintResultsModal } from '../components/PrintResultsModal';
+import { canReprint, ReprintJobButton } from '../components/ReprintJobButton';
+import { plateLabel } from '../lib/plateLabel';
 import { getJobPlateResults, reportJobResults } from '../api/queue';
 import type { PlateResults } from '../api/printers';
 import type { StatusKey } from '../data/types';
@@ -108,7 +110,7 @@ export function HistoryScreen() {
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border-1)', textAlign: 'left', color: 'var(--text-3)' }}>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Date</th>
-              <th style={{ padding: '8px 12px', fontWeight: 500 }}>File</th>
+              <th style={{ padding: '8px 12px', fontWeight: 500 }}>Job</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Printer</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Status</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Project</th>
@@ -117,6 +119,7 @@ export function HistoryScreen() {
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Act. Filament</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Act. Time</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Outcome</th>
+              <th style={{ padding: '8px 12px' }} aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -126,10 +129,8 @@ export function HistoryScreen() {
                   {fmtDate(j.completed_at ?? j.updated_at)}
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)' }}>
-                  {j.file_name ?? `File ${j.uploaded_file_id}`}
-                  {j.plate_number > 1 && (
-                    <span style={{ color: 'var(--text-3)', marginLeft: 4 }}>p{j.plate_number}</span>
-                  )}
+                  <Link to={`/jobs/${j.id}`} style={{ color: 'var(--accent)', textDecoration: 'none' }}>{plateLabel(j)}</Link>
+                  <div className="tiny muted">{j.file_name ?? `File ${j.uploaded_file_id}`}</div>
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)' }}>
                   {j.printer_name ?? '—'}
@@ -158,6 +159,9 @@ export function HistoryScreen() {
                 </td>
                 <td style={{ padding: '8px 12px' }}>
                   <OutcomeCell job={j} busy={outcomingJob !== null} onReport={() => setOutcomingJob(j)} />
+                </td>
+                <td style={{ padding: '8px 12px' }}>
+                  {canReprint(j) && <ReprintJobButton jobId={j.id} />}
                 </td>
               </tr>
             ))}

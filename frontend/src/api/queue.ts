@@ -166,6 +166,7 @@ export async function getPrinterProfiles(printerId: PrinterId, fileId?: FileId |
 }
 
 export async function createJob(body: {
+  name?: string;
   uploaded_file_id: FileId;
   plate_number: number;
   printer_configs: PrinterConfigInput[];
@@ -284,6 +285,14 @@ export async function updateJobConfigs(
 
 export async function getJobDetails(jobId: JobId): Promise<ApiJobDetails> {
   return request(api.GET('/api/v1/jobs/{job_id}/details', { params: { path: { job_id: jobId } } }));
+}
+
+export async function setJobName(jobId: JobId, name: string | null): Promise<ApiJobOut> {
+  return request(api.PATCH('/api/v1/jobs/{job_id}/name', { params: { path: { job_id: jobId } }, body: { name } }));
+}
+
+export async function reprintJob(jobId: JobId): Promise<ApiJobOut> {
+  return request(api.POST('/api/v1/jobs/{job_id}/reprint', { params: { path: { job_id: jobId } } }));
 }
 
 export async function setJobCost(jobId: JobId, filamentCost: number | null): Promise<ApiJobOut> {

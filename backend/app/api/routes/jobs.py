@@ -297,7 +297,14 @@ def _normalise_not_before(v: str | None) -> str | None:
         raise ValueError("not_before must be an ISO-8601 timestamp")
 
 
+def _clean_name(value: str | None) -> str | None:
+    """A job name as stored: trimmed, and blank = no name."""
+    return (value or "").strip() or None
+
+
 class JobCreate(BaseModel):
+    # What to call the job; omitted or blank = the default "Plate N".
+    name: str | None = Field(default=None, max_length=120)
     printer_preference: PrinterPreference | None = None
     min_bed_mm: MinBed | None = None
     uploaded_file_id: FileId
@@ -339,6 +346,7 @@ async def _linkable_project(session: AsyncSession, project_id: ProjectId) -> Pro
 def _to_dict(j: Job) -> dict:
     return {
         "id": j.id,
+        "name": j.name,
         "uploaded_file_id": j.uploaded_file_id,
         "plate_number": j.plate_number,
         "order_id": j.order_id,
@@ -475,6 +483,7 @@ async def create_job(
     pos = await _next_queue_position(session)
 
     job = Job(
+        name=_clean_name(body.name),
         min_bed_mm=body.min_bed_mm.model_dump(exclude_none=True) if body.min_bed_mm else None,
         printer_preference=body.printer_preference.model_dump() if body.printer_preference else None,
         uploaded_file_id=body.uploaded_file_id,

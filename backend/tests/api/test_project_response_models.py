@@ -53,7 +53,7 @@ def test_an_item_with_no_ask_group_or_source_round_trips():
 def test_a_project_job_with_no_file_printer_or_position_round_trips():
     job = {"id": 1, "plate_number": 1, "status": "cancelled", "queue_position": None, "assigned_printer_id": None,
            "block_reason": None, "outcome": None, "created_at": "t", "updated_at": "t", "completed_at": None, "file_name": None,
-           "total_parts": 0}
+           "total_parts": 0, "name": None}
     assert _round_trip(ProjectJobOut, job) == job
 
 

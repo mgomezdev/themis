@@ -40,6 +40,7 @@ class ReorderRequest(BaseModel):
 def _base_dict(j: Job) -> dict:
     return {
         "id": j.id,
+        "name": j.name,
         "uploaded_file_id": j.uploaded_file_id,
         "plate_number": j.plate_number,
         "order_id": j.order_id,

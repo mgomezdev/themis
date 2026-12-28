@@ -90,6 +90,7 @@ class PrintRecordOut(ApiModel):
 class JobOut(ApiModel):
     """A job as `jobs._to_dict` returns it: every key is always present, a value may be null."""
     id: JobId
+    name: str | None                  # None = show the default "Plate N"
     uploaded_file_id: FileId
     plate_number: int
     order_id: OrderId | None
@@ -333,6 +334,7 @@ class JobFieldOut(ApiModel):
 class QueueJobOut(ApiModel):
     """An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."""
     id: JobId
+    name: str | None
     uploaded_file_id: FileId
     plate_number: int
     order_id: OrderId | None

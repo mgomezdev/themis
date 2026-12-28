@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Icons } from '../../components/icons';
 import { cancelJob, completeJobManually, getJobDetails, releaseWarningHold, unblockJob, type ApiJobDetails } from '../../api/queue';
 import { asPrinterId, type PrinterId } from '../../api/ids';
+import { canReprint, ReprintJobButton } from '../../components/ReprintJobButton';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -70,7 +71,7 @@ export function JobActions({ job, onJobChanged, onError }: {
   const editable = isBlocked || job.status === 'failed' || job.status === 'queued';
   const canComplete = !['complete', 'cancelled', 'failed'].includes(job.status);
   const cancellable = ['queued', 'slicing', 'uploading', 'printing', 'paused', 'failed', 'blocked', 'sliced'].includes(job.status);
-  if (!editable && !isBlocked && !canComplete && !cancellable) return null;
+  if (!editable && !isBlocked && !canComplete && !cancellable && !canReprint(job)) return null;
 
   async function unblock() {
     if (unblocking) return;
@@ -114,6 +115,7 @@ export function JobActions({ job, onJobChanged, onError }: {
           {Icons.wrench} Edit slicer settings
         </button>
       )}
+      {canReprint(job) && <ReprintJobButton jobId={job.id} className="btn sm w-full" />}
       {canComplete && <CompleteManually job={job} onJobChanged={onJobChanged} />}
       {cancellable && (
         <button className="btn ghost sm w-full text-err" disabled={cancelling} onClick={() => void cancel()}>
