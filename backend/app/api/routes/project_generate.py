@@ -48,6 +48,7 @@ from .projects import (  # noqa: I001
     _now_iso,
     _remember,
     _slugify,
+    _remaining_items,
     logger,
     router,
 )
@@ -848,10 +849,16 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
             if pooled:
                 pool_parts = sum((await pools.remaining(session, pgroup)).values())
             pg_items = [i for i in pg_items if not pools.poolable(i)]
+            if body.only_remaining:
+                pg_items = await _remaining_items(session, project_id, pg_items)
             if not pg_items:
                 warning = await pools.warning(session, pgroup) if pooled else None
                 groups_out.append({"id": pgroup.id, "pool": True, "pool_parts": pool_parts,
                                    **({"warning": warning} if warning else {})})
+                continue
+        if body.only_remaining and pgroup.strategy != "pool":
+            pg_items = await _remaining_items(session, project_id, pg_items)
+            if not pg_items:
                 continue
         group_packs, out, explicit = await _plan_group_packs(session, pgroup, pg_items, targets, library)
         if pool_parts is not None:
@@ -859,6 +866,9 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
         packs.extend(group_packs)
         groups_out.append(out)
         all_explicit.update({p.id: p for p in explicit})
+
+    if body.only_remaining and not packs and not groups_out:
+        raise HTTPException(409, "Nothing left to generate: every copy is printed, queued, printing or held")
 
     # Clean up legacy single-result file unless an active job holds it
     if proj.result_file_id is not None:

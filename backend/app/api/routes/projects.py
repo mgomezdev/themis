@@ -6,7 +6,8 @@ import re
 import secrets
 from datetime import datetime, timezone
 from collections.abc import Sequence
-from typing import Optional, TypeVar
+from types import SimpleNamespace
+from typing import Optional, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -232,6 +233,8 @@ class GenerateRequest(BaseModel):
     # Slicing cache (BIZ-193): reuse an identical earlier pack, and let each job print a matching cached version
     # instead of slicing when a printer claims it.
     allow_cached: bool = True
+    # Only each item's copies still to print (`_remaining_items`); false = every item's full quantity again.
+    only_remaining: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +320,22 @@ async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict
 async def _copies_in_progress(session: AsyncSession, project_id: ProjectId) -> dict[int, int]:
     """{item id: copies} on plates being printed, or printed but not yet reported (the plate has not been cleared)."""
     return await plate_counts.copies(session, Job.project_id == project_id, plate_counts.under_way())
+
+
+async def _remaining_items(session: AsyncSession, project_id: ProjectId, items: list[ProjectItem]) -> list[ProjectItem]:
+    """The items with copies still to print, each as a stand-in whose `quantity` is that number: its quantity less the printed
+    copies, those on queued or printing jobs, and those held for a person (their own Reprint / Drop handles them). Failed,
+    cancelled and removed jobs don't count."""
+    planned = await plate_counts.copies(session, Job.project_id == project_id,
+                                        plate_counts.waiting() | plate_counts.under_way())
+    out: list[ProjectItem] = []
+    for item in items:
+        left = item.quantity - item.quantity_completed - item.quantity_held - planned.get(item.id, 0)
+        if left > 0:
+            stand_in = SimpleNamespace(**{c: getattr(item, c) for c in ProjectItem.__table__.columns.keys()})
+            stand_in.quantity = left
+            out.append(cast(ProjectItem, stand_in))
+    return out
 
 
 async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
