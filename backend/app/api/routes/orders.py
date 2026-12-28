@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ._filament_ask import AskFields, FIELDS as ASK_FIELDS
+from ...services import plate_counts
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, Order, Project
@@ -143,6 +144,7 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
             select(Job).where(Job.order_id == o.id, Job.status != JobStatus.CANCELLED)
             .order_by(Job.queue_position)
         )
+        jobs = result.scalars().all()
         data["jobs"] = [
             {
                 "id": j.id,
@@ -152,8 +154,9 @@ async def _to_dict(session: AsyncSession, o: Order, with_jobs: bool = False) -> 
                 "uploaded_file_id": j.uploaded_file_id,
                 "queue_position": j.queue_position,
             }
-            for j in result.scalars().all()
+            for j in jobs
         ]
+        await plate_counts.add_places(session, jobs, data["jobs"])
     return data
 
 

@@ -124,6 +124,8 @@ class ProjectJobOut(ApiModel):
     id: JobId
     name: str | None
     plate_number: int
+    project_plate_number: int | None    # "plate 2 of 3" among the project's jobs; null without a project
+    project_plate_count: int | None
     status: JobStatus
     queue_position: Number | None
     assigned_printer_id: PrinterId | None

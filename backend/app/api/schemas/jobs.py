@@ -93,6 +93,8 @@ class JobOut(ApiModel):
     name: str | None                  # None = show the default "Plate N"
     uploaded_file_id: FileId
     plate_number: int
+    project_plate_number: int | None    # "plate 2 of 3" among the project's jobs; null without a project
+    project_plate_count: int | None
     order_id: OrderId | None
     project_id: ProjectId | None
     customer_id: CustomerId | None   # BIZ-423: the project's customer, or the one picked for a standalone job
@@ -337,6 +339,8 @@ class QueueJobOut(ApiModel):
     name: str | None
     uploaded_file_id: FileId
     plate_number: int
+    project_plate_number: int | None    # "plate 2 of 3" among the project's jobs; null without a project
+    project_plate_count: int | None
     order_id: OrderId | None
     project_id: ProjectId | None
     assigned_printer_id: PrinterId | None

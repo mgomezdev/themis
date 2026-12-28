@@ -8,7 +8,7 @@ from app.api.schemas.jobs import (
 )
 
 _JOB = {
-    "id": 1, "name": None, "uploaded_file_id": 2, "plate_number": 1, "order_id": None, "project_id": None, "assigned_printer_id": None,
+    "id": 1, "name": None, "uploaded_file_id": 2, "plate_number": 1, "project_plate_number": None, "project_plate_count": None, "order_id": None, "project_id": None, "assigned_printer_id": None,
     "queue_position": None, "status": "cancelled", "overrides": None, "min_bed_mm": None, "printer_preference": None,
     "source_app": None, "send_id": None, "outcome": None, "project_item_quantities": None, "created_at": "t", "updated_at": "t",
     "completed_at": None, "actual_filament_grams": None, "actual_seconds": None, "actual_filament_breakdown": None,
@@ -57,7 +57,7 @@ def test_a_printer_config_keeps_overrides_only_when_it_has_them():
 
 
 def test_queue_entry_without_a_printer_or_warning_round_trips():
-    entry = {"id": 1, "name": "Hooks", "uploaded_file_id": 2, "plate_number": 1, "order_id": None, "project_id": 4, "assigned_printer_id": None,
+    entry = {"id": 1, "name": "Hooks", "uploaded_file_id": 2, "plate_number": 1, "project_plate_number": None, "project_plate_count": None, "order_id": None, "project_id": 4, "assigned_printer_id": None,
              "queue_position": 1.0, "status": "queued", "block_reason": None, "created_at": "t", "updated_at": "t",
              "estimate_status": "done", "estimate_seconds": 5400, "estimate_filament_grams": 12.5, "not_before": "2030-01-01T09:00:00+00:00",
              "save_slice": False, "save_slice_name": None, "allow_cached_slice": False, "sliced_version_id": None,
