@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import GcodeFile, Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Order, Printer, PrinterModelRecord, Project, ProjectItem, QueueConfig, UploadedFile
-from ...services import completion_events, job_details, print_snapshot, slice_saver
+from ...services import completion_events, job_details, print_snapshot, print_start, slice_saver
 from ...eventing.hub import hub as event_hub
 from ...services.bed_requirement import MinBed
 from ...services.library_scanner import is_presliced_file
@@ -34,7 +34,6 @@ from .jobs import (  # noqa: I001
     JobCreate,
     PrinterConfigInput,
     _CANCELLABLE_STATUSES,
-    _PRINTER_ACTIVE_STATUSES,
     _add_targets,
     _apply_gcode_estimate,
     _cached_version_of,
@@ -83,7 +82,12 @@ async def cancel_job(
     # If a printer is physically running this job, tell it to stop and free it.
     stop_printer_id = (
         job.assigned_printer_id
-        if job.status in _PRINTER_ACTIVE_STATUSES else None
+        if job.status in (JobStatus.PRINTING, JobStatus.PAUSED) else None
+    )
+    # A slicing or uploading job only holds a claim: its printer may be running another job until this one's start is sent.
+    claimed_printer_id = (
+        job.assigned_printer_id
+        if job.status in (JobStatus.SLICING, JobStatus.UPLOADING) else None
     )
     # "sliced" jobs have a parked gcode file on disk; clean it up.
     if job.status == JobStatus.SLICED:
@@ -112,8 +116,13 @@ async def cancel_job(
     job.updated_at = datetime.now(timezone.utc).isoformat()
     await session.commit()
     event_hub.wake()                             # deliver a `job.attempt_ended` written above
-    await session.refresh(job)
     _jobs.queue_engine.cancel_slice(job_id=job_id)     # a slice in flight stops at its next poll (BIZ-295)
+    if claimed_printer_id is not None:
+        # A start being sent holds this lock: wait for it. One not sent by now is refused, the job being cancelled.
+        async with print_start.lock_for(claimed_printer_id):
+            if job_id in _jobs.queue_engine.start_sent:
+                stop_printer_id = claimed_printer_id
+    await session.refresh(job)
 
     if stop_printer_id is not None:
         try:
@@ -127,6 +136,7 @@ async def cancel_job(
                 await asyncio.to_thread(client.stop_print)
             except Exception:  # best-effort — the job is already cancelled
                 pass
+    if stop_printer_id is not None or claimed_printer_id is not None:
         _jobs.queue_engine.wake()  # let the freed printer claim the next job once idle
 
     return _to_dict(job)

@@ -1,9 +1,11 @@
 """POST /jobs/{id}/reorder and /cancel — every action/edge and the per-status cancel cleanup."""
+import asyncio
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from app.models import GcodeFile, Job, UploadedFile
+from app.services import print_start
 from app.services.printer_manager import printer_manager
 
 _T = "2026-01-01T00:00:00"
@@ -135,7 +137,7 @@ async def test_cancel_clears_the_job_in_every_cancellable_status(client, seed, s
 
 
 @pytest.mark.parametrize("status, stops_printer", [
-    ("printing", True), ("paused", True), ("uploading", True),
+    ("printing", True), ("paused", True), ("uploading", False),     # nothing sent yet: see below
     ("slicing", False), ("sliced", False), ("queued", False), ("blocked", False), ("failed", False),
 ])
 async def test_cancel_stops_the_printer_only_when_it_is_physically_running_the_job(client, seed, status, stops_printer):
@@ -150,7 +152,7 @@ async def test_cancel_stops_the_printer_only_when_it_is_physically_running_the_j
 
     assert resp.status_code == 200
     assert fake.stop_print.called is stops_printer
-    assert engine.wake.called is stops_printer  # a freed printer wakes the queue
+    assert engine.wake.called is (stops_printer or status in ("slicing", "uploading"))  # a freed printer wakes the queue
 
 
 async def test_cancel_still_succeeds_when_the_printer_refuses_to_stop(client, seed):
@@ -220,6 +222,47 @@ async def test_cancel_of_a_sliced_job_leaves_the_print_on_its_printer_alone(clie
     async with session_factory() as s:
         job = await s.get(Job, printing)
         assert (job.status, job.assigned_printer_id) == ("printing", printer_id)
+
+
+@pytest.mark.parametrize("other", ["printing", "uploading"])
+async def test_cancel_of_an_unsent_upload_leaves_the_printers_other_job_alone(client, seed, session_factory, other):
+    _, removed = await seed([(other, 1.0), ("uploading", 2.0)])    # a slice just ended behind another job on the same printer
+    async with session_factory() as s:
+        printer_id = (await s.get(Job, removed)).assigned_printer_id
+    live = MagicMock(connected=True)
+    printer_manager._clients[printer_id] = live
+    try:
+        with patch("app.api.routes.jobs.queue_engine") as engine:
+            engine.start_sent = set()
+            resp = await client.post(f"/api/v1/jobs/{removed}/cancel")
+    finally:
+        printer_manager._clients.pop(printer_id, None)
+
+    assert resp.json()["status"] == "cancelled"
+    live.stop_print.assert_not_called()
+
+
+@pytest.mark.parametrize("status", ["slicing", "uploading"])
+async def test_cancel_waits_for_a_start_in_flight_and_then_stops_it(client, seed, session_factory, status):
+    (job_id,) = await seed([(status, 1.0)])
+    async with session_factory() as s:
+        printer_id = (await s.get(Job, job_id)).assigned_printer_id
+    live = MagicMock(connected=True)
+    printer_manager._clients[printer_id] = live
+    try:
+        with patch("app.api.routes.jobs.queue_engine") as engine:
+            engine.start_sent = set()
+            async with print_start.lock_for(printer_id):          # the dispatch holds this while it sends the start
+                cancel = asyncio.create_task(client.post(f"/api/v1/jobs/{job_id}/cancel"))
+                await asyncio.wait([cancel], timeout=0.3)
+                assert not cancel.done()
+                engine.start_sent.add(job_id)
+            resp = await cancel
+    finally:
+        printer_manager._clients.pop(printer_id, None)
+
+    assert resp.json()["status"] == "cancelled"
+    live.stop_print.assert_called_once()
 
 
 async def test_cancel_leaves_other_jobs_gcode_alone(client, seed, session_factory, tmp_path):

@@ -12,9 +12,8 @@ import { StartsIn } from './widgets';
 import { ReadyForWorkButton } from '../fleet/PrinterTile';
 import { DisplayJob, getErrorCategory, getErrorMessage } from './model';
 
-// Nothing that has been sent to a printer: cancelling an uploading, printing or paused job stops the hardware, so those
-// stay in the detail panel. A sliced job is only claimed for one, and cancelling it sends the printer nothing. Not
-// slicing: it can already be uploading (which a cancel stops) while the card still says slicing.
+// Nothing that has been sent to a printer: cancelling a printing or paused job stops the hardware, so those stay in the
+// detail panel, with slicing and uploading, which are about to become them. A sliced job is only claimed for a printer.
 const REMOVABLE = ['queued', 'blocked', 'failed', 'sliced'];
 
 // ---- JobCardRich ----
