@@ -1382,3 +1382,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 /* History: the link to a job and the column of row actions */
 .history-job { color: var(--accent); text-decoration: none; }
 .history-actions { padding: 8px 12px; }
+
+/* Finished jobs on the Queue (report results): the button drops under the text on a phone. */
+.finished-job { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.finished-job-text { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.finished-jobs-title { font-size: 13px; font-weight: 600; margin: 0; }

@@ -3,12 +3,10 @@ import { Link } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { Empty } from '../components/ui';
 import { StatusPill } from '../components/ui';
-import { PrintResultsModal } from '../components/PrintResultsModal';
+import { LateReportModal, OutcomeCell } from '../components/JobResults';
 import { canReprint, ReprintJobButton } from '../components/ReprintJobButton';
 import { plateLabel } from '../lib/plateLabel';
 import { timeDelta } from '../lib/timeDelta';
-import { getJobPlateResults, reportJobResults } from '../api/queue';
-import type { PlateResults } from '../api/printers';
 import type { StatusKey } from '../data/types';
 import { apiFetch } from '../api/client';
 import type { Refine, Schemas } from '../api/schemaTypes';
@@ -37,41 +35,6 @@ function fmtDate(iso: string | null): string {
   } catch {
     return iso;
   }
-}
-
-/** Report or correct what came off a finished project plate (loads its parts and plate map, then the shared closeout dialog). */
-function LateReportModal({ job, onClose, onSaved }: { job: HistoryJob; onClose: () => void; onSaved: () => void }) {
-  const [pending, setPending] = useState<PlateResults | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
-    getJobPlateResults(job.id).then(setPending).catch(e => setLoadError(e instanceof Error ? e.message : String(e)));
-  }, [job]);
-  if (loadError) return (
-    <div role="alert" className="notice err small" style={{ margin: 12 }}>
-      {loadError} <button className="btn ghost sm" onClick={onClose}>Close</button>
-    </div>
-  );
-  if (!pending) return null;
-  return <PrintResultsModal pending={pending} onClose={onClose} onDone={() => { onSaved(); onClose(); }}
-                            onSubmit={async closeout => { await reportJobResults(job.id, closeout); }} />;
-}
-
-function OutcomeCell({ job: j, busy, onReport }: { job: HistoryJob; busy: boolean; onReport: () => void }) {
-  if (j.outcome === 'reviewed') return <span style={{ color: 'var(--ok)', fontSize: 12, fontWeight: 500 }}>&#x2713; Reviewed</span>;
-  if (j.outcome === 'assumed_failed') {
-    return <span className="muted small" title="Cleared without results; its parts are being printed again">Assumed failed</span>;
-  }
-  const reportable = (j.status === 'complete' || j.status === 'failed') && j.project_id !== null && j.project_item_quantities !== null;
-  if (!reportable) return <>—</>;
-  if (j.outcome === 'assumed_good') {
-    return (
-      <span className="row gap-2" style={{ alignItems: 'center' }}>
-        <span className="muted small" title="Cleared without results">Assumed OK</span>
-        <button className="btn sm" disabled={busy} onClick={onReport}>Change</button>
-      </span>
-    );
-  }
-  return <button className="btn sm" disabled={busy} onClick={onReport}>Report results</button>;
 }
 
 export function HistoryScreen() {
@@ -103,7 +66,7 @@ export function HistoryScreen() {
     <>
       {outcomingJob && (
         <LateReportModal
-          job={outcomingJob}
+          jobId={outcomingJob.id}
           onClose={() => setOutcomingJob(null)}
           onSaved={() => {
             const alive = { v: true };

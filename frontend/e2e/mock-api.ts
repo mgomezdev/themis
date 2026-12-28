@@ -128,7 +128,7 @@ export async function mockApi(page: Page, over: Partial<{
       return over.jobDetails ? ok(route, over.jobDetails) : ok(route, {});
     if (path === '/queue/config' || path === '/settings/queue') return ok(route, { check_interval_minutes: 5, slice_cache_use_latest_settings: true });
     if (path === '/queue') return ok(route, over.queue ? over.queue() : []);
-    if (path === '/jobs') return ok(route, []);
+    if (path === '/jobs' || path === '/jobs/history') return ok(route, []);
     if (path === '/orders' || path === '/projects' || path === '/projects/held-parts') return ok(route, []);
     if (path === '/customers') return ok(route, over.customers ?? []);                       // BIZ-423 New Job customer select
     if (path === '/machine-catalog') return ok(route, []);
