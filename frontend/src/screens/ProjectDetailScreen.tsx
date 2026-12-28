@@ -162,7 +162,7 @@ export function ProjectDetailScreen() {
     }
   }
 
-  async function handleGenerate() {
+  async function handleGenerate(onlyRemaining: boolean) {
     if (!projectId) return;
     setGenerating(true);
     setGenerateError('');
@@ -170,7 +170,7 @@ export function ProjectDetailScreen() {
     setShowPrinterPicker(false);
     try {
       const t = splitTargets(eligibleKeys);
-      const result = await generateProject(projectId, t.printerIds, processPreset, { allowCached },
+      const result = await generateProject(projectId, t.printerIds, processPreset, { allowCached, onlyRemaining },
                                            { modelUuids: t.modelUuids, anyPrinter: t.anyPrinter });
       setGenerateResult({ jobCount: result.jobs.length, pools: pooledGroups(result), warnings: generateWarnings(result), files: result.files ?? [] });
       reload();
@@ -411,15 +411,19 @@ export function ProjectDetailScreen() {
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
                 <button className="btn sm" onClick={() => setShowPrinterPicker(false)}>Cancel</button>
-                <button
-                  className={eligibleKeys.length === 0 ? 'btn sm' : 'btn primary sm'}
-                  onClick={() => void handleGenerate()}
-                  title={eligibleKeys.length === 0
-                    ? 'No printers selected — jobs will be created but not dispatched'
-                    : undefined}
-                >
-                  {eligibleKeys.length === 0 ? 'Generate without dispatch' : 'Generate'}
-                </button>
+                {([['Generate all', false], ['Generate remaining', true]] as const).map(([text, onlyRemaining]) => (
+                  <button
+                    key={text}
+                    className={eligibleKeys.length === 0 || !onlyRemaining ? 'btn sm' : 'btn primary sm'}
+                    onClick={() => void handleGenerate(onlyRemaining)}
+                    title={[
+                      onlyRemaining ? 'Only copies not yet printed, queued, printing or held' : 'Every item’s full quantity',
+                      ...(eligibleKeys.length === 0 ? ['No printers selected: jobs will be created but not dispatched'] : []),
+                    ].join('. ')}
+                  >
+                    {eligibleKeys.length === 0 ? `${text} without dispatch` : text}
+                  </button>
+                ))}
               </div>
             </div>
           )}

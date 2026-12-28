@@ -6,7 +6,8 @@ import re
 import secrets
 from datetime import datetime, timezone
 from collections.abc import Sequence
-from typing import Optional, TypeVar
+from types import SimpleNamespace
+from typing import Optional, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -21,8 +22,8 @@ from ..schemas.literals import ItemKind, OrderType, PackRule
 from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
-from ...models import Customer, Job, PROJECT_STAGES, Part, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
-from ...services import idempotency, job_costs, job_customer, plate_counts, project_events, project_progress, project_groups
+from ...models import Customer, Job, JobItemFailure, PROJECT_STAGES, Part, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
+from ...services import idempotency, job_costs, job_customer, plate_counts, print_results, project_events, project_progress, project_groups
 from ...services.bed_requirement import MinBed
 from ...services.payments import adopt_manual_amount, has_payments, sync_project_totals
 from ...services.queue_engine import queue_engine
@@ -232,6 +233,8 @@ class GenerateRequest(BaseModel):
     # Slicing cache (BIZ-193): reuse an identical earlier pack, and let each job print a matching cached version
     # instead of slicing when a printer claims it.
     allow_cached: bool = True
+    # Only each item's copies still to print (`_remaining_items`); false = every item's full quantity again.
+    only_remaining: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +320,31 @@ async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict
 async def _copies_in_progress(session: AsyncSession, project_id: ProjectId) -> dict[int, int]:
     """{item id: copies} on plates being printed, or printed but not yet reported (the plate has not been cleared)."""
     return await plate_counts.copies(session, Job.project_id == project_id, plate_counts.under_way())
+
+
+async def _remaining_items(session: AsyncSession, project_id: ProjectId, items: list[ProjectItem]) -> list[ProjectItem]:
+    """The items with copies still to print, each as a stand-in whose `quantity` is that number. Not counted as remaining:
+    printed copies; copies on waiting or under-way jobs; failed plates still awaiting results and failed parts waiting to be
+    repacked (both get queued by the results flow); parts held for a person, dropped, or moved to another project. Cancelled
+    and removed jobs don't count."""
+    planned = await plate_counts.copies(session, Job.project_id == project_id, plate_counts.waiting()
+                                        | plate_counts.under_way() | await print_results.unreported_failed(session))
+    rows = await session.execute(select(
+        JobItemFailure.project_item_id,
+        func.sum(JobItemFailure.requeue_pending
+                 + case((JobItemFailure.resolution.in_(("dropped", "moved")), JobItemFailure.quantity_failed), else_=0)),
+    ).join(ProjectItem, ProjectItem.id == JobItemFailure.project_item_id).where(ProjectItem.project_id == project_id)
+        .group_by(JobItemFailure.project_item_id))
+    settled: dict[int, int] = {item_id: int(n or 0) for item_id, n in rows.all()}
+    out: list[ProjectItem] = []
+    for item in items:
+        left = (item.quantity - item.quantity_completed - item.quantity_held
+                - planned.get(item.id, 0) - settled.get(item.id, 0))
+        if left > 0:
+            stand_in = SimpleNamespace(**{c: getattr(item, c) for c in ProjectItem.__table__.columns.keys()})
+            stand_in.quantity = left
+            out.append(cast(ProjectItem, stand_in))
+    return out
 
 
 async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
