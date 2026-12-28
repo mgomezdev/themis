@@ -3517,6 +3517,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/items/save-parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the project's STLs as parts in the library
+         * @description Each STL item that is not a library part yet becomes one (named after its file) or joins the part its file already is.
+         */
+        post: operations["save_item_parts_api_v1_projects__project_id__items_save_parts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/items/reorder": {
         parameters: {
             query?: never;
@@ -11815,6 +11835,14 @@ export interface components {
             checks: components["schemas"]["ReviewCheckOut"][];
             /** Open */
             open: number;
+        };
+        /** SavedPartsOut */
+        SavedPartsOut: {
+            /**
+             * Saved
+             * @description Library parts the project's STL items now belong to because of this call
+             */
+            saved: number;
         };
         /** SavedPrinterTestOut */
         SavedPrinterTestOut: {
@@ -21084,6 +21112,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    save_item_parts_api_v1_projects__project_id__items_save_parts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: ProjectId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPartsOut"];
+                };
+            };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

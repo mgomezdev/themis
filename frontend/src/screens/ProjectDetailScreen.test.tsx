@@ -124,3 +124,50 @@ describe('ProjectDetailScreen file drop', () => {
     expect(JSON.parse(post[1]!.body as string)).toEqual({ file_id: 7, quantity: 1 });
   });
 });
+
+describe('ProjectDetailScreen save to part library', () => {
+  const item = (over: Record<string, unknown>) => ({
+    id: 1, project_id: 42, file_id: 7, file_name: 'bin_1x1.stl', quantity: 4, quantity_completed: 0, quantity_failed: 0,
+    quantity_in_progress: 0, quantity_held: 0, kind: 'stl', source_ref: null, pack_rule: 'split', sort_order: 0, group_id: null,
+    filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
+    library_part_id: null, part_name: null, ...over,
+  });
+
+  function stub(save: () => Response) {
+    let items = [item({})];
+    const fetchMock = vi.fn((url: string | Request) => {
+      const u = typeof url === 'string' ? url : url.url;
+      if (u.includes('/save-parts')) {
+        const res = save();
+        if (res.ok) items = [item({ library_part_id: 3, part_name: 'bin_1x1' })];
+        return Promise.resolve(res);
+      }
+      if (u.includes('/jobs') || u.includes('/groups')) return Promise.resolve(new Response('[]', { status: 200 }));
+      if (u.match(/\/api\/v1\/projects\/42$/)) return Promise.resolve(new Response(JSON.stringify({ ...BASE_PROJECT, items }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('saves the STLs, shows their part names and drops the button', async () => {
+    stub(() => new Response('{"saved": 1}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    renderScreen();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save to part library' }));
+
+    expect(await screen.findByText(/Saved 1 part to the/)).toBeTruthy();
+    expect(await screen.findByTitle('bin_1x1.stl')).toHaveTextContent('bin_1x1 · bin_1x1.stl');
+    expect(screen.queryByRole('button', { name: 'Save to part library' })).toBeNull();
+  });
+
+  it('shows why it could not save and keeps the button', async () => {
+    stub(() => new Response('{"detail": "API key lacks required scope: files:write"}', { status: 403, headers: { 'Content-Type': 'application/json' } }));
+    renderScreen();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save to part library' }));
+
+    expect(await screen.findByText('API key lacks required scope: files:write')).toHaveAttribute('role', 'alert');
+    expect(screen.getByRole('button', { name: 'Save to part library' })).toBeEnabled();
+  });
+});
