@@ -147,7 +147,6 @@ class GroupTargetOut(ApiModel):
 class GroupPoolOut(ApiModel):
     done: Number
     printing: Number
-    waiting: Number
     left: Number
 
 
@@ -168,6 +167,7 @@ class GroupOut(ApiModel):
     printer_preference: JsonObject | None = None
     pool: GroupPoolOut | None
     pool_warning: str | None
+    pool_waiting: Number | None
 
 
 class GenerateJobOut(ApiModel):

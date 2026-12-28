@@ -7197,6 +7197,8 @@ export interface components {
             pool: components["schemas"]["GroupPoolOut"] | null;
             /** Pool Warning */
             pool_warning: string | null;
+            /** Pool Waiting */
+            pool_waiting: number | null;
         };
         /** GroupPatch */
         GroupPatch: {
@@ -7229,8 +7231,6 @@ export interface components {
             done: number;
             /** Printing */
             printing: number;
-            /** Waiting */
-            waiting: number;
             /** Left */
             left: number;
         };

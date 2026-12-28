@@ -258,16 +258,18 @@ describe('QueueScreen', () => {
   });
 
   it('counts a sliced job parked for a printer as in the queue', async () => {
-    const job: ApiJob = {
-      id: asJobId(5), uploaded_file_id: asFileId(10), plate_number: 1, order_id: null, assigned_printer_id: null,
-      queue_position: 1, status: 'sliced', overrides: null, block_reason: null,
+    const job = (id: number, status: 'sliced' | 'queued', pos: number): ApiJob => ({
+      id: asJobId(id), uploaded_file_id: asFileId(10), plate_number: id, order_id: null, assigned_printer_id: null,
+      queue_position: pos, status, overrides: null, block_reason: null,
       created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z', ...nullEstimate,
-    };
-    mockQueue({ jobs: [job], refetch: vi.fn() });
+    });
+    mockQueue({ jobs: [job(6, 'queued', 2), job(5, 'sliced', 1)], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
-    expect(screen.getByText('In queue').parentElement!.textContent).toContain('1');
+    expect(screen.getByText('In queue').parentElement!.textContent).toContain('2');
     await userEvent.click(screen.getByRole('button', { name: 'Queued' }));
-    expect(screen.queryByText('Nothing here')).toBeNull();
+    const text = document.body.textContent!;
+    expect(text.indexOf('Plate 5')).toBeGreaterThan(-1);
+    expect(text.indexOf('Plate 5')).toBeLessThan(text.indexOf('Plate 6'));                  // queue order, not "sliced last"
   });
 
   it('renders correct remaining print time for active jobs', () => {

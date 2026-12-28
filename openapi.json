@@ -21274,6 +21274,20 @@
               }
             ],
             "title": "Pool Warning"
+          },
+          "pool_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Waiting"
           }
         },
         "type": "object",
@@ -21291,7 +21305,8 @@
           "max_parts",
           "overrides",
           "pool",
-          "pool_warning"
+          "pool_warning",
+          "pool_waiting"
         ],
         "title": "GroupOut",
         "description": "A print group. `printer_preference` is absent when the group has none; `pool` / `pool_warning` are null for a fixed group."
@@ -21439,17 +21454,6 @@
             ],
             "title": "Printing"
           },
-          "waiting": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              }
-            ],
-            "title": "Waiting"
-          },
           "left": {
             "anyOf": [
               {
@@ -21466,7 +21470,6 @@
         "required": [
           "done",
           "printing",
-          "waiting",
           "left"
         ],
         "title": "GroupPoolOut"

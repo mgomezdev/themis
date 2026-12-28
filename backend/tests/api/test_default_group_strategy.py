@@ -66,7 +66,8 @@ async def test_out_of_the_box_a_project_is_packed_by_the_printer_that_picks_it_u
     async with session_factory() as s:
         (job,) = (await s.execute(select(Job).where(Job.project_id == pid))).scalars().all()
     assert job.pool_group_id == g["id"] and job.project_item_quantities == f'{{"{item}": 2}}'   # 256 mm bed: two parts
-    assert (await _groups(client, pid))[0]["pool"] == {"done": 0, "printing": 0, "waiting": 2, "left": 3}
+    assert (await _groups(client, pid))[0]["pool"] == {"done": 0, "printing": 0, "left": 3}
+    assert (await _groups(client, pid))[0]["pool_waiting"] == 2
 
 
 async def test_printers_picked_at_generate_become_the_pools_targets(client, upload_3mf, create_printer, session_factory, tmp_path):

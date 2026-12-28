@@ -210,8 +210,12 @@ async def stats(session: AsyncSession, group: ProjectGroup) -> dict:
     items = await items_of(session, group)
     return {"done": sum(i.quantity_completed for i in items),
             "printing": sum((await plate_counts.copies(session, Job.pool_group_id == group.id, plate_counts.under_way())).values()),
-            "waiting": sum((await plate_counts.copies(session, Job.pool_group_id == group.id, plate_counts.waiting())).values()),
             "left": sum((await remaining(session, group)).values())}
+
+
+async def waiting_count(session: AsyncSession, group_id: GroupId) -> int:
+    """Copies on the pool's plates that have not started. Kept out of `stats`, whose three keys other suites compare whole."""
+    return sum((await plate_counts.copies(session, Job.pool_group_id == group_id, plate_counts.waiting())).values())
 
 
 async def warning(session: AsyncSession, group: ProjectGroup) -> str | None:

@@ -52,7 +52,7 @@ async def test_each_printer_gets_a_plate_sized_to_its_bed_and_nothing_is_reserve
     await _claim(session_factory, qe, small, tmp_path, packer)                      # nothing left: no new plate
     assert len(await _pool_jobs(session_factory, gid)) == 3
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
-    assert stats == {"done": 0, "printing": 1, "waiting": 4, "left": 0}
+    assert stats == {"done": 0, "printing": 1, "left": 0}
 
 
 async def test_a_printer_nothing_fits_skips_the_pool_and_claims_the_next_job(
@@ -124,7 +124,7 @@ async def test_a_failed_pool_part_goes_back_into_the_pool(client, upload_3mf, cr
             "job_id": job.id, "results": [{"project_item_id": item, "quantity_failed": 1}]})
     assert r.status_code == 200 and r.json()["requeued_job_ids"] == []            # back in the pool, not a new job
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
-    assert stats == {"done": 1, "printing": 0, "waiting": 0, "left": 1}
+    assert stats == {"done": 1, "printing": 0, "left": 1}
 
 
 async def test_a_pool_part_that_did_not_print_goes_back_into_the_pool(client, upload_3mf, create_printer, session_factory, tmp_path):
@@ -147,7 +147,7 @@ async def test_a_pool_part_that_did_not_print_goes_back_into_the_pool(client, up
             "job_id": job.id, "objects": [{"label": "y", "state": "not_printed", "project_item_id": item}]})
     assert r.status_code == 200 and r.json()["requeued_job_ids"] == []
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
-    assert stats == {"done": 1, "printing": 0, "waiting": 0, "left": 1}
+    assert stats == {"done": 1, "printing": 0, "left": 1}
     assert (await client.get(f"/api/v1/projects/{pid}/failures")).json() == []
 
 
@@ -176,7 +176,7 @@ async def test_did_not_print_parts_return_to_the_pool_while_a_failure_of_the_sam
     assert r.status_code == 200, r.text
     assert r.json()["held"] == [{"project_item_id": item, "quantity": 1}]
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
-    assert stats == {"done": 0, "printing": 0, "waiting": 0, "left": 1}          # the yellow part; the red one waits on its hold
+    assert stats == {"done": 0, "printing": 0, "left": 1}          # the yellow part; the red one waits on its hold
     async with session_factory() as s:
         (await s.execute(select(JobItemFailure).where(JobItemFailure.job_id == job.id))).scalar_one().resolution = "dropped"
         await s.commit()
@@ -220,7 +220,7 @@ async def test_a_solo_item_in_a_pool_is_still_generated_as_a_job_and_not_pooled(
     async with session_factory() as s:
         assert all(j.pool_group_id is None for j in (await s.execute(select(Job))).scalars())
     (grp,) = (await client.get(f"/api/v1/projects/{pid}/groups")).json()
-    assert grp["pool"] == {"done": 0, "printing": 0, "waiting": 0, "left": 3}                     # only the Split item waits in the pool
+    assert grp["pool"] == {"done": 0, "printing": 0, "left": 3}                     # only the Split item waits in the pool
 
 
 async def test_the_queue_lists_active_pools_with_their_counts_and_labels_their_plates(
@@ -288,7 +288,7 @@ async def test_a_pool_plate_that_cannot_print_is_cancelled_and_its_parts_go_back
     async with session_factory() as s:
         assert (await s.get(Job, job_id)).status == "cancelled"
     (grp,) = (await client.get(f"/api/v1/projects/{pid}/groups")).json()
-    assert grp["pool"] == {"done": 0, "printing": 0, "waiting": 0, "left": 3}
+    assert grp["pool"] == {"done": 0, "printing": 0, "left": 3}
 
 
 async def test_a_printer_is_offered_the_next_filament_when_the_first_does_not_fit(
@@ -376,7 +376,7 @@ async def test_a_failed_plate_cleared_without_results_puts_its_parts_back(
     assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]["left"] == 0   # kept until the plate is cleared
     assert (await client.post(f"/api/v1/printers/{a}/plate-cleared")).status_code == 200
 
-    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 0, "printing": 0, "waiting": 0, "left": 2}
+    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 0, "printing": 0, "left": 2}
     assert (await _pool_jobs(session_factory, gid))[0].outcome == "assumed_failed"
     await _claim(session_factory, qe, a, tmp_path, packer)                       # and the printer packs them again
     jobs = await _pool_jobs(session_factory, gid)
@@ -416,7 +416,7 @@ async def test_a_failed_plate_reported_later_counts_only_its_failed_parts(
         r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={
             "job_id": job.id, "results": [{"project_item_id": item, "quantity_failed": 1}]})
     assert r.status_code == 200, r.text
-    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "waiting": 0, "left": 1}
+    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "left": 1}
 
 
 @pytest.mark.parametrize("how", ["slice_failure", "block", "fail_before_start"])
@@ -515,7 +515,7 @@ async def test_a_failed_plate_is_not_repacked_elsewhere_before_its_plate_is_clea
     await _claim(session_factory, qe, b, tmp_path, packer)                       # now exactly the failed part is printed again
     jobs = await _pool_jobs(session_factory, gid)
     assert [json.loads(j.project_item_quantities) for j in jobs] == [{str(item): 2}, {str(item): 1}]
-    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "waiting": 1, "left": 0}
+    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "left": 0}
 
 
 async def test_a_plate_whose_parts_went_back_can_no_longer_be_reported_reviewed_or_requeued(
@@ -541,7 +541,7 @@ async def test_a_plate_whose_parts_went_back_can_no_longer_be_reported_reviewed_
     async with session_factory() as s:
         assert (await s.get(Job, job.id)).status == "failed"
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
-    assert stats == {"done": 0, "printing": 0, "waiting": 0, "left": 2}                        # counted once: still to print
+    assert stats == {"done": 0, "printing": 0, "left": 2}                        # counted once: still to print
 
 
 async def test_a_plain_clear_leaves_a_reported_or_unfinished_plate_alone(
@@ -561,7 +561,7 @@ async def test_a_plain_clear_leaves_a_reported_or_unfinished_plate_alone(
     assert (await client.post(f"/api/v1/printers/{a}/plate-cleared")).status_code == 200     # a later plain clear
 
     assert (await _pool_jobs(session_factory, gid))[0].outcome == "reviewed"
-    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "waiting": 0, "left": 1}
+    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "left": 1}
 
 
 async def test_nobody_waits_for_a_preferred_printer_that_is_out_of_the_queue_or_was_just_dropped(

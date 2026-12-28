@@ -162,7 +162,7 @@ function AppShell() {
   const alarmSummary = useAlarmSummary();
   const queueCounts = useMemo(() => ({
     active:  jobs.filter(j => ['printing','paused','slicing','uploading'].includes(j.status)).length,
-    pending: jobs.filter(j => j.status === 'queued').length,
+    pending: jobs.filter(j => j.status === 'queued' || j.status === 'sliced').length,
     blocked: jobs.filter(j => j.status === 'blocked').length,
   }), [jobs]);
   const [navCollapsed, setNavCollapsed] = useState(false);

@@ -23,7 +23,7 @@ _PROJECT = {
 _GROUP = {
     "id": 1, "project_id": 1, "name": "Default Group", "sort_order": 0, "is_default": True, "strategy": "fixed",
     "envelope_x": None, "envelope_y": None, "mix_colours": False, "targets": [], "max_parts": None, "overrides": None,
-    "pool": None, "pool_warning": None,
+    "pool": None, "pool_warning": None, "pool_waiting": None,
 }
 
 
@@ -62,7 +62,7 @@ def test_a_group_keeps_target_overrides_and_printer_preference_only_when_it_has_
     full = {**_GROUP, "strategy": "pool", "printer_preference": {"mode": "none"},
             "targets": [{"target_key": "3", "process_profile": "0.2", "overrides": {"layer_height": "0.12"},
                          "filament_profile": "PLA", "filament_map": [{"filament_type": "PLA"}]}],
-            "pool": {"done": 0, "printing": 1, "waiting": 0, "left": 2}, "pool_warning": "stuck"}
+            "pool": {"done": 0, "printing": 1, "left": 2}, "pool_warning": "stuck", "pool_waiting": 0}
     assert _round_trip(GroupOut, _GROUP) == _GROUP                # no `printer_preference` key
     assert _round_trip(GroupOut, bare) == bare                    # a target with no overrides / profile / map stays bare
     assert _round_trip(GroupOut, full) == full
@@ -108,7 +108,7 @@ async def test_a_bare_project_and_its_groups_are_served_by_every_read_route(clie
     assert (await client.get(f"/api/v1/projects/{pid}/review")).json()["open"] == 1         # no items
     groups = (await client.get(f"/api/v1/projects/{pid}/groups")).json()
     assert len(groups) == 1 and groups[0]["targets"] == [] and "printer_preference" not in groups[0]
-    assert groups[0]["strategy"] == "pool" and groups[0]["pool"] == {"done": 0, "printing": 0, "waiting": 0, "left": 0}
+    assert groups[0]["strategy"] == "pool" and groups[0]["pool"] == {"done": 0, "printing": 0, "left": 0}
 
     printer = await create_printer()
     gid = groups[0]["id"]

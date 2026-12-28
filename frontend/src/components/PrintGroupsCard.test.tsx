@@ -8,7 +8,7 @@ import { asGroupId, asProjectId } from '../api/ids';
 
 const group = (id: number, name: string, over: Partial<ProjectGroup> = {}): ProjectGroup => ({
   id: asGroupId(id), project_id: asProjectId(7), name, sort_order: id, is_default: id === 1, strategy: 'fixed', envelope_x: null, envelope_y: null,
-  mix_colours: false, targets: [], max_parts: null, pool: null, pool_warning: null, overrides: null, ...over,
+  mix_colours: false, targets: [], max_parts: null, pool: null, pool_warning: null, pool_waiting: null, overrides: null, ...over,
 });
 const ITEM = { id: 50, project_id: 7, file_id: 1, file_name: 'Bracket.stl', quantity: 4, quantity_completed: 0, quantity_failed: 0,
   filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null, sort_order: 0, group_id: 1 } as ProjectItem;
@@ -192,7 +192,7 @@ describe('PrintGroupsCard pools (BIZ-362)', () => {
 
   it('shows the pool counts and warning, has no envelope, and saves a whole-number cap (blank = any)', async () => {
     const api = open([group(1, 'Default Group'), group(2, 'Pool', {
-      strategy: 'pool', max_parts: 4, pool: { done: 3, printing: 2, waiting: 4, left: 5 }, pool_warning: 'Pool: no eligible printer can take the remaining parts' })]);
+      strategy: 'pool', max_parts: 4, pool: { done: 3, printing: 2, left: 5 }, pool_waiting: 4, pool_warning: 'Pool: no eligible printer can take the remaining parts' })]);
     render(<PrintGroupsCard projectId={asProjectId(7)} items={[]} />);
     expect((await screen.findByTestId('pool-2')).textContent).toBe('3 done · 2 printing · 4 waiting · 5 not on a plate');
     expect(screen.getByRole('alert').textContent).toContain('no eligible printer');
