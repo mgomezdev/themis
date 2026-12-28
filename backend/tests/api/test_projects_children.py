@@ -307,7 +307,7 @@ async def test_generate_reports_an_stl_missing_from_disk(client, project, tmp_pa
 # GET /projects/{id}/jobs
 # ---------------------------------------------------------------------------
 
-_JOB_KEYS = {"id", "plate_number", "status", "queue_position", "assigned_printer_id", "block_reason", "outcome",
+_JOB_KEYS = {"id", "name", "plate_number", "status", "queue_position", "assigned_printer_id", "block_reason", "outcome",
              "created_at", "updated_at", "completed_at", "file_name", "total_parts"}
 
 

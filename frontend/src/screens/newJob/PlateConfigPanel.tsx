@@ -177,6 +177,7 @@ export function PlateConfigPanel({ plate, config, isMultiPlate, gcode, printers,
               <input
                 className="input"
                 value={config.jobName}
+                maxLength={120}
                 onChange={e => onSetField({ jobName: e.target.value })}
                 placeholder="e.g. PA-CF arm brackets"
               />

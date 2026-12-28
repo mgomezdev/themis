@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { plateLabel } from '../lib/plateLabel';
 import { fmtTime } from '../data/helpers';
 import { Empty, ListState, LoadError } from '../components/ui';
 import { Icons } from '../components/icons';
@@ -105,7 +106,7 @@ export function QueueScreen() {
           status: j.status, save_slice: j.save_slice ?? false, sliced_version_id: j.sliced_version_id ?? null,
           slice_cache_info: j.slice_cache_info ?? null,
         },
-        plateName: `Plate ${j.plate_number}`,
+        plateName: plateLabel(j),
         status: j.status,
         blockReason: j.block_reason ?? null,
         waitingReason: j.waiting_reason ?? null,
