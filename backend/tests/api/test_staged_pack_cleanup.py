@@ -9,6 +9,7 @@ from app.services import pack_staging
 from tests.history_paths import on_disk
 from app.services.artifact_store import LocalDiskArtifactStore
 from tests.api.test_pack_move_failure import _project_with_two_packs
+from tests.conftest import make_3mf_bytes
 from tests.fake_providers import FakeProjectConstructor
 
 pytestmark = pytest.mark.usefixtures("fixed_groups")
@@ -37,7 +38,9 @@ async def test_a_pack_whose_jobs_fail_to_commit_is_discarded_and_an_earlier_pack
 
     monkeypatch.setattr(project_generate.model_targets, "materialize_job", fail_on_the_second_pack)
     with patch("app.config.get_library_dir", return_value=tmp_path / "library"), \
-         patch("app.api.routes.projects.get_project_constructor", return_value=FakeProjectConstructor()), \
+         patch("app.config.get_filecache_dir", return_value=tmp_path / "filecache"), \
+         patch("app.api.routes.projects.get_project_constructor",
+               return_value=FakeProjectConstructor(output=make_3mf_bytes())), \
          pytest.raises(RuntimeError, match="boom"):
         await client.post(f"/api/v1/projects/{pid}/generate", json={"eligible_printer_ids": [printer], "process_preset": "0.20mm"})
     assert len(calls) == 2 and len(seen) == 1 and seen[0][1] is None
@@ -47,6 +50,8 @@ async def test_a_pack_whose_jobs_fail_to_commit_is_discarded_and_an_earlier_pack
     assert len(jobs) == 1 and [p.id for p in packs] == [jobs[0].uploaded_file_id]      # the second pack's row is gone
     assert "/_tmp_" not in packs[0].relative_path and on_disk(tmp_path, packs[0].relative_path).is_file()
     assert _staged_on_disk(tmp_path) == []                                   # ... and so is its file
+    previews = sorted(p.parent.parent.name for p in (tmp_path / "filecache").rglob("plate_1.png"))
+    assert previews == [str(packs[0].id)]                               # only the kept pack's previews are left
 
 
 async def _staged(session_factory, store, name: str, *, row: bool) -> tuple[str, int | None]:

@@ -26,14 +26,15 @@ from ._filament_ask import row_tuple, tuple_columns
 from ...services.filament_tuple import FilamentTuple
 from ...auth import require_scope
 from ..schemas.projects import FailureOut, GenerateOut, HeldResolvedOut, ProjectOut, ReprintPreviewOut, ReviewOut
+from ... import config
 from ...database import get_session
 from ...models import Job, JobModelTarget, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, QueueConfig, SlicedVersion, UploadedFile
 from ...services import idempotency, job_history, model_targets, pack_staging, print_results, project_events, project_groups, slice_cache, bed_requirement
 from ...services.three_mf_parser import plate_numbers
 from ...services.artifact_store import ArtifactError, ArtifactStore
-from ...services.library_store import is_history_key
+from ...services.library_store import get_filecache_store, is_history_key
 from ...services.library_scanner import (
-    ACTIVE_JOB_STATUSES, fresh_content_hash,
+    ACTIVE_JOB_STATUSES, LibraryScanner, fresh_content_hash,
 )
 from ...services.providers.contract import (
     Action, CancelToken, ConstructInput, ConstructRequest, ErrorCode, ProjectConstructor, ProviderError, Reason, TargetPrinter,
@@ -152,6 +153,18 @@ def _stored_plate_nums(store: ArtifactStore, key: str) -> list[int]:
     """Plate numbers of a stored pack: the zip reader needs a path, so the artifact is materialized."""
     with store.materialize(key) as local:
         return _parse_plate_nums(local)
+
+
+def _pack_thumbnails(session: AsyncSession, store: ArtifactStore, key: str, file_id: int) -> dict[int, str]:
+    """Publish a pack's per-plate renders to the filecache -> {plate number: thumbnail key}. A plate without one is left
+    out, and a failure only costs the previews. Blocking: call from a worker thread."""
+    scanner = LibraryScanner(session, config.get_library_dir(), config.get_filecache_dir(),
+                             library_store=store, filecache_store=get_filecache_store())
+    try:
+        return {p["plate_number"]: p["thumbnail_path"] for p in scanner.parse_plates(key, file_id) if p["thumbnail_path"]}
+    except Exception:
+        logger.warning("could not extract the plate previews of pack %s", key, exc_info=True)
+        return {}
 
 
 # One pack input: (key, quantity, ref), plus a per-input selection (`object_id` / `plate` / `rule`) for a 3MF item.
@@ -650,6 +663,9 @@ async def _queue_packs_unguarded(session: AsyncSession, proj: Project, packs: li
                 await session.commit()
                 await session.refresh(new_file)
                 staged[1] = new_file.id
+                thumbs = await asyncio.to_thread(_pack_thumbnails, session, pack_store, tmp_key, new_file.id)
+                if thumbs:      # committed with the pack's jobs
+                    new_file.plates = [{"plate_number": p, "thumbnail_path": thumbs.get(p)} for p in plate_nums]
                 slice_cache.log_event("pack_new", project_id=proj.id, recipe_hash=recipe_hash, pack_file_id=new_file.id,
                                       pack_content_hash=pack_hash)
 
