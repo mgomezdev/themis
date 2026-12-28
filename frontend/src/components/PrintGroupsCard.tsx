@@ -188,7 +188,7 @@ function GroupRow({ group, index, count, groups, printers, items, onPatch, onMov
       </div>
       {pool && group.pool && (
         <div className="tiny muted" style={{ marginTop: 6 }} data-testid={`pool-${group.id}`}>
-          {group.pool.done} done · {group.pool.printing} printing · {group.pool.left} left
+          {group.pool.done} done · {group.pool.printing} printing · {group.pool_waiting ?? 0} waiting · {group.pool.left} not on a plate
         </div>
       )}
       {pool && group.pool_warning && (

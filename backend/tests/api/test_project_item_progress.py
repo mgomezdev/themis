@@ -76,3 +76,18 @@ async def test_items_say_how_many_copies_are_on_plates_under_way(client: AsyncCl
         await s.execute(delete(Job).where(Job.id == printing))
         await s.commit()
     assert await counts() == [2, 0]
+
+
+async def test_project_totals_keep_printed_and_sliced_only_apart(client: AsyncClient, upload_3mf, session_factory):
+    """A job's time and grams are set when it is sliced: they count as printed only once the job completes."""
+    proj = (await client.post("/api/v1/projects", json={"name": "P", "stage": "planning"})).json()
+    file_id = await upload_3mf("a.3mf")
+    async with session_factory() as s:
+        for status, grams, secs in (("complete", 10, 100), ("printing", 20, 200), ("sliced", 30, 300),
+                                    ("cancelled", 40, 400), ("failed", 50, 500)):
+            s.add(Job(uploaded_file_id=file_id, plate_number=1, status=status, project_id=proj["id"],
+                      actual_filament_grams=grams, actual_seconds=secs, created_at="x", updated_at="x"))
+        await s.commit()
+    got = (await client.get(f"/api/v1/projects/{proj['id']}")).json()
+    assert (got["actual_filament_grams"], got["actual_seconds"]) == (10, 100)
+    assert (got["sliced_unprinted_filament_grams"], got["sliced_unprinted_seconds"]) == (50, 500)

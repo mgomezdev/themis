@@ -369,6 +369,7 @@ class QueuePoolOut(ApiModel):
     queue_position: Number | None
     done: Number
     printing: Number
+    waiting: Number
     left: Number
     warning: str | None
 
