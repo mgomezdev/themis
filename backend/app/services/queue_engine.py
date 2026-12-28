@@ -102,7 +102,7 @@ def missing_process_reason(source_file: UploadedFile | None, config: Any, printe
     """Why `config` can't be sliced on `printer` for want of a process profile, or None. Pre-sliced files need none."""
     if is_presliced_file(source_file) or effective_process_profile(config, printer):
         return None
-    return (f"{printer.name} has no default process profile: set one on the printer (Printers → Edit) or choose a "
+    return (f"{printer.name} has no default process profile: set one on the printer (Fleet → Edit printer) or choose a "
             "process profile for this job")
 
 
