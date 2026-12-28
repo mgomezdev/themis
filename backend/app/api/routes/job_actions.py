@@ -12,12 +12,12 @@ import os
 import shutil
 from datetime import datetime, timezone
 from fastapi import Depends, HTTPException, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
-from ...models import GcodeFile, Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Order, Printer, Project, ProjectItem, QueueConfig, UploadedFile
+from ...models import GcodeFile, Job, JobItemFailure, JobModelTarget, JobPrinterConfig, Order, Printer, PrinterModelRecord, Project, ProjectItem, QueueConfig, UploadedFile
 from ...services import completion_events, job_details, print_snapshot, slice_saver
 from ...eventing.hub import hub as event_hub
 from ...services.bed_requirement import MinBed
@@ -1084,29 +1084,39 @@ async def reprint_job(job_id: JobId, session: AsyncSession = Depends(get_session
     details = await job_details.get_details_in(session, job_id, [print_snapshot.FIELD], origin=job_details.CORE_ORIGIN)
     printed = details[print_snapshot.FIELD]["value"] or {}
     order = await session.get(Order, job.order_id) if job.order_id is not None else None
-    body = JobCreate(
-        name=job.name,
-        uploaded_file_id=job.uploaded_file_id,
-        plate_number=job.plate_number,
-        order_id=order.id if order is not None and order.order_type != "customer" else None,
-        customer_id=job.customer_id,
-        overrides=job.overrides,
-        min_bed_mm=MinBed.model_validate(job.min_bed_mm) if job.min_bed_mm else None,
-        printer_preference=PrinterPreference.model_validate(job.printer_preference) if job.printer_preference else None,
-        save_slice_name=job.save_slice_name,
-        hold_on_warning=job.hold_on_warning,
-        confirm_unknown_eligibility=job.eligibility_confirmed,
-        printer_configs=[PrinterConfigInput(
-            printer_id=c.printer_id,
-            print_profile=c.print_profile or (printed.get("printer_id") == c.printer_id and printed.get("process_profile")) or "",
-            filament_profile=c.filament_profile, tool_index=c.tool_index, filament_map=c.filament_map,
-            overrides=c.overrides, **ask_out(c),
-        ) for c in configs],
-        model_targets=[ModelTargetInput(
-            model_uuid=t.model_uuid,
-            print_profile=t.print_profile or (
-                t.model_uuid is not None and printed.get("model_uuid") == t.model_uuid and printed.get("process_profile")) or "",
-            filament_profile=t.filament_profile, filament_map=t.filament_map, overrides=t.overrides, **ask_out(t),
-        ) for t in targets],
-    )
+    # A preference may name a printer or model deleted since: a finished job can't be edited, so drop those entries here.
+    preference = None
+    if job.printer_preference:
+        kept = [e for e in job.printer_preference.get("entries", [])
+                if await session.get(Printer if isinstance(e, int) else PrinterModelRecord, e) is not None]
+        preference = {**job.printer_preference, "entries": kept} if kept else None
+    try:
+        body = JobCreate(
+            name=job.name,
+            uploaded_file_id=job.uploaded_file_id,
+            plate_number=job.plate_number,
+            order_id=order.id if order is not None and order.order_type != "customer" else None,
+            customer_id=job.customer_id,
+            overrides=job.overrides,
+            min_bed_mm=MinBed.model_validate(job.min_bed_mm) if job.min_bed_mm else None,
+            printer_preference=PrinterPreference.model_validate(preference) if preference else None,
+            save_slice_name=job.save_slice_name,
+            hold_on_warning=job.hold_on_warning,
+            confirm_unknown_eligibility=job.eligibility_confirmed,
+            printer_configs=[PrinterConfigInput(
+                printer_id=c.printer_id,
+                print_profile=c.print_profile or (printed.get("printer_id") == c.printer_id and printed.get("process_profile")) or "",
+                filament_profile=c.filament_profile, tool_index=c.tool_index, filament_map=c.filament_map,
+                overrides=c.overrides, **ask_out(c),
+            ) for c in configs],
+            model_targets=[ModelTargetInput(
+                model_uuid=t.model_uuid,
+                print_profile=t.print_profile or (
+                    t.model_uuid is not None and printed.get("model_uuid") == t.model_uuid and printed.get("process_profile")) or "",
+                filament_profile=t.filament_profile, filament_map=t.filament_map, overrides=t.overrides, **ask_out(t),
+            ) for t in targets],
+        )
+    except ValidationError as e:   # stored settings from an older version that a new job would not accept
+        raise HTTPException(422, f"This job's settings are no longer valid: {e.errors()[0]['msg']}. "
+                                 "Create a new job from the file") from e
     return await create_job(body, session)

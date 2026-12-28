@@ -1,9 +1,10 @@
 """Job names, and reprinting a finished job that belongs to no project."""
 from unittest.mock import patch
 
+import pytest
 from sqlalchemy import select
 
-from app.models import Job, JobPrinterConfig, Project, UploadedFile
+from app.models import Customer, Job, JobPrinterConfig, Order, Project, UploadedFile
 from app.services import job_details, print_snapshot
 
 _T = "2026-01-01T00:00:00"
@@ -110,3 +111,85 @@ async def test_reprint_is_refused_for_unfinished_project_and_lost_file_jobs(clie
     resp = await _reprint(client, job_id)
     assert resp.status_code == 409 and "gone" in resp.json()["detail"]
     assert len((await client.get("/api/v1/jobs")).json()) == 1          # none of the refusals made a job
+
+
+async def test_reprint_of_an_any_model_job_keeps_the_target_customer_and_placement_rules(
+        client, upload_3mf, create_printer, model_uuid_of, session_factory):
+    printer_id = await create_printer()
+    model = await model_uuid_of(printer_id)
+    async with session_factory() as s:
+        row = Customer(name="Ann", created_at=_T)
+        s.add(row)
+        await s.commit()
+    customer = row.id
+    with patch("app.api.routes.jobs.queue_engine"):
+        resp = await client.post("/api/v1/jobs", json={
+            "uploaded_file_id": await upload_3mf(), "customer_id": customer, "min_bed_mm": {"x": 100, "y": 100},
+            "printer_preference": {"entries": [printer_id]}, "model_targets": [{"model_uuid": model, "print_profile": ""}]})
+    job_id = resp.json()["id"]
+    await _finish(session_factory, job_id)
+    async with session_factory() as s:
+        await job_details.set_details(s, job_id, job_details.CORE_ORIGIN, {print_snapshot.FIELD: {
+            "printer_id": printer_id, "model_uuid": model, "process_profile": "0.16mm Printed"}})
+        await s.commit()
+
+    resp = await _reprint(client, job_id)
+
+    assert resp.status_code == 201, resp.text
+    new = resp.json()
+    assert new["customer_id"] == customer and new["min_bed_mm"] == {"x": 100.0, "y": 100.0}
+    assert new["printer_preference"]["entries"] == [printer_id]
+    [listed] = [j for j in (await client.get("/api/v1/jobs")).json() if j["id"] == new["id"]]
+    assert [(t["model_uuid"], t["print_profile"]) for t in listed["model_targets"]] == [(model, "0.16mm Printed")]
+    assert [p["id"] for p in listed["eligible_printers"]] == [printer_id]
+
+
+@pytest.mark.parametrize("order_type, kept", [("internal", True), ("customer", False)])
+async def test_reprint_keeps_an_internal_order_only(client, create_job, session_factory, order_type, kept):
+    job_id = await create_job()
+    async with session_factory() as s:
+        order = Order(order_type=order_type, customer="c", title="t", created_at=_T, updated_at=_T)
+        s.add(order)
+        await s.commit()
+    await _finish(session_factory, job_id, order_id=order.id)
+
+    resp = await _reprint(client, job_id)
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["order_id"] == (order.id if kept else None)
+
+
+async def test_reprint_drops_a_preferred_printer_that_no_longer_exists(client, create_job, session_factory):
+    job_id = await create_job()
+    await _finish(session_factory, job_id, printer_preference={"entries": [9999], "strict": False})
+
+    resp = await _reprint(client, job_id)
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["printer_preference"] is None
+
+
+async def test_reprint_is_refused_for_a_removed_file_gone_printers_and_stale_settings(client, create_job, session_factory):
+    job_id = await create_job()
+    await _finish(session_factory, job_id)
+    [config] = await _configs(session_factory, job_id)
+
+    async with session_factory() as s:
+        (await s.get(JobPrinterConfig, config.id)).overrides = {"gone_key": "1"}
+        await s.commit()
+    resp = await _reprint(client, job_id)
+    assert resp.status_code == 422 and "no longer valid" in resp.json()["detail"]
+
+    async with session_factory() as s:
+        (await s.get(UploadedFile, (await s.get(Job, job_id)).uploaded_file_id)).removed = True
+        await s.commit()
+    resp = await _reprint(client, job_id)
+    assert resp.status_code == 409 and "file" in resp.json()["detail"]
+
+    async with session_factory() as s:
+        (await s.get(UploadedFile, (await s.get(Job, job_id)).uploaded_file_id)).removed = False
+        await s.delete(await s.get(JobPrinterConfig, config.id))
+        await s.commit()
+    resp = await _reprint(client, job_id)
+    assert resp.status_code == 409 and "printer" in resp.json()["detail"]
+    assert len((await client.get("/api/v1/jobs")).json()) == 1

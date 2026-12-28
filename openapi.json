@@ -27928,6 +27928,17 @@
             "title": "Id",
             "x-id-kind": "job"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
           },
@@ -27958,6 +27969,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "status",
           "plate_number",
           "uploaded_file_id",

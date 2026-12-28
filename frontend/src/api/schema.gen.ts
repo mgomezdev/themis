@@ -8953,6 +8953,8 @@ export interface components {
         OrderJobOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             status: components["schemas"]["JobStatus"];
             /** Plate Number */
             plate_number: number;
