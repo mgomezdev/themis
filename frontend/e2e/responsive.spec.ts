@@ -168,7 +168,7 @@ test.describe('phone part list', () => {
 
   const project = {
     id: 7, name: 'Lamp', customer: '', order_type: 'internal', stage: 'planning', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
-    jobs: [], links: [], items: [{ id: 1, file_id: 1, file_name: 'a-long-name-for-the-lamp-foot.stl', kind: 'stl', quantity: 2, quantity_completed: 0, quantity_failed: 0 }],
+    jobs: [], links: [], items: [{ id: 1, file_id: 1, file_name: 'a-long-name-for-the-lamp-foot.stl', kind: 'stl', quantity: 2, quantity_completed: 0, quantity_failed: 0, quantity_in_progress: 0 }],
     parts: [{ id: 80, project_id: 7, name: 'M3 x 12 socket head screw', quantity: 4, allocated: false, unit_cost: null, sort_order: 0, created_at: '' }],
   };
   const library = (id: number, name: string) => ({ id, name, kind: 'printed', part_number: null, supplier: null, url: null, unit_cost: null, notes: null,

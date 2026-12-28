@@ -34366,6 +34366,11 @@
             "type": "integer",
             "title": "Quantity Failed"
           },
+          "quantity_in_progress": {
+            "type": "integer",
+            "title": "Quantity In Progress",
+            "description": "Copies on plates printing, or printed and waiting for their results"
+          },
           "filament_manufacturer": {
             "anyOf": [
               {
@@ -34531,6 +34536,7 @@
           "quantity",
           "quantity_completed",
           "quantity_failed",
+          "quantity_in_progress",
           "filament_manufacturer",
           "filament_type",
           "filament_subtype",

@@ -238,7 +238,8 @@ class GenerateRequest(BaseModel):
 # Serialisation helpers
 # ---------------------------------------------------------------------------
 
-def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None) -> dict:
+def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None, on_plates: int = 0) -> dict:
+    """`on_plates`: copies of this item on jobs under way (`_copies_in_progress`)."""
     return {
         "id": item.id,
         "project_id": item.project_id,
@@ -247,6 +248,8 @@ def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None) -> d
         "quantity": item.quantity,
         "quantity_completed": item.quantity_completed,
         "quantity_failed": item.quantity_failed,
+        # Never more than what is left: a second job for a plate already printing must not count the same copies twice.
+        "quantity_in_progress": min(on_plates, max(item.quantity - item.quantity_completed, 0)),
         **ask_out(item),
         "sort_order": item.sort_order,
         "group_id": item.group_id,
@@ -311,6 +314,22 @@ async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict
     return [_part_dict(p, library_part) for p, library_part in rows]
 
 
+_UNDER_WAY = (JobStatus.SLICING, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED)
+
+
+async def _copies_in_progress(session: AsyncSession, project_id: ProjectId) -> dict[int, int]:
+    """{item id: copies} on plates being printed, or printed but not yet reported (the plate has not been cleared). Read from
+    each job's own plate contents, so a removed or cancelled job stops counting at once."""
+    rows = (await session.execute(select(Job.project_item_quantities).where(
+        Job.project_id == project_id,
+        Job.status.in_(_UNDER_WAY) | ((Job.status == JobStatus.COMPLETE) & Job.outcome.is_(None))))).scalars()
+    out: dict[int, int] = {}
+    for raw in rows:
+        for key, qty in json.loads(raw or "{}").items():
+            out[int(key)] = out.get(int(key), 0) + int(qty)
+    return out
+
+
 async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
@@ -320,11 +339,12 @@ async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict
             .order_by(ProjectItem.sort_order, ProjectItem.id)
         )
     ).all()
+    in_progress = await _copies_in_progress(session, project_id)
     result = []
     for item, library_part in rows:
         f = await session.get(UploadedFile, item.file_id)
         fname = f.original_filename if f else f"[file {item.file_id}]"
-        result.append(_item_dict(item, fname, library_part))
+        result.append(_item_dict(item, fname, library_part, in_progress.get(item.id, 0)))
     return result
 
 
