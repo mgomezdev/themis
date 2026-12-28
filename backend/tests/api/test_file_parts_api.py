@@ -144,3 +144,29 @@ async def test_deleting_the_file_unlinks_it_and_keeps_the_part(client, lib):
 async def test_an_unknown_file_is_404(client, lib, method):
     r = await client.request(method, "/api/v1/files/99999/parts", json={"parts": []} if method == "PUT" else None)
     assert r.status_code == 404
+
+
+async def test_a_project_keeps_its_stls_as_library_parts(client, lib):
+    bin_a = await _upload(client, "bin_1x1.stl", b"solid a\nendsolid\n")
+    named = await _upload(client, "v3_final.stl", b"solid b\nendsolid\n")
+    twin = await _upload(client, "Bin_1x1.stl", b"solid c\nendsolid\n")       # same name, another file
+    kit = await _upload(client, "kit.3mf", _two_plate_3mf())
+    await _put(client, named, {"name": "Divider"})
+    project = (await client.post("/api/v1/projects", json={"name": "Screw drawer"})).json()["id"]
+    items = f"/api/v1/projects/{project}/items"
+    for file_id, quantity in ((bin_a, 4), (bin_a, 2), (named, 1), (twin, 3), (kit, 1)):
+        assert (await client.post(items, json={"file_id": file_id, "quantity": quantity})).status_code == 201
+
+    r = await client.post(f"{items}/save-parts")
+
+    assert r.status_code == 200, r.text
+    assert r.json() == {"saved": 3}
+    rows = (await client.get(items)).json()
+    assert [(i["file_id"], i["quantity"], i["part_name"]) for i in rows] == [
+        (bin_a, 4, "bin_1x1"), (bin_a, 2, "bin_1x1"), (named, 1, "Divider"), (twin, 3, "Bin_1x1 (2)"), (kit, 1, None)]
+    assert (await client.get(f"/api/v1/files/{bin_a}/parts")).json()[0]["part_id"] == rows[0]["library_part_id"]
+    assert [p["name"] for p in (await client.get("/api/v1/parts")).json()] == ["bin_1x1", "Bin_1x1 (2)", "Divider"]
+
+    assert (await client.post(f"{items}/save-parts")).json() == {"saved": 0}      # nothing is made twice
+    assert len((await client.get("/api/v1/parts")).json()) == 3
+    assert (await client.post("/api/v1/projects/999/items/save-parts")).status_code == 404

@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import PurePath
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ids import FileId
-from ..models import Part, PartFile, UploadedFile
+from ..models import Part, PartFile, ProjectItem, UploadedFile
 from . import part_library
 from .file_targets import TargetError, TargetResolver
 
@@ -50,6 +51,45 @@ async def names_by_file(session: AsyncSession, file_ids: Sequence[int]) -> dict[
         if names[link.id] not in found:
             found.append(names[link.id])
     return out
+
+
+async def save_items(session: AsyncSession, items: Sequence[ProjectItem]) -> int:
+    """Make each STL item that is no library part yet into one, and say so on the item. A file that is a part already keeps
+    it; else a new part takes the file's name, numbered when another part has it (same name, different file). Returns the
+    number of parts the items now belong to."""
+    async with part_library.write_lock:
+        now = part_library.now_iso()
+        by_file: dict[int, Part] = {}
+        for item in items:
+            if (item.kind or "stl") != "stl" or item.library_part_id is not None:
+                continue
+            part = by_file.get(item.file_id)
+            if part is None:
+                part = next((p for link, p in await parts_of(session, item.file_id) if link.target_kind == "file"), None)
+            if part is None:
+                file = await session.get(UploadedFile, item.file_id)
+                if file is None:
+                    continue
+                name = await _free_name(session, PurePath(file.original_filename).stem)
+                part = Part(name=name, name_key=part_library.name_key(name), kind=part_library.PRINTED, created_at=now, updated_at=now)
+                session.add(part)
+                await session.flush()
+                ref, label = await TargetResolver().resolve(file, "file", None)
+                session.add(PartFile(part_id=part.id, file_id=file.id, target_kind="file", target_ref=ref,
+                                     target_label=label, created_at=now))
+                await session.flush()
+            by_file[item.file_id] = part
+            item.library_part_id = part.id
+        await session.commit()
+        return len({p.id for p in by_file.values()})
+
+
+async def _free_name(session: AsyncSession, wanted: str) -> str:
+    base = part_library.clean_name(wanted)[:240] or "Part"
+    name, n = base, 2
+    while await part_library.by_name(session, name) is not None:
+        name, n = f"{base} ({n})", n + 1
+    return name
 
 
 async def set_parts(session: AsyncSession, file: UploadedFile, parts: Sequence[PartName]) -> None:

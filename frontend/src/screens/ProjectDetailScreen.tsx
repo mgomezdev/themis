@@ -14,7 +14,7 @@ import { PackBedNote, PrinterTargetPicker, coveredPrinterIds, splitTargets, togg
 import { ProcessPresetPicker } from '../components/ProcessPresetPicker';
 import { fmtDate, fmtDuration, fmtMoney } from '../data/helpers';
 import {
-  getProject, getProjectJobs, generateProject, updateProjectPart, addProjectItem, type GenerateOut,
+  getProject, getProjectJobs, generateProject, updateProjectPart, addProjectItem, saveProjectParts, type GenerateOut,
   getProjectShare, createOrRegenerateProjectShare, revokeProjectShare,
   patchProject, type Project, type ProjectJob, type ProjectShare,
   pooledGroups, generateWarnings, generateHeadline,
@@ -50,6 +50,9 @@ export function ProjectDetailScreen() {
   const [linking, setLinking] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState('');
+  const [savingParts, setSavingParts] = useState(false);
+  const [saveParts, setSaveParts] = useState<{ saved: number } | { error: string } | null>(null);
+  useEffect(() => setSaveParts(null), [projectId]);   // the note belongs to the project it was saved on
   const [generateResult, setGenerateResult] = useState<{ jobCount: number; pools: number; warnings: string[]; files: GenerateOut['files'] } | null>(null);
   const [allowCached, setAllowCached] = useState(true);
   const [showPrinterPicker, setShowPrinterPicker] = useState(false);
@@ -159,6 +162,21 @@ export function ProjectDetailScreen() {
     } catch (e) {
       console.error(e);
       reload();
+    }
+  }
+
+  async function handleSaveParts() {
+    if (!projectId) return;
+    setSavingParts(true);
+    setSaveParts(null);
+    try {
+      const { saved } = await saveProjectParts(projectId);
+      setSaveParts({ saved });
+      reload();
+    } catch (e) {
+      setSaveParts({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSavingParts(false);
     }
   }
 
@@ -558,9 +576,21 @@ export function ProjectDetailScreen() {
 
         {/* ── Parts ───────────────────────────────────────────────────────── */}
         <div className="card" style={{ padding: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', marginBottom: 12 }}>
-            Parts ({project.items.length})
+          <div className="row between gap-2 wrap project-parts-head">
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>
+              Parts ({project.items.length})
+            </div>
+            {project.items.some(i => i.kind === 'stl' && i.library_part_id === null) && (
+              <button className="btn sm" disabled={savingParts} onClick={() => void handleSaveParts()}>
+                {savingParts ? 'Saving…' : 'Save to part library'}
+              </button>
+            )}
           </div>
+          {saveParts && ('error' in saveParts
+            ? <div role="alert" className="small text-err project-parts-note">{saveParts.error}</div>
+            : <div role="status" className="small muted project-parts-note">
+                Saved {saveParts.saved} {saveParts.saved === 1 ? 'part' : 'parts'} to the <Link className="part-link-to" to="/parts">part library</Link>.
+              </div>)}
           {project.items.length === 0 ? (
             <div style={{ color: 'var(--text-4)', fontSize: 13 }}>
               No parts — edit the project, or drop a .3mf / .stl file on this page, to add parts.
