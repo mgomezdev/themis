@@ -1,8 +1,10 @@
 """BIZ-423 §2: project progress counts items (every copy), not jobs; failed and held show next to it."""
-from httpx import AsyncClient
-from sqlalchemy import update
+import json
 
-from app.models import ProjectItem
+from httpx import AsyncClient
+from sqlalchemy import delete, update
+
+from app.models import Job, ProjectItem
 from app.services.project_progress import item_progress
 
 
@@ -36,3 +38,41 @@ async def test_project_list_detail_and_customer_page_show_item_progress(client: 
     assert {k: listed[k] for k in want} == want
     on_customer = (await client.get(f"/api/v1/customers/{cust['id']}")).json()["projects"][0]
     assert {k: on_customer[k] for k in want} == want
+
+
+async def test_items_say_how_many_copies_are_on_plates_under_way(client: AsyncClient, upload_3mf, session_factory):
+    """Parts share plates, so counts come from each job's plate. Queued, blocked, failed, cancelled and reported jobs hold none."""
+    proj = (await client.post("/api/v1/projects", json={"name": "P", "stage": "planning"})).json()
+    file_id = await upload_3mf("a.3mf")
+    a, b = [(await client.post(f"/api/v1/projects/{proj['id']}/items", json={"file_id": file_id, "quantity": q})).json()
+            for q in (10, 3)]
+    assert a["quantity_in_progress"] == 0
+
+    async def job(status: str, plate: dict, outcome: str | None = None) -> int:
+        async with session_factory() as s:
+            row = Job(uploaded_file_id=file_id, plate_number=1, status=status, outcome=outcome, project_id=proj["id"],
+                      project_item_quantities=json.dumps(plate), created_at="x", updated_at="x")
+            s.add(row)
+            await s.commit()
+            return row.id
+
+    async def counts() -> list[int]:
+        items = (await client.get(f"/api/v1/projects/{proj['id']}")).json()["items"]
+        return [i["quantity_in_progress"] for i in items]
+
+    printing = await job("printing", {a["id"]: 2, b["id"]: 1})
+    for status in ("slicing", "uploading", "paused"):
+        await job(status, {a["id"]: 1})
+    await job("complete", {a["id"]: 1})                             # printed, plate not cleared yet
+    await job("complete", {a["id"]: 1}, outcome="reviewed")         # reported: its copies are in quantity_completed
+    for status in ("queued", "blocked", "failed", "cancelled"):
+        await job(status, {a["id"]: 1, b["id"]: 1})
+    assert await counts() == [6, 1]
+    patched = await client.put(f"/api/v1/projects/{proj['id']}/items/{a['id']}", json={"quantity": 9})
+    assert patched.json()["quantity_in_progress"] == 6
+
+    async with session_factory() as s:                              # only 2 of a's 9 are left
+        await s.execute(update(ProjectItem).where(ProjectItem.id == a["id"]).values(quantity_completed=7))
+        await s.execute(delete(Job).where(Job.id == printing))
+        await s.commit()
+    assert await counts() == [2, 0]

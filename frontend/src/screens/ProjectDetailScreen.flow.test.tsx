@@ -12,6 +12,7 @@ const PRINTERS = [
 ];
 const ITEM = {
   id: 50, project_id: 42, file_id: 1, file_name: 'Bracket.stl', quantity: 4, quantity_completed: 0, quantity_failed: 0,
+  quantity_in_progress: 0, quantity_held: 0,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: '#ff0000', sort_order: 0,
 };
 const project = (over: object = {}) => ({
@@ -521,9 +522,8 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('PLA any #FF0000')).toBeTruthy();             // the whole tuple, undefined parts left out
     expect(screen.getByText('PETG any')).toBeTruthy();
     expect(screen.getByText('Acme PLA silk')).toBeTruthy();
-    expect(screen.getByText('3/5 · 1 failed')).toBeTruthy();
-    expect(screen.getByText('2/2')).toBeTruthy();
-    expect(screen.getByText('—')).toBeTruthy();                            // Bracket: nothing printed yet
+    expect(screen.getAllByTestId('pending').map(c => c.textContent)).toEqual(['4', '21 failed ', '0', '6']);
+    expect(screen.getAllByTestId('done').map(c => c.textContent)).toEqual(['0', '3', '2', '5']);   // the last is the total
   });
 
   it('shows each job with a readable status and opens its details', async () => {
@@ -537,7 +537,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     await ready();
 
     expect(await screen.findByText('Jobs (3)')).toBeTruthy();
-    expect(screen.getByText('Done')).toBeTruthy();                        // "complete" reads as Done
+    expect(within(screen.getByText('#11').parentElement!).getByText('Done')).toBeTruthy();   // "complete" reads as Done
     expect(screen.getByText('Printing')).toBeTruthy();
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
     expect(screen.getByText('p2')).toBeTruthy();
@@ -681,5 +681,23 @@ describe('ProjectDetailScreen - share link lifecycle', () => {
 
     expect(screen.queryByDisplayValue(/tok-1/)).toBeNull();
     expect(api.to('GET', SHARE)).toHaveLength(1);                            // closing doesn't refetch
+  });
+});
+
+describe('ProjectDetailScreen - where the parts are', () => {
+  const cells = (row: HTMLElement) =>
+    ['qty', 'pending', 'in-progress', 'done'].map(id => within(row).getByTestId(id).textContent);
+
+  it('shows pending, in progress and done copies per part, with a total', async () => {
+    open({}, project({ items: [
+      { ...ITEM, quantity: 6, quantity_completed: 2, quantity_in_progress: 3 },
+      { ...ITEM, id: 51, file_name: 'Tray.stl', quantity: 2, quantity_completed: 0, quantity_in_progress: 0,
+        quantity_failed: 1, quantity_held: 1 },
+    ] }));
+    await ready();
+    const [bracket, tray] = screen.getAllByTestId('part-row') as [HTMLElement, HTMLElement];
+    expect(cells(bracket)).toEqual(['6', '1', '3', '2']);
+    expect(cells(tray)).toEqual(['2', '21 failed 1 held', '0', '0']);
+    expect(cells(screen.getByTestId('part-total'))).toEqual(['8', '3', '3', '2']);
   });
 });

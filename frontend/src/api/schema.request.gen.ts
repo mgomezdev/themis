@@ -10824,6 +10824,11 @@ export interface components {
             quantity_completed: number;
             /** Quantity Failed */
             quantity_failed: number;
+            /**
+             * Quantity In Progress
+             * @description Copies on plates printing, or printed and waiting for the plate to be cleared
+             */
+            quantity_in_progress: number;
             /** Filament Manufacturer */
             filament_manufacturer: string | null;
             /** Filament Type */
