@@ -140,12 +140,12 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await userEvent.click(button('Generate…'));
     await pickPrinter('Any Bambu Lab P1S');
     await pickPrinter('Printer B');
-    await userEvent.click(button('Generate'));
+    await userEvent.click(button('Generate all'));
     await screen.findByText(/1 job queued/);
 
     await userEvent.click(button('Generate…'));
     await pickPrinter('Any printer');
-    await userEvent.click(button('Generate'));
+    await userEvent.click(button('Generate all'));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/42/generate')).toHaveLength(2));
 
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -167,7 +167,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await pickPrinter(/Printer B/);
     await waitFor(() => expect(screen.getByTestId('process-preset-select').textContent).toContain('0.20mm Standard'));
     await userEvent.selectOptions(screen.getByTestId('process-preset-select'), '0.20mm Standard');
-    await userEvent.click(button('Generate'));
+    await userEvent.click(button('Generate all'));
 
     expect(await screen.findByText('2 jobs queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -177,12 +177,23 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await waitFor(() => expect(api.to('GET', '/api/v1/projects/42/jobs')).toHaveLength(2));   // refreshed after generating
   });
 
+  it('asks for only the remaining copies with "Generate remaining", and shows why when nothing is left', async () => {
+    const { api } = open({ 'POST /api/v1/projects/42/generate': () => new Reply(409, { detail: 'Nothing left to generate' }) });
+    await ready();
+
+    await userEvent.click(button('Generate…'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate remaining without dispatch' }));
+
+    expect(await screen.findByText(/Nothing left to generate/)).toBeTruthy();
+    expect(api.to('POST', '/api/v1/projects/42/generate').map(c => (c.body as { only_remaining: boolean }).only_remaining)).toEqual([true]);
+  });
+
   it('generates without dispatch when no printer is ticked, and says "1 job" in the singular', async () => {
     const { api } = open({ 'POST /api/v1/projects/42/generate': generated(1) });
     await ready();
 
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     expect(await screen.findByText('1 job queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -200,7 +211,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await userEvent.click(button('Generate…'));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Use cached slices when available' }));
     expect(screen.queryByRole('checkbox', { name: /save sliced gcode/i })).toBeNull();   // every slice is saved (BIZ-441)
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     expect(await screen.findByText('2 jobs queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -214,7 +225,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     open({ 'POST /api/v1/projects/42/generate': generated(1) });
     await ready();
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     await userEvent.click(await screen.findByRole('button', { name: 'View Queue' }));
 
@@ -225,7 +236,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     open({ 'POST /api/v1/projects/42/generate': new Reply(502, 'sidecar down') });
     await ready();
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     expect(await screen.findByText('502 sidecar down')).toBeTruthy();
     expect(screen.queryByText(/jobs? queued/)).toBeNull();
@@ -236,7 +247,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     open({ 'POST /api/v1/projects/42/generate': new Reply(502, 'sidecar down') });
     await ready();
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
     await screen.findByText('502 sidecar down');
 
     await userEvent.click(button('Generate…'));
@@ -254,7 +265,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     expect(api.to('POST', '/api/v1/projects/42/generate')).toEqual([]);
 
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
     await screen.findByText('1 job queued');
     await userEvent.click(button('Generate…'));
 

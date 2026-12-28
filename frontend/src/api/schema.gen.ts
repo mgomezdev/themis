@@ -7178,6 +7178,11 @@ export interface components {
              * @default true
              */
             allow_cached: boolean;
+            /**
+             * Only Remaining
+             * @default false
+             */
+            only_remaining: boolean;
         };
         /** GithubBody */
         GithubBody: {

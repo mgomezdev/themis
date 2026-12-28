@@ -21183,6 +21183,11 @@
             "type": "boolean",
             "title": "Allow Cached",
             "default": true
+          },
+          "only_remaining": {
+            "type": "boolean",
+            "title": "Only Remaining",
+            "default": false
           }
         },
         "type": "object",
