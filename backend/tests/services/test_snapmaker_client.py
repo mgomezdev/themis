@@ -8,7 +8,7 @@ def _client():
 
 def test_connection_fields():
     names = [f.name for f in SnapmakerExtendedClient.connection_fields()]
-    assert names == ["ip_address", "port", "api_key"]
+    assert names == ["ip_address", "port", "api_key", "bed_leveling", "flow_cali"]
 
 
 def test_control_endpoint():

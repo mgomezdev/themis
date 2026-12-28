@@ -357,3 +357,23 @@ async def test_the_legacy_current_orca_printer_profile_key_is_still_accepted_as_
     assert cleared.json()["machine_profile_override"] is None
     omitted = await client.patch(f"/api/v1/printers/{pid}", json={"name": "Renamed"})
     assert omitted.json()["machine_profile_override"] is None and omitted.json()["name"] == "Renamed"
+
+
+async def test_editing_a_per_print_option_reaches_the_live_client(client, create_printer, monkeypatch):
+    """Per-print options don't reconnect, so the connected client must be told."""
+    from app.services.printer_manager import printer_manager
+    pid = await create_printer()
+    printer = (await client.get(f"/api/v1/printers/{pid}")).json()
+    seen: list[dict] = []
+
+    class Live:
+        connected = False
+
+        def apply_options(self, config):
+            seen.append(config)
+
+    monkeypatch.setitem(printer_manager._clients, pid, Live())
+    body = {**printer["connection_config"], "flow_cali": "0"}
+    r = await client.patch(f"/api/v1/printers/{pid}", json={"connection_config": body})
+    assert r.status_code == 200
+    assert seen and seen[-1]["flow_cali"] == "0"

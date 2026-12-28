@@ -3,13 +3,14 @@ from __future__ import annotations
 from .._protocols.slot_tools import SlotTools
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import ClassVar
 
 import httpx  # noqa: F401  (the transport lives in plugins/_protocols/moonraker; tests patch `<this module>.httpx.*`)
 
 from ...services.filament_tuple import canon_subtype, split_type
-from ...services.abstract_printer_client import DiscoveredPrinter
+from ...services.abstract_printer_client import ConnectionField, DiscoveredPrinter, StartPrintOptions
 from typing import Any
 
 from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState, serialize_moonraker
@@ -72,6 +73,34 @@ def _trays_from_task_config(cfg: dict) -> list[dict]:
     return out
 
 
+# The U1 slicer profile's start G-code switches leveling on by itself, over whatever was set before the start (OrcaSlicer's
+# "Snapmaker U1" machine_start_gcode).
+_LEVELING_ON_LINE = re.compile(rb"^SET_PRINT_AUTO_BED_LEVELING[^\r\n]*", re.MULTILINE)
+# Orca's footer: grams per tool, T0 first. Read from the end of the file (the config block after it is ~60 KB).
+_USED_G_LINE = re.compile(rb"^; filament used \[g\] =([^\r\n]*)", re.MULTILINE)
+_GCODE_TAIL_BYTES = 200_000
+
+
+def _as_bool(v: object) -> bool:
+    """A per-print option as stored: the printer form saves strings."""
+    return v if isinstance(v, bool) else str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _used_tools(gcode_tail: bytes) -> list[int]:
+    """Tool indices the sliced file extrudes with; empty when the file does not say."""
+    lines = _USED_G_LINE.findall(gcode_tail)
+    if not lines:
+        return []
+    out: list[int] = []
+    for tool, grams in enumerate(lines[-1].split(b",")[:4]):
+        try:
+            if float(grams) > 0:
+                out.append(tool)
+        except ValueError:
+            return []
+    return out
+
+
 @dataclass
 class SnapmakerState(MoonrakerState):
     """The U1 is a four-tool printer: its extruder lists start at four entries and it tracks the per-tool filament setup."""
@@ -106,8 +135,56 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
     _status_model = SnapmakerStatus
 
     def __init__(self, ip_address: str, port: int | str = DEFAULT_PORT, api_key: str | None = None,
-                 on_state_change: Callable[[Any], None] | None = None, on_print_complete: Callable[[Any], None] | None = None) -> None:
+                 on_state_change: Callable[[Any], None] | None = None, on_print_complete: Callable[[Any], None] | None = None,
+                 bed_leveling: bool | str = True, flow_cali: bool | str = True) -> None:
         super().__init__(ip_address, port, api_key, on_state_change, on_print_complete, toolheads=4)
+        self.apply_options({"bed_leveling": bed_leveling, "flow_cali": flow_cali})
+
+    @classmethod
+    def connection_fields(cls) -> list[ConnectionField]:
+        return [
+            *super().connection_fields(),
+            ConnectionField(name="bed_leveling", label="Auto bed leveling", field_type="number", default=1, required=False,
+                            connects=False, help_text="1 = level the bed before each print (default), 0 = skip."),
+            ConnectionField(name="flow_cali", label="Flow (pressure advance) calibration", field_type="number", default=1,
+                            required=False, connects=False,
+                            help_text="1 = calibrate each tool the print uses before it starts (default), 0 = skip."),
+        ]
+
+    def apply_options(self, connection_config: dict) -> None:
+        self.bed_leveling = _as_bool(connection_config.get("bed_leveling", True))
+        self.flow_cali = _as_bool(connection_config.get("flow_cali", True))
+
+    def upload_file(self, data: bytes, filename: str) -> bool:
+        if not self.bed_leveling:
+            data = _LEVELING_ON_LINE.sub(b"; Themis: bed leveling is off for this printer", data, count=1)
+        return super().upload_file(data, filename)
+
+    def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
+        if not self.is_printing:       # the firmware refuses these during a print; the start below then fails on its own
+            self._set_print_preferences(file_name)
+        return super().start_print(file_name, options)
+
+    def _set_print_preferences(self, file_name: str) -> None:
+        """What Orca's send window sets on U1 firmware before `print/start`; the firmware clears it when a print ends. The used
+        tools matter: it skips a tool's calibration unless the tool is marked used. With the flag on it also ignores the file's
+        SET_PRESSURE_ADVANCE, so calibration stays off when the tools are unknown. A refusal is logged, never blocks the print."""
+        used = self._file_tools(file_name)
+        scripts = [f"SET_PRINT_USED_EXTRUDERS EXTRUDERS={','.join(map(str, used))}"] if used else []
+        scripts.append(f"SET_PRINT_PREFERENCES BED_LEVEL={int(self.bed_leveling)} FLOW_CALIBRATE={int(self.flow_cali and bool(used))}")
+        for script in scripts:
+            if not self.send_gcode(script):
+                logger.warning("%s %s: could not set %r before printing %s", self.label, self._ip, script, file_name)
+
+    def _file_tools(self, file_name: str) -> list[int]:
+        try:
+            r = httpx.get(f"{self._http_base}{self._gcodes_url_path(file_name)}",
+                          headers={**self._headers(), "Range": f"bytes=-{_GCODE_TAIL_BYTES}"}, timeout=30)
+            r.raise_for_status()
+        except Exception:
+            logger.warning("%s %s: could not read which tools %s uses", self.label, self._ip, file_name, exc_info=True)
+            return []
+        return _used_tools(r.content)
 
     def _new_state(self) -> SnapmakerState:
         return SnapmakerState()
