@@ -10071,6 +10071,53 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/items/save-parts": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Keep the project's STLs as parts in the library",
+        "description": "Each STL item that is not a library part yet becomes one (named after its file) or joins the part its file already is.",
+        "operationId": "save_item_parts_api_v1_projects__project_id__items_save_parts_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "project",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedPartsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/items/reorder": {
       "put": {
         "tags": [
@@ -38115,6 +38162,20 @@
           "open"
         ],
         "title": "ReviewOut"
+      },
+      "SavedPartsOut": {
+        "properties": {
+          "saved": {
+            "type": "integer",
+            "title": "Saved",
+            "description": "Library parts the project's STL items now belong to because of this call"
+          }
+        },
+        "type": "object",
+        "required": [
+          "saved"
+        ],
+        "title": "SavedPartsOut"
       },
       "SavedPrinterTestOut": {
         "properties": {

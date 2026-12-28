@@ -930,6 +930,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .project-part { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .project-part-name { flex: 2; }
 .project-part-waiting { flex-basis: 100%; }
+.project-parts-head { margin-bottom: 12px; }
+.project-parts-note { margin-bottom: 8px; }
 .project-item-cols { display: grid; grid-template-columns: minmax(0, 1fr) 150px 44px 70px 82px 44px; gap: 8px; }
 .project-item-count::before { display: none; content: attr(data-label) " "; font-size: 11px; color: var(--text-4); }
 .project-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
