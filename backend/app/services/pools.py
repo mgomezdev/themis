@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from . import plate_counts
 from ..models import Job, JobItemFailure, JobPrinterConfig, Printer, Project, ProjectGroup, ProjectItem, UploadedFile
 from . import filament_matching, job_customer, pack_staging, part_waivers, project_groups
 from .library_store import get_library_store
@@ -41,20 +42,13 @@ async def items_of(session: AsyncSession, group: ProjectGroup) -> list[ProjectIt
     return [i for i in rows if poolable(i)]
 
 
-async def _reserved(session: AsyncSession, group_id: GroupId, live_only: bool) -> dict[int, int]:
-    stmt = select(Job).where(Job.pool_group_id == group_id, Job.status != JobStatus.CANCELLED)
-    if live_only:
-        stmt = stmt.where(Job.status.not_in([JobStatus.COMPLETE, JobStatus.FAILED]))
-    out: dict[int, int] = {}
-    for j in (await session.execute(stmt)).scalars():
-        for k, n in json.loads(j.project_item_quantities or "{}").items():
-            out[int(k)] = out.get(int(k), 0) + int(n)
-    return out
+async def _reserved(session: AsyncSession, group_id: GroupId) -> dict[int, int]:
+    return await plate_counts.copies(session, Job.pool_group_id == group_id, Job.status != JobStatus.CANCELLED)
 
 
 async def remaining(session: AsyncSession, group: ProjectGroup) -> dict[int, int]:
     """{item id: parts still to print} for the pool's items (0 when all are reserved or done)."""
-    reserved = await _reserved(session, group.id, live_only=False)
+    reserved = await _reserved(session, group.id)
     returned: dict[int, int] = {}
     for jif in (await session.execute(select(JobItemFailure).join(Job, Job.id == JobItemFailure.job_id).where(
             Job.pool_group_id == group.id))).scalars():
@@ -215,8 +209,13 @@ async def pack_plate(factory: async_sessionmaker[AsyncSession], group_id: GroupI
 async def stats(session: AsyncSession, group: ProjectGroup) -> dict:
     items = await items_of(session, group)
     return {"done": sum(i.quantity_completed for i in items),
-            "printing": sum((await _reserved(session, group.id, live_only=True)).values()),
+            "printing": sum((await plate_counts.copies(session, Job.pool_group_id == group.id, plate_counts.under_way())).values()),
             "left": sum((await remaining(session, group)).values())}
+
+
+async def waiting_count(session: AsyncSession, group_id: GroupId) -> int:
+    """Copies on the pool's plates that have not started. Kept out of `stats`, whose three keys other suites compare whole."""
+    return sum((await plate_counts.copies(session, Job.pool_group_id == group_id, plate_counts.waiting())).values())
 
 
 async def warning(session: AsyncSession, group: ProjectGroup) -> str | None:

@@ -7197,6 +7197,8 @@ export interface components {
             pool: components["schemas"]["GroupPoolOut"] | null;
             /** Pool Warning */
             pool_warning: string | null;
+            /** Pool Waiting */
+            pool_waiting: number | null;
         };
         /** GroupPatch */
         GroupPatch: {
@@ -11046,6 +11048,13 @@ export interface components {
             actual_filament_grams: number | null;
             /** Actual Seconds */
             actual_seconds: number | null;
+            /**
+             * Sliced Unprinted Filament Grams
+             * @description Sliced for jobs that have not finished
+             */
+            sliced_unprinted_filament_grams: number | null;
+            /** Sliced Unprinted Seconds */
+            sliced_unprinted_seconds: number | null;
             /** Filament Cost Total */
             filament_cost_total: number | null;
             /** Items Total */
@@ -11430,6 +11439,8 @@ export interface components {
             done: number;
             /** Printing */
             printing: number;
+            /** Waiting */
+            waiting: number;
             /** Left */
             left: number;
             /** Warning */

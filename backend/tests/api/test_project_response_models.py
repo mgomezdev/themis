@@ -17,13 +17,13 @@ _PROJECT = {
     "costs": {"filament": 0, "machine": 0.0, "labour": 0.0, "parts": 0.0, "machine_hours": 0.0, "labour_hours": 0.0, "total": 0.0},
     "jobs_total": 0, "jobs_complete": 0, "estimate_filament_grams_total": None, "estimate_seconds_total": None,
     "estimate_filament_grams_remaining": None, "estimate_seconds_remaining": None, "actual_filament_grams": None,
-    "actual_seconds": None, "filament_cost_total": None,
+    "actual_seconds": None, "sliced_unprinted_filament_grams": None, "sliced_unprinted_seconds": None, "filament_cost_total": None,
     "items_total": 0, "items_complete": 0, "items_failed": 0, "items_held": 0, "items_percent": None,
 }
 _GROUP = {
     "id": 1, "project_id": 1, "name": "Default Group", "sort_order": 0, "is_default": True, "strategy": "fixed",
     "envelope_x": None, "envelope_y": None, "mix_colours": False, "targets": [], "max_parts": None, "overrides": None,
-    "pool": None, "pool_warning": None,
+    "pool": None, "pool_warning": None, "pool_waiting": None,
 }
 
 
@@ -62,7 +62,7 @@ def test_a_group_keeps_target_overrides_and_printer_preference_only_when_it_has_
     full = {**_GROUP, "strategy": "pool", "printer_preference": {"mode": "none"},
             "targets": [{"target_key": "3", "process_profile": "0.2", "overrides": {"layer_height": "0.12"},
                          "filament_profile": "PLA", "filament_map": [{"filament_type": "PLA"}]}],
-            "pool": {"done": 0, "printing": 1, "left": 2}, "pool_warning": "stuck"}
+            "pool": {"done": 0, "printing": 1, "left": 2}, "pool_warning": "stuck", "pool_waiting": 0}
     assert _round_trip(GroupOut, _GROUP) == _GROUP                # no `printer_preference` key
     assert _round_trip(GroupOut, bare) == bare                    # a target with no overrides / profile / map stays bare
     assert _round_trip(GroupOut, full) == full
