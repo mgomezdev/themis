@@ -259,7 +259,7 @@ function AppShell() {
                collapsed={navCollapsed} onToggle={() => setNavCollapsed(c => !c)} />
       <div className="main">
       <BottomNav queueCounts={queueCounts} />
-        <Topbar title={cfg.title} crumbs={cfg.crumbs} actions={cfg.actions} />
+        <Topbar title={cfg.title} crumbs={cfg.crumbs} actions={cfg.actions} onSearch={() => setSearchOpen(true)} />
         <div className="content" data-density="balanced">
           <InventoryBanner />
           <TopbarOverrideContext.Provider value={setTopbarOverride}>

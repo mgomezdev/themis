@@ -961,6 +961,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .topbar .search {
     display: none;
   }
+  /* Search, Resync and New job share this row with the title. */
+  .topbar { gap: 8px; padding: 0 12px; }
 }
 
 @media (max-width: 768px) {
