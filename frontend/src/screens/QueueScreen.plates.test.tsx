@@ -17,6 +17,9 @@ vi.mock('../api/queue', () => ({
   verifySlice: vi.fn(), setJobProject: vi.fn(),
   plateThumbnailUrl: vi.fn(() => null),
   getQueuePools: vi.fn(() => Promise.resolve([])),
+  listJobHistory: vi.fn(() => Promise.resolve([])),
+  getJobPlateResults: vi.fn(),
+  reportJobResults: vi.fn(),
 }));
 vi.mock('../api/projects', () => ({ useProjects: vi.fn(() => ({ projects: [], refetch: vi.fn() })) }));
 vi.mock('../api/fleet', () => ({ useFleetData: vi.fn() }));

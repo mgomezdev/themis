@@ -24,6 +24,7 @@ function open(queue: object[] = [QUEUED, OTHER], over: Record<string, unknown> =
   vi.stubGlobal('WebSocket', FakeWS);
   const api = stubFetch({
     'GET /api/v1/queue': () => queue,
+    'GET /api/v1/jobs/history?limit=100&status=complete%2Cfailed': [],
     'GET /api/v1/fleet': [],
     'GET /api/v1/laminus/catalog/status': { laminus_configured: true, laminus: {} },
     'GET /api/v1/files/10/plates': { filename: 'gear.3mf', plates: [1, 2, 3].map(n => ({ plate_number: n, estimated_time: 600, filament_g: 12, thumbnail_path: null })) },

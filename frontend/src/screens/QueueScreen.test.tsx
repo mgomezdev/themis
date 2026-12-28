@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueueScreen } from './QueueScreen';
@@ -18,6 +18,9 @@ vi.mock('../api/queue', () => ({
   setJobProject: vi.fn(),
   plateThumbnailUrl: vi.fn(() => null),
   getQueuePools: vi.fn(() => Promise.resolve([])),
+  listJobHistory: vi.fn(() => Promise.resolve([])),
+  getJobPlateResults: vi.fn(),
+  reportJobResults: vi.fn(),
 }));
 
 vi.mock('../api/projects', () => ({
@@ -154,7 +157,7 @@ describe('QueueScreen', () => {
 
     await user.click(screen.getByRole('button', { name: /^Done/ }));
     expect(screen.queryAllByText(/^Plate \d$/)).toHaveLength(0);
-    expect(screen.getByText(/Nothing here/i)).toBeTruthy();
+    expect(await screen.findByText(/Nothing here/i)).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: /^All/ }));
     expect(screen.getAllByText(/^Plate \d$/)).toHaveLength(2);
@@ -543,3 +546,110 @@ describe('QueueScreen', () => {
   });
 });
 
+
+/** GET /queue leaves completed jobs out, so the Queue reads them from job history. */
+describe('QueueScreen finished jobs', () => {
+  const finishedJob = (id: number, over: Partial<queueApi.ApiHistoryJob> = {}) => ({
+    ...apiJobOut({ ...mockJobs[1]!, id: asJobId(id), project_id: asProjectId(4), status: 'complete' }),
+    name: `Tray ${id}`, outcome: null, project_item_quantities: { '11': 2 }, completed_at: '2026-05-28T10:00:00Z',
+    file_name: 'tray.3mf', printer_name: 'lava', project_name: 'Screw drawer', ...over,
+  }) as queueApi.ApiHistoryJob;
+
+  beforeEach(() => {
+    mockQueue({ jobs: [], refetch: vi.fn() });
+    vi.mocked(queueApi.useFilePlates).mockReturnValue({ getPlate: () => null, getFileName: () => null });
+    vi.mocked(queueApi.listJobHistory).mockReset();
+  });
+
+  it('asks for unreported prints above the queue, and drops one once its results are saved', async () => {
+    const user = userEvent.setup();
+    const refetch = vi.fn();
+    mockQueue({ jobs: [], refetch });
+    vi.mocked(queueApi.listJobHistory)
+      .mockResolvedValueOnce([finishedJob(16), finishedJob(17, { outcome: 'reviewed' })])
+      .mockResolvedValue([finishedJob(16, { outcome: 'reviewed' }), finishedJob(17, { outcome: 'reviewed' })]);
+    vi.mocked(queueApi.getJobPlateResults).mockResolvedValue({
+      job_id: asJobId(16), project_id: asProjectId(4), test_print_waiver_id: null, print_failed: false, project_job: true,
+      parts: [], bed: { width: 200, depth: 200, origin: { x: 0, y: 0 } }, objects: [],
+    });
+    vi.mocked(queueApi.reportJobResults).mockResolvedValue({ ok: true, requeued_job_ids: [], held: [] });
+    render(<QueueScreen />, { wrapper });
+
+    const section = await screen.findByRole('region', { name: 'Results to report' });
+    expect(section.textContent).toContain('1 print to report');
+    expect(section.textContent).toContain('Screw drawer · tray.3mf · lava');
+    expect(screen.queryByText('Tray 17')).toBeNull();                       // already reported
+    expect(screen.queryByText(/Nothing here/i)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Report results' }));
+    await user.click(await screen.findByRole('button', { name: 'Save results' }));
+
+    expect(queueApi.reportJobResults).toHaveBeenCalledWith(16, { objects: [], whole_plate_failed: false });
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Results to report' })).toBeNull());
+    expect(refetch).toHaveBeenCalled();                                     // failed parts come back as new queue jobs
+  });
+
+  it('lists every completed job under Done, with what is known about its results', async () => {
+    const user = userEvent.setup();
+    vi.mocked(queueApi.listJobHistory).mockResolvedValue([
+      finishedJob(16), finishedJob(17, { outcome: 'reviewed' }), finishedJob(18, { outcome: 'assumed_good' }),
+      finishedJob(19, { project_id: null, project_item_quantities: null }),
+      finishedJob(20, { status: 'failed', assigned_printer_id: asPrinterId(2) }),
+    ]);
+    render(<QueueScreen />, { wrapper });
+    await screen.findByText('2 prints to report');                          // 16 and the failed 20
+
+    await user.click(screen.getByRole('button', { name: 'Done 4' }));
+    const card = (id: number) => within(screen.getByTestId(`finished-job-${id}`));
+    expect(card(16).getByRole('button', { name: 'Report results' })).toBeTruthy();
+    expect(card(17).getByText(/Reviewed/)).toBeTruthy();
+    expect(card(18).getByRole('button', { name: 'Change' })).toBeTruthy();
+    expect(card(19).queryByRole('button')).toBeNull();                       // no parts to count
+    expect(screen.queryByTestId('finished-job-20')).toBeNull();             // failed, not done
+    expect(queueApi.listJobHistory).toHaveBeenCalledWith(100, 'complete,failed');
+  });
+
+  it('rereads finished jobs when a job leaves the queue', async () => {
+    vi.mocked(queueApi.listJobHistory).mockResolvedValueOnce([]).mockResolvedValue([finishedJob(16)]);
+    mockQueue({ jobs: [{ ...mockJobs[0]!, id: asJobId(16) }], refetch: vi.fn() });
+    const view = render(<QueueScreen />, { wrapper });
+    await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('region', { name: 'Results to report' })).toBeNull();
+
+    mockQueue({ jobs: [], refetch: vi.fn() });                              // the "complete" frame removes it
+    view.rerender(<QueueScreen />);
+    expect(await screen.findByTestId('finished-job-16')).toBeTruthy();
+  });
+
+  it('rereads finished jobs when a printer starts waiting for a plate clear', async () => {
+    vi.mocked(queueApi.listJobHistory).mockResolvedValue([]);
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()] as never);
+    const view = render(<QueueScreen />, { wrapper });
+    await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(1));
+
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[{ id: '2', name: 'lava', nickname: 'lava', status: 'idle',
+      confirmedIdle: true, awaitingPlateClear: true }], vi.fn()] as never);
+    view.rerender(<QueueScreen />);
+    await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(2));
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()] as never);
+  });
+
+  it('does not ask about a job that failed before it reached a printer', async () => {
+    vi.mocked(queueApi.listJobHistory).mockResolvedValue([
+      finishedJob(21, { status: 'failed', assigned_printer_id: null }),
+      finishedJob(22, { status: 'failed', assigned_printer_id: asPrinterId(2) }),
+    ]);
+    render(<QueueScreen />, { wrapper });
+    await screen.findByTestId('finished-job-22');
+    expect(screen.queryByTestId('finished-job-21')).toBeNull();
+  });
+
+  it('says so, on the All view, when finished jobs cannot be loaded', async () => {
+    vi.mocked(queueApi.listJobHistory).mockRejectedValue(new Error('db down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<QueueScreen />, { wrapper });
+    expect((await screen.findByRole('alert')).textContent).toContain('db down');
+    vi.mocked(console.error).mockRestore();
+  });
+
+});
