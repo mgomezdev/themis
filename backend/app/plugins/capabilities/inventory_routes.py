@@ -50,7 +50,7 @@ async def get_low_stock(session: AsyncSession = Depends(get_session)) -> dict[st
 @shared_router.put("/low-stock", summary="Set the low-inventory alert thresholds of the active provider", response_model=LowStock,
                    dependencies=[Depends(require_scope("inventory:write"))])
 async def put_low_stock(body: LowStock, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
-    """Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
+    """Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
     longer below it."""
     pid = inventory_provider.require(TRACKS_WEIGHT)
     row = await inventory_config.get_config(session)

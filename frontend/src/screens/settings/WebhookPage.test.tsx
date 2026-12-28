@@ -29,6 +29,13 @@ describe('WebhookPage events', () => {
     expect(on()).toHaveLength(toggles().length);
   });
 
+  it('offers a stored event it does not know, so it can be turned off too', async () => {
+    const api = await open({ events: ['project.created'], enabled: true });
+    await userEvent.click(screen.getByRole('switch', { name: 'Send project.created webhooks' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.to('PUT', URL).map(c => c.body)).toEqual([{ events: [] }]));
+  });
+
   it('saves no events when the last one is turned off, and says that sends nothing', async () => {
     const api = await open({ events: ['job.complete'], enabled: true });
     expect(on()).toHaveLength(1);

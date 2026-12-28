@@ -227,6 +227,12 @@ async def test_the_background_poll_raises_low_stock_once_per_drop_without_any_sy
     assert await poll_after(100) == []                      # at the threshold is not below it
     assert await poll_after(40) == [40.0]
     assert await poll_after(30) == [40.0]                   # still low: no repeat
+    with monkeypatch.context() as m2:                       # a failed read is not "no spools": nothing is re-armed by it
+        async def unreadable(_self):
+            raise RuntimeError("db locked")
+        m2.setattr(LocalInventoryProvider, "list_spools", unreadable)
+        await loop._tick()
+    assert await poll_after(30) == [40.0]
     assert await poll_after(400) == [40.0]                  # refilled: re-armed
     assert await poll_after(20) == [40.0, 20.0]
 

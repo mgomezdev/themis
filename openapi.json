@@ -14341,7 +14341,7 @@
           "inventory"
         ],
         "summary": "Set the low-inventory alert thresholds of the active provider",
-        "description": "Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no\nlonger below it.",
+        "description": "Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no\nlonger below it.",
         "operationId": "put_low_stock_api_v1_plugins_local_inventory_low_stock_put",
         "requestBody": {
           "content": {
@@ -14402,7 +14402,7 @@
           "inventory"
         ],
         "summary": "Set the low-inventory alert thresholds of the active provider",
-        "description": "Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no\nlonger below it.",
+        "description": "Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no\nlonger below it.",
         "operationId": "put_low_stock_api_v1_plugins_spoolman_low_stock_put",
         "requestBody": {
           "content": {

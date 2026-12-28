@@ -4960,7 +4960,7 @@ export interface paths {
         get: operations["get_low_stock_api_v1_plugins_local_inventory_low_stock_get"];
         /**
          * Set the low-inventory alert thresholds of the active provider
-         * @description Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
+         * @description Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
          *     longer below it.
          */
         put: operations["put_low_stock_api_v1_plugins_local_inventory_low_stock_put"];
@@ -4982,7 +4982,7 @@ export interface paths {
         get: operations["get_low_stock_api_v1_plugins_spoolman_low_stock_get"];
         /**
          * Set the low-inventory alert thresholds of the active provider
-         * @description Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
+         * @description Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
          *     longer below it.
          */
         put: operations["put_low_stock_api_v1_plugins_spoolman_low_stock_put"];
