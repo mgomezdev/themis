@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from fastapi import HTTPException
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..database import rows_affected
@@ -372,6 +372,16 @@ async def awaiting_results(session: AsyncSession, printer_id: int) -> list[Job]:
     if cfg is not None and cfg.plate_clear_since:
         stmt = stmt.where(Job.completed_at >= cfg.plate_clear_since)
     return list((await session.execute(stmt.order_by(Job.id))).scalars().all())
+
+
+async def unreported_failed(session: AsyncSession) -> ColumnElement[bool]:
+    """Failed plates still waiting for their results (`awaiting_results`, any printer): clearing the plate may queue them again."""
+    where = and_(Job.status == JobStatus.FAILED, Job.outcome.is_(None), Job.assigned_printer_id.is_not(None),
+                 Job.id.not_in(select(JobItemFailure.job_id)))
+    cfg = await session.get(QueueConfig, 1)
+    if cfg is not None and cfg.plate_clear_since:
+        where = and_(where, Job.completed_at >= cfg.plate_clear_since)
+    return where
 
 
 async def apply_clear_defaults(session: AsyncSession, printer: Printer) -> list[dict]:

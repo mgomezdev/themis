@@ -4,7 +4,7 @@ import json
 import pytest
 from sqlalchemy import select, update
 
-from app.models import Job, ProjectItem
+from app.models import Job, JobItemFailure, ProjectItem
 from tests.api.test_project_groups import _generate, _groups, _item, _project
 
 pytestmark = pytest.mark.usefixtures("fixed_groups")
@@ -60,3 +60,51 @@ async def test_printed_and_held_copies_are_left_out_while_all_makes_everything(c
 
     everything = await _generate(client, pid, tmp_path)
     assert await _planned(session_factory, [j["id"] for j in everything.json()["jobs"]]) == {done["id"]: 2, part["id"]: 6}
+
+
+@pytest.mark.parametrize("row,outcome,left", [
+    (None, None, 3),                                                        # failed, plate not cleared yet: clearing requeues it
+    (dict(quantity_failed=2, resolution="requeued", requeue_pending=2), "reviewed", 3),     # waiting to be repacked
+    (dict(quantity_failed=2, resolution="dropped"), "reviewed", 3),
+    (dict(quantity_failed=2, resolution="moved"), "reviewed", 3),
+    (dict(quantity_failed=2, resolution="requeued"), "reviewed", 5),        # repacked: its new jobs (none here) are what count
+])
+async def test_failed_parts_the_results_flow_owns_are_not_made_again(client, upload_3mf, create_printer, session_factory,
+                                                                     tmp_path, row, outcome, left):
+    printer = await create_printer()
+    pid, (item,) = await _setup(client, upload_3mf, 5)
+    async with session_factory() as s:
+        fid = (await s.get(ProjectItem, item["id"])).file_id
+        job = Job(uploaded_file_id=fid, plate_number=1, status="failed", outcome=outcome, project_id=pid,
+                  assigned_printer_id=printer, completed_at="9999", created_at="x", updated_at="x",
+                  project_item_quantities=json.dumps({item["id"]: 2}))
+        s.add(job)
+        await s.flush()
+        if row is not None:
+            s.add(JobItemFailure(job_id=job.id, project_item_id=item["id"], quantity_on_plate=2, **row))
+        await s.commit()
+    r = await _generate(client, pid, tmp_path, only_remaining=True)
+    assert r.status_code == 200, r.text
+    assert await _planned(session_factory, [j["id"] for j in r.json()["jobs"]]) == {item["id"]: left}
+
+
+async def test_a_pooled_group_is_refused(client, upload_3mf, session_factory, tmp_path):
+    pid, _ = await _setup(client, upload_3mf, 2)
+    (group,) = await _groups(client, pid)
+    await client.patch(f"/api/v1/projects/{pid}/groups/{group['id']}", json={"strategy": "pool"})
+    r = await _generate(client, pid, tmp_path, only_remaining=True)
+    assert r.status_code == 409 and "pooled" in r.json()["detail"], r.text
+
+
+async def test_done_solo_items_in_a_pool_group_leave_nothing(client, upload_3mf, session_factory, tmp_path):
+    pid, (item,) = await _setup(client, upload_3mf, 2)
+    (group,) = await _groups(client, pid)
+    await client.patch(f"/api/v1/projects/{pid}/groups/{group['id']}", json={"strategy": "pool"})
+    async with session_factory() as s:
+        await s.execute(update(ProjectItem).where(ProjectItem.id == item["id"]).values(pack_rule="solo", quantity_completed=1))
+        await s.commit()
+    r = await _generate(client, pid, tmp_path, only_remaining=True)
+    assert r.status_code == 200, r.text
+    assert await _planned(session_factory, [j["id"] for j in r.json()["jobs"]]) == {item["id"]: 1}
+    again = await _generate(client, pid, tmp_path, only_remaining=True)
+    assert again.status_code == 409 and "Nothing left" in again.json()["detail"], again.text
