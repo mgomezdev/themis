@@ -203,9 +203,8 @@ async def test_cancel_sliced_job_tolerates_a_gcode_file_already_gone_from_disk(c
         assert (await s.execute(select(func.count()).select_from(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one() == 0
 
 
-@pytest.mark.parametrize("waiting", ["sliced", "slicing"])
-async def test_cancel_of_a_waiting_job_leaves_the_print_on_its_printer_alone(client, seed, session_factory, waiting):
-    printing, queued_behind = await seed([("printing", 1.0), (waiting, 2.0)])    # both claimed for the same printer
+async def test_cancel_of_a_sliced_job_leaves_the_print_on_its_printer_alone(client, seed, session_factory):
+    printing, queued_behind = await seed([("printing", 1.0), ("sliced", 2.0)])    # both claimed for the same printer
     async with session_factory() as s:
         printer_id = (await s.get(Job, printing)).assigned_printer_id
     live = MagicMock(connected=True)
