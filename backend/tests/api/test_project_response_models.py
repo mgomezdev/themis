@@ -17,7 +17,7 @@ _PROJECT = {
     "costs": {"filament": 0, "machine": 0.0, "labour": 0.0, "parts": 0.0, "machine_hours": 0.0, "labour_hours": 0.0, "total": 0.0},
     "jobs_total": 0, "jobs_complete": 0, "estimate_filament_grams_total": None, "estimate_seconds_total": None,
     "estimate_filament_grams_remaining": None, "estimate_seconds_remaining": None, "actual_filament_grams": None,
-    "actual_seconds": None, "filament_cost_total": None,
+    "actual_seconds": None, "sliced_unprinted_filament_grams": None, "sliced_unprinted_seconds": None, "filament_cost_total": None,
     "items_total": 0, "items_complete": 0, "items_failed": 0, "items_held": 0, "items_percent": None,
 }
 _GROUP = {
@@ -62,7 +62,7 @@ def test_a_group_keeps_target_overrides_and_printer_preference_only_when_it_has_
     full = {**_GROUP, "strategy": "pool", "printer_preference": {"mode": "none"},
             "targets": [{"target_key": "3", "process_profile": "0.2", "overrides": {"layer_height": "0.12"},
                          "filament_profile": "PLA", "filament_map": [{"filament_type": "PLA"}]}],
-            "pool": {"done": 0, "printing": 1, "left": 2}, "pool_warning": "stuck"}
+            "pool": {"done": 0, "printing": 1, "waiting": 0, "left": 2}, "pool_warning": "stuck"}
     assert _round_trip(GroupOut, _GROUP) == _GROUP                # no `printer_preference` key
     assert _round_trip(GroupOut, bare) == bare                    # a target with no overrides / profile / map stays bare
     assert _round_trip(GroupOut, full) == full
@@ -108,7 +108,7 @@ async def test_a_bare_project_and_its_groups_are_served_by_every_read_route(clie
     assert (await client.get(f"/api/v1/projects/{pid}/review")).json()["open"] == 1         # no items
     groups = (await client.get(f"/api/v1/projects/{pid}/groups")).json()
     assert len(groups) == 1 and groups[0]["targets"] == [] and "printer_preference" not in groups[0]
-    assert groups[0]["strategy"] == "pool" and groups[0]["pool"] == {"done": 0, "printing": 0, "left": 0}
+    assert groups[0]["strategy"] == "pool" and groups[0]["pool"] == {"done": 0, "printing": 0, "waiting": 0, "left": 0}
 
     printer = await create_printer()
     gid = groups[0]["id"]

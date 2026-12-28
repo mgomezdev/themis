@@ -153,7 +153,7 @@ async def test_a_completed_plate_cleared_without_results_is_assumed_good_and_cre
         rows = (await s.execute(select(JobItemFailure).where(JobItemFailure.job_id == p.job))).scalars().all()
     assert [(x.quantity_failed, x.quantity_on_plate) for x in rows] == [(0, 3)]
     if kind == "pool":
-        assert await _pool_stats(p) == {"done": 3, "printing": 0, "left": 0}
+        assert await _pool_stats(p) == {"done": 3, "printing": 0, "waiting": 0, "left": 0}
     else:
         assert len(await _project_jobs(session_factory, p.pid)) == 1                 # nothing requeued
 
@@ -186,7 +186,7 @@ async def test_a_failed_fixed_plate_cleared_without_results_is_assumed_failed_an
 async def test_a_failed_pool_plate_cleared_without_results_puts_its_parts_back_in_the_pool(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     p = await _plate("pool", client, upload_3mf, create_printer, session_factory, tmp_path)
-    assert await _pool_stats(p) == {"done": 0, "printing": 3, "left": 0}
+    assert await _pool_stats(p) == {"done": 0, "printing": 0, "waiting": 3, "left": 0}
     await _finish(session_factory, p.job, p.a, "failed")
 
     r = await _plain_clear(p)
@@ -195,13 +195,13 @@ async def test_a_failed_pool_plate_cleared_without_results_puts_its_parts_back_i
     assert await _outcome(session_factory, p.job) == "assumed_failed"
     assert await _counts(session_factory, p.item) == (0, 3, 0)
     assert len(await sc._pool_jobs(session_factory, p.gid)) == 1                  # no new job until a printer claims
-    assert await _pool_stats(p) == {"done": 0, "printing": 0, "left": 3}
+    assert await _pool_stats(p) == {"done": 0, "printing": 0, "waiting": 0, "left": 3}
 
     await sc._claim(session_factory, p.qe, p.b, p.tmp_path, p.packer)             # the next idle printer packs them again
     jobs = await sc._pool_jobs(session_factory, p.gid)
     assert len(jobs) == 2
     assert json.loads(jobs[1].project_item_quantities) == {str(p.item): 3}
-    assert await _pool_stats(p) == {"done": 0, "printing": 3, "left": 0}
+    assert await _pool_stats(p) == {"done": 0, "printing": 0, "waiting": 3, "left": 0}
 
 
 # ---- 4. "ask" leaves the plate awaiting results -----------------------------------------------------------------------
@@ -443,7 +443,7 @@ async def test_a_plate_awaiting_results_can_be_reported_late(kind, client, uploa
     else:
         assert r.json()["requeued_job_ids"] == []
         assert len(await sc._pool_jobs(session_factory, p.gid)) == 1
-        assert await _pool_stats(p) == {"done": 2, "printing": 0, "left": 1}         # the failed part is back in the pool
+        assert await _pool_stats(p) == {"done": 2, "printing": 0, "waiting": 0, "left": 1}         # the failed part is back in the pool
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -466,7 +466,7 @@ async def test_an_assumed_good_plate_can_be_corrected_once(kind, client, upload_
         new = [j for j in await _project_jobs(session_factory, p.pid) if j.id != p.job]
         assert [json.loads(j.project_item_quantities) for j in new] == [{str(p.item): 1}]
     else:
-        assert await _pool_stats(p) == {"done": 2, "printing": 0, "left": 1}
+        assert await _pool_stats(p) == {"done": 2, "printing": 0, "waiting": 0, "left": 1}
 
     again = await _report(client, p, p.job, {p.item: 2})                             # a person's report is final
     assert again.status_code == 409

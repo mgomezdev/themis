@@ -110,6 +110,8 @@ class ProjectOut(ApiModel):
     estimate_seconds_remaining: Number | None
     actual_filament_grams: Number | None
     actual_seconds: Number | None
+    sliced_unprinted_filament_grams: Number | None = Field(description="Sliced for jobs that have not finished")
+    sliced_unprinted_seconds: Number | None
     filament_cost_total: Number | None
     items_total: int          # BIZ-423: every copy counts (quantity 5 = 5 items)
     items_complete: int       # copies a finished print recorded; still-printing ones don't count
@@ -145,6 +147,7 @@ class GroupTargetOut(ApiModel):
 class GroupPoolOut(ApiModel):
     done: Number
     printing: Number
+    waiting: Number
     left: Number
 
 

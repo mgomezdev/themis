@@ -358,7 +358,7 @@ export function ProjectDetailScreen() {
                       : '—'}
                   </span>
                   <span style={{ color: 'var(--text-3)' }}>
-                    Actual:{' '}
+                    Printed:{' '}
                     {project.actual_filament_grams != null
                       ? `${project.actual_filament_grams.toFixed(1)} g`
                       : '—'}
@@ -367,6 +367,18 @@ export function ProjectDetailScreen() {
                       ? fmtDuration(project.actual_seconds)
                       : '—'}
                   </span>
+                  {(project.sliced_unprinted_filament_grams != null || project.sliced_unprinted_seconds != null) && (
+                    <span className="muted">
+                      Sliced, not printed:{' '}
+                      {project.sliced_unprinted_filament_grams != null
+                        ? `${project.sliced_unprinted_filament_grams.toFixed(1)} g`
+                        : '—'}
+                      {' / '}
+                      {project.sliced_unprinted_seconds != null
+                        ? fmtDuration(project.sliced_unprinted_seconds)
+                        : '—'}
+                    </span>
+                  )}
                 </span>
               </div>
             </div>

@@ -115,11 +115,11 @@ describe('QueueScreen', () => {
   it('lists the print pools and labels a claimed plate with its pool (BIZ-362)', async () => {
     vi.mocked(projectsApi.useProjects).mockReturnValue({ projects: [{ id: 4, name: 'Bracket run' }], refetch: vi.fn() } as never);
     vi.mocked(queueApi.getQueuePools).mockResolvedValue([{ group_id: asGroupId(9), name: 'Brackets', project_id: asProjectId(4), project_name: 'Bracket run',
-      queue_position: 3, done: 2, printing: 3, left: 5, warning: 'Brackets: no eligible printer can take the remaining parts' }]);
+      queue_position: 3, done: 2, printing: 3, waiting: 4, left: 5, warning: 'Brackets: no eligible printer can take the remaining parts' }]);
     mockQueue({ jobs: [{ ...mockJobs[1]!, project_id: asProjectId(4), pool_group_id: asGroupId(9) }], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     const row = await screen.findByTestId('queue-pool-9');
-    expect(row.textContent).toContain('2 done · 3 printing · 5 left');
+    expect(row.textContent).toContain('2 done · 3 printing · 4 waiting · 5 not on a plate');
     expect(row.textContent).toContain('no eligible printer');
     expect(await screen.findByText(/Bracket run · pool Brackets/)).toBeTruthy();
   });
@@ -255,6 +255,19 @@ describe('QueueScreen', () => {
     mockQueue({ jobs: [job(5, 'Waiting for power slot'), job(6, null)], refetch: vi.fn() });
     render(<QueueScreen />, { wrapper });
     expect(screen.getAllByTestId('waiting-reason').map(e => e.textContent)).toEqual(['waiting for power slot']);
+  });
+
+  it('counts a sliced job parked for a printer as in the queue', async () => {
+    const job: ApiJob = {
+      id: asJobId(5), uploaded_file_id: asFileId(10), plate_number: 1, order_id: null, assigned_printer_id: null,
+      queue_position: 1, status: 'sliced', overrides: null, block_reason: null,
+      created_at: '2026-05-27T00:00:00Z', updated_at: '2026-05-27T00:00:00Z', ...nullEstimate,
+    };
+    mockQueue({ jobs: [job], refetch: vi.fn() });
+    render(<QueueScreen />, { wrapper });
+    expect(screen.getByText('In queue').parentElement!.textContent).toContain('1');
+    await userEvent.click(screen.getByRole('button', { name: 'Queued' }));
+    expect(screen.queryByText('Nothing here')).toBeNull();
   });
 
   it('renders correct remaining print time for active jobs', () => {

@@ -192,9 +192,9 @@ describe('PrintGroupsCard pools (BIZ-362)', () => {
 
   it('shows the pool counts and warning, has no envelope, and saves a whole-number cap (blank = any)', async () => {
     const api = open([group(1, 'Default Group'), group(2, 'Pool', {
-      strategy: 'pool', max_parts: 4, pool: { done: 3, printing: 2, left: 5 }, pool_warning: 'Pool: no eligible printer can take the remaining parts' })]);
+      strategy: 'pool', max_parts: 4, pool: { done: 3, printing: 2, waiting: 4, left: 5 }, pool_warning: 'Pool: no eligible printer can take the remaining parts' })]);
     render(<PrintGroupsCard projectId={asProjectId(7)} items={[]} />);
-    expect((await screen.findByTestId('pool-2')).textContent).toBe('3 done · 2 printing · 5 left');
+    expect((await screen.findByTestId('pool-2')).textContent).toBe('3 done · 2 printing · 4 waiting · 5 not on a plate');
     expect(screen.getByRole('alert').textContent).toContain('no eligible printer');
     expect(screen.getAllByText(/the smallest selected bed/)).toHaveLength(1);        // only the fixed Default group
     const cap = screen.getByLabelText('Most parts per plate');

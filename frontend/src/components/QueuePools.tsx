@@ -26,7 +26,7 @@ export function QueuePools({ refreshKey, onPools }: { refreshKey: unknown; onPoo
                data-testid={`queue-pool-${p.group_id}`}>
             <span className="fw-600">{p.name}</span>
             <Link className="tiny" to={`/projects/${p.project_id}`}>{p.project_name ?? `Project #${p.project_id}`}</Link>
-            <span className="tiny muted grow">{p.done} done · {p.printing} printing · {p.left} left</span>
+            <span className="tiny muted grow">{p.done} done · {p.printing} printing · {p.waiting} waiting · {p.left} not on a plate</span>
             {p.warning && <span className="tiny" role="alert" style={{ color: 'var(--warn)' }}>{p.warning}</span>}
           </div>
         ))}
