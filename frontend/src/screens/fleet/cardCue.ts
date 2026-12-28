@@ -2,10 +2,19 @@
 import React from 'react';
 import type { Printer } from '../../data/types';
 
+/** Themis sets the plate gate before it sends a start, so it is also set all through a print: offer "Ready for new work"
+ *  only when no print is on the bed (the server refuses it otherwise). */
+export function canMarkReady(p: Printer): boolean {
+  return p.awaitingPlateClear && p.status !== 'printing' && p.status !== 'paused';
+}
+
 // Border/shadow that flags a card as needing attention (awaiting clear) or
 // manually held out of the queue.
 export function cardCueStyle(p: Printer): React.CSSProperties {
-  if (p.awaitingPlateClear) {
+  if (p.status === 'paused') {
+    return { borderColor: 'var(--warn)', boxShadow: '0 0 0 1px var(--warn)' };
+  }
+  if (canMarkReady(p)) {
     return { borderColor: 'var(--accent)', boxShadow: '0 0 0 1px var(--accent)' };
   }
   if (p.configured === false) {                        // BIZ-369: the system holds it out until a connection confirms setup

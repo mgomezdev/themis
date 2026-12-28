@@ -190,6 +190,12 @@ export function JobDetailPanel({
           </>
         )}
 
+        {job.pauseReason && (
+          <div className="status-reason in-panel tint tone-warn small" role="status">
+            <strong className="tone-text">Paused:</strong> {job.pauseReason}
+          </div>
+        )}
+
         {/* Block / Failure reason */}
         {(isBlocked || isFailed) && job.blockReason && (
           <>

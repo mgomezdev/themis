@@ -6970,6 +6970,8 @@ export interface components {
             speed_factor?: number | null;
             /** Klippy State */
             klippy_state?: string | null;
+            /** Status Reason */
+            status_reason?: string | null;
             /** Cover Url */
             cover_url?: string | null;
             /** Active Tool */
@@ -12959,6 +12961,11 @@ export interface components {
              * @default null
              */
             idle?: boolean | null;
+            /**
+             * Status Reason
+             * @default null
+             */
+            status_reason?: string | null;
         } & {
             [key: string]: unknown;
         };

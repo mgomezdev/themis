@@ -37,7 +37,7 @@ from protocol_verification.moonraker_probe import MoonrakerProbe, error_message
 
 EXTRUDERS = ("extruder", "extruder1", "extruder2", "extruder3")
 REQUIRED = ("configfile", "print_stats", "webhooks", "display_status", "heater_bed", "toolhead", "gcode_move",
-            "print_task_config", *EXTRUDERS)
+            "print_task_config", "exception_manager", *EXTRUDERS)
 ACTIVE = ("printing", "paused")
 WRONG_KEY = "themis-contract-wrong-key"
 
@@ -235,6 +235,7 @@ def test_u07_the_subscription_returns_every_object_in_the_shapes_the_client_deco
     except ValidationError as exc:
         pytest.fail(f"U-07: the client would drop fields: {exc}")
     ps, th, gm, cfg = st["print_stats"], st["toolhead"], st["gcode_move"], st["print_task_config"]
+    assert isinstance(st["exception_manager"].get("exceptions"), list), f"U-07: exception_manager = {st['exception_manager']!r}"
     probe.note("u07.print_stats", {k: ps.get(k) for k in ("state", "filename", "filament_used", "total_duration", "info")})
     probe.note("u07.toolhead", {k: th.get(k) for k in ("extruder", "homed_axes", "position")})
     assert ps.get("state") in NORM_STATE, f"U-07: print_stats.state {ps.get('state')!r} has no mapping"

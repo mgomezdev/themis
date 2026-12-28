@@ -10,19 +10,22 @@ from typing import ClassVar
 import httpx  # noqa: F401  (the transport lives in plugins/_protocols/moonraker; tests patch `<this module>.httpx.*`)
 
 from ...services.filament_tuple import canon_subtype, split_type
-from ...services.abstract_printer_client import ConnectionField, DiscoveredPrinter, StartPrintOptions
+from ...services.abstract_printer_client import Alarm, ConnectionField, DiscoveredPrinter, StartPrintOptions
 from typing import Any
 
 from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState, serialize_moonraker
 from .._protocols.moonraker.status import MoonrakerStatus
+from .alarms import exception_alarms
 from .._protocols.payload import PayloadModel
 from ...services.discovery_net import Network
 from collections.abc import Callable, Iterable
 
 logger = logging.getLogger(__name__)
 
-# Vendor-only Klipper object the U1 firmware adds: its per-tool filament setup.
-_SUBSCRIBE_OBJECTS = {"print_task_config": None}
+# Vendor-only Klipper objects the U1 firmware adds: its per-tool filament setup, and the faults that are still standing.
+_SUBSCRIBE_OBJECTS = {"print_task_config": None, "exception_manager": None}
+# A fault that is raised once and never listed (a filament tangle) reaches clients only as this Moonraker notification.
+_EXCEPTION_NOTIFICATION = "notify_exception_notification"
 
 
 class PrintTaskConfig(PayloadModel):
@@ -35,8 +38,13 @@ class PrintTaskConfig(PayloadModel):
     filament_color_rgba: list[Any] | None = None
 
 
+class ExceptionList(PayloadModel):
+    exceptions: list[Any] | None = None
+
+
 class SnapmakerStatus(MoonrakerStatus):
     print_task_config: PrintTaskConfig | None = None
+    exception_manager: ExceptionList | None = None
 
 
 def _trays_from_task_config(cfg: dict) -> list[dict]:
@@ -108,6 +116,9 @@ class SnapmakerState(MoonrakerState):
     extruder_targets: list = field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0])
     task_config: dict = field(default_factory=dict)   # print_task_config, merged (notifications carry changed keys only)
     trays: list = field(default_factory=list)         # loaded filaments per tool, derived from task_config
+    raised: list = field(default_factory=list)        # one-shot faults of the running print, newest last
+    standing: list = field(default_factory=list)      # `exception_manager.exceptions`: faults not yet cleared
+    was_paused: bool = False                          # this print has paused: resuming it drops `raised`
 
 
 def serialize_snapmaker(state: SnapmakerState, printer_id: int) -> dict:
@@ -192,7 +203,30 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
     def _extra_objects(self) -> dict:
         return dict(_SUBSCRIBE_OBJECTS)
 
+    def get_alarms(self) -> list[Alarm]:
+        with self._lock:
+            faults = [*self.state.standing, *self.state.raised]
+        return exception_alarms(faults) + super().get_alarms()
+
+    def _apply_notification(self, method: str, params: object) -> bool:
+        if method != _EXCEPTION_NOTIFICATION or self.state.print_state not in ("printing", "paused"):
+            return False
+        fault = params[0] if isinstance(params, list) and params else None
+        if not isinstance(fault, dict):
+            return False
+        self.state.raised = [*self.state.raised, fault][-8:]
+        return True
+
     def _apply_extra(self, status: dict) -> bool:
+        listed = (status.get("exception_manager") or {}).get("exceptions")
+        if isinstance(listed, list):
+            self.state.standing = [f for f in listed if isinstance(f, dict)]
+        # A one-shot fault lasts until its print resumes or ends: nothing on the printer ever clears it.
+        now = self.state.print_state
+        if now == "paused":
+            self.state.was_paused = True
+        elif now != "printing" or self.state.was_paused:
+            self.state.raised, self.state.was_paused = [], False
         ptc = status.get("print_task_config")
         if not ptc:
             return False

@@ -686,6 +686,35 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
   });
 
+  it('says why a paused print stopped, and does not offer "Ready for new work" while it is on the bed', async () => {
+    let p: FleetPrinter = { ...PRINTER_1, state: 'PAUSE', awaiting_plate_clear: true, status_reason: 'T0: Detect filament tangled!' };
+    stubFleetApi(() => p);
+    const { unmount } = render(<FleetScreen />);
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: T0: Detect filament tangled!');
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    fireEvent.click(screen.getByText('Forge'));
+    await screen.findByText(/capable:/i);
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    unmount();
+    p = { ...p, status_reason: null };
+    render(<FleetScreen />);
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: The printer gave no reason. Check its screen.');
+  });
+
+  it('keeps "Ready for new work" off a running print, and shows an error\'s reason with it on', async () => {
+    let p: FleetPrinter = { ...PRINTER_1, state: 'RUNNING', awaiting_plate_clear: true };
+    stubFleetApi(() => p);
+    const { unmount } = render(<FleetScreen />);
+    await screen.findByText('Forge');
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    expect(screen.queryByTestId('status-reason')).toBeNull();
+    unmount();
+    p = { ...AWAITING, state: 'FAILED', status_reason: 'Move out of range' };
+    render(<FleetScreen />);
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Error: Move out of range');
+    expect(screen.getByRole('button', { name: /ready for new work/i })).toBeInTheDocument();
+  });
+
   it('flags a printer that collected waived parts, and says when it stopped taking work (BIZ-365)', async () => {
     let p: FleetPrinter = { ...PRINTER_1, waived_parts: 2, waiver_flag: true, waiver_stopped: false };
     stubFleetApi(() => p);

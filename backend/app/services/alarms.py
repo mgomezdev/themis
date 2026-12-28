@@ -38,6 +38,16 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def status_reason(state: str | None, alarms: list[Alarm]) -> str | None:
+    """Why a printer is paused or in error, in its own words: its worst current alarm (at least a warning for a pause, an
+    error for a failed state, which also covers a cancelled print). None when it gives no reason."""
+    floor = {"PAUSE": "warning", "FAILED": "error"}.get(state or "")
+    if floor is None:
+        return None
+    worst = max((a for a in alarms if rank(a.severity) >= rank(floor)), key=lambda a: rank(a.severity), default=None)
+    return worst.message if worst else None
+
+
 def signature(alarms: list[Alarm]) -> tuple:
     return tuple(sorted((a.code, a.severity, a.message) for a in alarms))
 

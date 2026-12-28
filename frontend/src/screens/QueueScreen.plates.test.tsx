@@ -59,6 +59,29 @@ function setup(jobs: ApiJob[], printers: Printer[], load: { status: 'loading' | 
 
 beforeEach(() => { vi.clearAllMocks(); });
 
+describe('QueueScreen paused print', () => {
+  const printing = () => job({ status: 'printing', assigned_printer_id: asPrinterId(2), updated_at: new Date().toISOString() });
+
+  it('shows the job as paused with the printer\'s reason, on the card and in the panel', async () => {
+    setup([printing()], [printer({ status: 'paused', confirmedIdle: false, statusReason: 'T0: Detect filament tangled!' })]);
+    expect(screen.getByText('Paused', { selector: '.pill, .pill *' })).toBeInTheDocument();
+    expect(screen.queryByText('Printing')).toBeNull();
+    expect(screen.getByText('T0: Detect filament tangled!')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ready for new work/ })).toBeNull();
+
+    await userEvent.click(screen.getByText('T0: Detect filament tangled!'));
+    expect(screen.getAllByText(/T0: Detect filament tangled!/)).toHaveLength(2);
+  });
+
+  it('says so when the printer gives no reason, and nothing while it prints', () => {
+    const { unmount } = setup([printing()], [printer({ status: 'paused', confirmedIdle: false, statusReason: null })]);
+    expect(screen.getByText('The printer gave no reason. Check its screen.')).toBeInTheDocument();
+    unmount();
+    setup([printing()], [printer({ status: 'printing', confirmedIdle: false })]);
+    expect(screen.queryByText(/gave no reason/)).toBeNull();
+  });
+});
+
 describe('QueueScreen clear-plate', () => {
   it('shows a finished print still marked printing as "Clear plate" with the ready button, not a progress bar', async () => {
     const { container } = setup([job({ status: 'printing', assigned_printer_id: asPrinterId(2) })], [printer({})]);
