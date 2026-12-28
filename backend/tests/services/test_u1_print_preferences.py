@@ -2,6 +2,7 @@
 import pytest
 
 from app.plugins.snapmaker.client import _used_tools
+from app.services.printer_client_factory import create_client_from_config
 from tests.services.test_moonraker_u1_backlog import u1
 
 GCODE = b"""; start
@@ -51,9 +52,32 @@ def test_a_refused_preference_does_not_stop_the_print(monkeypatch):
     assert server.started == ["plate_1.gcode"]
 
 
+def test_saved_options_apply_to_a_newly_built_client():
+    """A restart or reconnect builds the client from the stored config: "0" must stay off."""
+    client = create_client_from_config("snapmaker", {"ip_address": "192.0.2.20", "bed_leveling": "0", "flow_cali": "0"})
+    assert (client.bed_leveling, client.flow_cali) == (False, False)
+
+
+def test_calibration_stays_off_when_the_file_does_not_say_which_tools_it_uses(monkeypatch):
+    server, client = u1(monkeypatch)
+    assert client.upload_file(b"PRINT_START\n", "plate_1.gcode") is True
+    assert client.start_print("plate_1.gcode") is True
+    assert server.objects["print_task_config"]["flow_calibrate"] is False
+
+
+def test_nothing_is_sent_to_a_printer_that_is_already_printing(monkeypatch):
+    server, client = u1(monkeypatch)
+    _upload_and_start(server, client)
+    server.gcode_scripts.clear()
+    client.state.print_state = "printing"
+    client.start_print("plate_1.gcode")
+    assert server.gcode_scripts == []
+
+
 @pytest.mark.parametrize("tail,tools", [
     (b"; filament used [g] = 329.22\n", [0]),
     (b"; filament used [g] = 0.00, 0.00, 4.2\n", [2]),
+    (b"; filament used [g] = 1.0\n; filament used [g] = 0.00,2.0\n", [1]),
     (b"G1 X1\n", []),
     (b"; filament used [g] = n/a\n", []),
 ])

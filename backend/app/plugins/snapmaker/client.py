@@ -167,10 +167,11 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
 
     def _set_print_preferences(self, file_name: str) -> None:
         """What Orca's send window sets on U1 firmware before `print/start`; the firmware clears it when a print ends. The used
-        tools matter: it skips a tool's calibration unless the tool is marked used. A refusal is logged, never blocks the print."""
+        tools matter: it skips a tool's calibration unless the tool is marked used. With the flag on it also ignores the file's
+        SET_PRESSURE_ADVANCE, so calibration stays off when the tools are unknown. A refusal is logged, never blocks the print."""
         used = self._file_tools(file_name)
         scripts = [f"SET_PRINT_USED_EXTRUDERS EXTRUDERS={','.join(map(str, used))}"] if used else []
-        scripts.append(f"SET_PRINT_PREFERENCES BED_LEVEL={int(self.bed_leveling)} FLOW_CALIBRATE={int(self.flow_cali)}")
+        scripts.append(f"SET_PRINT_PREFERENCES BED_LEVEL={int(self.bed_leveling)} FLOW_CALIBRATE={int(self.flow_cali and bool(used))}")
         for script in scripts:
             if not self.send_gcode(script):
                 logger.warning("%s %s: could not set %r before printing %s", self.label, self._ip, script, file_name)

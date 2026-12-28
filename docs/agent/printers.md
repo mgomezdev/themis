@@ -299,7 +299,8 @@ printer). `connection_fields` = `ip_address, port (7125), api_key` + per-print o
 by default; `apply_options` hands an edit to the live client). **Per-print options**: before `print/start` it sends
 `SET_PRINT_USED_EXTRUDERS` (tools with grams in the file's `; filament used [g]` footer) and `SET_PRINT_PREFERENCES
 BED_LEVEL= FLOW_CALIBRATE=`, as Orca's send window does on U1 firmware below 1.3.0 (the firmware clears them when a print
-ends; a refusal is logged and the print still starts). The U1 profile's start G-code switches leveling on itself, so with
+ends; a refusal is logged and the print still starts). Flow calibration is only switched on when the tools are known: with it on,
+the firmware ignores the file's `SET_PRESSURE_ADVANCE`. The U1 profile's start G-code switches leveling on itself, so with
 leveling off `upload_file` drops that line. Firmware behaviour is from Snapmaker's `u1-klipper` source; that a print honours
 it needs a real-print check. Reconnect: bg-thread `run_forever`
 loop + `check_staleness` closes the WS to force reconnect on silence. RPC ids via `itertools.count`
