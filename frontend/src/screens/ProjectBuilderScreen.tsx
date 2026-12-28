@@ -163,7 +163,7 @@ export function ProjectBuilderScreen() {
     }
   }
 
-  /** Save draft: stays in the Builder (a new project moves to its /edit route, so later saves update it). */
+  /** Save: stays in the Builder (a new project moves to its /edit route, so later saves update it). */
   async function handleSave(): Promise<number | null> {
     if (!name.trim()) return null;
     setSaving(true);
@@ -219,6 +219,8 @@ export function ProjectBuilderScreen() {
   const currentSnap = currentSnapshot(state);
   const receipt = generateResult?.snapshot === currentSnap && generateResult.groupRevision === groupsTick ? generateResult : null;
   const canSave = name.trim().length > 0 && !saving && !generating;
+  // A new project or a customer request is a draft; anything else is just saved.
+  const saveLabel = !projectId || isDraft ? 'Save draft' : 'Save changes';
 
   // Entering Review saves what changed (the checks read the saved project), then runs the checks.
   const reviewFor = useRef('');
@@ -385,7 +387,7 @@ export function ProjectBuilderScreen() {
         <PrintGroupsCard projectId={projectId} items={[]} groupId={bannerSel} refreshKey={groupsTick}
                          onChanged={() => setGroupsTick(t => t + 1)} />
       )}
-      {isDirty && <div className="tiny muted">Unsaved item changes (groups of new or moved items) are saved with Save draft.</div>}
+      {isDirty && <div className="tiny muted">Unsaved item changes (groups of new or moved items) are saved with {saveLabel}.</div>}
     </div>
   );
 
@@ -419,12 +421,7 @@ export function ProjectBuilderScreen() {
       <div className="col gap-3" style={{ height: '100%' }}>
         <div className="row between" style={{ alignItems: 'baseline' }}>
           <div style={{ fontSize: 18, fontWeight: 600 }}>{name || 'New project'}</div>
-          <div className="row gap-2">
-            {isDraft && <span className="pill idle">Draft</span>}
-            <button className="btn ghost sm" onClick={() => void handleSave()} disabled={!canSave || !isDirty}>
-              {saving && !generating ? 'Saving…' : 'Save draft'}
-            </button>
-          </div>
+          {isDraft && <span className="pill idle">Draft</span>}
         </div>
         <BuilderTabs tab={tab} onTab={setTab} counts={{ items: items.length, groups: groups.length, toFix: open }} />
         {saveError && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>Save failed: {saveError}</div>}
@@ -451,14 +448,20 @@ export function ProjectBuilderScreen() {
             {at > 0 && <button className="btn ghost sm" onClick={() => setTab(ORDER[at - 1]!)}>← Back</button>}
           </div>
           <span className="tiny muted">{tab === 'review' && open ? `Fix ${open} issue${open === 1 ? '' : 's'} to queue` : ''}</span>
-          {tab !== 'review'
-            ? <button className="btn primary sm" onClick={() => setTab(ORDER[at + 1]!)}>Next →</button>
-            : receipt ? <button className="btn primary sm" onClick={() => navigate('/queue')}>View queue</button> : (
-              <button className="btn primary sm" onClick={() => void handleQueue()} disabled={queueBlocked || !canSave}
-                      title={isDraft ? 'Promote to planning before creating jobs' : undefined}>
-                {generating ? 'Queueing…' : 'Queue project'}
-              </button>
-            )}
+          <div className="row gap-2">
+            {/* Saving never creates jobs; it sits with the other actions so it isn't mistaken for Queue project. */}
+            <button className={`btn sm${projectId && isDirty ? ' primary' : ''}`} onClick={() => void handleSave()} disabled={!canSave || !isDirty}>
+              {saving && !generating ? 'Saving…' : saveLabel}
+            </button>
+            {tab !== 'review'
+              ? <button className={`btn sm${projectId && isDirty ? '' : ' primary'}`} onClick={() => setTab(ORDER[at + 1]!)}>Next →</button>
+              : receipt ? <button className="btn primary sm" onClick={() => navigate('/queue')}>View queue</button> : (
+                <button className="btn primary sm" onClick={() => void handleQueue()} disabled={queueBlocked || !canSave}
+                        title={isDraft ? 'Promote to planning before creating jobs' : undefined}>
+                  {generating ? 'Queueing…' : 'Queue project'}
+                </button>
+              )}
+          </div>
         </div>
 
         {/* Saved toast */}

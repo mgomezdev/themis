@@ -62,7 +62,7 @@ function open(path: string, over: Record<string, unknown> = {}) {
 const writes = (api: ReturnType<typeof stubFetch>) =>
   api.calls.filter(c => c.method !== 'GET').map(c => `${c.method} ${c.url}`);
 const toTab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
-const saveBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Save draft|Saving…)$/ });
+const saveBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Save changes|Save draft|Saving…)$/ });
 const dirty = () => !saveBtn().disabled;
 async function save() {
   await userEvent.click(saveBtn());
@@ -84,7 +84,7 @@ async function loadedDetails() {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('ProjectBuilderScreen - dirty tracking (edit mode)', () => {
-  it('enables Save draft only while the draft differs from what was loaded or last saved', async () => {
+  it('enables Save only while the draft differs from what was loaded or last saved', async () => {
     const api = open('/projects/7/edit');
     await loadedDetails();
     expect(dirty()).toBe(false);
@@ -100,6 +100,20 @@ describe('ProjectBuilderScreen - dirty tracking (edit mode)', () => {
     await save();
     expect(dirty()).toBe(false);
     expect(api.to('PATCH', '/api/v1/projects/7')[0]!.body).toMatchObject({ notes: 'rush' });
+  });
+
+  it('saves a type change from the bottom bar without creating jobs', async () => {
+    const api = open('/projects/7/edit', { 'GET /api/v1/projects/7': { ...EXISTING, order_type: 'customer', customer: 'Acme' } });
+    await loadedDetails();
+    await userEvent.selectOptions(screen.getByDisplayValue('Customer'), 'internal');
+
+    const button = screen.getByRole('button', { name: 'Save changes' });
+    expect(button.closest('.builder-footer')).not.toBeNull();
+    await userEvent.click(button);
+    await screen.findByText('Saved');
+
+    expect(api.to('PATCH', '/api/v1/projects/7')[0]!.body).toMatchObject({ order_type: 'internal', customer: '' });
+    expect(writes(api).some(w => w.includes('generate'))).toBe(false);
   });
 
   it('hides the Saved toast after 2 seconds', async () => {
