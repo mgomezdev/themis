@@ -15,7 +15,8 @@ from ...database import get_session
 from ...models import Part, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
 from ...ids import PartId, ProjectId, ProjectItemId
 from ..schemas.common import DeletedOut
-from ..schemas.projects import ProjectItemOut, ProjectLinkOut, ProjectPartOut
+from ..schemas.projects import ProjectItemOut, ProjectLinkOut, ProjectPartOut, SavedPartsOut
+from ...services import file_parts
 
 from . import projects as _projects
 from .projects import (  # noqa: I001
@@ -110,6 +111,22 @@ async def add_item(
     await session.commit()
     await session.refresh(item)
     return _item_dict(item, f.original_filename, library_part)
+
+
+@router.post(
+    "/{project_id}/items/save-parts",
+    summary="Keep the project's STLs as parts in the library",
+    response_model=SavedPartsOut,
+    responses={404: {"description": "Project not found"}},
+    dependencies=[Depends(require_scope("projects:write")), Depends(require_scope("files:write"))],
+)
+async def save_item_parts(project_id: ProjectId, session: AsyncSession = Depends(get_session)) -> dict:
+    """Each STL item that is not a library part yet becomes one (named after its file) or joins the part its file already is."""
+    await _get_project_or_404(project_id, session)
+    items = (await session.execute(
+        select(ProjectItem).where(ProjectItem.project_id == project_id).order_by(ProjectItem.sort_order, ProjectItem.id)
+    )).scalars().all()
+    return {"saved": await file_parts.save_items(session, items)}
 
 
 # NOTE: declared before PUT /{project_id}/items/{item_id} on purpose — Starlette matches routes in

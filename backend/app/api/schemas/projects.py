@@ -285,3 +285,7 @@ class ReprintItemOut(ApiModel):
 class ReprintPreviewOut(ApiModel):
     project_id: ProjectId
     items: list[ReprintItemOut]
+
+
+class SavedPartsOut(ApiModel):
+    saved: int = Field(description="Library parts the project's STL items now belong to because of this call")

@@ -520,7 +520,7 @@ ask_manufacturer?, ask_type?, ask_subtype?, ask_color?, color_hex:str="#FFFFFF"
 (legacy), sort_order` (the pre-v053 `filament_type/color/filament_id/material_*` columns are history).
 - One row per STL file in the project. `quantity` = how many copies to pack.
 - `quantity_completed`/`quantity_failed` are updated as jobs for this project complete.
-- `library_part_id` (v103, plain int, cleared by `part_library.remove`): the library part the item was brought in as; null = a file picked by hand.
+- `library_part_id` (v103, plain int, cleared by `part_library.remove`): the library part the item was brought in as; also set by `items/save-parts` (`file_parts.save_items`); null = a file that is no part, or not saved as one yet.
 - `ask_*`: the item's own filament ask tuple, same convention as `job_printer_configs` above (generation groups items by the tuple and
   copies it onto the generated jobs). `color_hex` is a legacy OrcaSlicer-era field kept for backward compat with pre-v005 rows; not the
   current color source.

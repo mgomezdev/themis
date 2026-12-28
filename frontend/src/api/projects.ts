@@ -1,6 +1,6 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
 import { useResource } from './resource';
-import { api, makeRequest, statusAndText } from './client';
+import { api, makeRequest, statusAndText, validationDetailOrStatus } from './client';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 import type { OrderType } from './orders';
 import type { CustomerId, FileId, GroupId, ProjectId, ProjectItemId } from './ids';
@@ -130,6 +130,9 @@ export const getProjectReview = (projectId: ProjectId) => request<ProjectReview>
 
 export const addProjectItem = (projectId: ProjectId, body: ProjectItemCreate) =>
   request<ProjectItem>(api.POST('/api/v1/projects/{project_id}/items', { params: { path: { project_id: projectId } }, body }));
+/** Keep the project's STLs as parts of the part library: one new part per file that is none yet. */
+export const saveProjectParts = (projectId: ProjectId) =>
+  makeRequest(validationDetailOrStatus)<Schemas['SavedPartsOut']>(api.POST('/api/v1/projects/{project_id}/items/save-parts', { params: { path: { project_id: projectId } } }));
 export const updateProjectItem = (
   projectId: ProjectId, itemId: ProjectItemId, body: Partial<ProjectItemCreate>,
 ) => request<ProjectItem>(api.PUT('/api/v1/projects/{project_id}/items/{item_id}', { params: { path: { project_id: projectId, item_id: itemId } }, body }));
