@@ -333,7 +333,7 @@ export function QueueScreen() {
           </label>
         </div>
 
-        {filter === 'done' && finishedStatus === 'error' && (
+        {(filter === 'all' || filter === 'done') && finishedStatus === 'error' && (
           <LoadError what="finished jobs" error={finishedError} onRetry={refetchFinished} />
         )}
         {filter === 'all' && toReport.length > 0 && (
@@ -344,9 +344,10 @@ export function QueueScreen() {
             {finishedCards}
           </section>
         )}
+        {/* Reread on close (saved or not): a refused save means the card is out of date. */}
         {reportingId !== null && (
-          <LateReportModal jobId={reportingId} onClose={() => setReportingId(null)}
-                           onSaved={() => { refetchFinished(); refetch(); }} />
+          <LateReportModal jobId={reportingId} onClose={() => { setReportingId(null); refetchFinished(); }}
+                           onSaved={refetch} />
         )}
 
         {/* Job list */}

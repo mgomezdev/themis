@@ -593,7 +593,8 @@ describe('QueueScreen finished jobs', () => {
     const user = userEvent.setup();
     vi.mocked(queueApi.listJobHistory).mockResolvedValue([
       finishedJob(16), finishedJob(17, { outcome: 'reviewed' }), finishedJob(18, { outcome: 'assumed_good' }),
-      finishedJob(19, { project_id: null, project_item_quantities: null }), finishedJob(20, { status: 'failed' }),
+      finishedJob(19, { project_id: null, project_item_quantities: null }),
+      finishedJob(20, { status: 'failed', assigned_printer_id: asPrinterId(2) }),
     ]);
     render(<QueueScreen />, { wrapper });
     await screen.findByText('2 prints to report');                          // 16 and the failed 20
@@ -619,4 +620,36 @@ describe('QueueScreen finished jobs', () => {
     view.rerender(<QueueScreen />);
     expect(await screen.findByTestId('finished-job-16')).toBeTruthy();
   });
+
+  it('rereads finished jobs when a printer starts waiting for a plate clear', async () => {
+    vi.mocked(queueApi.listJobHistory).mockResolvedValue([]);
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()]);
+    const view = render(<QueueScreen />, { wrapper });
+    await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(1));
+
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[{ id: '2', name: 'lava', nickname: 'lava', status: 'idle',
+      confirmedIdle: true, awaitingPlateClear: true }], vi.fn()] as never);
+    view.rerender(<QueueScreen />);
+    await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(2));
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()]);
+  });
+
+  it('does not ask about a job that failed before it reached a printer', async () => {
+    vi.mocked(queueApi.listJobHistory).mockResolvedValue([
+      finishedJob(21, { status: 'failed', assigned_printer_id: null }),
+      finishedJob(22, { status: 'failed', assigned_printer_id: asPrinterId(2) }),
+    ]);
+    render(<QueueScreen />, { wrapper });
+    await screen.findByTestId('finished-job-22');
+    expect(screen.queryByTestId('finished-job-21')).toBeNull();
+  });
+
+  it('says so, on the All view, when finished jobs cannot be loaded', async () => {
+    vi.mocked(queueApi.listJobHistory).mockRejectedValue(new Error('db down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<QueueScreen />, { wrapper });
+    expect((await screen.findByRole('alert')).textContent).toContain('db down');
+    vi.mocked(console.error).mockRestore();
+  });
+
 });
