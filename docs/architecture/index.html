@@ -557,8 +557,8 @@ machine profile (its model's slicer profile for the printer's nozzle variant, or
 
 <figure>
   <img src="img/screen-settings-printdefaults.png" alt="Print defaults settings page">
-  <figcaption><b>Print defaults &amp; the profile cache.</b> The queue check interval, the <b>Rescan profiles</b> button
-  (refreshes the preset catalog to pick up newly-added presets), and per-job slicing behaviour live here.</figcaption>
+  <figcaption><b>Print defaults &amp; the profile cache.</b> The queue check interval, the <b>Rescan &amp; rebuild</b> button
+  (re-reads presets from disk to pick up newly-added ones), and per-job slicing behaviour live here.</figcaption>
 </figure>
 
 <!-- ============================================================ -->
@@ -600,7 +600,7 @@ endpoint. <span class="src">camera_proxy.py · ui.tsx VideoTile</span></p>
 <tr><td rowspan="4">Printers / Fleet</td><td><code>GET /printers/types</code></td><td><code>ConnectionField</code> descriptors per vendor → dynamic add-printer form</td></tr>
 <tr><td><code>GET /fleet</code></td><td>Normalized per-printer state (telemetry, capabilities, filaments)</td></tr>
 <tr><td><code>GET /printers/{id}/profiles</code></td><td>Process + filament presets compatible with the printer's machine</td></tr>
-<tr><td><code>GET /printers/orca-machine-catalog</code> · <code>POST /printers/rescan-profiles</code></td><td>Machine catalog for the make→model→nozzle cascade; force index rebuild</td></tr>
+<tr><td><code>GET /printers/orca-machine-catalog</code> · <code>POST /printers/rescan-profiles</code></td><td>Machine catalog for the make→model→nozzle cascade; re-fetch the cached catalog</td></tr>
 <tr><td>Printer control</td><td><code>POST /printers/{id}/</code>{pause,resume,stop,light,jog-z,fan,bed-temp,reconnect}</td><td>Capability-gated commands (422 if unsupported)</td></tr>
 <tr><td>Camera</td><td><code>GET /printers/{id}/camera</code> · <code>/snapshot</code></td><td>MJPEG stream / single JPEG</td></tr>
 <tr><td>Settings</td><td><code>GET·PUT /settings/queue</code> · <code>/settings/spoolman</code> · <code>POST /settings/spoolman/test</code></td><td>Queue interval; Spoolman config + test</td></tr>

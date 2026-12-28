@@ -4007,7 +4007,8 @@ export interface paths {
         /**
          * Update webhook config
          * @description Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
-         *     empty string for `secret` clears it.
+         *     empty string for `secret` clears it. `events` is exactly what gets sent: an empty list sends nothing (the destination
+         *     is disabled, its stored filter kept), a non-empty one replaces the filter and enables it.
          */
         put: operations["update_webhook_config_api_v1_settings_webhook_put"];
         post?: never;
@@ -12746,6 +12747,8 @@ export interface components {
             has_secret: boolean;
             /** Events */
             events: string[];
+            /** Enabled */
+            enabled: boolean;
         };
         /** WebhookDestinationOut */
         WebhookDestinationOut: {

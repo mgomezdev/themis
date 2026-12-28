@@ -73,14 +73,35 @@ async def test_test_endpoint_reports_a_failing_receiver_without_retrying(client,
 
 
 async def test_the_legacy_settings_webhook_is_the_default_destination(client, wire):
-    assert (await client.get("/api/v1/settings/webhook")).json() == {"url": None, "has_secret": False, "events": []}
+    assert (await client.get("/api/v1/settings/webhook")).json() == {"url": None, "has_secret": False, "events": [], "enabled": True}
     put = await client.put("/api/v1/settings/webhook", json={"url": URL, "secret": "s", "events": ["job.complete"]})
-    assert put.json() == {"url": URL, "has_secret": True, "events": ["job.complete"]}
+    assert put.json() == {"url": URL, "has_secret": True, "events": ["job.complete"], "enabled": True}
 
     (default,) = [d for d in (await client.get("/api/v1/webhooks")).json() if d["name"] == "default"]
     assert (default["url"], default["has_secret"], default["events"], default["enabled"]) == (URL, True, ["job.complete"], True)
     await client.post("/api/v1/webhooks", json={"name": "extra", "url": "https://other.test/h"})      # a second one is independent
     assert (await client.get("/api/v1/settings/webhook")).json()["url"] == URL
+
+
+async def test_the_settings_webhook_with_no_events_sends_nothing_until_an_event_is_chosen(client, session_factory, wire):
+    from app.services import webhook_service
+
+    async def sent(event):
+        async with session_factory() as s:
+            await webhook_service.dispatch(s, event, 1)
+        await webhook_service.drain()
+        return [p["event"] for p in wire.payloads()]
+
+    await client.put("/api/v1/settings/webhook", json={"url": URL, "events": ["job.complete"]})
+    off = await client.put("/api/v1/settings/webhook", json={"events": []})
+    assert off.json() == {"url": URL, "has_secret": False, "events": ["job.complete"], "enabled": False}
+    assert await sent("job.complete") == [] and await sent("job.failed") == []
+
+    await client.put("/api/v1/settings/webhook", json={"url": f"{URL}/2"})            # a URL edit alone does not turn it back on
+    assert (await client.get("/api/v1/settings/webhook")).json()["enabled"] is False
+
+    await client.put("/api/v1/settings/webhook", json={"events": ["job.failed"]})
+    assert await sent("job.complete") == [] and await sent("job.failed") == ["job.failed"]
 
 
 async def test_scopes_a_key_with_only_read_cannot_write(client, session_factory):

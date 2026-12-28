@@ -11764,7 +11764,7 @@
           "settings"
         ],
         "summary": "Update webhook config",
-        "description": "Update webhook settings. Omitted fields (including `secret`) are left unchanged; an\nempty string for `secret` clears it.",
+        "description": "Update webhook settings. Omitted fields (including `secret`) are left unchanged; an\nempty string for `secret` clears it. `events` is exactly what gets sent: an empty list sends nothing (the destination\nis disabled, its stored filter kept), a non-empty one replaces the filter and enables it.",
         "operationId": "update_webhook_config_api_v1_settings_webhook_put",
         "requestBody": {
           "content": {
@@ -41029,13 +41029,18 @@
             },
             "type": "array",
             "title": "Events"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
           }
         },
         "type": "object",
         "required": [
           "url",
           "has_secret",
-          "events"
+          "events",
+          "enabled"
         ],
         "title": "WebhookConfigOut"
       },

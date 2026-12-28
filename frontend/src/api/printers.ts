@@ -108,10 +108,6 @@ export function fetchMachineCatalog(providerId?: string): Promise<MachinePreset[
   return request(api.GET('/api/v1/printers/orca-machine-catalog', { params: { query: providerId ? { provider_plugin_id: providerId } : {} } }));
 }
 
-export function rescanProfiles(): Promise<Schemas['app__api__schemas__printers__RescanOut']> {
-  return request(api.POST('/api/v1/printers/rescan-profiles'));
-}
-
 export function fetchPrinterTypes(): Promise<PrinterType[]> {
   return request(api.GET('/api/v1/printers/types'));
 }

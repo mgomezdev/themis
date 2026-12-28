@@ -53,7 +53,8 @@ Without the header, `generate` is not idempotent: calling it twice generates twi
 `POST /api/v1/webhooks` `{ "name", "url", "secret", "events": [], "enabled": true }` — as many as you need, each with its **own** secret,
 event filter (empty = every event) and enabled flag. `GET` lists them with `last_attempt_at / last_success_at / last_status / last_error`
 (the outcome of the latest delivery after retries); `POST /webhooks/{id}/test` sends one signed `webhook.test`. The secret is write-only. URLs are read back **masked**: userinfo becomes `***@`, query values `***`, the fragment is dropped, and path segments after the first that are 16+ chars or contain a digit become `***` (so Slack/n8n/Discord path tokens are hidden). Sending that masked URL back unchanged (or omitting `url`) keeps the stored URL; a different URL replaces it, `""` clears it, and any other URL containing `***` is rejected with `422` (re-enter the full URL).
-The older `GET/PUT /api/v1/settings/webhook` is a view of the destination named `default`.
+The older `GET/PUT /api/v1/settings/webhook` is a view of the destination named `default`. There, `PUT` with `events: []` means **no** events: it disables the destination
+(`enabled: false`) and keeps its stored filter; a non-empty list replaces the filter and enables it.
 
 ## 4. Webhook delivery contract (schema v1)
 

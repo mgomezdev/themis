@@ -506,9 +506,9 @@ describe('SettingsScreen', () => {
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
           putBody = jsonBodyOf(init);
-          return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: true, events: putBody!.events }), { status: 200 }));
+          return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: true, events: putBody!.events, enabled: true }), { status: 200 }));
         }
-        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'], enabled: true }), { status: 200 }));
       }
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
@@ -534,9 +534,9 @@ describe('SettingsScreen', () => {
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
           putBody = jsonBodyOf(init);
-          return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: false, events: putBody!.events }), { status: 200 }));
+          return Promise.resolve(new Response(JSON.stringify({ url: putBody!.url, has_secret: false, events: putBody!.events, enabled: true }), { status: 200 }));
         }
-        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook', has_secret: true, events: ['job.complete'], enabled: true }), { status: 200 }));
       }
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
@@ -565,9 +565,9 @@ describe('SettingsScreen', () => {
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
           putBody = jsonBodyOf(init);
-          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events }), { status: 200 }));
+          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events, enabled: true }), { status: 200 }));
         }
-        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'], enabled: true }), { status: 200 }));
       }
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));
@@ -593,9 +593,9 @@ describe('SettingsScreen', () => {
       if (url.includes('/settings/webhook')) {
         if (init?.method === 'PUT') {
           putBody = jsonBodyOf(init);
-          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events }), { status: 200 }));
+          return Promise.resolve(new Response(JSON.stringify({ url: null, has_secret: true, events: putBody!.events, enabled: true }), { status: 200 }));
         }
-        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'] }), { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify({ url: 'https://example.com/hook?token=***', has_secret: true, events: ['job.complete'], enabled: true }), { status: 200 }));
       }
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     }));

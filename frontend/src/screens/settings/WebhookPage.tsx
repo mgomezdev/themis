@@ -8,6 +8,12 @@ const INVENTORY_EVENTS = ['inventory.tracking_unavailable', 'inventory.tracking_
 
 const ALL_WEBHOOK_EVENTS = ['job.complete', 'job.failed', 'job.blocked', 'spool.low', 'printer.alarm', ...INVENTORY_EVENTS];
 
+/** The events the destination receives: none while it is disabled, and a stored empty filter means every event. */
+function eventsSent(cfg: { enabled: boolean; events: string[] }): string[] {
+  if (!cfg.enabled) return [];
+  return cfg.events.length ? cfg.events : ALL_WEBHOOK_EVENTS;
+}
+
 export function WebhookPage() {
   const [url, setUrl] = useState('');
   const [urlTouched, setUrlTouched] = useState(false);
@@ -23,7 +29,7 @@ export function WebhookPage() {
       .then(cfg => {
         setUrl(cfg.url ?? '');
         setHasSecret(cfg.has_secret);
-        setEvents(cfg.events.length ? cfg.events : ALL_WEBHOOK_EVENTS);
+        setEvents(eventsSent(cfg));
       })
       .catch(console.error);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,7 +86,7 @@ export function WebhookPage() {
           style={{ width: '100%' }}
         />
       </FieldRow>
-      <FieldRow label="Events" hint="Which events fire a request: job state changes, and spools running low.">
+      <FieldRow label="Events" hint="Which events fire a request: job state changes, and spools running low. With every event off, nothing is sent.">
         <div className="col" style={{ gap: 10 }}>
           {ALL_WEBHOOK_EVENTS.map(ev => (
             <label key={ev} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
