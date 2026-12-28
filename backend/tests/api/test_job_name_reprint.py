@@ -118,7 +118,7 @@ async def test_reprint_of_an_any_model_job_keeps_the_target_customer_and_placeme
     printer_id = await create_printer()
     model = await model_uuid_of(printer_id)
     async with session_factory() as s:
-        row = Customer(name="Ann", created_at=_T)
+        row = Customer(name="Ann", password_hash="", created_at=_T)
         s.add(row)
         await s.commit()
     customer = row.id
