@@ -102,6 +102,16 @@ describe('ProjectBuilderScreen - dirty tracking (edit mode)', () => {
     expect(api.to('PATCH', '/api/v1/projects/7')[0]!.body).toMatchObject({ notes: 'rush' });
   });
 
+  it.each([
+    ['a new project', '/projects/new', {}],
+    ['a customer request not yet promoted', '/projects/7/edit', { 'GET /api/v1/projects/7': { ...EXISTING, stage: 'draft' } }],
+  ])('calls the save button "Save draft" for %s', async (_label, path, over) => {
+    open(path, over);
+    if (path.endsWith('edit')) await screen.findByText('Draft');
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
   it('saves a type change from the bottom bar without creating jobs', async () => {
     const api = open('/projects/7/edit', { 'GET /api/v1/projects/7': { ...EXISTING, order_type: 'customer', customer: 'Acme' } });
     await loadedDetails();

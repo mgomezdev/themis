@@ -219,7 +219,7 @@ export function ProjectBuilderScreen() {
   const currentSnap = currentSnapshot(state);
   const receipt = generateResult?.snapshot === currentSnap && generateResult.groupRevision === groupsTick ? generateResult : null;
   const canSave = name.trim().length > 0 && !saving && !generating;
-  // A new project or a customer request is a draft; anything else is just saved.
+  // "Draft" until it has been saved once, and for a customer request that isn't promoted yet.
   const saveLabel = !projectId || isDraft ? 'Save draft' : 'Save changes';
 
   // Entering Review saves what changed (the checks read the saved project), then runs the checks.
@@ -448,7 +448,7 @@ export function ProjectBuilderScreen() {
             {at > 0 && <button className="btn ghost sm" onClick={() => setTab(ORDER[at - 1]!)}>← Back</button>}
           </div>
           <span className="tiny muted">{tab === 'review' && open ? `Fix ${open} issue${open === 1 ? '' : 's'} to queue` : ''}</span>
-          <div className="row gap-2">
+          <div className="row gap-2 builder-footer-actions">
             {/* Saving never creates jobs; it sits with the other actions so it isn't mistaken for Queue project. */}
             <button className={`btn sm${projectId && isDirty ? ' primary' : ''}`} onClick={() => void handleSave()} disabled={!canSave || !isDirty}>
               {saving && !generating ? 'Saving…' : saveLabel}
