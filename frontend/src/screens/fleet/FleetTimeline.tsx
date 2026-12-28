@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { openLiveSocket } from '../../api/client';
 import { getForecast, setPlannedPrinter, type Forecast, type ForecastItem } from '../../api/forecast';
 import { parseWsMessage } from '../../api/wsMessages';
-import { HOUR_PX, span, ticks } from './forecastLayout';
+import { gridLines, HOUR_PX, span, ticks } from './forecastLayout';
 
 const REFRESH_MS = 60_000;
 const LANE_H = 44;
 const NAME_W = 140;
+const HEADER_H = 20;                        // the hour labels; half-hour lines start below it so they don't cross the text
 
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -79,7 +80,7 @@ export function FleetTimeline() {
       </div>
       {notice && <div className="pill warn" role="alert" style={{ marginBottom: 8 }}>{notice}</div>}
       <div style={{ display: 'flex' }}>
-        <div style={{ width: NAME_W, flex: 'none', paddingTop: 20 }}>
+        <div style={{ width: NAME_W, flex: 'none', paddingTop: HEADER_H }}>
           {data.lanes.map(l => (
             <div key={l.printer_id} style={{ height: LANE_H, display: 'flex', alignItems: 'center', fontSize: 13, gap: 6 }}>
               <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</span>
@@ -89,9 +90,15 @@ export function FleetTimeline() {
         </div>
         <div style={{ overflowX: 'auto', flex: 1 }}>
           <div style={{ width, position: 'relative' }}>
-            <div style={{ height: 20, position: 'relative', borderBottom: '1px solid var(--border-1)' }}>
+            {/* first child, so the lanes and their jobs paint over the lines */}
+            <svg className="timeline-marks" aria-hidden="true">
+              {gridLines(origin, hours).map(([x, hour]) => (
+                <line key={x} className={hour ? 'hour' : 'half'} x1={x + 0.5} x2={x + 0.5} y1={hour ? 0 : HEADER_H} y2="100%" />
+              ))}
+            </svg>
+            <div style={{ height: HEADER_H, position: 'relative', borderBottom: '1px solid var(--border-1)' }}>
               {ticks(origin, hours).map(([x, label]) => (
-                <span key={x} className="muted" style={{ position: 'absolute', left: x, fontSize: 10, whiteSpace: 'nowrap' }}>{label}</span>
+                <span key={x} className="muted" style={{ position: 'absolute', left: x, paddingLeft: 4, fontSize: 10, whiteSpace: 'nowrap' }}>{label}</span>
               ))}
             </div>
             {data.lanes.map(l => (
@@ -117,7 +124,8 @@ export function FleetTimeline() {
                          style={{ position: 'absolute', left: s[0], width: s[1], top: 6, bottom: 6, borderRadius: 4, overflow: 'hidden',
                                   padding: '2px 6px', fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis',
                                   cursor: i.draggable ? 'grab' : 'default',
-                                  background: i.draggable ? 'var(--accent-tint)' : 'var(--accent-lo)',
+                                  // the tint is translucent: the solid layer under it keeps the time lines from showing through
+                                  background: i.draggable ? 'linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-1)' : 'var(--accent-lo)',
                                   border: `1px ${i.estimated ? 'dashed' : 'solid'} var(--border-2)` }}>
                       {i.planned && (i.draggable
                         ? <button type="button" draggable={false} aria-label={`Clear the plan for ${i.name}`}
