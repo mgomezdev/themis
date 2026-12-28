@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -70,6 +71,7 @@ describe('QueueScreen paused print', () => {
     expect(screen.getByText('Paused', { selector: '.pill, .pill *' })).toBeInTheDocument();
     expect(screen.queryByText('Printing')).toBeNull();
     expect(screen.getByText('T0: Detect filament tangled!')).toBeInTheDocument();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/2/image']);
     expect(screen.queryByRole('button', { name: /Ready for new work/ })).toBeNull();
 
     await userEvent.click(screen.getByText('T0: Detect filament tangled!'));
@@ -92,6 +94,7 @@ describe('QueueScreen clear-plate', () => {
     expect(screen.queryByText('Printing')).toBeNull();
     expect(container.querySelector('.progress')).toBeNull();
     expect(screen.getByText(/print ended/)).toBeInTheDocument();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/2/image']);
 
     await userEvent.click(screen.getByRole('button', { name: /Ready for new work/ }));
     await waitFor(() => expect(printersApi.markPlateCleared).toHaveBeenCalledWith('2'));
@@ -106,6 +109,7 @@ describe('QueueScreen clear-plate', () => {
                                 [printer({ status: 'printing', progress: 40, confirmedIdle: false })]);
     expect(screen.getByText('Printing')).toBeInTheDocument();
     expect(screen.queryByText('Clear plate')).toBeNull();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/2/image?animated=true']);
     expect(container.querySelector('.progress')).not.toBeNull();
   });
 

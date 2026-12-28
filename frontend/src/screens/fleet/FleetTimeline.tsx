@@ -5,6 +5,7 @@ import { openLiveSocket } from '../../api/client';
 import { PrinterThumb } from '../../components/ui';
 import { getForecast, setPlannedPrinter, type Forecast, type ForecastItem } from '../../api/forecast';
 import { parseWsMessage } from '../../api/wsMessages';
+import type { Printer } from '../../data/types';
 import { gridLines, HOUR_PX, span, ticks } from './forecastLayout';
 
 const REFRESH_MS = 60_000;
@@ -21,7 +22,8 @@ function itemTitle(i: ForecastItem): string {
     + (i.draggable ? '\nDrag to another printer to plan it there' : `\n${i.status}: can't be moved`);
 }
 
-export function FleetTimeline() {
+/** `printers`: the live fleet. A lane has no printer state, and its job stays "printing" while the printer is paused. */
+export function FleetTimeline({ printers }: { printers: Printer[] }) {
   const [data, setData] = useState<Forecast | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -84,7 +86,7 @@ export function FleetTimeline() {
         <div style={{ width: NAME_W, flex: 'none', paddingTop: HEADER_H }}>
           {data.lanes.map(l => (
             <div key={l.printer_id} style={{ height: LANE_H, display: 'flex', alignItems: 'center', fontSize: 13, gap: 6 }}>
-              <PrinterThumb printerId={l.printer_id} printing={l.items.some(i => i.status === 'printing')} size={36} />
+              <PrinterThumb printerId={l.printer_id} printing={printers.some(p => p.id === String(l.printer_id) && p.status === 'printing')} size={36} />
               <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</span>
               {!l.online && <span className="muted small">offline</span>}
             </div>

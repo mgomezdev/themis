@@ -1,3 +1,4 @@
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PerPrinterConfig, defaultPerPrinterCfg, type PerPrinterCfg } from './PerPrinterConfig';
@@ -59,6 +60,12 @@ describe('PerPrinterConfig', () => {
     expect(defaultPerPrinterCfg()).toEqual({
       printProfile: null, filamentProfile: null, ...NO_ASK_CFG, toolIndex: null, filamentMap: null,
     });
+  });
+
+  it('shows the picture of the printer it configures', async () => {
+    renderCfg(MULTI);
+    await screen.findByTestId('tool-select');
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/3/image']);
   });
 
   it('multi-tool: tool select offers "any tool" first; pinning a tool takes its profile and clears the ask', async () => {

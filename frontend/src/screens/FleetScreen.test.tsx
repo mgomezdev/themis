@@ -139,7 +139,7 @@ describe('FleetScreen', () => {
 
     it('shows the picture on collapsed rows whatever the card setting, and the model badge when there is none', async () => {
       localStorage.setItem('themis.fleet.media', 'camera');
-      mockFetch([PRINTER_1, { ...PRINTER_1, id: asPrinterId(2), name: 'Anvil', state: 'IDLE' }]);
+      mockFetch([PRINTER_1, { ...PRINTER_1, id: asPrinterId(2), name: 'Anvil', state: 'PAUSE' }]);
       const { container } = render(<FleetScreen />);
       fireEvent.click(await screen.findByTitle('Rows'));
       await waitFor(() => expect(imgSrcs(container)).toEqual(['/api/v1/printers/1/image?animated=true', '/api/v1/printers/2/image']));

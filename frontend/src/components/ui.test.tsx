@@ -165,6 +165,14 @@ describe('PrinterImage', () => {
       expect(src(container)).toBe('/api/v1/printers/1/image');
     });
 
+    it('tries the still again after the animation failed', () => {
+      const { container, rerender } = render(<PrinterImage printerId="1" printing />);
+      fireEvent.error(container.querySelector('img')!);
+      expect(screen.getByTestId('printer-image-fallback')).toBeInTheDocument();
+      rerender(<PrinterImage printerId="1" printing={false} />);
+      expect(src(container)).toBe('/api/v1/printers/1/image');
+    });
+
     it('keeps the still while printing when the browser asks for reduced motion', () => {
       vi.stubGlobal('matchMedia', (query: string) => ({
         matches: query === '(prefers-reduced-motion: reduce)', addEventListener: () => {}, removeEventListener: () => {},

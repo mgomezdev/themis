@@ -107,14 +107,13 @@ function CameraTileFeed({ printerId, interval, stream }: { printerId: string; in
 function ModelPicture({ printerId, printing, fallback }: {
   printerId: string | number; printing: boolean; fallback: React.ReactElement;
 }) {
-  // The id whose image failed: a new printerId shows its image again. Kept as state (not reset in an effect) because a
+  // The URL that failed: another printer, or the still after a failed animation, is tried again. Kept as state (not reset in an effect) because a
   // mount-time reset effect can run after an early `error` event and wipe it.
-  const [failedFor, setFailedFor] = React.useState<string | number | null>(null);
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
-  if (failedFor === printerId) return fallback;
-  const query = printing && !reducedMotion ? '?animated=true' : '';
-  return <img src={withKeyParam(`/api/v1/printers/${printerId}/image${query}`)} alt="" className="printer-picture"
-              onError={() => setFailedFor(printerId)} />;
+  const src = withKeyParam(`/api/v1/printers/${printerId}/image${printing && !reducedMotion ? '?animated=true' : ''}`);
+  if (failedSrc === src) return fallback;
+  return <img src={src} alt="" className="printer-picture" onError={() => setFailedSrc(src)} />;
 }
 
 /** The model's picture filling a card's media area (Fleet's Image mode); a generic printer icon when there is none. */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtBytes, fmtDuration } from '../data/helpers';
 import { Icons } from '../components/icons';
+import { PrinterThumb } from '../components/ui';
 import {
   deleteRecording, listAllRecordings, recordingDownloadUrl, recordingThumbnailUrl, recordingVideoUrl,
   type PrinterRecording, type PrinterRecordings,
@@ -251,7 +252,7 @@ export function RecordingsScreen() {
           {printers.map(p => (
             <button key={p.printer_id} className={`btn sm${printerFilter === p.printer_id ? ' primary' : ''}`}
                     aria-pressed={printerFilter === p.printer_id} onClick={() => setPrinterFilter(p.printer_id)}>
-              {p.printer_name} · {p.recordings.length}</button>
+              <PrinterThumb printerId={p.printer_id} size={20} /> {p.printer_name} · {p.recordings.length}</button>
           ))}
         </div>
       )}

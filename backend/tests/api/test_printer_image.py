@@ -97,8 +97,15 @@ def test_unusable_animation_falls_back_to_the_still(monkeypatch, bad):
 def test_animation_outside_the_plugin_package_is_refused(monkeypatch, tmp_path):
     outside = tmp_path / "outside.gif"
     outside.write_bytes(GIF)
-    _with_model(monkeypatch, animation=str(outside))
-    assert printer_image_path("bambu", "p1s", animated=True) == plugin_root("bambu") / "images" / "p1s.png"
+    root = plugin_root("bambu")
+    link = root / "images" / "_escape_test.gif"
+    link.symlink_to(outside)
+    try:
+        for animation in (str(outside), os.path.relpath(outside, root), "images/_escape_test.gif"):
+            _with_model(monkeypatch, animation=animation)
+            assert printer_image_path("bambu", "p1s", animated=True) == root / "images" / "p1s.png", animation
+    finally:
+        link.unlink()
 
 
 def _with_model(monkeypatch, **fields):

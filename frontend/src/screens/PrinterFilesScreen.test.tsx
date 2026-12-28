@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PrinterFilesScreen } from './PrinterFilesScreen';
@@ -43,6 +44,7 @@ describe('PrinterFilesScreen', () => {
     expect(atlas.getByText('3.0 MB')).toBeTruthy();
     expect(section(2).getByText('Printer not connected')).toBeTruthy();
     expect(section(3).getByText('c.gcode')).toBeTruthy();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/1/image', '/api/v1/printers/2/image', '/api/v1/printers/3/image']);
   });
 
   it('only offers the actions the printer and file allow', async () => {

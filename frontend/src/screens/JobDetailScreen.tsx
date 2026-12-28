@@ -110,7 +110,7 @@ function JobHeaderCard({ job, onJobChanged }: { job: ApiJobDetails; onJobChanged
           {job.assigned_printer && (
             <Kv k="Printing on" v={
               <span className="small row gap-2">
-                <PrinterThumb printerId={job.assigned_printer.id} printing={job.status === 'printing'} size={28} />
+                <PrinterThumb printerId={job.assigned_printer.id} printing={printer?.status === 'printing'} size={28} />
                 <span className="elig on jd-badge">{typeBadge(job.assigned_printer.printer_type)}</span>
                 {job.assigned_printer.name}
               </span>

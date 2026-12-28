@@ -1,4 +1,4 @@
-"""A printer model's picture for the Fleet card. The plugin owns the files (`PrinterModel.image`, a PNG, and optionally
+"""A printer model's picture for the Fleet card and beside its name. The plugin owns the files (`PrinterModel.image`, a PNG, and optionally
 `PrinterModel.animation`, a GIF; paths inside its package); core resolves it through the plugin registry and serves the bytes. Nothing here names a vendor or stores an image."""
 from __future__ import annotations
 
