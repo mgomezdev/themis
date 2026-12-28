@@ -55,6 +55,15 @@ def test_print_task_config_describes_each_tool_s_filament(client):
     assert [t["slot"] for t in trays] == [0, 1, 2, 3]
 
 
+def test_print_task_config_carries_the_per_print_preferences(client):
+    """What `SET_PRINT_PREFERENCES` / `SET_PRINT_USED_EXTRUDERS` change before a start (read-only; that a print honours them
+    needs a sacrificial print: watch the calibration run)."""
+    cfg = _status(client, "print_task_config")["print_task_config"]
+    print({k: cfg.get(k) for k in ("auto_bed_leveling", "flow_calibrate", "flow_calib_extruders", "extruders_used")})
+    assert isinstance(cfg["auto_bed_leveling"], bool) and isinstance(cfg["flow_calibrate"], bool)
+    assert isinstance(cfg["extruders_used"], list) and len(cfg["extruders_used"]) == 4
+
+
 def test_live_topology_reports_configured_tools_and_positions(client):
     """Read current nozzle configuration and U1 slot contents without opening/replacing its printer session."""
     before = client._ws
