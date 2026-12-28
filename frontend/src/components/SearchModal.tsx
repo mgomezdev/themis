@@ -24,7 +24,6 @@ interface SearchResult {
 
 const MAX_PER_GROUP = 8;
 const HISTORY_LIMIT = 1000;   // the server's default of 100 would drop older work
-const PAST_STATUSES = new Set(['complete', 'cancelled', 'failed']);
 
 /** Every word of the query, in any order, so "acme bracket" finds Acme's bracket job. */
 function matches(words: string[], ...fields: (string | number | null | undefined)[]): boolean {
@@ -43,14 +42,16 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
   const [projects, setProjects] = useState<Project[]>([]);
   const [history, setHistory] = useState<ApiHistoryJob[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   // Refetched on every open (the last results stay up meanwhile), so work finished since then is found.
   useEffect(() => {
     if (!open) return;
     setQuery('');
+    setFailed(false);
     let alive = true;
     const load = <T,>(promise: Promise<T>, set: (value: T) => void) =>
-      promise.then(value => { if (alive) set(value); }).catch(console.error);   // one failed list leaves the others searchable
+      promise.then(value => { if (alive) set(value); }).catch(e => { console.error(e); if (alive) setFailed(true); });   // one failed list leaves the others searchable
     void Promise.all([
       load(getOrders(), setOrders),
       load(getFiles(), setFiles),
@@ -101,15 +102,16 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
 
     // The live queue first (its statuses are current), then finished work it no longer holds.
     const queued = new Set(jobs.map(j => j.id));
-    const past = history.filter(j => !queued.has(j.id) && PAST_STATUSES.has(j.status));
-    const jobResults: SearchResult[] = [];
+    const past = history.filter(j => !queued.has(j.id));
+    const liveResults: SearchResult[] = [];
+    const pastResults: SearchResult[] = [];
     for (const j of [...jobs, ...past]) {
       const fileName = ('file_name' in j ? j.file_name : null) || fileNameById.get(j.uploaded_file_id) || '';
       const order = j.order_id != null ? orderById.get(j.order_id) : undefined;
       const project = j.project_id != null ? projectById.get(j.project_id) : undefined;
       if (!matches(words, fileName, j.id, order?.title, project?.name, customerOf(project))) continue;
       const finished = 'completed_at' in j && j.completed_at ? new Date(j.completed_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
-      jobResults.push({
+      (queued.has(j.id) ? liveResults : pastResults).push({
         key: `job-${j.id}`,
         group: 'Jobs',
         label: (fileName || `Job #${j.id}`) + (j.plate_number > 1 ? ` · plate ${j.plate_number}` : ''),
@@ -159,7 +161,9 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
 
     return [
       ...projectResults.slice(0, MAX_PER_GROUP),
-      ...jobResults.slice(0, MAX_PER_GROUP),
+      // Capped separately: a big order in the queue must not hide the earlier work being looked for.
+      ...liveResults.slice(0, MAX_PER_GROUP),
+      ...pastResults.slice(0, MAX_PER_GROUP),
       ...orderResults.slice(0, MAX_PER_GROUP),
       ...fileResults.slice(0, MAX_PER_GROUP),
       ...printerResults.slice(0, MAX_PER_GROUP),
@@ -220,6 +224,9 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
         <div style={{ overflowY: 'auto', padding: query.trim() ? '6px 0' : 0 }}>
           {!loaded && query.trim() && (
             <div className="muted small" style={{ padding: '12px 14px' }}>Loading…</div>
+          )}
+          {failed && query.trim() && (
+            <div role="alert" className="notice err small">Some lists failed to load, so results may be missing. Close and reopen to retry.</div>
           )}
           {loaded && query.trim() && results.length === 0 && (
             <div className="muted small" style={{ padding: '12px 14px' }}>No results</div>

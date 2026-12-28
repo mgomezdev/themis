@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { SearchModal } from './SearchModal';
 import type { ApiJob } from '../api/queue';
 import type { Printer } from '../data/types';
-import { asFileId, asJobId, asOrderId } from '../api/ids';
+import { asFileId, asJobId, asOrderId, asProjectId } from '../api/ids';
 
 const navigateMock = vi.fn();
 
@@ -268,5 +268,28 @@ describe('SearchModal', () => {
     const { user } = await search('clip');
     await user.click(await screen.findByText('clip PETG.gcode.3mf'));
     expect(navigateMock).toHaveBeenCalledWith('/files?file=2');
+  });
+
+  it('finds a finished job by its project name', async () => {
+    await search('thank-you holder');
+    expect(await screen.findByText('card_holder.3mf · plate 2')).toBeInTheDocument();
+  });
+
+  it('keeps finished work in view behind a full queue of matches', async () => {
+    const user = userEvent.setup();
+    const live = Array.from({ length: 9 }, (_, i) => ({ ...JOBS[0]!, id: asJobId(200 + i), project_id: asProjectId(4) }));
+    render(<MemoryRouter><SearchModal open onClose={vi.fn()} jobs={live} printers={[]} /></MemoryRouter>);
+    await user.type(screen.getByRole('textbox', { name: 'Search' }), 'dana');
+    expect(await screen.findByText('card_holder.3mf · plate 2')).toBeInTheDocument();
+  });
+
+  it('says so when a list fails to load, and still searches the rest', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stub = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => (url as string).includes('/jobs/history')
+      ? Promise.resolve(new Response('{}', { status: 500 })) : stub(url, init));
+    await search('dana');
+    expect(await screen.findByRole('alert')).toHaveTextContent('results may be missing');
+    expect(screen.getByText('Dana Smith · Project #4')).toBeInTheDocument();
   });
 });
