@@ -4,7 +4,7 @@ Rates are applied **live** from the current settings (not snapshotted when a job
 Settings re-prices every past job consistently. Definitions:
 
 - filament: the manually entered `jobs.filament_cost` (unchanged; never computed from inventory pricing).
-- machine: for each *completed* job, `actual_seconds` (the slicer's figure, not a measurement) × the rate of the
+- machine: for each *completed* job, the printer's measured time (else the slicer's estimate) × the rate of the
   printer it ran on (that printer's own rate if set, else the shop rate). Failed/cancelled jobs cost nothing here.
   A job's printer is `assigned_printer_id`, which deleting the printer clears — so completed jobs of a deleted
   printer are re-priced at the shop rate (its own rate is gone with it).
@@ -53,9 +53,9 @@ def compute(jobs: Iterable[Job], labor: Iterable[ProjectLabor], parts: Iterable[
     machine_seconds = 0
     machine = 0.0
     for j in jobs:
-        if j.status == JobStatus.COMPLETE and j.actual_seconds:
-            machine_seconds += j.actual_seconds
-            machine += j.actual_seconds / 3600 * rates.machine_for(j.assigned_printer_id)
+        if j.status == JobStatus.COMPLETE and j.best_seconds:
+            machine_seconds += j.best_seconds
+            machine += j.best_seconds / 3600 * rates.machine_for(j.assigned_printer_id)
     labour_minutes = sum(l.minutes for l in labor)
     labour = labour_minutes / 60 * rates.labour
     parts_cost = sum((p.quantity or 0) * p.unit_cost for p in parts if p.unit_cost is not None)

@@ -11,7 +11,7 @@ _JOB = {
     "id": 1, "name": None, "uploaded_file_id": 2, "plate_number": 1, "project_plate_number": None, "project_plate_count": None, "order_id": None, "project_id": None, "assigned_printer_id": None,
     "queue_position": None, "status": "cancelled", "overrides": None, "min_bed_mm": None, "printer_preference": None,
     "source_app": None, "send_id": None, "outcome": None, "project_item_quantities": None, "created_at": "t", "updated_at": "t",
-    "completed_at": None, "actual_filament_grams": None, "actual_seconds": None, "actual_filament_breakdown": None,
+    "completed_at": None, "actual_filament_grams": None, "actual_seconds": None, "printed_seconds": None, "actual_filament_breakdown": None,
     "deduction_skipped": None, "deduction_note": None, "estimate_status": None, "estimate_seconds": None,
     "estimate_filament_grams": None, "estimate_filament_breakdown": None, "estimate_preset_label": None, "filament_cost": None,
     "not_before": None, "save_slice": False, "save_slice_name": None, "allow_cached_slice": False, "sliced_version_id": None,

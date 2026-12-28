@@ -1,4 +1,6 @@
 """Moonraker/Klipper status + camera assumptions behind `SnapmakerExtendedClient` (read-only GETs)."""
+import time
+
 import httpx
 import pytest
 
@@ -87,11 +89,19 @@ def _get(client, route, **params):
 
 def test_print_stats_carries_the_measured_length_and_total_time(client):
     """BIZ-436: `print_usage` = `filament_used` (mm, all tools together) + `total_duration` (s). Whether a tool change on the U1
-    skews `filament_used` needs a real multi-tool print: compare it with the slicer's total after one."""
+    skews `filament_used` needs a real multi-tool print: compare it with the slicer's total after one.
+    The real print time assumes `print_duration` leaves out the warm-up and pauses, `total_duration` neither (run this during a
+    pause too: that half only checks then)."""
     ps = _status(client, "print_stats")["print_stats"]
     print({k: ps.get(k) for k in ("state", "filename", "filament_used", "total_duration", "print_duration")})
     assert isinstance(ps["filament_used"], (int, float)) and ps["filament_used"] >= 0
     assert isinstance(ps["total_duration"], (int, float)) and ps["total_duration"] >= 0
+    assert ps["print_duration"] <= ps["total_duration"]
+    if ps["state"] == "paused":
+        time.sleep(3)
+        later = _status(client, "print_stats")["print_stats"]
+        assert later["total_duration"] > ps["total_duration"]
+        assert later["print_duration"] == pytest.approx(ps["print_duration"], abs=1)
 
 
 def test_motion_objects_report_speed_factor_and_homed_axes(client):
