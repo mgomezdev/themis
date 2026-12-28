@@ -43,7 +43,7 @@ def test_project_numbers_keep_their_python_type():
 
 
 def test_an_item_with_no_ask_group_or_source_round_trips():
-    item = {"id": 1, "project_id": 1, "file_id": 2, "file_name": "a.stl", "quantity": 1, "quantity_completed": 0, "quantity_failed": 0,
+    item = {"id": 1, "project_id": 1, "file_id": 2, "file_name": "a.stl", "quantity": 1, "quantity_completed": 0, "quantity_failed": 0, "quantity_in_progress": 0,
             "filament_manufacturer": None, "filament_type": None, "filament_subtype": None, "filament_color": None, "sort_order": 0,
             "group_id": None, "quantity_held": 0, "kind": "stl", "source_ref": None, "pack_rule": "split", "min_bed_mm": None,
             "source_app": None, "send_id": None, "library_part_id": None, "part_name": None}

@@ -30,6 +30,7 @@ from .projects import (  # noqa: I001
     ReorderEntry,
     _RULES,
     _get_project_or_404,
+    _copies_in_progress,
     _item_dict,
     _link_dict,
     _load_items,
@@ -199,7 +200,8 @@ async def update_item(
     await session.refresh(item)
     f = await session.get(UploadedFile, item.file_id)
     fname = f.original_filename if f else f"[file {item.file_id}]"
-    return _item_dict(item, fname, await _library_part(session, item.library_part_id))
+    on_plates = (await _copies_in_progress(session, project_id)).get(item.id, 0)
+    return _item_dict(item, fname, await _library_part(session, item.library_part_id), on_plates)
 
 
 @router.delete(

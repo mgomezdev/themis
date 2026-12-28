@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { ItemProgress } from '../components/ItemProgress';
+import { PartCounts } from '../components/PartCounts';
+import { partCounts, totalCounts } from '../lib/partCounts';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { FailureLogCard } from '../components/FailureLogCard';
@@ -553,33 +555,30 @@ export function ProjectDetailScreen() {
                 fontSize: 11, fontWeight: 500, color: 'var(--text-4)',
                 textTransform: 'uppercase', letterSpacing: '0.05em',
               }}>
-                <span>File</span><span>Qty</span><span>Filament</span><span>Progress</span>
+                <span>File</span><span>Filament</span><span>Qty</span><span>Pending</span><span>In progress</span><span>Done</span>
               </div>
-              {project.items.map(item => {
-                const filamentLabel = describeAsk(item);
-                const done = item.quantity_completed;
-                const failed = item.quantity_failed;
-                return (
-                  <div key={item.id} className="project-item-cols" style={{
-                    alignItems: 'center', padding: '7px 4px',
-                    borderTop: '1px solid var(--border-1)',
-                  }}>
-                    <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
-                      {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
-                    </span>
-                    <span style={{ fontSize: 13, color: 'var(--text-1)' }}>×{item.quantity}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{filamentLabel}</span>
-                    <span style={{
-                      fontSize: 11,
-                      color: failed > 0 ? 'var(--err)' : done > 0 ? 'var(--ok)' : 'var(--text-4)',
-                    }}>
-                      {done > 0 || failed > 0
-                        ? `${done}/${item.quantity}${failed > 0 ? ` · ${failed} failed` : ''}`
-                        : '—'}
-                    </span>
-                  </div>
-                );
-              })}
+              {project.items.map(item => (
+                <div key={item.id} className="project-item-cols" data-testid="part-row" style={{
+                  alignItems: 'center', padding: '7px 4px',
+                  borderTop: '1px solid var(--border-1)',
+                }}>
+                  <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
+                    {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
+                  </span>
+                  <span className="project-item-filament" style={{ fontSize: 12, color: 'var(--text-3)' }}>{describeAsk(item)}</span>
+                  <PartCounts counts={partCounts(item)} failed={item.quantity_failed} held={item.quantity_held} />
+                </div>
+              ))}
+              {project.items.length > 1 && (
+                <div className="project-item-cols" data-testid="part-total" style={{
+                  alignItems: 'center', padding: '7px 4px', fontWeight: 600,
+                  borderTop: '1px solid var(--border-2)',
+                }}>
+                  <span className="project-item-name" style={{ fontSize: 13 }}>Total</span>
+                  <span className="project-item-filament" />
+                  <PartCounts counts={totalCounts(project.items)} />
+                </div>
+              )}
             </div>
           )}
         </div>
