@@ -87,9 +87,11 @@ async def _full(session: AsyncSession, g: ProjectGroup) -> dict:
     if g.strategy == "pool":
         from ...services import pools
         out["pool"] = await pools.stats(session, g)
+        out["pool_waiting"] = await pools.waiting_count(session, g.id)
         out["pool_warning"] = await pools.warning(session, g) if g.queue_position is not None else None
     else:
         out["pool"] = None
+        out["pool_waiting"] = None
         out["pool_warning"] = None
     return out
 

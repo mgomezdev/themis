@@ -567,7 +567,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('1 held')).toBeTruthy();
     expect(screen.getByText(/Est\. total:\s*120\.5 g \/ 2h 5m/)).toBeTruthy();
     expect(screen.getByText(/Est\. remaining:\s*90\.0 g \/ 1h 0m/)).toBeTruthy();
-    expect(screen.getByText(/Actual:\s*— \/ 30m/)).toBeTruthy();
+    expect(screen.getByText(/Printed:\s*— \/ 30m/)).toBeTruthy();
   });
 
   it('shows a dash for an estimate the server has not produced yet', async () => {
@@ -699,5 +699,15 @@ describe('ProjectDetailScreen - where the parts are', () => {
     expect(cells(bracket)).toEqual(['6', '1', '3', '2']);
     expect(cells(tray)).toEqual(['2', '21 failed 1 held', '0', '0']);
     expect(cells(screen.getByTestId('part-total'))).toEqual(['8', '3', '3', '2']);
+  });
+});
+
+describe('ProjectDetailScreen - printed versus sliced', () => {
+  it('keeps what was only sliced out of the printed figure', async () => {
+    open({}, project({ jobs_total: 2, actual_filament_grams: 10, actual_seconds: 1800,
+                       sliced_unprinted_filament_grams: 20, sliced_unprinted_seconds: 3600 }));
+    await ready();
+    expect(screen.getByText(/Printed:\s*10\.0 g \/ 30m/)).toBeTruthy();
+    expect(screen.getByText(/Sliced, not printed:\s*20\.0 g \/ 1h/)).toBeTruthy();
   });
 });

@@ -71,7 +71,7 @@ export const SORT_LABELS: Record<SortKey, string> = {
 };
 
 const STATUS_ORDER: Record<string, number> = {
-  printing: 0, paused: 0, slicing: 1, uploading: 1, queued: 2, blocked: 2, complete: 3, failed: 4,
+  printing: 0, paused: 0, slicing: 1, uploading: 1, queued: 2, blocked: 2, sliced: 2, complete: 3, failed: 4,
 };
 
 /** Running work first, then waiting, then finished (always); within a group, by `key`. */

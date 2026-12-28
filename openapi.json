@@ -21386,6 +21386,20 @@
               }
             ],
             "title": "Pool Warning"
+          },
+          "pool_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Waiting"
           }
         },
         "type": "object",
@@ -21403,7 +21417,8 @@
           "max_parts",
           "overrides",
           "pool",
-          "pool_warning"
+          "pool_warning",
+          "pool_waiting"
         ],
         "title": "GroupOut",
         "description": "A print group. `printer_preference` is absent when the group has none; `pool` / `pool_warning` are null for a fixed group."
@@ -35468,6 +35483,35 @@
             ],
             "title": "Actual Seconds"
           },
+          "sliced_unprinted_filament_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Unprinted Filament Grams",
+            "description": "Sliced for jobs that have not finished"
+          },
+          "sliced_unprinted_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sliced Unprinted Seconds"
+          },
           "filament_cost_total": {
             "anyOf": [
               {
@@ -35547,6 +35591,8 @@
           "estimate_seconds_remaining",
           "actual_filament_grams",
           "actual_seconds",
+          "sliced_unprinted_filament_grams",
+          "sliced_unprinted_seconds",
           "filament_cost_total",
           "items_total",
           "items_complete",
@@ -36973,6 +37019,17 @@
             ],
             "title": "Printing"
           },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Waiting"
+          },
           "left": {
             "anyOf": [
               {
@@ -37005,6 +37062,7 @@
           "queue_position",
           "done",
           "printing",
+          "waiting",
           "left",
           "warning"
         ],

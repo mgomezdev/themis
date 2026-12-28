@@ -186,7 +186,7 @@ async def test_a_failed_fixed_plate_cleared_without_results_is_assumed_failed_an
 async def test_a_failed_pool_plate_cleared_without_results_puts_its_parts_back_in_the_pool(
         client, upload_3mf, create_printer, session_factory, tmp_path):
     p = await _plate("pool", client, upload_3mf, create_printer, session_factory, tmp_path)
-    assert await _pool_stats(p) == {"done": 0, "printing": 3, "left": 0}
+    assert await _pool_stats(p) == {"done": 0, "printing": 0, "left": 0}
     await _finish(session_factory, p.job, p.a, "failed")
 
     r = await _plain_clear(p)
@@ -201,7 +201,7 @@ async def test_a_failed_pool_plate_cleared_without_results_puts_its_parts_back_i
     jobs = await sc._pool_jobs(session_factory, p.gid)
     assert len(jobs) == 2
     assert json.loads(jobs[1].project_item_quantities) == {str(p.item): 3}
-    assert await _pool_stats(p) == {"done": 0, "printing": 3, "left": 0}
+    assert await _pool_stats(p) == {"done": 0, "printing": 0, "left": 0}
 
 
 # ---- 4. "ask" leaves the plate awaiting results -----------------------------------------------------------------------

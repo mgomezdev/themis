@@ -19,6 +19,9 @@ import type { JobId } from '../api/ids';
 // ---- QueueScreen ----
 type FilterKey = 'all' | 'active' | 'queued' | 'done' | 'failed';
 
+/** Not started yet. A sliced job is parked until a printer is ready for it, so it is still in the queue. */
+const isWaiting = (status: string) => status === 'queued' || status === 'blocked' || status === 'sliced';
+
 export function QueueScreen() {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
@@ -128,7 +131,7 @@ export function QueueScreen() {
       };
     });
     // The rank is the job's place in the real queue, whatever display order is picked.
-    const queueable = sortJobs(mapped, 'queue').filter(j => j.status === 'queued' || j.status === 'blocked');
+    const queueable = sortJobs(mapped, 'queue').filter(j => isWaiting(j.status));
     return sortJobs(mapped, sortKey).map(job => {
       const rank = queueable.findIndex(j => j.id === job.id);
       return { ...job, ordinalRank: rank >= 0 ? rank + 1 : 0 };
@@ -141,7 +144,7 @@ export function QueueScreen() {
   const filtered = jobs.filter(j => {
     if (filter === 'all') return true;
     if (filter === 'active') return j.status === 'printing' || j.status === 'paused' || j.status === 'slicing' || j.status === 'uploading';
-    if (filter === 'queued') return j.status === 'queued' || j.status === 'blocked';
+    if (filter === 'queued') return isWaiting(j.status);
     if (filter === 'done') return j.status === 'complete';
     if (filter === 'failed') return j.status === 'failed';
     return true;
@@ -149,10 +152,10 @@ export function QueueScreen() {
 
   const totals = {
     active: jobs.filter(j => ['printing', 'paused', 'slicing', 'uploading'].includes(j.status)).length,
-    queued: jobs.filter(j => j.status === 'queued' || j.status === 'blocked').length,
+    queued: jobs.filter(j => isWaiting(j.status)).length,
     done: jobs.filter(j => j.status === 'complete').length,
     failed: jobs.filter(j => j.status === 'failed').length,
-    timeLeft: jobs.filter(j => j.status === 'queued' || j.status === 'blocked').reduce((acc, j) => acc + j.estTime, 0),
+    timeLeft: jobs.filter(j => isWaiting(j.status)).reduce((acc, j) => acc + j.estTime, 0),
   };
 
   const selectedJob = selectedJobId != null ? jobs.find(j => j.rawId === selectedJobId) ?? null : null;
