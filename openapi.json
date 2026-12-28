@@ -28081,6 +28081,28 @@
             "type": "integer",
             "title": "Plate Number"
           },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
+          },
           "uploaded_file_id": {
             "type": "integer",
             "title": "Uploaded File Id",
@@ -28107,6 +28129,8 @@
           "name",
           "status",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "uploaded_file_id",
           "queue_position"
         ],

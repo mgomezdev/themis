@@ -8980,6 +8980,10 @@ export interface components {
             status: components["schemas"]["JobStatus"];
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Queue Position */

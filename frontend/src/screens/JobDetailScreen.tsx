@@ -231,7 +231,11 @@ export function JobDetailScreen() {
               jobId={job.id}
               projectId={projectId}
               projectName={projectName}
-              onChanged={updated => patch({ project_id: updated.project_id, order_id: updated.order_id })}
+              onChanged={updated => {
+                patch({ project_id: updated.project_id, order_id: updated.order_id });
+                // the plate's place in its project changes with the project: only the details read carries it
+                getJobDetails(job.id).then(setJob).catch(e => setError(String(e)));
+              }}
             />
           </div>
 

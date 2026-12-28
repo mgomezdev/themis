@@ -374,13 +374,17 @@ describe('JobDetailScreen — project link', () => {
       'GET /api/v1/projects/3': { id: 3, name: 'Bracket run', stage: 'queued' },
       'PATCH /api/v1/jobs/5/project': { ...BASE_JOB, project_id: null },
     });
-    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, project_id: asProjectId(3) });
+    vi.mocked(queueApi.getJobDetails)
+      .mockResolvedValueOnce({ ...BASE_JOB, project_id: asProjectId(3), project_plate_number: 2, project_plate_count: 3 })
+      .mockResolvedValue(BASE_JOB);                                  // the read after unlinking: no project, no place
 
     renderJobDetail();
 
     expect(await screen.findByText('Bracket run')).toBeTruthy();
+    expect(screen.getByText(/Plate 2 of 3/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Unlink' }));
     expect(await screen.findByText('Link to project…')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/Plate 2 of 3/)).toBeNull());
     expect(api.to('PATCH', '/api/v1/jobs/5/project')[0]!.body).toEqual({ project_id: null });
   });
 });

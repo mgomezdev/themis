@@ -885,8 +885,10 @@ async def get_job_details(
     )
     gcode_rec = gcode_result.scalar_one_or_none()
 
+    base = _to_dict(job)
+    await plate_counts.add_places(session, [job], [base])
     return {
-        **_to_dict(job),
+        **base,
         "block_reason": job.block_reason,
         "unmatched_filaments": job.unmatched_filaments or {},
         "file": file_info,

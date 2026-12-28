@@ -531,16 +531,19 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
       'GET /api/v1/projects/42/jobs': [
         projectJob(11, { status: 'complete' }),
         projectJob(12, { status: 'printing', plate_number: 2, total_parts: 0 }),
+        projectJob(14, { status: 'queued', file_name: 'pack.3mf', project_plate_number: 3, project_plate_count: 4 }),
         projectJob(13, { status: 'mystery', file_name: null }),
       ],
     });
     await ready();
 
-    expect(await screen.findByText('Jobs (3)')).toBeTruthy();
+    expect(await screen.findByText('Jobs (4)')).toBeTruthy();
     expect(within(screen.getByText('#11').parentElement!).getByText('Done')).toBeTruthy();   // "complete" reads as Done
     expect(screen.getByText('Printing')).toBeTruthy();
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
-    expect(screen.getByText('Plate 2')).toBeTruthy();
+    expect(screen.getByText('Plate 2')).toBeTruthy();                      // no place in a project: the file's plate
+    expect(screen.getByText('Plate 3 of 4')).toBeTruthy();
+    expect(screen.getByText('pack.3mf')).toBeTruthy();                     // the file stays beside the number
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]!);
     expect(where()).toBe('/jobs/12');

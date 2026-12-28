@@ -96,25 +96,29 @@ async def test_project_totals_keep_printed_and_sliced_only_apart(client: AsyncCl
 async def test_a_projects_plates_are_numbered_the_same_on_every_job_list(client: AsyncClient, upload_3mf, session_factory):
     """Each pack starts again at plate 1 of its own file, so the project's own numbering is what tells plates apart."""
     proj = (await client.post("/api/v1/projects", json={"name": "P", "stage": "planning"})).json()
+    other = (await client.post("/api/v1/projects", json={"name": "Q", "stage": "planning"})).json()
+    order = (await client.post("/api/v1/orders", json={"order_type": "internal", "customer": "me", "title": "O"})).json()
     file_id = await upload_3mf("a.3mf")
     async with session_factory() as s:
         rows = [Job(uploaded_file_id=file_id, plate_number=1, status=status, project_id=pid, queue_position=n,
-                    created_at="x", updated_at="x")
+                    order_id=order["id"] if pid == proj["id"] else None, created_at="x", updated_at="x")
                 for n, (status, pid) in enumerate((("complete", proj["id"]), ("cancelled", proj["id"]),
-                                                   ("queued", proj["id"]), ("queued", None)))]
+                                                   ("queued", proj["id"]), ("queued", None), ("queued", other["id"])))]
         for row in rows:
             s.add(row)
             await s.flush()
         ids = [row.id for row in rows]
         await s.commit()
-    done, cancelled, queued, loose = ids
+    done, cancelled, queued, loose, elsewhere = ids
 
     def places(jobs: list[dict]) -> dict:
         return {j["id"]: (j["project_plate_number"], j["project_plate_count"]) for j in jobs}
 
-    want = {done: (1, 2), cancelled: (None, None), queued: (2, 2), loose: (None, None)}
+    want = {done: (1, 2), cancelled: (None, None), queued: (2, 2), loose: (None, None), elsewhere: (1, 1)}
     assert places((await client.get("/api/v1/jobs")).json()) == want
     assert places((await client.get(f"/api/v1/projects/{proj['id']}/jobs")).json()) == {k: want[k] for k in (done, cancelled, queued)}
-    assert places((await client.get("/api/v1/queue")).json()) == {k: want[k] for k in (queued, loose)}
+    assert places((await client.get("/api/v1/queue")).json()) == {k: want[k] for k in (queued, loose, elsewhere)}
     assert places((await client.get("/api/v1/jobs/history")).json()) == {k: want[k] for k in (done, cancelled)}
     assert places([(await client.get(f"/api/v1/jobs/{queued}")).json()]) == {queued: (2, 2)}
+    assert places([(await client.get(f"/api/v1/jobs/{queued}/details")).json()]) == {queued: (2, 2)}
+    assert places((await client.get(f"/api/v1/orders/{order['id']}")).json()["jobs"]) == {k: want[k] for k in (done, queued)}
