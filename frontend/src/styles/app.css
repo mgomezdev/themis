@@ -1072,6 +1072,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 /* minmax(0, …): a plain 1fr track can't shrink below its content, so a wide job card widened the whole page. */
 .queue-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .queue-grid[data-selected="true"] { grid-template-columns: minmax(0, 1fr) 360px; }
+.queue-card-title { flex: 1 1 120px; min-width: 0; }
+.queue-card-controls { margin-left: auto; }
 
 /* ---------- "More" sheet above the bottom bar (mobile) ---------- */
 .more-sheet {
