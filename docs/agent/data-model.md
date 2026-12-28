@@ -200,7 +200,8 @@ skipped during the print (BIZ-396); the closeout record `{"objects": {label: {st
 skipped}}, "whole_plate_failed", "snapshot", "at"}`).
 - `name: str?` (v107): what a person called the job (`PATCH /jobs/{id}/name`, or `POST /jobs` `name`); null = UIs show "Plate N".
 - `printed_seconds: int?` (v108): the printer's own time for the finished print, warm-up and calibration included, pauses not
-  (Klipper `total_duration` minus the pauses the client saw). Null when the printer doesn't report it (or Themis restarted mid-print).
+  (Klipper: the warm-up, read once when extrusion begins, plus `print_duration`, which leaves pauses out). Null when the printer doesn't
+  report it, or Themis restarted mid-print, or the print was paused or unseen before its first extrusion.
   `actual_seconds` stays the slicer's estimate; totals (projects, costs, fleet analytics, wear counters) use `Job.best_seconds`.
 - `overrides`: optional dict of OrcaSlicer setting overrides applied at slice time; validated against `FormatProvider.curated_settings()` (Laminus: `providers/laminus/overrides.py`). Highest precedence (with the per-target config's): job > the 3MF's own preset changes > `printers.slice_overrides`. Never stored for pre-sliced files.
 - `project_id`: set when a job is created by `generate_project`. SET NULL on project delete.

@@ -99,7 +99,7 @@ export function AnalyticsScreen() {
           <div className="row gap-3 wrap">
             <Kpi testId="kpi-jobs" label="Jobs completed" value={String(t.completed)} sub={kpiSub(t)} />
             <Kpi testId="kpi-success" label="Success rate" value={fmtRate(t.success_rate)} sub="completed ÷ (completed + failed)" />
-            <Kpi testId="kpi-hours" label="Print hours" value={fmtHours(t.print_seconds)} sub="completed jobs, slicer estimate" />
+            <Kpi testId="kpi-hours" label="Print hours" value={fmtHours(t.print_seconds)} sub="completed jobs, measured or estimated" />
             <Kpi testId="kpi-grams" label="Filament used" value={fmtGrams(t.filament_grams)} />
             <Kpi testId="kpi-cost" label="Filament cost" value={fmtCost(t.filament_cost)} sub="recorded costs only" />
           </div>
