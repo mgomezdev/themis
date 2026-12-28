@@ -59,6 +59,8 @@ class PrintingMixin(EngineContract):
             if printer_id is None:
                 continue
             client = self._mgr._clients.get(printer_id)
+            if client is not None:
+                await self._track_print(job_id, client)     # before the completion below reads what the printer measured
             if client is None or not client.connected or not client.is_idle:
                 continue  # still printing, paused, or offline — leave it alone
 
@@ -88,6 +90,23 @@ class PrintingMixin(EngineContract):
                     "Reconcile: job %s → complete (printer %s idle)", job_id, printer_id,
                 )
                 await self.handle_print_complete(printer_id)
+
+    async def _track_print(self, job_id: JobId, client: AbstractPrinterClient) -> None:
+        """Keeps a running print measurable across a restart: saves the client's tracking on the job, and hands the saved one
+        to a client that has none. Never lets a failure stop the reconcile."""
+        try:
+            current = client.print_tracking()
+            async with self._factory() as session:
+                detail = await job_details.get_details_in(session, job_id, ["print_tracking"], origin="core")
+                saved: dict[str, Any] | None = detail["print_tracking"]["value"]
+                if current is None:
+                    if saved:
+                        client.resume_print_tracking(saved)
+                elif not saved or (saved.get("file"), saved.get("warmup_s")) != (current.get("file"), current.get("warmup_s")):
+                    await job_details.set_details(session, job_id, job_details.CORE_ORIGIN, {"print_tracking": current})
+                    await session.commit()
+        except Exception:
+            _qe.logger.exception("Print tracking failed for job %s", job_id)
 
     async def _has_pending_sliced_job(self, session: AsyncSession, printer_id: PrinterId) -> bool:
         stmt = (
@@ -322,6 +341,8 @@ class PrintingMixin(EngineContract):
             job.printed_seconds = None
             printer = await self._hold_plate_gate(session, printer_id)
             await job_details.set_details(session, job_id, origin or "core", {"print_start_time": now, **(details or {})})
+            # A new attempt must not resume the last one's tracking after a restart.
+            await job_details.set_details(session, job_id, job_details.CORE_ORIGIN, {"print_tracking": None})
             # What it printed with (process profile, overrides, the filament in each used slot), for an exact reprint later.
             snapshot = await print_snapshot.capture(session, job, printer)
             if snapshot is not None:

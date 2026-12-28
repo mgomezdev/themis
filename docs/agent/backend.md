@@ -11,6 +11,12 @@ fall through to that catch-all too (200 + index.html, not 404).
 (`app/version.py`: `THEMIS_GIT_SHA`, baked in by the Dockerfile `GIT_SHA` build arg / CI; falls back to `git rev-parse`,
 then `"unknown"`). The sidebar footer and Settings → About render it.
 
+## Restart during a print
+
+A `printing` job stays `printing`; `_reconcile_printing_jobs` settles it once the printer is connected and idle. The queue cycle
+saves the client's `print_tracking()` on the job (detail `print_tracking`) and hands it back with `resume_print_tracking()` after
+a restart, so measured filament and real time survive. A Moonraker client is never idle before its first `print_stats`.
+
 ## Routes (`app/api/routes/`)
 
 **Split route modules.** `jobs`, `projects` and `printers` each span several files that register on ONE `router` (defined in

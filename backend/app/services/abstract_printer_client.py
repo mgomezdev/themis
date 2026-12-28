@@ -473,6 +473,14 @@ class AbstractPrinterClient(ABC):
         print ends (complete, failed, cancelled); inventory uses it when the plugin sent no usage report. Non-blocking (cached state)."""
         return None
 
+    def print_tracking(self) -> dict[str, Any] | None:
+        """What this client needs to keep measuring the running print after Themis restarts (JSON-able, opaque to core), or None.
+        Core saves it on the job and hands it to the next run's client through `resume_print_tracking`. Non-blocking."""
+        return None
+
+    def resume_print_tracking(self, saved: dict[str, Any]) -> None:
+        """Take up a print an earlier run of Themis started, from what `print_tracking` returned then. Non-blocking."""
+
     # --- Recordings (capability `recordings`; delete: `recording_delete`) ---
     # Blocking calls: core runs them off the event loop. Ids come from list_recordings and are handed back verbatim; a plugin
     # validates them itself and never turns one into a fetch of anything but its own printer.

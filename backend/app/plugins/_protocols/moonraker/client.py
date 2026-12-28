@@ -290,10 +290,12 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._threads: list[threading.Thread] = []
         # None until the session's first status: connecting to a printer resting in `complete` must not fire completion.
         self._prev_print_state: str | None = None
+        self._awaiting_status = False              # a session is open and print_stats hasn't arrived: `standby` may be only the default
         self._usage_file: str | None = None        # the file this client started (BIZ-436): only its print's counters are reported
         self._usage_seen = False                   # Klipper reported that file printing, so the counters were reset for it
         self._warmup_s: float | None = None        # of that print, the seconds before its first extrusion (heating, calibration)
         self._warmup_lost = False                  # paused or disconnected before the warm-up was read: it can't be known
+        self._min_total_s = 0.0                    # a resumed print has run at least this long; less is another run of the file
         self._rpc_id = itertools.count(1)
         self._topology_observed = {}
         self._webcam_url: str | None = None   # discovered via server.webcams.list (None = none advertised / not asked yet)
@@ -470,7 +472,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def is_idle(self) -> bool:
         # `error` too: the print is over (it failed), and core's reconcile must see it to fail the job (BIZ-435).
         with self._lock:
-            return self.state.print_state in ("standby", "complete", "cancelled", "error")
+            return not self._awaiting_status and self.state.print_state in ("standby", "complete", "cancelled", "error")
 
     @property
     def is_printing(self) -> bool:
@@ -633,6 +635,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     def _on_ws_open(self, ws: websocket.WebSocketApp) -> None:
         self._prev_print_state = None             # a new session seeds from its first status (no stale completion)
+        self._awaiting_status = True
         self._last_message_at = time.monotonic()
         with self._lock:
             self.state.connected = True
@@ -813,6 +816,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                     self.state.klippy_message = wh.state_message
             ps = decoded.print_stats
             if ps:
+                self._awaiting_status = False
                 if present(ps, "state") and ps.state == "printing":
                     self.state.failure_latched = False           # a new print: the last one's failure is history
                 if not self.state.failure_latched:               # latched: keep the failure and its reason
@@ -1105,7 +1109,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         with self._lock:
             before = self._usage_file, self._usage_seen
-            self._usage_file, self._usage_seen = file_name, False
+            self._usage_file, self._usage_seen, self._min_total_s = file_name, False, 0.0
         if self._post("/printer/print/start", params={"filename": file_name}):
             return True
         with self._lock:      # refused: the print already running (maybe ours) keeps its usage tracking
@@ -1223,6 +1227,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             mine = self._usage_seen and self._usage_file is not None and self.state.filename == self._usage_file
             mm, seconds = self.state.filament_used, self.state.total_duration
             printed, warmup = self.state.print_duration, self._warmup_s
+            mine = mine and seconds >= self._min_total_s
         if not mine or mm <= 0:
             return None
         return PrintUsage(filament_mm=float(mm), duration_s=float(seconds), active_s=None if warmup is None else warmup + float(printed))
@@ -1237,6 +1242,21 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 self._warmup_s = max(0.0, self.state.total_duration - self.state.print_duration)
         elif self.state.print_state == "paused":
             self._warmup_lost = True
+
+    def print_tracking(self) -> dict[str, Any] | None:
+        with self._lock:
+            if not (self._usage_seen and self._usage_file and self.state.filename == self._usage_file):
+                return None
+            return {"file": self._usage_file, "warmup_s": self._warmup_s, "total_s": self.state.total_duration}
+
+    def resume_print_tracking(self, saved: dict[str, Any]) -> None:
+        with self._lock:
+            if self._usage_file is not None or not saved.get("file"):
+                return                              # this run started a print itself: that one wins
+            warmup = saved.get("warmup_s")
+            self._usage_file, self._usage_seen = str(saved["file"]), True
+            self._warmup_s, self._warmup_lost = warmup, warmup is None
+            self._min_total_s = float(saved.get("total_s") or 0.0)
 
     # ---- storage (BIZ-439) ----
     def storage_info(self) -> dict | None:
