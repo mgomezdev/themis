@@ -119,7 +119,7 @@ export function HistoryScreen() {
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Act. Filament</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Act. Time</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Outcome</th>
-              <th style={{ padding: '8px 12px' }} aria-label="Actions" />
+              <th aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -129,7 +129,7 @@ export function HistoryScreen() {
                   {fmtDate(j.completed_at ?? j.updated_at)}
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)' }}>
-                  <Link to={`/jobs/${j.id}`} style={{ color: 'var(--accent)', textDecoration: 'none' }}>{plateLabel(j)}</Link>
+                  <Link to={`/jobs/${j.id}`} className="history-job">{plateLabel(j)}</Link>
                   <div className="tiny muted">{j.file_name ?? `File ${j.uploaded_file_id}`}</div>
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)' }}>
@@ -160,7 +160,7 @@ export function HistoryScreen() {
                 <td style={{ padding: '8px 12px' }}>
                   <OutcomeCell job={j} busy={outcomingJob !== null} onReport={() => setOutcomingJob(j)} />
                 </td>
-                <td style={{ padding: '8px 12px' }}>
+                <td className="history-actions">
                   {canReprint(j) && <ReprintJobButton jobId={j.id} />}
                 </td>
               </tr>
