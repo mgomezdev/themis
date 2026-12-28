@@ -23,3 +23,13 @@ export function ticks(origin: number, hours: number): [number, string][] {
   }
   return out;
 }
+
+/** Vertical time marks every half hour after `origin`: [offset px, true on a whole hour (where `ticks` puts its label)]. */
+export function gridLines(origin: number, hours: number): [number, boolean][] {
+  const out: [number, boolean][] = [];
+  const first = Math.ceil(origin / 1800_000) * 1800_000;
+  for (let t = first; t < origin + hours * 3600_000; t += 1800_000) {
+    out.push([((t - origin) / 3600_000) * HOUR_PX, t % 3600_000 === 0]);
+  }
+  return out;
+}
