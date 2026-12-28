@@ -102,7 +102,7 @@ class PrintingMixin(EngineContract):
                 if current is None:
                     if saved:
                         client.resume_print_tracking(saved)
-                elif not saved or (saved.get("file"), saved.get("warmup_s")) != (current.get("file"), current.get("warmup_s")):
+                elif isinstance(cast(object, current), dict) and current != saved:     # a stand-in client may answer anything
                     await job_details.set_details(session, job_id, job_details.CORE_ORIGIN, {"print_tracking": current})
                     await session.commit()
         except Exception:
@@ -357,6 +357,11 @@ class PrintingMixin(EngineContract):
                 job.print_record = record
             await session.commit()
         event_hub.wake()
+        # Saved now too: a restart in the first minutes must still be able to take this print up.
+        try:
+            await self._track_print(job_id, self._mgr.get_client(printer_id))
+        except (KeyError, ValueError):
+            pass                                  # no client for it (dormant, removed): nothing to save
         return True
 
     async def handle_print_complete(self, printer_id: PrinterId) -> None:

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, Coroutine
 from ...ids import JobId, PrinterId
 
 if TYPE_CHECKING:
+    from ..abstract_printer_client import AbstractPrinterClient
     from concurrent.futures import ThreadPoolExecutor
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
     from ...models import Job
@@ -49,6 +50,8 @@ if TYPE_CHECKING:
             self, job_id: JobId, printer_id: PrinterId, gcode_path: str, plate_number: int, filament_selection: dict[str, Any] | None
         ) -> None: ...
         async def _cleanup_gcode(self, session: AsyncSession, job_id: JobId, printer_id: PrinterId) -> None: ...
+
+        async def _track_print(self, job_id: JobId, client: AbstractPrinterClient) -> None: ...
         async def _handle_slice_failure(self, job_id: JobId, printer_id: PrinterId, error: str) -> None: ...
         async def _fail_job_post_slice(self, job_id: JobId, printer_id: PrinterId, reason: str | None = None) -> None: ...
 else:
