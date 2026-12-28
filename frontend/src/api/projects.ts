@@ -59,6 +59,7 @@ export interface ProjectItemCreate extends Partial<FilamentAsk> {
 export interface ProjectGroupTarget {
   target_key: string;
   process_profile: string;
+  filament_profile?: string | null;
 }
 
 /** A print group (BIZ-360): its items print on its targets, packed for its envelope (null = auto), in group order. `overrides` are slicer
