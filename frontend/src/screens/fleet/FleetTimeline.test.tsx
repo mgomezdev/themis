@@ -128,7 +128,14 @@ describe('timeline time marks', () => {
     stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
     const { container } = render(<FleetTimeline />);
     await screen.findByText('Atlas');
-    expect(container.querySelectorAll('.timeline-marks line.hour')).toHaveLength(48);
-    expect(container.querySelectorAll('.timeline-marks line.half')).toHaveLength(48);
+    const lines = [...container.querySelectorAll('.timeline-marks line')]
+      .map(l => [l.getAttribute('class'), Number(l.getAttribute('x1')), Number(l.getAttribute('x2')), l.getAttribute('y1')]);
+    expect(lines).toHaveLength(96);
+    // the forecast starts at 07:00 UTC: an hour line at the origin, a half-hour one (below the labels) half an hour in
+    expect(lines.slice(0, 3)).toEqual([
+      ['hour', 0.5, 0.5, '0'],
+      ['half', HOUR_PX / 2 + 0.5, HOUR_PX / 2 + 0.5, '20'],
+      ['hour', HOUR_PX + 0.5, HOUR_PX + 0.5, '0'],
+    ]);
   });
 });

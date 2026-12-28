@@ -9,6 +9,7 @@ import { gridLines, HOUR_PX, span, ticks } from './forecastLayout';
 const REFRESH_MS = 60_000;
 const LANE_H = 44;
 const NAME_W = 140;
+const HEADER_H = 20;                        // the hour labels; half-hour lines start below it so they don't cross the text
 
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -79,7 +80,7 @@ export function FleetTimeline() {
       </div>
       {notice && <div className="pill warn" role="alert" style={{ marginBottom: 8 }}>{notice}</div>}
       <div style={{ display: 'flex' }}>
-        <div style={{ width: NAME_W, flex: 'none', paddingTop: 20 }}>
+        <div style={{ width: NAME_W, flex: 'none', paddingTop: HEADER_H }}>
           {data.lanes.map(l => (
             <div key={l.printer_id} style={{ height: LANE_H, display: 'flex', alignItems: 'center', fontSize: 13, gap: 6 }}>
               <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</span>
@@ -92,10 +93,10 @@ export function FleetTimeline() {
             {/* first child, so the lanes and their jobs paint over the lines */}
             <svg className="timeline-marks" aria-hidden="true">
               {gridLines(origin, hours).map(([x, hour]) => (
-                <line key={x} className={hour ? 'hour' : 'half'} x1={x + 0.5} x2={x + 0.5} y1="0" y2="100%" />
+                <line key={x} className={hour ? 'hour' : 'half'} x1={x + 0.5} x2={x + 0.5} y1={hour ? 0 : HEADER_H} y2="100%" />
               ))}
             </svg>
-            <div style={{ height: 20, position: 'relative', borderBottom: '1px solid var(--border-1)' }}>
+            <div style={{ height: HEADER_H, position: 'relative', borderBottom: '1px solid var(--border-1)' }}>
               {ticks(origin, hours).map(([x, label]) => (
                 <span key={x} className="muted" style={{ position: 'absolute', left: x, paddingLeft: 4, fontSize: 10, whiteSpace: 'nowrap' }}>{label}</span>
               ))}
