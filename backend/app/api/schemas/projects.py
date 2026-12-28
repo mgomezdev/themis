@@ -23,6 +23,7 @@ class ProjectItemOut(ApiModel):
     quantity: int
     quantity_completed: int
     quantity_failed: int
+    quantity_in_progress: int = Field(description="Copies on plates printing, or printed and waiting for their results")
     filament_manufacturer: str | None
     filament_type: str | None
     filament_subtype: str | None
@@ -109,6 +110,8 @@ class ProjectOut(ApiModel):
     estimate_seconds_remaining: Number | None
     actual_filament_grams: Number | None
     actual_seconds: Number | None
+    sliced_unprinted_filament_grams: Number | None = Field(description="Sliced for jobs that have not finished")
+    sliced_unprinted_seconds: Number | None
     filament_cost_total: Number | None
     items_total: int          # BIZ-423: every copy counts (quantity 5 = 5 items)
     items_complete: int       # copies a finished print recorded; still-printing ones don't count
@@ -119,6 +122,7 @@ class ProjectOut(ApiModel):
 
 class ProjectJobOut(ApiModel):
     id: JobId
+    name: str | None
     plate_number: int
     status: JobStatus
     queue_position: Number | None
@@ -164,6 +168,7 @@ class GroupOut(ApiModel):
     printer_preference: JsonObject | None = None
     pool: GroupPoolOut | None
     pool_warning: str | None
+    pool_waiting: Number | None
 
 
 class GenerateJobOut(ApiModel):

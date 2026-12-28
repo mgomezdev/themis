@@ -11,7 +11,7 @@ from app.models import Job, ProjectItem, ProjectLink, ProjectPart, UploadedFile
 pytestmark = pytest.mark.usefixtures("fixed_groups")
 
 
-_ITEM_KEYS = {"id", "project_id", "file_id", "file_name", "quantity", "quantity_completed", "quantity_failed",
+_ITEM_KEYS = {"id", "project_id", "file_id", "file_name", "quantity", "quantity_completed", "quantity_failed", "quantity_in_progress",
               "filament_manufacturer", "filament_type", "filament_subtype", "filament_color", "sort_order", "group_id", "quantity_held", "kind", "source_ref", "pack_rule", "min_bed_mm", "source_app", "send_id", "library_part_id", "part_name"}  # src/api/projects.ts ProjectItem
 _LINK_KEYS = {"id", "project_id", "url", "label", "sort_order", "created_at"}
 
@@ -84,7 +84,7 @@ async def test_item_lifecycle_add_list_update_delete(client, project, upload_3mf
     assert set(created) == _ITEM_KEYS
     assert created == {
         "id": created["id"], "project_id": project, "file_id": f, "file_name": "bracket.3mf",
-        "quantity": 3, "quantity_completed": 0, "quantity_failed": 0,
+        "quantity": 3, "quantity_completed": 0, "quantity_failed": 0, "quantity_in_progress": 0,
         "filament_manufacturer": None, "filament_type": "PLA", "filament_subtype": "any", "filament_color": "#FF0000",
         "sort_order": 2,
         "group_id": (await client.get(f"/api/v1/projects/{project}/groups")).json()[0]["id"],   # the Default Group
@@ -307,7 +307,7 @@ async def test_generate_reports_an_stl_missing_from_disk(client, project, tmp_pa
 # GET /projects/{id}/jobs
 # ---------------------------------------------------------------------------
 
-_JOB_KEYS = {"id", "plate_number", "status", "queue_position", "assigned_printer_id", "block_reason", "outcome",
+_JOB_KEYS = {"id", "name", "plate_number", "status", "queue_position", "assigned_printer_id", "block_reason", "outcome",
              "created_at", "updated_at", "completed_at", "file_name", "total_parts"}
 
 

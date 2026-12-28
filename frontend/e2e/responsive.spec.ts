@@ -168,7 +168,7 @@ test.describe('phone part list', () => {
 
   const project = {
     id: 7, name: 'Lamp', customer: '', order_type: 'internal', stage: 'planning', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
-    jobs: [], links: [], items: [{ id: 1, file_id: 1, file_name: 'a-long-name-for-the-lamp-foot.stl', kind: 'stl', quantity: 2, quantity_completed: 0, quantity_failed: 0 }],
+    jobs: [], links: [], items: [{ id: 1, file_id: 1, file_name: 'a-long-name-for-the-lamp-foot.stl', kind: 'stl', quantity: 2, quantity_completed: 0, quantity_failed: 0, quantity_in_progress: 0 }],
     parts: [{ id: 80, project_id: 7, name: 'M3 x 12 socket head screw', quantity: 4, allocated: false, unit_cost: null, sort_order: 0, created_at: '' }],
   };
   const library = (id: number, name: string) => ({ id, name, kind: 'printed', part_number: null, supplier: null, url: null, unit_cost: null, notes: null,
@@ -346,4 +346,34 @@ test('the app is installable: manifest linked and served', async ({ page, reques
   const manifest = await (await request.get(href!)).json();
   expect(manifest).toMatchObject({ name: 'Themis', display: 'standalone' });
   expect((await request.get(manifest.icons[0].src)).status()).toBe(200);
+});
+
+test.describe('queue card remove button on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+  const long = 'screw-drawer-stackable-bins-label-ledge-plate-two-of-two-long.3mf';
+
+  // A sliced job waits for a printer; a failed one also carries a status pill, the widest header there is.
+  for (const status of ['sliced', 'failed']) {
+    test(`stays inside the card of a ${status} job with a long file name, confirm and all`, async ({ page }) => {
+      await mockApi(page, { fleet: FLEET, printers: FLEET, jobDetails: DETAILS, platesByFile: { 1: [] },
+        files: [{ id: 1, original_filename: long }],
+        queue: () => [job(17, status, { assigned_printer_id: 1 })] });
+      await page.goto('/queue');
+
+      const button = page.getByRole('button', { name: 'Remove Plate 1 from queue' });
+      const card = page.locator('.card', { has: page.getByText('#17') });
+      await expect(card.getByText(long)).toBeVisible();
+      const inside = async (target: typeof button) => {
+        const [b, c] = [(await target.boundingBox())!, (await card.boundingBox())!];
+        expect(b.x).toBeGreaterThanOrEqual(c.x);
+        expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width);
+      };
+      await inside(button);
+      await button.tap();
+      const confirm = page.getByRole('group', { name: 'Confirm removal' });
+      await inside(confirm.getByRole('button', { name: 'Remove' }));
+      await inside(confirm.getByRole('button', { name: 'Keep' }));
+      await page.screenshot({ path: `test-results/queue-remove-phone-${status}.png` });
+    });
+  }
 });

@@ -40,6 +40,7 @@ class ReorderRequest(BaseModel):
 def _base_dict(j: Job) -> dict:
     return {
         "id": j.id,
+        "name": j.name,
         "uploaded_file_id": j.uploaded_file_id,
         "plate_number": j.plate_number,
         "order_id": j.order_id,
@@ -170,6 +171,7 @@ async def get_queue_pools(session: AsyncSession = Depends(get_session)) -> list[
         project = await session.get(Project, g.project_id)
         out.append({"group_id": g.id, "name": g.name, "project_id": g.project_id, "project_name": project.name if project else None,
                     "queue_position": g.queue_position, **await pools.stats(session, g),
+                    "waiting": await pools.waiting_count(session, g.id),
                     "warning": await pools.warning(session, g)})
     return out
 

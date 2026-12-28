@@ -12,9 +12,10 @@ import { StartsIn } from './widgets';
 import { ReadyForWorkButton } from '../fleet/PrinterTile';
 import { DisplayJob, getErrorCategory, getErrorMessage } from './model';
 
-// Waiting or dead jobs only. Cancelling one that holds or is claimed for a printer (sliced, slicing, uploading, printing,
-// paused) stops or releases that printer, so it stays in the detail panel.
-const REMOVABLE = ['queued', 'blocked', 'failed'];
+// Nothing that has been sent to a printer: cancelling an uploading, printing or paused job stops the hardware, so those
+// stay in the detail panel. A sliced job is only claimed for one, and cancelling it sends the printer nothing. Not
+// slicing: it can already be uploading (which a cancel stops) while the card still says slicing.
+const REMOVABLE = ['queued', 'blocked', 'failed', 'sliced'];
 
 // ---- JobCardRich ----
 export function JobCardRich({
@@ -31,7 +32,7 @@ export function JobCardRich({
   selected: boolean;
   onClick: () => void;
   showStatus: boolean;
-  /** Remove the job from the queue (cancel) straight from the card; offered only for a job that holds no printer. */
+  /** Remove the job from the queue (cancel) straight from the card; offered only for a job that hasn't been sent to a printer. */
   onRemove?: () => void;
   /** After the inline "Ready for new work" on a finished print (`job.clearPlate`). */
   onPlateCleared?: () => void;
@@ -91,8 +92,9 @@ export function JobCardRich({
 
         {/* content */}
         <div className="col" style={{ flex: 1, minWidth: 0, gap: 8 }}>
-          <div className="row between">
-            <div>
+          {/* The name truncates and the controls wrap under it, so a phone never loses the remove button off the card */}
+          <div className="row between wrap">
+            <div className="queue-card-title">
               <div className="row gap-2" style={{ alignItems: 'baseline' }}>
                 <span className="mono tiny muted">#{job.rawId}</span>
                 <div style={{ fontSize: 15, fontWeight: 500 }}>{job.plateName}</div>
@@ -109,7 +111,7 @@ export function JobCardRich({
                 </div>
               )}
             </div>
-            <div className="row gap-2">
+            <div className="row gap-2 queue-card-controls">
               <SliceCacheMarkers job={job.sliceCache} />
               {(showStatus || isFailed) && <StatusPill status={(job.clearPlate ? 'clear_plate' : job.status) as StatusKey} />}
               {removable && (confirming ? (

@@ -6,7 +6,8 @@ import re
 import secrets
 from datetime import datetime, timezone
 from collections.abc import Sequence
-from typing import Optional, TypeVar
+from types import SimpleNamespace
+from typing import Optional, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -21,8 +22,8 @@ from ..schemas.literals import ItemKind, OrderType, PackRule
 from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
-from ...models import Customer, Job, PROJECT_STAGES, Part, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
-from ...services import idempotency, job_costs, job_customer, project_events, project_progress, project_groups
+from ...models import Customer, Job, JobItemFailure, PROJECT_STAGES, Part, Project, ProjectGroup, ProjectItem, ProjectLink, ProjectPart, UploadedFile
+from ...services import idempotency, job_costs, job_customer, plate_counts, print_results, project_events, project_progress, project_groups
 from ...services.bed_requirement import MinBed
 from ...services.payments import adopt_manual_amount, has_payments, sync_project_totals
 from ...services.queue_engine import queue_engine
@@ -232,13 +233,16 @@ class GenerateRequest(BaseModel):
     # Slicing cache (BIZ-193): reuse an identical earlier pack, and let each job print a matching cached version
     # instead of slicing when a printer claims it.
     allow_cached: bool = True
+    # Only each item's copies still to print (`_remaining_items`); false = every item's full quantity again.
+    only_remaining: bool = False
 
 
 # ---------------------------------------------------------------------------
 # Serialisation helpers
 # ---------------------------------------------------------------------------
 
-def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None) -> dict:
+def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None, on_plates: int = 0) -> dict:
+    """`on_plates`: copies of this item on jobs under way (`_copies_in_progress`)."""
     return {
         "id": item.id,
         "project_id": item.project_id,
@@ -247,6 +251,8 @@ def _item_dict(item: ProjectItem, file_name: str, part: Part | None = None) -> d
         "quantity": item.quantity,
         "quantity_completed": item.quantity_completed,
         "quantity_failed": item.quantity_failed,
+        # Never more than what is left: a second job for a plate already printing must not count the same copies twice.
+        "quantity_in_progress": min(on_plates, max(item.quantity - item.quantity_completed, 0)),
         **ask_out(item),
         "sort_order": item.sort_order,
         "group_id": item.group_id,
@@ -311,6 +317,36 @@ async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict
     return [_part_dict(p, library_part) for p, library_part in rows]
 
 
+async def _copies_in_progress(session: AsyncSession, project_id: ProjectId) -> dict[int, int]:
+    """{item id: copies} on plates being printed, or printed but not yet reported (the plate has not been cleared)."""
+    return await plate_counts.copies(session, Job.project_id == project_id, plate_counts.under_way())
+
+
+async def _remaining_items(session: AsyncSession, project_id: ProjectId, items: list[ProjectItem]) -> list[ProjectItem]:
+    """The items with copies still to print, each as a stand-in whose `quantity` is that number. Not counted as remaining:
+    printed copies; copies on waiting or under-way jobs; failed plates still awaiting results and failed parts waiting to be
+    repacked (both get queued by the results flow); parts held for a person, dropped, or moved to another project. Cancelled
+    and removed jobs don't count."""
+    planned = await plate_counts.copies(session, Job.project_id == project_id, plate_counts.waiting()
+                                        | plate_counts.under_way() | await print_results.unreported_failed(session))
+    rows = await session.execute(select(
+        JobItemFailure.project_item_id,
+        func.sum(JobItemFailure.requeue_pending
+                 + case((JobItemFailure.resolution.in_(("dropped", "moved")), JobItemFailure.quantity_failed), else_=0)),
+    ).join(ProjectItem, ProjectItem.id == JobItemFailure.project_item_id).where(ProjectItem.project_id == project_id)
+        .group_by(JobItemFailure.project_item_id))
+    settled: dict[int, int] = {item_id: int(n or 0) for item_id, n in rows.all()}
+    out: list[ProjectItem] = []
+    for item in items:
+        left = (item.quantity - item.quantity_completed - item.quantity_held
+                - planned.get(item.id, 0) - settled.get(item.id, 0))
+        if left > 0:
+            stand_in = SimpleNamespace(**{c: getattr(item, c) for c in ProjectItem.__table__.columns.keys()})
+            stand_in.quantity = left
+            out.append(cast(ProjectItem, stand_in))
+    return out
+
+
 async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
     rows = (
         await session.execute(
@@ -320,11 +356,12 @@ async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict
             .order_by(ProjectItem.sort_order, ProjectItem.id)
         )
     ).all()
+    in_progress = await _copies_in_progress(session, project_id)
     result = []
     for item, library_part in rows:
         f = await session.get(UploadedFile, item.file_id)
         fname = f.original_filename if f else f"[file {item.file_id}]"
-        result.append(_item_dict(item, fname, library_part))
+        result.append(_item_dict(item, fname, library_part, in_progress.get(item.id, 0)))
     return result
 
 
@@ -353,12 +390,13 @@ def _project_progress(job_rows: Sequence[Job]) -> dict:
             if j.estimate_seconds is not None and j.status not in _TERMINAL
         ) or None
     )
-    actual_filament_grams = (
-        sum(j.actual_filament_grams for j in job_rows if j.actual_filament_grams is not None) or None
-    )
-    actual_seconds = (
-        sum(j.actual_seconds for j in job_rows if j.actual_seconds is not None) or None
-    )
+    # "actual" is what was printed (completed jobs); a job's figures are set when it is sliced, so the rest is only planned.
+    printed = [j for j in job_rows if j.status == JobStatus.COMPLETE]
+    unprinted = [j for j in job_rows if j.status not in _TERMINAL]
+    actual_filament_grams = sum(j.actual_filament_grams or 0 for j in printed) or None
+    actual_seconds = sum(j.actual_seconds or 0 for j in printed) or None
+    unprinted_filament_grams = sum(j.actual_filament_grams or 0 for j in unprinted) or None
+    unprinted_seconds = sum(j.actual_seconds or 0 for j in unprinted) or None
     filament_cost_values = [j.filament_cost for j in job_rows if j.filament_cost is not None]
     filament_cost_total = round(sum(filament_cost_values), 2) if filament_cost_values else None
 
@@ -371,6 +409,8 @@ def _project_progress(job_rows: Sequence[Job]) -> dict:
         "estimate_seconds_remaining": estimate_seconds_remaining,
         "actual_filament_grams": round(actual_filament_grams, 2) if actual_filament_grams else None,
         "actual_seconds": actual_seconds,
+        "sliced_unprinted_filament_grams": round(unprinted_filament_grams, 2) if unprinted_filament_grams else None,
+        "sliced_unprinted_seconds": unprinted_seconds,
         "filament_cost_total": filament_cost_total,
     }
 
@@ -833,6 +873,7 @@ async def list_project_jobs(
                 pass
         result.append({
             "id": job.id,
+            "name": job.name,
             "plate_number": job.plate_number,
             "status": job.status,
             "queue_position": job.queue_position,

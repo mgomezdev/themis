@@ -17,13 +17,13 @@ _PROJECT = {
     "costs": {"filament": 0, "machine": 0.0, "labour": 0.0, "parts": 0.0, "machine_hours": 0.0, "labour_hours": 0.0, "total": 0.0},
     "jobs_total": 0, "jobs_complete": 0, "estimate_filament_grams_total": None, "estimate_seconds_total": None,
     "estimate_filament_grams_remaining": None, "estimate_seconds_remaining": None, "actual_filament_grams": None,
-    "actual_seconds": None, "filament_cost_total": None,
+    "actual_seconds": None, "sliced_unprinted_filament_grams": None, "sliced_unprinted_seconds": None, "filament_cost_total": None,
     "items_total": 0, "items_complete": 0, "items_failed": 0, "items_held": 0, "items_percent": None,
 }
 _GROUP = {
     "id": 1, "project_id": 1, "name": "Default Group", "sort_order": 0, "is_default": True, "strategy": "fixed",
     "envelope_x": None, "envelope_y": None, "mix_colours": False, "targets": [], "max_parts": None, "overrides": None,
-    "pool": None, "pool_warning": None,
+    "pool": None, "pool_warning": None, "pool_waiting": None,
 }
 
 
@@ -43,7 +43,7 @@ def test_project_numbers_keep_their_python_type():
 
 
 def test_an_item_with_no_ask_group_or_source_round_trips():
-    item = {"id": 1, "project_id": 1, "file_id": 2, "file_name": "a.stl", "quantity": 1, "quantity_completed": 0, "quantity_failed": 0,
+    item = {"id": 1, "project_id": 1, "file_id": 2, "file_name": "a.stl", "quantity": 1, "quantity_completed": 0, "quantity_failed": 0, "quantity_in_progress": 0,
             "filament_manufacturer": None, "filament_type": None, "filament_subtype": None, "filament_color": None, "sort_order": 0,
             "group_id": None, "quantity_held": 0, "kind": "stl", "source_ref": None, "pack_rule": "split", "min_bed_mm": None,
             "source_app": None, "send_id": None, "library_part_id": None, "part_name": None}
@@ -53,7 +53,7 @@ def test_an_item_with_no_ask_group_or_source_round_trips():
 def test_a_project_job_with_no_file_printer_or_position_round_trips():
     job = {"id": 1, "plate_number": 1, "status": "cancelled", "queue_position": None, "assigned_printer_id": None,
            "block_reason": None, "outcome": None, "created_at": "t", "updated_at": "t", "completed_at": None, "file_name": None,
-           "total_parts": 0}
+           "total_parts": 0, "name": None}
     assert _round_trip(ProjectJobOut, job) == job
 
 
@@ -62,7 +62,7 @@ def test_a_group_keeps_target_overrides_and_printer_preference_only_when_it_has_
     full = {**_GROUP, "strategy": "pool", "printer_preference": {"mode": "none"},
             "targets": [{"target_key": "3", "process_profile": "0.2", "overrides": {"layer_height": "0.12"},
                          "filament_profile": "PLA", "filament_map": [{"filament_type": "PLA"}]}],
-            "pool": {"done": 0, "printing": 1, "left": 2}, "pool_warning": "stuck"}
+            "pool": {"done": 0, "printing": 1, "left": 2}, "pool_warning": "stuck", "pool_waiting": 0}
     assert _round_trip(GroupOut, _GROUP) == _GROUP                # no `printer_preference` key
     assert _round_trip(GroupOut, bare) == bare                    # a target with no overrides / profile / map stays bare
     assert _round_trip(GroupOut, full) == full

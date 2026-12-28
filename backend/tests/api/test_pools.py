@@ -52,7 +52,7 @@ async def test_each_printer_gets_a_plate_sized_to_its_bed_and_nothing_is_reserve
     await _claim(session_factory, qe, small, tmp_path, packer)                      # nothing left: no new plate
     assert len(await _pool_jobs(session_factory, gid)) == 3
     stats = (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"]
-    assert stats == {"done": 0, "printing": 5, "left": 0}
+    assert stats == {"done": 0, "printing": 1, "left": 0}
 
 
 async def test_a_printer_nothing_fits_skips_the_pool_and_claims_the_next_job(
@@ -231,8 +231,8 @@ async def test_the_queue_lists_active_pools_with_their_counts_and_labels_their_p
     qe = _engine(session_factory, [a])
     await _claim(session_factory, qe, a, tmp_path, packer)
     (pool,) = (await client.get("/api/v1/queue/pools")).json()
-    assert {k: pool[k] for k in ("group_id", "project_id", "project_name", "done", "printing", "left", "warning")} == {
-        "group_id": gid, "project_id": pid, "project_name": "Pool", "done": 0, "printing": 2, "left": 1, "warning": None}
+    assert {k: pool[k] for k in ("group_id", "project_id", "project_name", "done", "printing", "waiting", "left", "warning")} == {
+        "group_id": gid, "project_id": pid, "project_name": "Pool", "done": 0, "printing": 0, "waiting": 2, "left": 1, "warning": None}
     queued = [j for j in (await client.get("/api/v1/queue")).json() if j["pool_group_id"] == gid]
     assert len(queued) == 1
 
@@ -515,7 +515,7 @@ async def test_a_failed_plate_is_not_repacked_elsewhere_before_its_plate_is_clea
     await _claim(session_factory, qe, b, tmp_path, packer)                       # now exactly the failed part is printed again
     jobs = await _pool_jobs(session_factory, gid)
     assert [json.loads(j.project_item_quantities) for j in jobs] == [{str(item): 2}, {str(item): 1}]
-    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 1, "left": 0}
+    assert (await client.get(f"/api/v1/projects/{pid}/groups")).json()[0]["pool"] == {"done": 1, "printing": 0, "left": 0}
 
 
 async def test_a_plate_whose_parts_went_back_can_no_longer_be_reported_reviewed_or_requeued(

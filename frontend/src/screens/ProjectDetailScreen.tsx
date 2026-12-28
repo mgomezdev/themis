@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { ItemProgress } from '../components/ItemProgress';
+import { PartCounts } from '../components/PartCounts';
+import { partCounts, totalCounts } from '../lib/partCounts';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { FailureLogCard } from '../components/FailureLogCard';
@@ -159,7 +161,7 @@ export function ProjectDetailScreen() {
     }
   }
 
-  async function handleGenerate() {
+  async function handleGenerate(onlyRemaining: boolean) {
     if (!projectId) return;
     setGenerating(true);
     setGenerateError('');
@@ -167,7 +169,7 @@ export function ProjectDetailScreen() {
     setShowPrinterPicker(false);
     try {
       const t = splitTargets(eligibleKeys);
-      const result = await generateProject(projectId, t.printerIds, processPreset, { allowCached },
+      const result = await generateProject(projectId, t.printerIds, processPreset, { allowCached, onlyRemaining },
                                            { modelUuids: t.modelUuids, anyPrinter: t.anyPrinter });
       setGenerateResult({ jobCount: result.jobs.length, pools: pooledGroups(result), warnings: generateWarnings(result), files: result.files ?? [] });
       reload();
@@ -356,7 +358,7 @@ export function ProjectDetailScreen() {
                       : '—'}
                   </span>
                   <span style={{ color: 'var(--text-3)' }}>
-                    Actual:{' '}
+                    Printed:{' '}
                     {project.actual_filament_grams != null
                       ? `${project.actual_filament_grams.toFixed(1)} g`
                       : '—'}
@@ -365,6 +367,18 @@ export function ProjectDetailScreen() {
                       ? fmtDuration(project.actual_seconds)
                       : '—'}
                   </span>
+                  {(project.sliced_unprinted_filament_grams != null || project.sliced_unprinted_seconds != null) && (
+                    <span className="muted">
+                      Sliced, not printed:{' '}
+                      {project.sliced_unprinted_filament_grams != null
+                        ? `${project.sliced_unprinted_filament_grams.toFixed(1)} g`
+                        : '—'}
+                      {' / '}
+                      {project.sliced_unprinted_seconds != null
+                        ? fmtDuration(project.sliced_unprinted_seconds)
+                        : '—'}
+                    </span>
+                  )}
                 </span>
               </div>
             </div>
@@ -396,15 +410,19 @@ export function ProjectDetailScreen() {
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
                 <button className="btn sm" onClick={() => setShowPrinterPicker(false)}>Cancel</button>
-                <button
-                  className={eligibleKeys.length === 0 ? 'btn sm' : 'btn primary sm'}
-                  onClick={() => void handleGenerate()}
-                  title={eligibleKeys.length === 0
-                    ? 'No printers selected — jobs will be created but not dispatched'
-                    : undefined}
-                >
-                  {eligibleKeys.length === 0 ? 'Generate without dispatch' : 'Generate'}
-                </button>
+                {([['Generate all', false], ['Generate remaining', true]] as const).map(([text, onlyRemaining]) => (
+                  <button
+                    key={text}
+                    className={eligibleKeys.length === 0 || !onlyRemaining ? 'btn sm' : 'btn primary sm'}
+                    onClick={() => void handleGenerate(onlyRemaining)}
+                    title={[
+                      onlyRemaining ? 'Only copies not yet printed, queued, printing or held' : 'Every item’s full quantity',
+                      ...(eligibleKeys.length === 0 ? ['No printers selected: jobs will be created but not dispatched'] : []),
+                    ].join('. ')}
+                  >
+                    {eligibleKeys.length === 0 ? `${text} without dispatch` : text}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -553,33 +571,30 @@ export function ProjectDetailScreen() {
                 fontSize: 11, fontWeight: 500, color: 'var(--text-4)',
                 textTransform: 'uppercase', letterSpacing: '0.05em',
               }}>
-                <span>File</span><span>Qty</span><span>Filament</span><span>Progress</span>
+                <span>File</span><span>Filament</span><span>Qty</span><span>Pending</span><span>In progress</span><span>Done</span>
               </div>
-              {project.items.map(item => {
-                const filamentLabel = describeAsk(item);
-                const done = item.quantity_completed;
-                const failed = item.quantity_failed;
-                return (
-                  <div key={item.id} className="project-item-cols" style={{
-                    alignItems: 'center', padding: '7px 4px',
-                    borderTop: '1px solid var(--border-1)',
-                  }}>
-                    <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
-                      {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
-                    </span>
-                    <span style={{ fontSize: 13, color: 'var(--text-1)' }}>×{item.quantity}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{filamentLabel}</span>
-                    <span style={{
-                      fontSize: 11,
-                      color: failed > 0 ? 'var(--err)' : done > 0 ? 'var(--ok)' : 'var(--text-4)',
-                    }}>
-                      {done > 0 || failed > 0
-                        ? `${done}/${item.quantity}${failed > 0 ? ` · ${failed} failed` : ''}`
-                        : '—'}
-                    </span>
-                  </div>
-                );
-              })}
+              {project.items.map(item => (
+                <div key={item.id} className="project-item-cols" data-testid="part-row" style={{
+                  alignItems: 'center', padding: '7px 4px',
+                  borderTop: '1px solid var(--border-1)',
+                }}>
+                  <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
+                    {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
+                  </span>
+                  <span className="project-item-filament" style={{ fontSize: 12, color: 'var(--text-3)' }}>{describeAsk(item)}</span>
+                  <PartCounts counts={partCounts(item)} failed={item.quantity_failed} held={item.quantity_held} />
+                </div>
+              ))}
+              {project.items.length > 1 && (
+                <div className="project-item-cols" data-testid="part-total" style={{
+                  alignItems: 'center', padding: '7px 4px', fontWeight: 600,
+                  borderTop: '1px solid var(--border-2)',
+                }}>
+                  <span className="project-item-name" style={{ fontSize: 13 }}>Total</span>
+                  <span className="project-item-filament" />
+                  <PartCounts counts={totalCounts(project.items)} />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -698,7 +713,7 @@ export function ProjectDetailScreen() {
                       fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       color: 'var(--text-1)',
                     }} title={job.file_name ?? undefined}>
-                      {job.file_name ?? '—'}
+                      {job.name ?? job.file_name ?? '—'}
                       {' '}<span style={{ fontSize: 11, color: 'var(--text-4)' }}>p{job.plate_number}</span>
                     </span>
                     <span style={{ fontSize: 12, fontWeight: 500, color: st.color }}

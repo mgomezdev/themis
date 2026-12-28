@@ -162,7 +162,7 @@ function AppShell() {
   const alarmSummary = useAlarmSummary();
   const queueCounts = useMemo(() => ({
     active:  jobs.filter(j => ['printing','paused','slicing','uploading'].includes(j.status)).length,
-    pending: jobs.filter(j => j.status === 'queued').length,
+    pending: jobs.filter(j => j.status === 'queued' || j.status === 'sliced').length,
     blocked: jobs.filter(j => j.status === 'blocked').length,
   }), [jobs]);
   const [navCollapsed, setNavCollapsed] = useState(false);
@@ -259,7 +259,7 @@ function AppShell() {
                collapsed={navCollapsed} onToggle={() => setNavCollapsed(c => !c)} />
       <div className="main">
       <BottomNav queueCounts={queueCounts} />
-        <Topbar title={cfg.title} crumbs={cfg.crumbs} actions={cfg.actions} />
+        <Topbar title={cfg.title} crumbs={cfg.crumbs} actions={cfg.actions} onSearch={() => setSearchOpen(true)} />
         <div className="content" data-density="balanced">
           <InventoryBanner />
           <TopbarOverrideContext.Provider value={setTopbarOverride}>

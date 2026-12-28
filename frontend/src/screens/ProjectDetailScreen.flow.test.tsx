@@ -12,6 +12,7 @@ const PRINTERS = [
 ];
 const ITEM = {
   id: 50, project_id: 42, file_id: 1, file_name: 'Bracket.stl', quantity: 4, quantity_completed: 0, quantity_failed: 0,
+  quantity_in_progress: 0, quantity_held: 0,
   filament_manufacturer: null, filament_type: 'PLA', filament_subtype: 'any', filament_color: '#ff0000', sort_order: 0,
 };
 const project = (over: object = {}) => ({
@@ -139,12 +140,12 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await userEvent.click(button('Generate…'));
     await pickPrinter('Any Bambu Lab P1S');
     await pickPrinter('Printer B');
-    await userEvent.click(button('Generate'));
+    await userEvent.click(button('Generate all'));
     await screen.findByText(/1 job queued/);
 
     await userEvent.click(button('Generate…'));
     await pickPrinter('Any printer');
-    await userEvent.click(button('Generate'));
+    await userEvent.click(button('Generate all'));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/42/generate')).toHaveLength(2));
 
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -166,7 +167,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await pickPrinter(/Printer B/);
     await waitFor(() => expect(screen.getByTestId('process-preset-select').textContent).toContain('0.20mm Standard'));
     await userEvent.selectOptions(screen.getByTestId('process-preset-select'), '0.20mm Standard');
-    await userEvent.click(button('Generate'));
+    await userEvent.click(button('Generate all'));
 
     expect(await screen.findByText('2 jobs queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -176,12 +177,23 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await waitFor(() => expect(api.to('GET', '/api/v1/projects/42/jobs')).toHaveLength(2));   // refreshed after generating
   });
 
+  it('asks for only the remaining copies with "Generate remaining", and shows why when nothing is left', async () => {
+    const { api } = open({ 'POST /api/v1/projects/42/generate': () => new Reply(409, { detail: 'Nothing left to generate' }) });
+    await ready();
+
+    await userEvent.click(button('Generate…'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate remaining without dispatch' }));
+
+    expect(await screen.findByText(/Nothing left to generate/)).toBeTruthy();
+    expect(api.to('POST', '/api/v1/projects/42/generate').map(c => (c.body as { only_remaining: boolean }).only_remaining)).toEqual([true]);
+  });
+
   it('generates without dispatch when no printer is ticked, and says "1 job" in the singular', async () => {
     const { api } = open({ 'POST /api/v1/projects/42/generate': generated(1) });
     await ready();
 
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     expect(await screen.findByText('1 job queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -199,7 +211,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     await userEvent.click(button('Generate…'));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Use cached slices when available' }));
     expect(screen.queryByRole('checkbox', { name: /save sliced gcode/i })).toBeNull();   // every slice is saved (BIZ-441)
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     expect(await screen.findByText('2 jobs queued')).toBeTruthy();
     expect(api.to('POST', '/api/v1/projects/42/generate').map(c => c.body)).toEqual([
@@ -213,7 +225,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     open({ 'POST /api/v1/projects/42/generate': generated(1) });
     await ready();
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     await userEvent.click(await screen.findByRole('button', { name: 'View Queue' }));
 
@@ -224,7 +236,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     open({ 'POST /api/v1/projects/42/generate': new Reply(502, 'sidecar down') });
     await ready();
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
 
     expect(await screen.findByText('502 sidecar down')).toBeTruthy();
     expect(screen.queryByText(/jobs? queued/)).toBeNull();
@@ -235,7 +247,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     open({ 'POST /api/v1/projects/42/generate': new Reply(502, 'sidecar down') });
     await ready();
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
     await screen.findByText('502 sidecar down');
 
     await userEvent.click(button('Generate…'));
@@ -253,7 +265,7 @@ describe('ProjectDetailScreen - generating jobs', () => {
     expect(api.to('POST', '/api/v1/projects/42/generate')).toEqual([]);
 
     await userEvent.click(button('Generate…'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate without dispatch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate all without dispatch' }));
     await screen.findByText('1 job queued');
     await userEvent.click(button('Generate…'));
 
@@ -521,9 +533,8 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('PLA any #FF0000')).toBeTruthy();             // the whole tuple, undefined parts left out
     expect(screen.getByText('PETG any')).toBeTruthy();
     expect(screen.getByText('Acme PLA silk')).toBeTruthy();
-    expect(screen.getByText('3/5 · 1 failed')).toBeTruthy();
-    expect(screen.getByText('2/2')).toBeTruthy();
-    expect(screen.getByText('—')).toBeTruthy();                            // Bracket: nothing printed yet
+    expect(screen.getAllByTestId('pending').map(c => c.textContent)).toEqual(['4', '21 failed ', '0', '6']);
+    expect(screen.getAllByTestId('done').map(c => c.textContent)).toEqual(['0', '3', '2', '5']);   // the last is the total
   });
 
   it('shows each job with a readable status and opens its details', async () => {
@@ -537,7 +548,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     await ready();
 
     expect(await screen.findByText('Jobs (3)')).toBeTruthy();
-    expect(screen.getByText('Done')).toBeTruthy();                        // "complete" reads as Done
+    expect(within(screen.getByText('#11').parentElement!).getByText('Done')).toBeTruthy();   // "complete" reads as Done
     expect(screen.getByText('Printing')).toBeTruthy();
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
     expect(screen.getByText('p2')).toBeTruthy();
@@ -567,7 +578,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(screen.getByText('1 held')).toBeTruthy();
     expect(screen.getByText(/Est\. total:\s*120\.5 g \/ 2h 5m/)).toBeTruthy();
     expect(screen.getByText(/Est\. remaining:\s*90\.0 g \/ 1h 0m/)).toBeTruthy();
-    expect(screen.getByText(/Actual:\s*— \/ 30m/)).toBeTruthy();
+    expect(screen.getByText(/Printed:\s*— \/ 30m/)).toBeTruthy();
   });
 
   it('shows a dash for an estimate the server has not produced yet', async () => {
@@ -681,5 +692,33 @@ describe('ProjectDetailScreen - share link lifecycle', () => {
 
     expect(screen.queryByDisplayValue(/tok-1/)).toBeNull();
     expect(api.to('GET', SHARE)).toHaveLength(1);                            // closing doesn't refetch
+  });
+});
+
+describe('ProjectDetailScreen - where the parts are', () => {
+  const cells = (row: HTMLElement) =>
+    ['qty', 'pending', 'in-progress', 'done'].map(id => within(row).getByTestId(id).textContent);
+
+  it('shows pending, in progress and done copies per part, with a total', async () => {
+    open({}, project({ items: [
+      { ...ITEM, quantity: 6, quantity_completed: 2, quantity_in_progress: 3 },
+      { ...ITEM, id: 51, file_name: 'Tray.stl', quantity: 2, quantity_completed: 0, quantity_in_progress: 0,
+        quantity_failed: 1, quantity_held: 1 },
+    ] }));
+    await ready();
+    const [bracket, tray] = screen.getAllByTestId('part-row') as [HTMLElement, HTMLElement];
+    expect(cells(bracket)).toEqual(['6', '1', '3', '2']);
+    expect(cells(tray)).toEqual(['2', '21 failed 1 held', '0', '0']);
+    expect(cells(screen.getByTestId('part-total'))).toEqual(['8', '3', '3', '2']);
+  });
+});
+
+describe('ProjectDetailScreen - printed versus sliced', () => {
+  it('keeps what was only sliced out of the printed figure', async () => {
+    open({}, project({ jobs_total: 2, actual_filament_grams: 10, actual_seconds: 1800,
+                       sliced_unprinted_filament_grams: 20, sliced_unprinted_seconds: 3600 }));
+    await ready();
+    expect(screen.getByText(/Printed:\s*10\.0 g \/ 30m/)).toBeTruthy();
+    expect(screen.getByText(/Sliced, not printed:\s*20\.0 g \/ 1h/)).toBeTruthy();
   });
 });

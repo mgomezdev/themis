@@ -161,7 +161,7 @@ async def _customer_jobs(session: AsyncSession, customer_id: CustomerId) -> list
         select(Printer.id, Printer.name).where(Printer.id.in_(printer_ids))
     )).all()} if printer_ids else {}
     return [{
-        "id": j.id, "status": j.status, "file_name": file_names.get(j.uploaded_file_id), "plate_number": j.plate_number,
+        "id": j.id, "name": j.name, "status": j.status, "file_name": file_names.get(j.uploaded_file_id), "plate_number": j.plate_number,
         "project_id": j.project_id, "project_name": project_names.get(j.project_id) if j.project_id is not None else None,
         "printer_name": printer_names.get(pid) if (pid := j.printed_on_printer_id or j.assigned_printer_id) is not None else None,
         "created_at": j.created_at, "completed_at": j.completed_at, "outcome": j.outcome,

@@ -394,6 +394,12 @@ input, textarea, select { font-family: inherit; color: inherit; }
 }
 .card.flat { background: transparent; }
 
+/* fleet timeline: hour and half-hour lines behind the lanes */
+.timeline-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.timeline-marks line { stroke-width: 1; }
+.timeline-marks .hour { stroke: var(--border-3); }
+.timeline-marks .half { stroke: var(--border-1); }
+
 /* ---------- pill ---------- */
 .pill {
   display: inline-flex;
@@ -924,13 +930,16 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .project-part { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .project-part-name { flex: 2; }
 .project-part-waiting { flex-basis: 100%; }
-.project-item-cols { display: grid; grid-template-columns: 1fr 50px 160px 110px; gap: 8px; }
+.project-item-cols { display: grid; grid-template-columns: minmax(0, 1fr) 150px 44px 70px 82px 44px; gap: 8px; }
+.project-item-count::before { display: none; content: attr(data-label) " "; font-size: 11px; color: var(--text-4); }
 .project-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) {   /* no room beside the other columns: the name gets a line of its own */
   .project-part-name { flex-basis: 100%; }
   .project-item-heads { display: none; }
-  .project-item-cols { grid-template-columns: 50px minmax(0, 1fr) auto; }
-  .project-item-name { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+  .project-item-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 2px; }
+  .project-item-name, .project-item-filament { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+  .project-item-filament:empty { display: none; }
+  .project-item-count::before { display: block; }
 }
 
 /* ---------- responsive layout ≤ 1024px ---------- */
@@ -961,6 +970,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .topbar .search {
     display: none;
   }
+  /* Search, Resync and New job share this row with the title. */
+  .topbar { gap: 8px; padding: 0 12px; }
 }
 
 @media (max-width: 768px) {
@@ -1069,6 +1080,8 @@ input, textarea, select { font-family: inherit; color: inherit; }
 /* minmax(0, …): a plain 1fr track can't shrink below its content, so a wide job card widened the whole page. */
 .queue-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .queue-grid[data-selected="true"] { grid-template-columns: minmax(0, 1fr) 360px; }
+.queue-card-title { flex: 1 1 120px; min-width: 0; }
+.queue-card-controls { margin-left: auto; }
 
 /* ---------- "More" sheet above the bottom bar (mobile) ---------- */
 .more-sheet {
@@ -1354,3 +1367,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   .rec-modal { padding: 0; }
   .rec-modal-body { max-height: 100vh; height: 100%; border-radius: 0; }
 }
+
+/* History: the link to a job and the column of row actions */
+.history-job { color: var(--accent); text-decoration: none; }
+.history-actions { padding: 8px 12px; }

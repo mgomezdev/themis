@@ -11,6 +11,7 @@ from ...ids import FileId, JobId, OrderId
 
 class OrderJobOut(ApiModel):
     id: JobId
+    name: str | None
     status: JobStatus
     plate_number: int
     uploaded_file_id: FileId

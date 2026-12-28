@@ -49,6 +49,7 @@ from .projects import (  # noqa: I001
     _now_iso,
     _remember,
     _slugify,
+    _remaining_items,
     logger,
     router,
 )
@@ -844,6 +845,12 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
     packs: list[dict] = []          # one per (print group, filament ask), in queue order
     groups_out: list[dict] = []
     all_explicit: dict[int, Printer] = {}
+    if body.only_remaining:
+        # A pool counts only its own plates, so it could repeat copies printed before the group was pooled.
+        from ...services import pools
+        if any(g.strategy == "pool" and any(i.group_id == g.id and pools.poolable(i) for i in item_rows) for g in print_groups):
+            raise HTTPException(409, "Generate remaining does not work with a pooled print group. "
+                                     "Set the group's packing to fixed first")
     for pgroup in print_groups:
         pg_items = [i for i in item_rows if i.group_id == pgroup.id]
         if not pg_items:
@@ -868,10 +875,18 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
             if pooled:
                 pool_parts = sum((await pools.remaining(session, pgroup)).values())
             pg_items = [i for i in pg_items if not pools.poolable(i)]
+            if body.only_remaining:
+                pg_items = await _remaining_items(session, project_id, pg_items)
+                if not pg_items:
+                    continue
             if not pg_items:
                 warning = await pools.warning(session, pgroup) if pooled else None
                 groups_out.append({"id": pgroup.id, "pool": True, "pool_parts": pool_parts,
                                    **({"warning": warning} if warning else {})})
+                continue
+        if body.only_remaining and pgroup.strategy != "pool":
+            pg_items = await _remaining_items(session, project_id, pg_items)
+            if not pg_items:
                 continue
         group_packs, out, explicit = await _plan_group_packs(session, pgroup, pg_items, targets, library)
         if pool_parts is not None:
@@ -879,6 +894,9 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
         packs.extend(group_packs)
         groups_out.append(out)
         all_explicit.update({p.id: p for p in explicit})
+
+    if body.only_remaining and not packs and not groups_out:
+        raise HTTPException(409, "Nothing left to generate: every copy is printed, queued, printing, held, dropped or waiting for plate results")
 
     # Clean up legacy single-result file unless an active job holds it
     if proj.result_file_id is not None:

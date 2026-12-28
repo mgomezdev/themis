@@ -166,6 +166,7 @@ export async function getPrinterProfiles(printerId: PrinterId, fileId?: FileId |
 }
 
 export async function createJob(body: {
+  name?: string;
   uploaded_file_id: FileId;
   plate_number: number;
   printer_configs: PrinterConfigInput[];
@@ -186,6 +187,13 @@ export async function createJob(body: {
 /** Every job, in queue order (all statuses). */
 export async function listJobs(): Promise<ApiJob[]> {
   return request(api.GET('/api/v1/jobs'));
+}
+
+export type ApiHistoryJob = Schemas['JobHistoryOut'];
+
+/** Finished, cancelled and failed jobs, newest first, with their file and project names. */
+export async function listJobHistory(limit: number): Promise<ApiHistoryJob[]> {
+  return request(api.GET('/api/v1/jobs/history', { params: { query: { limit } } }));
 }
 
 /** Attach an existing job to a project, or detach it with null (a job moves between projects only via null first). */
@@ -284,6 +292,14 @@ export async function updateJobConfigs(
 
 export async function getJobDetails(jobId: JobId): Promise<ApiJobDetails> {
   return request(api.GET('/api/v1/jobs/{job_id}/details', { params: { path: { job_id: jobId } } }));
+}
+
+export async function setJobName(jobId: JobId, name: string | null): Promise<ApiJobOut> {
+  return request(api.PATCH('/api/v1/jobs/{job_id}/name', { params: { path: { job_id: jobId } }, body: { name } }));
+}
+
+export async function reprintJob(jobId: JobId): Promise<ApiJobOut> {
+  return request(api.POST('/api/v1/jobs/{job_id}/reprint', { params: { path: { job_id: jobId } } }));
 }
 
 export async function setJobCost(jobId: JobId, filamentCost: number | null): Promise<ApiJobOut> {
