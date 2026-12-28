@@ -5,6 +5,7 @@ import { Icons } from '../components/icons';
 import { ItemProgress } from '../components/ItemProgress';
 import { PartCounts } from '../components/PartCounts';
 import { partCounts, totalCounts } from '../lib/partCounts';
+import { plateLabel } from '../lib/plateLabel';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
 import { FailureLogCard } from '../components/FailureLogCard';
@@ -713,8 +714,8 @@ export function ProjectDetailScreen() {
                       fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       color: 'var(--text-1)',
                     }} title={job.file_name ?? undefined}>
-                      {job.name ?? job.file_name ?? '—'}
-                      {' '}<span style={{ fontSize: 11, color: 'var(--text-4)' }}>p{job.plate_number}</span>
+                      {plateLabel(job)}
+                      {' '}<span style={{ fontSize: 11, color: 'var(--text-4)' }}>{job.file_name ?? '—'}</span>
                     </span>
                     <span style={{ fontSize: 12, fontWeight: 500, color: st.color }}
                           title={held ? `Held until ${project.name} is moved to Queued` : undefined}>

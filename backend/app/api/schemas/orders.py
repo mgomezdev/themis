@@ -14,6 +14,8 @@ class OrderJobOut(ApiModel):
     name: str | None
     status: JobStatus
     plate_number: int
+    project_plate_number: int | None
+    project_plate_count: int | None
     uploaded_file_id: FileId
     queue_position: Number | None
 

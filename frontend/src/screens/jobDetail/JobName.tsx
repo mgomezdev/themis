@@ -34,7 +34,7 @@ export function JobName({ job, onSaved }: { job: ApiJobDetails; onSaved: (name: 
 
   return (
     <form className="row gap-2 wrap" onSubmit={e => void save(e)}>
-      <input className="input" aria-label="Job name" autoFocus maxLength={120} value={draft} placeholder={`Plate ${job.plate_number}`}
+      <input className="input" aria-label="Job name" autoFocus maxLength={120} value={draft} placeholder={plateLabel({ ...job, name: null })}
              onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setDraft(null); }} />
       <button className="btn primary sm" type="submit" disabled={busy}>Save</button>
       <button className="btn ghost sm" type="button" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
