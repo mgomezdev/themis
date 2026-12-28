@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Job, JobPrinterConfig, Printer, UploadedFile
+from ...services import plate_counts
 from ...services import power_budget
 from ...services.queue_engine import _slot_for_config
 from ._filament_ask import type_labels
@@ -43,6 +44,8 @@ def _base_dict(j: Job) -> dict:
         "name": j.name,
         "uploaded_file_id": j.uploaded_file_id,
         "plate_number": j.plate_number,
+        "project_plate_number": None,
+        "project_plate_count": None,
         "order_id": j.order_id,
         "project_id": j.project_id,
         "assigned_printer_id": j.assigned_printer_id,
@@ -149,7 +152,9 @@ async def _active_jobs_enriched(session: AsyncSession) -> list[dict]:
 
     # Second pass: build the enriched dicts using the precomputed spool lookup.
     targets_by_job = await target_dicts_by_job(session, [j.id for j in jobs])
-    return [await _enrich(j, session, spools_by_id, targets_by_job[j.id]) for j in jobs]
+    out = [await _enrich(j, session, spools_by_id, targets_by_job[j.id]) for j in jobs]
+    await plate_counts.add_places(session, jobs, out)
+    return out
 
 
 @router.get("", summary="Get active queue", response_model=list[QueueJobOut], response_model_exclude_unset=True,

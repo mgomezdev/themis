@@ -540,7 +540,7 @@ describe('ProjectDetailScreen - parts, jobs and estimates', () => {
     expect(within(screen.getByText('#11').parentElement!).getByText('Done')).toBeTruthy();   // "complete" reads as Done
     expect(screen.getByText('Printing')).toBeTruthy();
     expect(screen.getByText('mystery')).toBeTruthy();                     // unknown status shown as-is
-    expect(screen.getByText('p2')).toBeTruthy();
+    expect(screen.getByText('Plate 2')).toBeTruthy();
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]!);
     expect(where()).toBe('/jobs/12');

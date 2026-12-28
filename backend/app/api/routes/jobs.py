@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...auth import require_scope
 from ...database import get_session
 from ...models import Customer, GcodeFile, Job, JobModelTarget, JobPrinterConfig, Order, Printer, PrinterModelRecord, Project, QueueConfig, SlicedVersion, UploadedFile
-from ...services import dispatch_explainer, job_details, slice_cache, slice_overrides
+from ...services import dispatch_explainer, job_details, plate_counts, slice_cache, slice_overrides
 from ...services.bed_requirement import MinBed
 from ...services.slicer_intent import OverrideFields, PrinterPreference, validate_preference
 from ...services import gcode_eligibility as eligibility
@@ -349,6 +349,8 @@ def _to_dict(j: Job) -> dict:
         "name": j.name,
         "uploaded_file_id": j.uploaded_file_id,
         "plate_number": j.plate_number,
+        "project_plate_number": None,       # filled by plate_counts.add_places on the read routes
+        "project_plate_count": None,
         "order_id": j.order_id,
         "project_id": j.project_id,
         "customer_id": j.customer_id,
@@ -680,6 +682,7 @@ async def list_jobs(session: AsyncSession = Depends(get_session)) -> list[dict]:
                                   for c in configs if c.printer_id in printer_names]
         d["model_targets"] = targets_by_job[j.id]
         out.append(d)
+    await plate_counts.add_places(session, jobs, out)
     return out
 
 
@@ -711,6 +714,7 @@ async def list_history(
         d["printer_name"] = printer_names.get(j.assigned_printer_id)
         d["project_name"] = project_names.get(j.project_id)
         out.append(d)
+    await plate_counts.add_places(session, jobs, out)
     return out
 
 
@@ -727,7 +731,10 @@ async def get_job(
     job_id: JobId,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    return _to_dict(await _get_or_404(job_id, session))
+    job = await _get_or_404(job_id, session)
+    d = _to_dict(job)
+    await plate_counts.add_places(session, [job], [d])
+    return d
 
 
 @router.get(

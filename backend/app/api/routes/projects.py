@@ -847,6 +847,8 @@ async def list_project_jobs(
             "id": job.id,
             "name": job.name,
             "plate_number": job.plate_number,
+            "project_plate_number": None,
+            "project_plate_count": None,
             "status": job.status,
             "queue_position": job.queue_position,
             "assigned_printer_id": job.assigned_printer_id,
@@ -858,6 +860,7 @@ async def list_project_jobs(
             "file_name": fname,
             "total_parts": sum(item_quantities.values()),
         })
+    await plate_counts.add_places(session, rows, result)
     return result
 
 

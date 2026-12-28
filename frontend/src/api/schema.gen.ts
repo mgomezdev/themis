@@ -7670,6 +7670,10 @@ export interface components {
             uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Order Id */
             order_id: OrderId | null;
             /** Project Id */
@@ -7840,6 +7844,10 @@ export interface components {
             uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Order Id */
             order_id: OrderId | null;
             /** Project Id */
@@ -7949,6 +7957,10 @@ export interface components {
             uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Order Id */
             order_id: OrderId | null;
             /** Project Id */
@@ -8063,6 +8075,10 @@ export interface components {
             uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Order Id */
             order_id: OrderId | null;
             /** Project Id */
@@ -8163,6 +8179,10 @@ export interface components {
             uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Order Id */
             order_id: OrderId | null;
             /** Project Id */
@@ -10967,6 +10987,10 @@ export interface components {
             name: string | null;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             status: components["schemas"]["JobStatus"];
             /** Queue Position */
             queue_position: number | null;
@@ -11444,6 +11468,10 @@ export interface components {
             uploaded_file_id: FileId;
             /** Plate Number */
             plate_number: number;
+            /** Project Plate Number */
+            project_plate_number: number | null;
+            /** Project Plate Count */
+            project_plate_count: number | null;
             /** Order Id */
             order_id: OrderId | null;
             /** Project Id */

@@ -212,7 +212,10 @@ export function JobDetailScreen() {
         </div>
 
         <div className="col gap-4">
-          <JobActions job={job} onJobChanged={setJob} onError={setError} />
+          <JobActions job={job} onJobChanged={next => setJob(prev => ({ ...next,
+            // an action's reply carries no plate place: keep the one the page loaded with
+            project_plate_number: next.project_plate_number ?? prev?.project_plate_number ?? null,
+            project_plate_count: next.project_plate_count ?? prev?.project_plate_count ?? null }))} onError={setError} />
 
           <div className="card jd-side-card">
             <div className="tag-key jd-side-title">Timeline</div>
