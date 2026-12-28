@@ -71,6 +71,7 @@ class PrintUsage:
     """What the printer measured for its current or last print (BIZ-436): filament length fed (mm, all tools) and elapsed seconds."""
     filament_mm: float
     duration_s: float = 0.0
+    active_s: float | None = None   # start to end without pauses, warm-up and calibration included; None = not measured
 
 
 class CameraUnavailable(Exception):

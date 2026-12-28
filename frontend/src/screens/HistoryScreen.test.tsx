@@ -13,7 +13,7 @@ function job(overrides: Record<string, unknown>) {
     status: 'complete', outcome: null, project_item_quantities: null,
     created_at: '2026-01-01T00:00:00', updated_at: '2026-01-01T01:00:00', completed_at: '2026-01-01T01:00:00',
     file_name: 'benchy.3mf', printer_name: 'Forge', project_name: null,
-    estimate_filament_grams: null, estimate_seconds: null, actual_filament_grams: null, actual_seconds: null,
+    estimate_filament_grams: null, estimate_seconds: null, actual_filament_grams: null, actual_seconds: null, printed_seconds: null,
     ...overrides,
   };
 }
@@ -49,7 +49,7 @@ describe('HistoryScreen', () => {
       [`GET ${HISTORY_URL}`]: [
         job({
           id: 1, file_name: 'gear.3mf', plate_number: 2, project_id: 5, project_name: 'Widgets',
-          estimate_filament_grams: 12.34, estimate_seconds: 3900, actual_filament_grams: 13, actual_seconds: 3930,
+          estimate_filament_grams: 12.34, estimate_seconds: 3900, actual_filament_grams: 13, actual_seconds: 3930, printed_seconds: 4320,
         }),
         job({ id: 2, file_name: 'lid.3mf', printer_name: null, status: 'failed' }),
       ],
@@ -62,9 +62,10 @@ describe('HistoryScreen', () => {
     expect(gear.getByText('Forge')).toBeTruthy();
     expect(gear.getByRole('link', { name: 'Widgets' }).getAttribute('href')).toBe('/projects/5');
     expect(gear.getByText('12.3 g')).toBeTruthy();   // estimate grams, 1 decimal
-    expect(gear.getByText('1h 5m')).toBeTruthy();    // 3900 s
+    expect(gear.getByText('1h 6m')).toBeTruthy();    // the sent file's 3930 s, not the earlier test slice
     expect(gear.getByText('13.0 g')).toBeTruthy();   // actual grams
-    expect(gear.getByText('1h 6m')).toBeTruthy();    // 3930 s rounds to 66 min
+    expect(gear.getByText('1h 12m')).toBeTruthy();   // the printer's own 4320 s
+    expect(gear.getByText('+7m (+10%)')).toBeTruthy();
     const lid = rowOf('lid.3mf');
     expect(lid.getAllByRole('link')).toHaveLength(1);   // the job itself; no project
     expect(lid.getAllByText('—').length).toBeGreaterThanOrEqual(5); // printer, project, 4 numeric cells, outcome

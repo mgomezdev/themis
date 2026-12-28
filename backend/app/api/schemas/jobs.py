@@ -114,6 +114,7 @@ class JobOut(ApiModel):
     completed_at: str | None
     actual_filament_grams: Number | None
     actual_seconds: Number | None
+    printed_seconds: int | None
     actual_filament_breakdown: list[JsonValue] | None
     deduction_skipped: bool | None
     deduction_note: str | None

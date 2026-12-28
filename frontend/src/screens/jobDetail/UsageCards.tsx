@@ -1,5 +1,6 @@
 // Job detail: what the slicer estimated and what the print actually used.
 import { fmtTime } from '../../data/helpers';
+import { timeDelta } from '../../lib/timeDelta';
 import type { ApiJobDetails } from '../../api/queue';
 
 type Breakdown = NonNullable<ApiJobDetails['estimate_filament_breakdown']>;
@@ -52,13 +53,17 @@ export function EstimateCard({ job }: { job: ApiJobDetails }) {
 }
 
 export function ActualCard({ job }: { job: ApiJobDetails }) {
-  if (!((job.status === 'complete' || job.status === 'failed') && job.actual_filament_grams !== null)) return null;
+  if (!((job.status === 'complete' || job.status === 'failed') && (job.actual_filament_grams !== null || job.printed_seconds !== null))) return null;
+  const sliced = job.actual_seconds ?? job.estimate_seconds;
+  const delta = timeDelta(sliced, job.printed_seconds);
   return (
     <div className="card jd-card">
       <div className="jd-card-title">Actual</div>
       <div className="col gap-2">
-        <Row label="Time" value={job.actual_seconds !== null ? fmtTime(Math.round(job.actual_seconds / 60)) : '—'} />
-        <Row label="Filament" value={`${job.actual_filament_grams.toFixed(1)} g`} />
+        <Row label="Estimated time" value={sliced !== null ? fmtTime(Math.round(sliced / 60)) : '—'} />
+        <Row label="Real time" value={job.printed_seconds !== null ? fmtTime(Math.round(job.printed_seconds / 60)) : '—'} />
+        {delta && <Row label="Difference" value={delta} />}
+        <Row label="Filament" value={job.actual_filament_grams !== null ? `${job.actual_filament_grams.toFixed(1)} g` : '—'} />
       </div>
       <FilamentBreakdown rows={job.actual_filament_breakdown} />
       {job.deduction_skipped && (

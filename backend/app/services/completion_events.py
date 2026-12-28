@@ -102,6 +102,21 @@ def measured_usage(printer_id: PrinterId | None) -> dict[str, float] | None:
     return {"filament_mm": mm, "duration_s": seconds}
 
 
+def printed_seconds(printer_id: PrinterId | None) -> int | None:
+    """How long the print that just ended really took on the printer (warm-up and calibration included, pauses not), or None."""
+    if printer_id is None:
+        return None
+    from .printer_manager import printer_manager
+    try:
+        client = printer_manager.get_client(printer_id)
+        usage = client.print_usage() if client is not None and client.connected else None
+        seconds = usage.active_s if usage is not None else None
+        return round(seconds) if seconds is not None and 0 < seconds < 1e8 else None
+    except Exception:
+        logger.debug("No measured print time for printer %s", printer_id, exc_info=True)
+        return None
+
+
 async def enqueue_attempt_ended(session: AsyncSession, job_id: JobId, printer_id: PrinterId | None, *, result: str,
                                 loaded_filaments: list[dict[str, Any]] | None = None, origin: str | None = "core") -> bool:
     """Add the durable `job.attempt_ended` event to the caller's transaction (no commit): a STARTED print ended without completing
@@ -160,7 +175,7 @@ async def accrue_maintenance(envelope: EventEnvelope) -> None:
         printer = await session.get(Printer, printer_id) if printer_id is not None else None
         if printer is not None and job is not None:
             printer.lifetime_job_count += 1
-            printer.lifetime_print_seconds += job.actual_seconds or 0
+            printer.lifetime_print_seconds += job.best_seconds or 0
         await session.commit()
 
 

@@ -394,7 +394,7 @@ def _project_progress(job_rows: Sequence[Job]) -> dict:
     printed = [j for j in job_rows if j.status == JobStatus.COMPLETE]
     unprinted = [j for j in job_rows if j.status not in _TERMINAL]
     actual_filament_grams = sum(j.actual_filament_grams or 0 for j in printed) or None
-    actual_seconds = sum(j.actual_seconds or 0 for j in printed) or None
+    actual_seconds = sum(j.best_seconds or 0 for j in printed) or None
     unprinted_filament_grams = sum(j.actual_filament_grams or 0 for j in unprinted) or None
     unprinted_seconds = sum(j.actual_seconds or 0 for j in unprinted) or None
     filament_cost_values = [j.filament_cost for j in job_rows if j.filament_cost is not None]
