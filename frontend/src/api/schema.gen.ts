@@ -2864,6 +2864,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Name a job
+         * @description Give a job a descriptive name, in any status; null or blank goes back to the default.
+         */
+        patch: operations["set_job_name_api_v1_jobs__job_id__name_patch"];
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/reprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reprint a finished job
+         * @description Queue a finished job without a project again, as a new job at the end of the queue: same file and plate, name,
+         *     printers and models, profiles, filament asks and overrides. A process profile left on "printer default" is pinned to
+         *     the one it actually printed with. A project's jobs are reprinted through the project.
+         */
+        post: operations["reprint_job_api_v1_jobs__job_id__reprint_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/job-fields": {
         parameters: {
             query?: never;
@@ -6044,6 +6086,8 @@ export interface components {
         CustomerJobOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             status: components["schemas"]["JobStatus"];
             /** File Name */
             file_name: string | null;
@@ -7566,6 +7610,8 @@ export interface components {
         };
         /** JobCreate */
         JobCreate: {
+            /** Name */
+            name?: string | null;
             printer_preference?: components["schemas"]["PrinterPreference"] | null;
             min_bed_mm?: components["schemas"]["MinBed"] | null;
             /** Uploaded File Id */
@@ -7623,6 +7669,8 @@ export interface components {
         JobDetailsOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -7791,6 +7839,8 @@ export interface components {
         JobHistoryOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -7898,6 +7948,8 @@ export interface components {
         JobListOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -7998,6 +8050,11 @@ export interface components {
             /** Model Targets */
             model_targets: components["schemas"]["ModelTargetOut"][];
         };
+        /** JobNamePatch */
+        JobNamePatch: {
+            /** Name */
+            name: string | null;
+        };
         /**
          * JobOut
          * @description A job as `jobs._to_dict` returns it: every key is always present, a value may be null.
@@ -8005,6 +8062,8 @@ export interface components {
         JobOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -8103,6 +8162,8 @@ export interface components {
         JobOutcomeOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -8899,6 +8960,8 @@ export interface components {
         OrderJobOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             status: components["schemas"]["JobStatus"];
             /** Plate Number */
             plate_number: number;
@@ -10905,6 +10968,8 @@ export interface components {
         ProjectJobOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Plate Number */
             plate_number: number;
             status: components["schemas"]["JobStatus"];
@@ -11378,6 +11443,8 @@ export interface components {
         QueueJobOut: {
             /** Id */
             id: JobId;
+            /** Name */
+            name: string | null;
             /** Uploaded File Id */
             uploaded_file_id: FileId;
             /** Plate Number */
@@ -19410,6 +19477,91 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    set_job_name_api_v1_jobs__job_id__name_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: JobId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobNamePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reprint_job_api_v1_jobs__job_id__reprint_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: JobId;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not finished, part of a project, or its file or printers are gone */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The job's settings no longer pass the checks for a new job (the detail says why) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

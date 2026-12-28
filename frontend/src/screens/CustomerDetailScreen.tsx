@@ -212,7 +212,7 @@ function JobsCard({ jobs }: { jobs: CustomerJob[] }) {
       row={j => (
                 <tr key={j.id} onClick={() => navigate(`/jobs/${j.id}`)}>
                   <td>
-                    <div className="fw-500">{j.file_name ?? <span className="muted">Missing file</span>}</div>
+                    <div className="fw-500">{j.name ?? j.file_name ?? <span className="muted">Missing file</span>}</div>
                     <div className="small muted">#{j.id} · plate {j.plate_number}</div>
                   </td>
                   <td>{JOB_STATUS_LABEL[j.status] ?? j.status}</td>

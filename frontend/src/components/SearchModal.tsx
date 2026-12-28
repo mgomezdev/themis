@@ -109,12 +109,12 @@ export function SearchModal({ open, onClose, jobs, printers }: SearchModalProps)
       const fileName = ('file_name' in j ? j.file_name : null) || fileNameById.get(j.uploaded_file_id) || '';
       const order = j.order_id != null ? orderById.get(j.order_id) : undefined;
       const project = j.project_id != null ? projectById.get(j.project_id) : undefined;
-      if (!matches(words, fileName, j.id, order?.title, project?.name, customerOf(project))) continue;
+      if (!matches(words, j.name, fileName, j.id, order?.title, project?.name, customerOf(project))) continue;
       const finished = 'completed_at' in j && j.completed_at ? new Date(j.completed_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
       (queued.has(j.id) ? liveResults : pastResults).push({
         key: `job-${j.id}`,
         group: 'Jobs',
-        label: (fileName || `Job #${j.id}`) + (j.plate_number > 1 ? ` · plate ${j.plate_number}` : ''),
+        label: j.name || (fileName || `Job #${j.id}`) + (j.plate_number > 1 ? ` · plate ${j.plate_number}` : ''),
         sublabel: [project?.name ?? (order && `Order: ${order.title}`), `#${j.id}`, j.status, finished].filter(Boolean).join(' · '),
         onSelect: () => navigate(`/jobs/${j.id}`),
       });

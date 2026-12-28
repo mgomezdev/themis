@@ -713,7 +713,7 @@ export function ProjectDetailScreen() {
                       fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       color: 'var(--text-1)',
                     }} title={job.file_name ?? undefined}>
-                      {job.file_name ?? '—'}
+                      {job.name ?? job.file_name ?? '—'}
                       {' '}<span style={{ fontSize: 11, color: 'var(--text-4)' }}>p{job.plate_number}</span>
                     </span>
                     <span style={{ fontSize: 12, fontWeight: 500, color: st.color }}

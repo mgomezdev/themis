@@ -95,6 +95,12 @@ describe('QueueScreen clear-plate', () => {
 });
 
 describe('QueueScreen sort', () => {
+  it('shows a job by its given name in place of the plate number', () => {
+    setup([job({ name: 'Card holder', plate_number: 3 })], []);
+    expect(screen.getByText('Card holder')).toBeInTheDocument();
+    expect(screen.queryByText('Plate 3')).toBeNull();
+  });
+
   it('reorders the waiting jobs by the chosen key', async () => {
     setup([
       job({ id: asJobId(1), plate_number: 1, queue_position: 1, estimate_seconds: 3600 }),

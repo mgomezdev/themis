@@ -7991,6 +7991,106 @@
         }
       }
     },
+    "/api/v1/jobs/{job_id}/name": {
+      "patch": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Name a job",
+        "description": "Give a job a descriptive name, in any status; null or blank goes back to the default.",
+        "operationId": "set_job_name_api_v1_jobs__job_id__name_patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobNamePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/reprint": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Reprint a finished job",
+        "description": "Queue a finished job without a project again, as a new job at the end of the queue: same file and plate, name,\nprinters and models, profiles, filament asks and overrides. A process profile left on \"printer default\" is pinned to\nthe one it actually printed with. A project's jobs are reprinted through the project.",
+        "operationId": "reprint_job_api_v1_jobs__job_id__reprint_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "job",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found"
+          },
+          "409": {
+            "description": "Job not finished, part of a project, or its file or printers are gone"
+          },
+          "422": {
+            "description": "The job's settings no longer pass the checks for a new job (the detail says why)"
+          }
+        }
+      }
+    },
     "/api/v1/job-fields": {
       "get": {
         "tags": [
@@ -17483,6 +17583,17 @@
             "title": "Id",
             "x-id-kind": "job"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
           },
@@ -17565,6 +17676,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "status",
           "file_name",
           "plate_number",
@@ -22502,6 +22614,18 @@
       },
       "JobCreate": {
         "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "printer_preference": {
             "anyOf": [
               {
@@ -22670,6 +22794,17 @@
             "type": "integer",
             "title": "Id",
             "x-id-kind": "job"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "uploaded_file_id": {
             "type": "integer",
@@ -23212,6 +23347,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "uploaded_file_id",
           "plate_number",
           "order_id",
@@ -23441,6 +23577,17 @@
             "type": "integer",
             "title": "Id",
             "x-id-kind": "job"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "uploaded_file_id": {
             "type": "integer",
@@ -23926,6 +24073,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "uploaded_file_id",
           "plate_number",
           "order_id",
@@ -23979,6 +24127,17 @@
             "type": "integer",
             "title": "Id",
             "x-id-kind": "job"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "uploaded_file_id": {
             "type": "integer",
@@ -24452,6 +24611,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "uploaded_file_id",
           "plate_number",
           "order_id",
@@ -24499,12 +24659,44 @@
         "title": "JobListOut",
         "description": "`GET /jobs`: a job plus its materials, eligible printers and make/model targets."
       },
+      "JobNamePatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "JobNamePatch"
+      },
       "JobOut": {
         "properties": {
           "id": {
             "type": "integer",
             "title": "Id",
             "x-id-kind": "job"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "uploaded_file_id": {
             "type": "integer",
@@ -24957,6 +25149,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "uploaded_file_id",
           "plate_number",
           "order_id",
@@ -25007,6 +25200,17 @@
             "type": "integer",
             "title": "Id",
             "x-id-kind": "job"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "uploaded_file_id": {
             "type": "integer",
@@ -25466,6 +25670,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "uploaded_file_id",
           "plate_number",
           "order_id",
@@ -27743,6 +27948,17 @@
             "title": "Id",
             "x-id-kind": "job"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
           },
@@ -27773,6 +27989,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "status",
           "plate_number",
           "uploaded_file_id",
@@ -34694,6 +34911,17 @@
             "title": "Id",
             "x-id-kind": "job"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "plate_number": {
             "type": "integer",
             "title": "Plate Number"
@@ -34794,6 +35022,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "plate_number",
           "status",
           "queue_position",
@@ -36459,6 +36688,17 @@
             "title": "Id",
             "x-id-kind": "job"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "uploaded_file_id": {
             "type": "integer",
             "title": "Uploaded File Id",
@@ -36692,6 +36932,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "uploaded_file_id",
           "plate_number",
           "order_id",

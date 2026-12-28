@@ -64,7 +64,7 @@ export function LinkJobsModal({ projectId, projectName, projectStage, onClose, o
             <div key={job.id} className="row between" style={{ alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--border-1)' }}>
               <div className="min-0">
                 <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  #{job.id} · {fileName(job.uploaded_file_id)} <span className="tiny muted">p{job.plate_number}</span>
+                  #{job.id} · {job.name ?? fileName(job.uploaded_file_id)} <span className="tiny muted">p{job.plate_number}</span>
                 </div>
                 <div className="tiny muted">
                   {job.status}

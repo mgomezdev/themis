@@ -147,6 +147,20 @@ const ASK_NONE = { filament_manufacturer: null, filament_type: null, filament_su
 describe('Filament ask — no inventory', () => {
   beforeEach(() => mockSpoolmanDisconnected());
 
+  it('sends a job name only when one was typed over the default', async () => {
+    const user = userEvent.setup();
+    render(<NewJobScreen />, { wrapper });
+    await uploadAndExpand(user);
+    await selectPrinter(user);
+    await selectPrintProfile(user);
+    const field = screen.getByPlaceholderText('e.g. PA-CF arm brackets');
+    await user.clear(field);
+    await user.type(field, 'Card holder');
+    await user.click(screen.getByRole('button', { name: /add.*job/i }));
+    await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].name).toBe('Card holder');
+  });
+
   it('starts undefined ("any loaded filament"): the editor is there, no catalog is offered, and the job is created with a null ask', async () => {
     const user = userEvent.setup();
     render(<NewJobScreen />, { wrapper });
@@ -159,6 +173,7 @@ describe('Filament ask — no inventory', () => {
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
     expect(vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]).toMatchObject(ASK_NONE);
+    expect(vi.mocked(queueApi.createJob).mock.calls[0]![0]).not.toHaveProperty('name');
   });
 
   it('holds on slicer warnings by default and sends a choice only when the box is changed', async () => {
