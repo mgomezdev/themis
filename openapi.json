@@ -34369,7 +34369,7 @@
           "quantity_in_progress": {
             "type": "integer",
             "title": "Quantity In Progress",
-            "description": "Copies on plates printing, or printed and waiting for the plate to be cleared"
+            "description": "Copies on plates printing, or printed and waiting for their results"
           },
           "filament_manufacturer": {
             "anyOf": [

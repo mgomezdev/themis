@@ -23,7 +23,7 @@ class ProjectItemOut(ApiModel):
     quantity: int
     quantity_completed: int
     quantity_failed: int
-    quantity_in_progress: int = Field(description="Copies on plates printing, or printed and waiting for the plate to be cleared")
+    quantity_in_progress: int = Field(description="Copies on plates printing, or printed and waiting for their results")
     filament_manufacturer: str | None
     filament_type: str | None
     filament_subtype: str | None
