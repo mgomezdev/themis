@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EditPrinterModal } from './EditPrinterModal';
 import { apiPrinter } from '../../test/apiFixtures';
@@ -7,6 +7,8 @@ import { asPrinterId } from '../../api/ids';
 import type { Printer } from '../../data/types';
 
 const CARD = { id: '7', name: 'lava', model: 'u1', pluginId: 'snapmaker', badge: 'U1', accent: '#fff' } as unknown as Printer;
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 let stored: string | null;
 beforeEach(() => {
