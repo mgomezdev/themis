@@ -189,6 +189,13 @@ export async function listJobs(): Promise<ApiJob[]> {
   return request(api.GET('/api/v1/jobs'));
 }
 
+export type ApiHistoryJob = Schemas['JobHistoryOut'];
+
+/** Finished, cancelled and failed jobs, newest first, with their file and project names. */
+export async function listJobHistory(limit: number): Promise<ApiHistoryJob[]> {
+  return request(api.GET('/api/v1/jobs/history', { params: { query: { limit } } }));
+}
+
 /** Attach an existing job to a project, or detach it with null (a job moves between projects only via null first). */
 export async function setJobProject(jobId: JobId, projectId: ProjectId | null): Promise<ApiJobOut> {
   return request(api.PATCH('/api/v1/jobs/{job_id}/project', { params: { path: { job_id: jobId } }, body: { project_id: projectId } }));
