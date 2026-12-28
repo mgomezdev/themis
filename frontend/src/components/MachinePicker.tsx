@@ -41,7 +41,7 @@ export function MachinePicker({
   if (catalog.length === 0) {
     return (
       <div className="tiny muted">
-        No OrcaSlicer machine profiles found — add profiles in OrcaSlicer, then use Settings → "Rescan profiles".
+        No OrcaSlicer machine profiles found — add profiles in OrcaSlicer, then use Settings → Print defaults → "Rescan & rebuild".
       </div>
     );
   }

@@ -1,5 +1,5 @@
-"""Low-inventory alerts: after each sync, any spool whose remaining grams fell below its threshold raises a `spool.low`
-event (webhook + notification channels) once, until it is refilled/replaced.
+"""Low-inventory alerts: after each sync (or each poll, for a provider that is not REMOTE), any spool whose remaining grams
+fell below its threshold raises a `spool.low` event (webhook + notification channels) once, until it is refilled/replaced.
 
 Threshold = the material's override if set, else the default; with neither, nothing alerts. Needs TRACKS_WEIGHT.
 State (`inventory_config`) is namespaced by provider, so alert state survives a provider switch."""
@@ -78,7 +78,7 @@ def message_for(low: LowSpool) -> tuple[str, str]:
 
 async def process(session: AsyncSession, provider_id: str, spools: list[InvSpool]) -> list[LowSpool]:
     """Alert for spools newly below threshold and remember the ones actually delivered (so each drop alerts once). A
-    spool whose delivery failed is *not* remembered and is retried at the next sync. A failure to load the notification
+    spool whose delivery failed is *not* remembered and is retried at the next check. A failure to load the notification
     configs (a DB error) propagates — the caller runs this inside a savepoint."""
     cfg = await inv_config.get_config(session)
     low = find_low(spools, cfg.low_stock_default_g, inv_config.overrides_for(cfg, provider_id), provider_id)
@@ -94,7 +94,7 @@ async def process(session: AsyncSession, provider_id: str, spools: list[InvSpool
             await _deliver(session, l)
             delivered.append(l)
         except Exception:
-            logger.exception("Low-stock alert for spool %s could not be sent; will retry at the next sync", l.spool_ref)
+            logger.exception("Low-stock alert for spool %s could not be sent; will retry at the next check", l.spool_ref)
 
     remembered = (already & still_low) | {l.spool_ref for l in delivered}     # refilled spools drop out (re-armed)
     new_state = sorted([k for k in stored if not mine(k)] + [inv_config.ns(provider_id, r) for r in remembered])

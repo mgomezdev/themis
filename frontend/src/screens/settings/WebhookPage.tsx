@@ -8,6 +8,12 @@ const INVENTORY_EVENTS = ['inventory.tracking_unavailable', 'inventory.tracking_
 
 const ALL_WEBHOOK_EVENTS = ['job.complete', 'job.failed', 'job.blocked', 'spool.low', 'printer.alarm', ...INVENTORY_EVENTS];
 
+/** The events the destination receives: none while it is disabled, and a stored empty filter means every event. */
+function eventsSent(cfg: { enabled: boolean; events: string[] }): string[] {
+  if (!cfg.enabled) return [];
+  return cfg.events.length ? cfg.events : ALL_WEBHOOK_EVENTS;
+}
+
 export function WebhookPage() {
   const [url, setUrl] = useState('');
   const [urlTouched, setUrlTouched] = useState(false);
@@ -15,6 +21,8 @@ export function WebhookPage() {
   const [secretTouched, setSecretTouched] = useState(false);
   const [hasSecret, setHasSecret] = useState(false);
   const [events, setEvents] = useState<string[]>(ALL_WEBHOOK_EVENTS);
+  // The filter may hold events this page doesn't know (a companion app set it): list them too, or they could not be turned off here.
+  const [known, setKnown] = useState<string[]>(ALL_WEBHOOK_EVENTS);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -23,7 +31,8 @@ export function WebhookPage() {
       .then(cfg => {
         setUrl(cfg.url ?? '');
         setHasSecret(cfg.has_secret);
-        setEvents(cfg.events.length ? cfg.events : ALL_WEBHOOK_EVENTS);
+        setEvents(eventsSent(cfg));
+        setKnown([...new Set([...ALL_WEBHOOK_EVENTS, ...cfg.events])]);
       })
       .catch(console.error);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,9 +89,9 @@ export function WebhookPage() {
           style={{ width: '100%' }}
         />
       </FieldRow>
-      <FieldRow label="Events" hint="Which events fire a request: job state changes, and spools running low.">
+      <FieldRow label="Events" hint="Which events fire a request: job state changes, and spools running low. With every event off, nothing is sent.">
         <div className="col" style={{ gap: 10 }}>
-          {ALL_WEBHOOK_EVENTS.map(ev => (
+          {known.map(ev => (
             <label key={ev} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
               <Toggle checked={events.includes(ev)} onChange={() => toggleEvent(ev)} label={`Send ${ev} webhooks`} />
               <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'var(--text-1)' }}>{ev}</span>

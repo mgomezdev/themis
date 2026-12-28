@@ -2,7 +2,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { getQueueConfig, saveQueueConfig, type QueueConfig } from '../../api/queue';
 import { timeZoneOptions } from '../../api/timeZones';
-import { rescanProfiles } from '../../api/printers';
 import { getOrcaCatalogStatus, type OrcaCatalogStatus } from '../../api/orca';
 import {
   appliedRemapTotal,
@@ -230,22 +229,6 @@ export function PrintDefaultsPage() {
     setUseLatestSettings(enabled);
     await persist('the slicer-settings policy', { slice_cache_use_latest_settings: enabled },
       () => setUseLatestSettings(saved.current.useLatest), () => { saved.current.useLatest = enabled; });
-  }
-
-  // Printer preset rescan (old legacy rescan endpoint)
-  const [rescanning, setRescanning] = useState(false);
-  const [rescanMsg, setRescanMsg] = useState<string | null>(null);
-  async function doRescan() {
-    setRescanning(true);
-    setRescanMsg(null);
-    try {
-      const r = await rescanProfiles();
-      setRescanMsg(`Found ${r.machine_presets} printer presets.`);
-    } catch {
-      setRescanMsg('Rescan failed — is OrcaSlicer config reachable?');
-    } finally {
-      setRescanning(false);
-    }
   }
 
   // Orca profile library cache controls
@@ -491,19 +474,9 @@ export function PrintDefaultsPage() {
         </label>
       </FieldRow>
 
-      <FieldRow label="OrcaSlicer profiles"
-                hint="Themis caches your OrcaSlicer printer/process/filament presets. Rescan after adding or editing presets so new options appear in printer setup and new jobs.">
-        <div className="row gap-2">
-          <button className="btn sm" disabled={rescanning} onClick={() => void doRescan()}>
-            {Icons.refresh} {rescanning ? 'Rescanning…' : 'Rescan profiles'}
-          </button>
-          {rescanMsg && <span className="muted small">{rescanMsg}</span>}
-        </div>
-      </FieldRow>
-
       <FieldRow
         label="Profile library"
-        hint="Themis caches the full machine/process/filament catalog from Orca. Refresh fetches the latest copy from Orca. Rescan & rebuild tells Orca to re-read all profiles from disk first (needed after installing new OrcaSlicer profiles).">
+        hint="Themis caches the full machine/process/filament catalog from Orca. Refresh fetches the latest copy from Orca. Rescan & rebuild tells Orca to re-read all profiles from disk first (needed after adding or editing OrcaSlicer presets, so they appear in printer setup and new jobs).">
         <div className="col gap-2">
           <div className="muted small" style={{ marginBottom: 2 }}>
             {catalogStatus?.laminus?.catalog_building

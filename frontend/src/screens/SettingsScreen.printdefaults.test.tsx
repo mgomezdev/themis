@@ -211,45 +211,6 @@ describe('Print defaults - a refused save', () => {
 });
 
 describe('Print defaults - profile maintenance', () => {
-  const rescan = () => screen.getByRole('button', { name: /rescan profiles/i });
-
-  it('reports how many printer presets the rescan found', async () => {
-    const api = open({ 'POST /api/v1/printers/rescan-profiles': { machine_presets: 14 } });
-    await waitFor(() => expect(interval().value).toBe('5'));
-
-    await userEvent.click(rescan());
-
-    expect(await screen.findByText('Found 14 printer presets.')).toBeTruthy();
-    expect(api.to('POST', '/api/v1/printers/rescan-profiles')).toHaveLength(1);
-  });
-
-  it('drops the previous rescan result while a new rescan is running', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>(r => { release = r; });
-    let calls = 0;
-    open({ 'POST /api/v1/printers/rescan-profiles': () => (++calls === 1 ? { machine_presets: 14 } : gate.then(() => ({ machine_presets: 3 }))) });
-    await waitFor(() => expect(interval().value).toBe('5'));
-    await userEvent.click(rescan());
-    await screen.findByText('Found 14 printer presets.');
-
-    await userEvent.click(rescan());
-
-    expect(screen.queryByText('Found 14 printer presets.')).toBeNull();
-    expect(screen.getByRole('button', { name: /Rescanning…/ }).hasAttribute('disabled')).toBe(true);
-    release();
-    expect(await screen.findByText('Found 3 printer presets.')).toBeTruthy();
-  });
-
-  it('says so when the profile rescan fails', async () => {
-    open({ 'POST /api/v1/printers/rescan-profiles': new Reply(500, 'no config dir') });
-    await waitFor(() => expect(interval().value).toBe('5'));
-
-    await userEvent.click(rescan());
-
-    expect(await screen.findByText('Rescan failed — is OrcaSlicer config reachable?')).toBeTruthy();
-    expect(rescan().hasAttribute('disabled')).toBe(false);               // free to try again
-  });
-
   it.each([
     ['Refresh catalog', 'refresh', 'Catalog refreshed — 2 KB cached.', 'Refresh failed: 502'],
     ['Rescan & rebuild', 'rescan', 'Rescan complete — 2 KB cached.', 'Rescan failed: 502'],

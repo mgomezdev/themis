@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...plugins.host import plugin_host
-from ...plugins.capabilities.filament_inventory import CAPABILITY, REMOTE, TRACKS_WEIGHT, InventoryProviderError
+from ...plugins.capabilities.filament_inventory import CAPABILITY, REMOTE, TRACKS_WEIGHT, InventoryProviderError, InvSpool
 from sqlalchemy import func, select
 
 from ...models import InventoryPendingWrite
@@ -112,20 +112,39 @@ async def record_sync(session: AsyncSession) -> dict:
     await cache.store(pid, cache.MATERIALS, material_list)
     await cache.store(pid, cache.SPOOLS, spool_list)
     await _recovered(session, pid)
-    if provider.has(TRACKS_WEIGHT):
-        try:
-            # A savepoint, so a problem while alerting (even a DB error) can't poison the sync's own commit.
-            async with session.begin_nested():
-                await alerts.process(session, pid, read.effective(spool_list, await read.pending_targets(pid)))
-        except Exception:
-            logger.exception("Low-stock alerting failed; the sync itself succeeded")
+    await _alert_low_stock(session, pid, spool_list)
     await session.commit()
     return {"material_count": len(material_list), "spool_count": len(spool_list)}
 
 
+async def _alert_low_stock(session: AsyncSession, pid: str, spools: list[InvSpool]) -> None:
+    """Never raises: it runs in a savepoint, so a problem while alerting (even a DB error) can't poison the caller's commit."""
+    if not provider.has(TRACKS_WEIGHT):
+        return
+    try:
+        async with session.begin_nested():
+            await alerts.process(session, pid, read.effective(spools, await read.pending_targets(pid)))
+    except Exception:
+        logger.exception("Low-stock alerting failed")
+
+
+async def check_low_stock(session: AsyncSession) -> None:
+    """The low-stock check for a provider that is not REMOTE: it never syncs, so nothing else would look at its weights."""
+    pid = provider.provider_id()
+    if pid is None or not provider.has(TRACKS_WEIGHT):
+        return
+    spools = await provider.call("list_spools")
+    if not spools.ok:
+        logger.warning("Low-stock check skipped: %s", provider.describe_failure(spools)[1])
+        return
+    await _alert_low_stock(session, pid, spools.value or [])
+    await session.commit()
+
+
 class InventorySyncLoop:
     """Periodic background sync for the active `REMOTE` provider, paced by its `sync_interval_minutes` setting. Polls
-    every _POLL_SECONDS so an interval/provider change takes effect promptly without a restart."""
+    every _POLL_SECONDS so an interval/provider change takes effect promptly without a restart. A provider that is not
+    REMOTE has nothing to sync; each poll checks its weights for low stock instead."""
 
     def __init__(self) -> None:
         self._session_factory = None
@@ -159,6 +178,8 @@ class InventorySyncLoop:
         if await outbox.has_pending(self._session_factory):       # queued weight updates retry on every poll
             await outbox.flush(self._session_factory)
         if not provider.has(REMOTE):
+            async with self._session_factory() as session:
+                await check_low_stock(session)
             return
         st = status(provider.provider_id())
         if st["last_attempt_at"] and not st["disconnected_since"]:       # while unreachable, probe every poll

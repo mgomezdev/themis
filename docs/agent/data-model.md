@@ -435,7 +435,7 @@ settings page's sync-details panel.
 
 `webhook_config` (singleton id=1): `{url:str?, secret:str?, events:JSON[str]}`. When `url` is set, the
 queue engine fires a signed `POST` on `job.complete`, `job.failed`, and `job.blocked` events (filtered by `events`
-list — **empty list means all**). Signature header: `X-Webhook-Signature: sha256=<hmac-sha256>`.
+list — **empty stored list means all**; `PUT` with `events: []` disables the destination instead). Signature header: `X-Webhook-Signature: sha256=<hmac-sha256>`.
 Managed via `GET/PUT /api/v1/settings/webhook`.
 
 `notification_config` (singleton id=1) — **legacy since v048 (BIZ-252), no longer read or written.** Migration v048 copied each configured channel into the `plugin_configs` row of its plugin (`notify_ntfy`, `notify_discord`, `notify_email`): enabled flag, settings (server/topic/priority, host/port/user/from/to, `events` allow-list) and secrets (the Discord webhook URL, the SMTP password) preserved; an untouched channel got no row (the plugins are default-enabled with an empty `events` list, which sends nothing). The table stays for downgrade safety.
