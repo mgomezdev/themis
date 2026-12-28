@@ -22815,6 +22815,28 @@
             "type": "integer",
             "title": "Plate Number"
           },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
+          },
           "order_id": {
             "anyOf": [
               {
@@ -23350,6 +23372,8 @@
           "name",
           "uploaded_file_id",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "order_id",
           "project_id",
           "customer_id",
@@ -23597,6 +23621,28 @@
           "plate_number": {
             "type": "integer",
             "title": "Plate Number"
+          },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
           },
           "order_id": {
             "anyOf": [
@@ -24076,6 +24122,8 @@
           "name",
           "uploaded_file_id",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "order_id",
           "project_id",
           "customer_id",
@@ -24147,6 +24195,28 @@
           "plate_number": {
             "type": "integer",
             "title": "Plate Number"
+          },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
           },
           "order_id": {
             "anyOf": [
@@ -24614,6 +24684,8 @@
           "name",
           "uploaded_file_id",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "order_id",
           "project_id",
           "customer_id",
@@ -24706,6 +24778,28 @@
           "plate_number": {
             "type": "integer",
             "title": "Plate Number"
+          },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
           },
           "order_id": {
             "anyOf": [
@@ -25152,6 +25246,8 @@
           "name",
           "uploaded_file_id",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "order_id",
           "project_id",
           "customer_id",
@@ -25220,6 +25316,28 @@
           "plate_number": {
             "type": "integer",
             "title": "Plate Number"
+          },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
           },
           "order_id": {
             "anyOf": [
@@ -25673,6 +25791,8 @@
           "name",
           "uploaded_file_id",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "order_id",
           "project_id",
           "customer_id",
@@ -27966,6 +28086,28 @@
             "type": "integer",
             "title": "Plate Number"
           },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
+          },
           "uploaded_file_id": {
             "type": "integer",
             "title": "Uploaded File Id",
@@ -27992,6 +28134,8 @@
           "name",
           "status",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "uploaded_file_id",
           "queue_position"
         ],
@@ -34926,6 +35070,28 @@
             "type": "integer",
             "title": "Plate Number"
           },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
+          },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
           },
@@ -35024,6 +35190,8 @@
           "id",
           "name",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "status",
           "queue_position",
           "assigned_printer_id",
@@ -36708,6 +36876,28 @@
             "type": "integer",
             "title": "Plate Number"
           },
+          "project_plate_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Number"
+          },
+          "project_plate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Plate Count"
+          },
           "order_id": {
             "anyOf": [
               {
@@ -36935,6 +37125,8 @@
           "name",
           "uploaded_file_id",
           "plate_number",
+          "project_plate_number",
+          "project_plate_count",
           "order_id",
           "project_id",
           "assigned_printer_id",
