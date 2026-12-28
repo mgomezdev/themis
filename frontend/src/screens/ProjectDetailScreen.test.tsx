@@ -134,12 +134,13 @@ describe('ProjectDetailScreen save to part library', () => {
   });
 
   function stub(save: () => Response) {
-    let items = [item({})];
+    const plate = item({ id: 2, file_id: 8, file_name: 'kit.3mf', kind: '3mf_plate', source_ref: '1' });   // not an STL: never saved
+    let items = [item({}), plate];
     const fetchMock = vi.fn((url: string | Request) => {
       const u = typeof url === 'string' ? url : url.url;
       if (u.includes('/save-parts')) {
         const res = save();
-        if (res.ok) items = [item({ library_part_id: 3, part_name: 'bin_1x1' })];
+        if (res.ok) items = [item({ library_part_id: 3, part_name: 'bin_1x1' }), plate];
         return Promise.resolve(res);
       }
       if (u.includes('/jobs') || u.includes('/groups')) return Promise.resolve(new Response('[]', { status: 200 }));

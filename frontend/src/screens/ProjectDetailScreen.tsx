@@ -52,6 +52,7 @@ export function ProjectDetailScreen() {
   const [generateError, setGenerateError] = useState('');
   const [savingParts, setSavingParts] = useState(false);
   const [saveParts, setSaveParts] = useState<{ saved: number } | { error: string } | null>(null);
+  useEffect(() => setSaveParts(null), [projectId]);   // the note belongs to the project it was saved on
   const [generateResult, setGenerateResult] = useState<{ jobCount: number; pools: number; warnings: string[]; files: GenerateOut['files'] } | null>(null);
   const [allowCached, setAllowCached] = useState(true);
   const [showPrinterPicker, setShowPrinterPicker] = useState(false);

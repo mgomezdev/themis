@@ -705,7 +705,7 @@ class ProjectItem(Base):
     source_ref: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     pack_rule: Mapped[str] = mapped_column(String(20), default="split", server_default="split")
     source_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    # The library part it was brought in as (v103); NULL = a file picked by hand, or the part is gone (`part_library.remove` clears
+    # The library part it is (v103), from adding it or `items/save-parts`; NULL = none, or the part is gone (`part_library.remove` clears
     # it). Plain int like group_id: SQLite can't drop a foreign-key column, which a rollback has to.
     library_part_id: Mapped[Optional[PartId]] = mapped_column(Integer, nullable=True)
     # Failed parts held for a person after failing on `part_retry_limit` different printers (BIZ-364): Reprint or Drop.
