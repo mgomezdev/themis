@@ -4007,7 +4007,8 @@ export interface paths {
         /**
          * Update webhook config
          * @description Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
-         *     empty string for `secret` clears it.
+         *     empty string for `secret` clears it. `events` is exactly what gets sent: an empty list sends nothing (the destination
+         *     is disabled, its stored filter kept), a non-empty one replaces the filter and enables it.
          */
         put: operations["update_webhook_config_api_v1_settings_webhook_put"];
         post?: never;
@@ -4959,7 +4960,7 @@ export interface paths {
         get: operations["get_low_stock_api_v1_plugins_local_inventory_low_stock_get"];
         /**
          * Set the low-inventory alert thresholds of the active provider
-         * @description Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
+         * @description Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
          *     longer below it.
          */
         put: operations["put_low_stock_api_v1_plugins_local_inventory_low_stock_put"];
@@ -4981,7 +4982,7 @@ export interface paths {
         get: operations["get_low_stock_api_v1_plugins_spoolman_low_stock_get"];
         /**
          * Set the low-inventory alert thresholds of the active provider
-         * @description Takes effect at the next sync. Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
+         * @description Takes effect at the next sync (within a minute for a provider that does not sync). Raising a threshold alerts spools now below it; lowering one re-arms spools that are no
          *     longer below it.
          */
         put: operations["put_low_stock_api_v1_plugins_spoolman_low_stock_put"];
@@ -12746,6 +12747,8 @@ export interface components {
             has_secret: boolean;
             /** Events */
             events: string[];
+            /** Enabled */
+            enabled: boolean;
         };
         /** WebhookDestinationOut */
         WebhookDestinationOut: {

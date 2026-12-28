@@ -202,6 +202,41 @@ async def test_low_stock_preflight_and_effective_remaining_use_it_like_any_provi
     assert [l.spool_ref for l in low] == [s.ref]
 
 
+async def test_the_background_poll_raises_low_stock_once_per_drop_without_any_sync(client, session_factory, local, monkeypatch):
+    from app.services import webhook_service
+    from app.services.inventory.sync import InventorySyncLoop
+    from tests.webhook_helpers import destination, install_wire
+    wire = install_wire(monkeypatch)
+    await _active(client)
+    async with session_factory() as s:
+        s.add(destination(events=["spool.low"]))
+        await s.commit()
+    assert (await client.put(f"{BASE}/settings", json={"low_stock": {"default_g": 100, "overrides": {}}})).status_code == 200
+    m = await local.create_material(MaterialDraft(name="PLA"))
+    spool = await local.create_spool(SpoolDraft(material_ref=m.ref, initial_g=500.0))
+    loop = InventorySyncLoop()
+    loop.configure(session_factory)
+
+    async def poll_after(remaining_g):
+        assert (await client.put(f"{BASE}/spools/{spool.ref}/remaining", json={"remaining_g": remaining_g})).status_code == 200
+        await loop._tick()
+        await tasks.drain()
+        await webhook_service.drain()
+        return [p["remaining_g"] for p in wire.payloads("spool.low")]
+
+    assert await poll_after(100) == []                      # at the threshold is not below it
+    assert await poll_after(40) == [40.0]
+    assert await poll_after(30) == [40.0]                   # still low: no repeat
+    with monkeypatch.context() as m2:                       # a failed read is not "no spools": nothing is re-armed by it
+        async def unreadable(_self):
+            raise RuntimeError("db locked")
+        m2.setattr(LocalInventoryProvider, "list_spools", unreadable)
+        await loop._tick()
+    assert await poll_after(30) == [40.0]
+    assert await poll_after(400) == [40.0]                  # refilled: re-armed
+    assert await poll_after(20) == [40.0, 20.0]
+
+
 async def test_deduction_flows_through_the_outbox_into_the_audit_log(client, session_factory, local):
     """Snapshot -> absolute write -> the Local audit log, with no REMOTE machinery involved."""
     from app.models import Job, Printer, UploadedFile

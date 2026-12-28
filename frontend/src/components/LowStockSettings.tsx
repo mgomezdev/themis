@@ -55,7 +55,7 @@ export function LowStockSettings({ materials }: { materials: InvMaterial[] }) {
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Low-inventory alerts</div>
       <div className="muted small" style={{ marginBottom: 14, maxWidth: 560, lineHeight: 1.5 }}>
         When a spool drops below its threshold Themis raises a <code>spool.low</code> event once (webhook and
-        notification channels that include it); it re-arms when the spool is refilled or replaced. Checked at each sync.
+        notification channels that include it); it re-arms when the spool is refilled or replaced. Checked at each sync, or every minute for an inventory that does not sync.
       </div>
 
       {!loaded ? <div className="muted small">Loading…</div> : (

@@ -313,6 +313,7 @@ class WebhookConfigOut(BaseModel):
     url: str | None
     has_secret: bool
     events: list[str]
+    enabled: bool                               # False = nothing is sent, whatever `events` says
 
 
 class WebhookConfigIn(BaseModel):
@@ -323,7 +324,7 @@ class WebhookConfigIn(BaseModel):
 
 def _webhook_out(row: WebhookDestination | None) -> WebhookConfigOut:
     return WebhookConfigOut(url=webhook_service.mask_url(row.url) if row else None, has_secret=bool(row and row.secret is not None),
-                            events=list(row.events or []) if row else [])
+                            events=list(row.events or []) if row else [], enabled=bool(row.enabled) if row else True)
 
 
 @router.get("/webhook", response_model=WebhookConfigOut, summary="Get webhook config",
@@ -341,7 +342,8 @@ async def update_webhook_config(
     session: AsyncSession = Depends(get_session),
 ) -> WebhookConfigOut:
     """Update webhook settings. Omitted fields (including `secret`) are left unchanged; an
-    empty string for `secret` clears it."""
+    empty string for `secret` clears it. `events` is exactly what gets sent: an empty list sends nothing (the destination
+    is disabled, its stored filter kept), a non-empty one replaces the filter and enables it."""
     row = await webhook_service.default_destination(session, create=True)
     try:
         webhook_service.check_url_write(row.url, body.url)
@@ -352,7 +354,9 @@ async def update_webhook_config(
     if body.secret is not None:
         row.secret = body.secret or None
     if body.events is not None:
-        row.events = body.events
+        row.enabled = bool(body.events)
+        if body.events:                      # stored empty means "every event" (docs/companion-apps.md), so never store it for "none"
+            row.events = body.events
     row.updated_at = webhook_service.now_iso()
     await session.commit()
     await session.refresh(row)

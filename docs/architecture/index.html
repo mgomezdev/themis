@@ -557,8 +557,8 @@ machine profile (its model's slicer profile for the printer's nozzle variant, or
 
 <figure>
   <img src="img/screen-settings-printdefaults.png" alt="Print defaults settings page">
-  <figcaption><b>Print defaults &amp; the profile cache.</b> The queue check interval, the <b>Rescan profiles</b> button
-  (refreshes the preset catalog to pick up newly-added presets), and per-job slicing behaviour live here.</figcaption>
+  <figcaption><b>Print defaults &amp; the profile cache.</b> The queue check interval, the <b>Rescan &amp; rebuild</b> button
+  (re-reads presets from disk to pick up newly-added ones), and per-job slicing behaviour live here.</figcaption>
 </figure>
 
 <!-- ============================================================ -->
@@ -600,7 +600,7 @@ endpoint. <span class="src">camera_proxy.py · ui.tsx VideoTile</span></p>
 <tr><td rowspan="4">Printers / Fleet</td><td><code>GET /printers/types</code></td><td><code>ConnectionField</code> descriptors per vendor → dynamic add-printer form</td></tr>
 <tr><td><code>GET /fleet</code></td><td>Normalized per-printer state (telemetry, capabilities, filaments)</td></tr>
 <tr><td><code>GET /printers/{id}/profiles</code></td><td>Process + filament presets compatible with the printer's machine</td></tr>
-<tr><td><code>GET /printers/orca-machine-catalog</code> · <code>POST /printers/rescan-profiles</code></td><td>Machine catalog for the make→model→nozzle cascade; force index rebuild</td></tr>
+<tr><td><code>GET /printers/orca-machine-catalog</code> · <code>POST /printers/rescan-profiles</code></td><td>Machine catalog for the make→model→nozzle cascade; re-fetch the cached catalog</td></tr>
 <tr><td>Printer control</td><td><code>POST /printers/{id}/</code>{pause,resume,stop,light,jog-z,fan,bed-temp,reconnect}</td><td>Capability-gated commands (422 if unsupported)</td></tr>
 <tr><td>Camera</td><td><code>GET /printers/{id}/camera</code> · <code>/snapshot</code></td><td>MJPEG stream / single JPEG</td></tr>
 <tr><td>Settings</td><td><code>GET·PUT /settings/queue</code> · <code>/settings/spoolman</code> · <code>POST /settings/spoolman/test</code></td><td>Queue interval; Spoolman config + test</td></tr>
@@ -647,7 +647,7 @@ flowchart LR
 <tr><td><code>/queue</code></td><td>QueueScreen</td><td>Job list with status tabs, summary stats, plate thumbnails, and a sticky detail panel (cancel/delete). <code>useQueue()</code> + <code>useFilePlates()</code>.</td></tr>
 <tr><td><code>/queue/new</code></td><td>NewJobScreen</td><td>Upload → per-plate config: eligible printers, print profile, filament (Spoolman or manual), order link. Override-alert modal; submit→reset→toast. Mobile: cards stack, action card last.</td></tr>
 <tr><td><code>/fleet</code></td><td>FleetScreen</td><td>Printer cards/rows, expand for camera + temps + fans + progress, loaded-filament picker, <code>queue_on</code> toggle, and an edit modal with a make→model→nozzle cascade resolving to a machine preset.</td></tr>
-<tr><td><code>/settings/*</code></td><td>SettingsScreen</td><td>General, Print defaults (queue interval, rescan profiles, slicing behaviour), Spoolman integration, and more.</td></tr>
+<tr><td><code>/settings/*</code></td><td>SettingsScreen</td><td>General, Print defaults (queue interval, rescan &amp; rebuild profiles, slicing behaviour), Spoolman integration, and more.</td></tr>
 <tr><td><code>/orders</code>, <code>/files</code>, <code>/filaments</code></td><td>Orders / Files / Filaments</td><td>Order tracking, file library, and filament library views.</td></tr>
 </table>
 
