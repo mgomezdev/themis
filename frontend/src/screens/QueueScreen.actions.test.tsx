@@ -207,15 +207,15 @@ describe('QueueScreen - removing a job from its card', () => {
     expect(api.calls.filter(c => c.url.endsWith('/cancel'))).toHaveLength(0);
   });
 
-  it('offers it on queued, blocked and failed jobs only, never on one holding or claimed for a printer', async () => {
+  it('offers it on jobs not yet sent to a printer, never on a slicing, uploading, printing or paused one', async () => {
     const statuses = ['queued', 'blocked', 'failed', 'sliced', 'slicing', 'uploading', 'printing', 'paused'];
     open(statuses.map((st, i) => job(20 + i, i + 1, st, st === 'queued' || st === 'blocked' ? {} : { assigned_printer_id: 1 })),
          { 'GET /api/v1/files/10/plates': { filename: 'gear.3mf', plates: statuses.map((_, i) => ({ plate_number: i + 1, estimated_time: 600, filament_g: 12, thumbnail_path: null })) } });
 
     await screen.findByText('Plate 8');
-    const offered = screen.getAllByRole('button', { name: /^Remove Plate \d from queue$/ }).map(b => b.getAttribute('aria-label'));
+    const offered = screen.getAllByRole('button', { name: /^Remove Plate \d from queue$/ }).map(b => b.getAttribute('aria-label')).sort();   // cards list active jobs first
 
-    expect(offered).toEqual(['Remove Plate 1 from queue', 'Remove Plate 2 from queue', 'Remove Plate 3 from queue']);
+    expect(offered).toEqual([1, 2, 3, 4].map(n => `Remove Plate ${n} from queue`));
   });
 
   it('drops an open confirm when its job starts on a printer, so it does not come back when the job fails', async () => {
