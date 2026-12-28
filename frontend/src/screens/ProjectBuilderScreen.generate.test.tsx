@@ -109,7 +109,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.click(await screen.findByTitle('Add Bracket.stl'));
     await userEvent.click(await screen.findByTitle('Add Widget.stl'));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
 
     await waitFor(() => expect(where()).toBe('/projects/7/edit'));
     expect(api.to('POST', '/api/v1/projects')[0]!.body).toEqual({
@@ -131,7 +131,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.type(screen.getByLabelText('Unit cost'), '0.4');
     await userEvent.click(screen.getByRole('button', { name: '+ Add part' }));
     await userEvent.type(screen.getAllByPlaceholderText('e.g. 3mm magnet')[1]!, 'screw');         // no cost entered
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
 
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/parts')).toHaveLength(2));
     expect(api.to('POST', '/api/v1/projects/7/parts').map(c => c.body)).toEqual([
@@ -147,7 +147,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.selectOptions(type, 'customer');
     await userEvent.type(screen.getByPlaceholderText('Customer name'), 'Vela Robotics');
     await userEvent.selectOptions(type, 'internal');
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
 
     await waitFor(() => expect(api.to('POST', '/api/v1/projects')).toHaveLength(1));
     expect(api.to('POST', '/api/v1/projects')[0]!.body).toMatchObject({ order_type: 'internal', customer: '', customer_id: null });
@@ -158,7 +158,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
     await userEvent.click(screen.getByTitle('Remove'));
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await userEvent.click(screen.getByTitle('Remove'));
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(api.to('DELETE', '/api/v1/projects/7/items/50')).toHaveLength(1));
     expect(api.to('PUT', '/api/v1/projects/7/items/50')).toEqual([]);
   });
@@ -171,9 +171,9 @@ describe('ProjectBuilderScreen - Save draft', () => {
       'PUT /api/v1/projects/7/items/50': () => (++puts === 1 ? new Reply(500, 'blip') : EXISTING.items[0]),
     }));
     await userEvent.click(screen.getAllByTitle('Remove')[1]!);                       // Widget.stl (saved as item 49)
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     expect(await screen.findByText(/Save failed: 500 blip/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(puts).toBe(2));
     expect(deletes).toBe(1);
     await waitFor(() => expect(screen.queryByText(/Save failed/)).toBeNull());
@@ -182,7 +182,7 @@ describe('ProjectBuilderScreen - Save draft', () => {
 
   it('cannot save without a name', async () => {
     open('/projects/new');
-    const save = await screen.findByRole('button', { name: 'Save draft' });
+    const save = await screen.findByRole('button', { name: /^Save (draft|changes)$/ });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     await userEvent.type(screen.getByLabelText(/Project name/), 'Named');
     expect((save as HTMLButtonElement).disabled).toBe(false);
@@ -380,7 +380,7 @@ describe('ProjectBuilderScreen - review fixes (BIZ-363)', () => {
     expect(screen.getByTestId('badge-1').textContent).toContain('1 item');
     await toTab(/^Items/);
     fireEvent.change(screen.getByLabelText('Quantity of Bracket.stl'), { target: { value: '4' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/items/50')).toHaveLength(1));
     expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).not.toHaveProperty('group_id');
   });

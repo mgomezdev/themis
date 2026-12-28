@@ -62,7 +62,7 @@ function drag(from: HTMLElement, to: HTMLElement) {
 }
 const rowOf = (name: string) => screen.getByText(name, { selector: 'span[title]' }).closest('[draggable="true"]') as HTMLElement;
 const saveAndPut = async (api: ReturnType<typeof open>, id: number) => {
-  await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
   await waitFor(() => expect(api.to('PUT', `/api/v1/projects/7/items/${id}`)).toHaveLength(1));
   return api.to('PUT', `/api/v1/projects/7/items/${id}`)[0]!.body as { group_id: number; quantity: number; pack_rule: string };
 };
@@ -106,7 +106,7 @@ describe('Builder group banner (BIZ-363)', () => {
     await ready();
     await userEvent.click(screen.getByTestId('badge-2'));
     await userEvent.click(screen.getByTitle('Add Widget.stl'));
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/items')).toHaveLength(1));
     expect(api.to('POST', '/api/v1/projects/7/items')[0]!.body).toMatchObject({ file_id: 2, group_id: 2 });
   });
@@ -139,7 +139,7 @@ describe('Builder item sections and bulk edit (BIZ-363)', () => {
     expect(screen.getByLabelText('Quantity of Widget.stl')).toHaveValue(1);
     await userEvent.selectOptions(screen.getByLabelText('Set packing rule'), 'solo');      // allowed for STLs and plates
     await userEvent.selectOptions(screen.getByLabelText('Move selected to group'), '2');
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/projects/7/items/52')).toHaveLength(1));
     expect(api.to('PUT', '/api/v1/projects/7/items/50')[0]!.body).toMatchObject({ quantity: 7, pack_rule: 'solo', group_id: 2 });
     expect(api.to('PUT', '/api/v1/projects/7/items/52')[0]!.body).toMatchObject({ quantity: 7, pack_rule: 'solo', group_id: 2 });
@@ -175,7 +175,7 @@ describe('Builder item sections and bulk edit (BIZ-363)', () => {
     expect(screen.getByTestId('bulk-bar').textContent).toContain('2 selected');
     await userEvent.click(within(screen.getByTestId('bulk-bar')).getByRole('button', { name: 'Remove' }));
     expect(screen.getByText(/Removed 2 items/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(api.to('DELETE', '/api/v1/projects/7/items/51')).toHaveLength(1));
     expect(api.to('DELETE', '/api/v1/projects/7/items/50')).toHaveLength(1);
     expect(api.calls.some(c => c.method === 'DELETE' && c.url.endsWith('/items/52'))).toBe(false);

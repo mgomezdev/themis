@@ -85,7 +85,7 @@ describe('Project Builder: parts of the part library', () => {
     expect(await screen.findByLabelText('Quantity of lid_v2.stl')).toHaveValue(6);
     expect(screen.getByText(/^Added Desk lamp: 6 to print, 18 to buy\. No file yet for Shade/)).toBeInTheDocument();
     expect(screen.getByText(/not printed: 2 parts, under Details/)).toBeInTheDocument();                 // also seen where one adds them
-    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await user.click(screen.getByRole('button', { name: /^Save (draft|changes)$/ }));
     await waitFor(() => expect(api.to('POST', '/api/v1/projects/7/parts')).toHaveLength(1));
     expect(api.to('POST', '/api/v1/projects/7/items').map(c => c.body)).toMatchObject([{ file_id: 12, quantity: 6, library_part_id: 1 }]);
     expect(api.to('POST', '/api/v1/projects/7/parts')[0]!.body).toMatchObject({ name: 'M3 screw', quantity: 18, unit_cost: 0.05, library_part_id: 4 });
