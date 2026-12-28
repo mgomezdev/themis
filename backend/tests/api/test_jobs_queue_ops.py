@@ -203,6 +203,26 @@ async def test_cancel_sliced_job_tolerates_a_gcode_file_already_gone_from_disk(c
         assert (await s.execute(select(func.count()).select_from(GcodeFile).where(GcodeFile.job_id == job_id))).scalar_one() == 0
 
 
+@pytest.mark.parametrize("waiting", ["sliced", "slicing"])
+async def test_cancel_of_a_waiting_job_leaves_the_print_on_its_printer_alone(client, seed, session_factory, waiting):
+    printing, queued_behind = await seed([("printing", 1.0), (waiting, 2.0)])    # both claimed for the same printer
+    async with session_factory() as s:
+        printer_id = (await s.get(Job, printing)).assigned_printer_id
+    live = MagicMock(connected=True)
+    printer_manager._clients[printer_id] = live
+    try:
+        with patch("app.api.routes.jobs.queue_engine"):
+            resp = await client.post(f"/api/v1/jobs/{queued_behind}/cancel")
+    finally:
+        printer_manager._clients.pop(printer_id, None)
+
+    assert resp.json()["status"] == "cancelled"
+    live.stop_print.assert_not_called()
+    async with session_factory() as s:
+        job = await s.get(Job, printing)
+        assert (job.status, job.assigned_printer_id) == ("printing", printer_id)
+
+
 async def test_cancel_leaves_other_jobs_gcode_alone(client, seed, session_factory, tmp_path):
     cancelled, other = await seed([("sliced", 1.0), ("sliced", 2.0)])
     files = {}
