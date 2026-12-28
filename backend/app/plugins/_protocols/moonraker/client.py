@@ -292,6 +292,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         self._prev_print_state: str | None = None
         self._usage_file: str | None = None        # the file this client started (BIZ-436): only its print's counters are reported
         self._usage_seen = False                   # Klipper reported that file printing, so the counters were reset for it
+        self._paused_s = 0.0                       # of that print's total_duration, the seconds spent paused
+        self._paused_at: float | None = None       # total_duration when the pause now running began
         self._rpc_id = itertools.count(1)
         self._topology_observed = {}
         self._webcam_url: str | None = None   # discovered via server.webcams.list (None = none advertised / not asked yet)
@@ -819,6 +821,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 if present(ps, "filename"):
                     self.state.filename = ps.filename or None
                 if self.state.print_state in ("printing", "paused") and self._usage_file and self.state.filename == self._usage_file:
+                    if not self._usage_seen:
+                        self._paused_s, self._paused_at = 0.0, None      # a new print: the last one's pauses are not its own
                     self._usage_seen = True
                 if present(ps, "print_duration"):
                     self.state.print_duration = ps.print_duration or 0.0
@@ -826,6 +830,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                     self.state.filament_used = float(ps.filament_used or 0.0)
                 if present(ps, "total_duration"):
                     self.state.total_duration = float(ps.total_duration or 0.0)
+                self._track_pause()
                 info = ps.info
                 if info and info.current_layer is not None:
                     self.state.layer_num = info.current_layer
@@ -1209,15 +1214,27 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
 
     # ---- measured usage (BIZ-436) ----
     def print_usage(self) -> PrintUsage | None:
-        """Klipper's `print_stats.filament_used` (mm, every extruder together) and `total_duration` of the print this client started.
+        """Klipper's `print_stats.filament_used` (mm, every extruder together) and `total_duration` of the print this client started (`active_s`: the same without the time paused).
         None unless Klipper has reported that file printing (its counters were reset for it) and still names it: a reading left
         from an earlier print, or one taken before the start reached Klipper, or after a restart, is never someone else's usage."""
         with self._lock:
             mine = self._usage_seen and self._usage_file is not None and self.state.filename == self._usage_file
             mm, seconds = self.state.filament_used, self.state.total_duration
+            paused = self._paused_s
+            if self._paused_at is not None:
+                paused += max(0.0, seconds - self._paused_at)
         if not mine or mm <= 0:
             return None
-        return PrintUsage(filament_mm=float(mm), duration_s=float(seconds))
+        return PrintUsage(filament_mm=float(mm), duration_s=float(seconds), active_s=max(0.0, float(seconds) - paused))
+
+    def _track_pause(self) -> None:
+        """Adds up the time paused (Klipper's `total_duration` includes it and reports it nowhere else). Lock held."""
+        if self.state.print_state == "paused":
+            if self._paused_at is None:
+                self._paused_at = self.state.total_duration
+        elif self._paused_at is not None:
+            self._paused_s += max(0.0, self.state.total_duration - self._paused_at)
+            self._paused_at = None
 
     # ---- storage (BIZ-439) ----
     def storage_info(self) -> dict | None:

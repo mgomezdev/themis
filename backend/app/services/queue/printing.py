@@ -319,6 +319,7 @@ class PrintingMixin(EngineContract):
             job.plate_objects = gcode.plate_objects if gcode is not None else None
             job.skipped_objects = None
             job.plate_closeout = None
+            job.printed_seconds = None
             printer = await self._hold_plate_gate(session, printer_id)
             await job_details.set_details(session, job_id, origin or "core", {"print_start_time": now, **(details or {})})
             # What it printed with (process profile, overrides, the filament in each used slot), for an exact reprint later.
@@ -368,8 +369,9 @@ class PrintingMixin(EngineContract):
             printer = await self._hold_plate_gate(session, printer_id)
             await self._cleanup_gcode(session, job_id, printer_id)
             reported: dict[str, Any] = {"print_end_time": now, "result": "success"}
-            if job.actual_seconds is not None:
-                reported["print_seconds"] = job.actual_seconds
+            job.printed_seconds = completion_events.printed_seconds(printer_id)
+            if job.best_seconds is not None:
+                reported["print_seconds"] = job.best_seconds
             if job.actual_filament_grams is not None:
                 reported["filament_usage"] = {"grams": job.actual_filament_grams, "breakdown": job.actual_filament_breakdown}
             await job_details.set_details(session, job_id, origin or "core", {**reported, **(details or {})})

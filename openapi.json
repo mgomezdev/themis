@@ -23061,6 +23061,17 @@
             ],
             "title": "Actual Seconds"
           },
+          "printed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Seconds"
+          },
           "actual_filament_breakdown": {
             "anyOf": [
               {
@@ -23403,6 +23414,7 @@
           "completed_at",
           "actual_filament_grams",
           "actual_seconds",
+          "printed_seconds",
           "actual_filament_breakdown",
           "deduction_skipped",
           "deduction_note",
@@ -23868,6 +23880,17 @@
             ],
             "title": "Actual Seconds"
           },
+          "printed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Seconds"
+          },
           "actual_filament_breakdown": {
             "anyOf": [
               {
@@ -24153,6 +24176,7 @@
           "completed_at",
           "actual_filament_grams",
           "actual_seconds",
+          "printed_seconds",
           "actual_filament_breakdown",
           "deduction_skipped",
           "deduction_note",
@@ -24442,6 +24466,17 @@
             ],
             "title": "Actual Seconds"
           },
+          "printed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Seconds"
+          },
           "actual_filament_breakdown": {
             "anyOf": [
               {
@@ -24715,6 +24750,7 @@
           "completed_at",
           "actual_filament_grams",
           "actual_seconds",
+          "printed_seconds",
           "actual_filament_breakdown",
           "deduction_skipped",
           "deduction_note",
@@ -25025,6 +25061,17 @@
             ],
             "title": "Actual Seconds"
           },
+          "printed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Seconds"
+          },
           "actual_filament_breakdown": {
             "anyOf": [
               {
@@ -25277,6 +25324,7 @@
           "completed_at",
           "actual_filament_grams",
           "actual_seconds",
+          "printed_seconds",
           "actual_filament_breakdown",
           "deduction_skipped",
           "deduction_note",
@@ -25563,6 +25611,17 @@
             ],
             "title": "Actual Seconds"
           },
+          "printed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Seconds"
+          },
           "actual_filament_breakdown": {
             "anyOf": [
               {
@@ -25822,6 +25881,7 @@
           "completed_at",
           "actual_filament_grams",
           "actual_seconds",
+          "printed_seconds",
           "actual_filament_breakdown",
           "deduction_skipped",
           "deduction_note",

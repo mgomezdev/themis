@@ -87,7 +87,8 @@ def _get(client, route, **params):
 
 def test_print_stats_carries_the_measured_length_and_total_time(client):
     """BIZ-436: `print_usage` = `filament_used` (mm, all tools together) + `total_duration` (s). Whether a tool change on the U1
-    skews `filament_used` needs a real multi-tool print: compare it with the slicer's total after one."""
+    skews `filament_used` needs a real multi-tool print: compare it with the slicer's total after one.
+    Assumed for the real print time too: `total_duration` runs on while paused (run this twice during a pause: it must grow)."""
     ps = _status(client, "print_stats")["print_stats"]
     print({k: ps.get(k) for k in ("state", "filename", "filament_used", "total_duration", "print_duration")})
     assert isinstance(ps["filament_used"], (int, float)) and ps["filament_used"] >= 0

@@ -387,7 +387,9 @@ class Job(Base):
     pool_group_id: Mapped[Optional[GroupId]] = mapped_column(Integer, nullable=True, index=True)
     # --- Actual values (set at production slice time, before GcodeFile deleted) ---
     actual_filament_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    actual_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    actual_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)   # the slicer's estimate for what was sent
+    # What the printer measured (v108): warm-up and calibration included, pauses not. NULL = the printer didn't report it.
+    printed_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     actual_filament_breakdown: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     deduction_skipped: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     # Why filament usage was not recorded for this job (inventory tracking suspended / no starting weight); null otherwise.
@@ -435,6 +437,11 @@ class Job(Base):
     plate_objects: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     skipped_objects: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
     plate_closeout: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+
+    @property
+    def best_seconds(self) -> int | None:
+        """Print time for totals: the measured time where there is one, else the slicer's estimate."""
+        return self.printed_seconds if self.printed_seconds is not None else self.actual_seconds
 
 
 class JobPrinterConfig(Base):

@@ -63,7 +63,7 @@ class _Bucket:
     def add(self, job: Job) -> None:
         if job.status == JobStatus.COMPLETE:
             self.completed += 1
-            self.seconds += job.actual_seconds or 0
+            self.seconds += job.best_seconds or 0
             self.grams += job.actual_filament_grams or 0.0
             if job.filament_cost is not None:
                 self.cost += job.filament_cost
