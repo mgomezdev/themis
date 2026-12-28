@@ -5,7 +5,7 @@ from app.plugins.snapmaker.client import SnapmakerExtendedClient
 def test_snapmaker_in_printer_types():
     assert printer_type_names()["snapmaker_extended"] == "Snapmaker U1 (Extended)"
     names = [f.name for f in client_class("snapmaker_extended").connection_fields()]
-    assert names == ["ip_address", "port", "api_key"]
+    assert names == ["ip_address", "port", "api_key", "bed_leveling", "flow_cali"]
 
 
 def test_create_snapmaker_client():

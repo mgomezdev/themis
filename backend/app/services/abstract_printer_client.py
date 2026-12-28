@@ -371,6 +371,9 @@ class AbstractPrinterClient(ABC):
 
     # --- Connection field descriptor (classmethod) ---
 
+    def apply_options(self, connection_config: dict) -> None:
+        """Take up edited per-print options (`ConnectionField.connects=False`) without reconnecting. Default: nothing."""
+
     @classmethod
     def connection_fields(cls) -> list[ConnectionField]:
         return []

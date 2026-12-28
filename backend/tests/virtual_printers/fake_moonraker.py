@@ -62,6 +62,7 @@ def u1_objects(*, tools: int = 4, fan: bool = False, sensors: tuple[str, ...] = 
             "filament_vendor": ["Snapmaker", "Generic", "NONE", "Polymaker"][:tools] + ["NONE"] * max(0, tools - 4),
             "filament_sub_type": ["Basic", "", "", "Matte"][:tools] + [""] * max(0, tools - 4),
             "filament_color_rgba": ["FF0000FF", "00FF00FF", "00000000", "FFFFFFFF"][:tools] + ["00000000"] * max(0, tools - 4),
+            "auto_bed_leveling": False, "flow_calibrate": False, "extruders_used": [False] * 4,
         },
     }
     objs["pause_resume"] = {"is_paused": False}
@@ -173,12 +174,19 @@ class VirtualMoonraker:
             self.update(print_stats=ps)
         self.update(display_status={"progress": fraction})
 
+    def _clear_print_preferences(self) -> None:
+        """The U1 firmware drops the per-print preferences when a print ends."""
+        if self._is_u1:
+            self.update(print_task_config={"auto_bed_leveling": False, "flow_calibrate": False, "extruders_used": [False] * 4})
+
     def finish_print(self) -> None:
+        self._clear_print_preferences()
         self.update(display_status={"progress": 1.0})
         self.update(print_stats={"state": "complete"})
 
     def fail_print(self, message: str = "Move out of range: 300.000 0.000 0.200 [0.000]") -> None:
         """A G-code error mid-print: Klipper's print_stats `error` with the message (the machine itself stays ready)."""
+        self._clear_print_preferences()
         self.update(print_stats={"state": "error", "message": message})
 
     def klippy_shutdown(self, message: str = "MCU 'mcu' shutdown: Timer too close") -> None:
@@ -424,7 +432,7 @@ class VirtualMoonraker:
             if rel not in self.files:
                 return self._resp(req, 404, {"error": {"code": 404, "message": "File not found"}})
             if method == "GET":
-                return self._resp(req, 200, self.files[rel]["data"])
+                return http_range.serve(req, self.files[rel]["data"], "application/octet-stream", headers)
             if method == "DELETE":
                 del self.files[rel]
                 return self._resp(req, 200, {"result": {"item": {"path": rel, "root": "gcodes"}, "action": "delete_file"}})
@@ -459,6 +467,8 @@ class VirtualMoonraker:
                 # Klipper: PAUSE/RESUME/CANCEL_PRINT with nothing to act on answer 200 and leave print_stats alone
                 return self._resp(req, 200, {"result": "ok"})
             self.print_state = to
+            if to == "cancelled":
+                self._clear_print_preferences()
             if to == "cancelled" and self._is_u1:    # the U1's cancel drops the bed to Z=200 and turns the motors off (live U1)
                 pos = list(self.objects.setdefault("toolhead", {}).get("position") or [0.0, 0.0, 0.0, 0.0])
                 pos[2] = U1_CANCEL_Z
@@ -545,6 +555,15 @@ class VirtualMoonraker:
             if heater not in self.objects or "target" not in self.objects[heater]:
                 return f"The value '{heater}' is not valid for HEATER"
             self.update(**{heater: {"target": float(named.get("TARGET", 0) or 0)}})
+        elif cmd in ("SET_PRINT_PREFERENCES", "SET_PRINT_USED_EXTRUDERS") and self._is_u1:
+            if self.print_state in ("printing", "paused"):
+                return "[print_task_config] not allow to set preferences during printing!"
+            if cmd == "SET_PRINT_USED_EXTRUDERS":
+                tools = [int(v) for v in named["EXTRUDERS"].split(",")]
+                self.update(print_task_config={"extruders_used": [i in tools for i in range(4)]})
+            else:
+                keys = {"BED_LEVEL": "auto_bed_leveling", "FLOW_CALIBRATE": "flow_calibrate"}
+                self.update(print_task_config={keys[k]: v == "1" for k, v in named.items() if k in keys})
         elif cmd == "M220":
             self.update(gcode_move={"speed_factor": float(words.get("S", 100) or 100) / 100})
         elif re.fullmatch(r"T\d+", cmd) and ("extruder" if cmd == "T0" else f"extruder{cmd[1:]}") in self.objects and (

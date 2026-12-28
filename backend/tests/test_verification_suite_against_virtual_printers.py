@@ -349,5 +349,5 @@ def test_moonraker_status_checks_pass_against_the_virtual_u1(monkeypatch):
 
     ran = _run_all("protocol_verification.test_moonraker_status", client=moon_fake.make_client(api_key="u1-key"))
 
-    assert len(ran) == 12
+    assert len(ran) == 13
     assert ("GET", "/webcam/stream.mjpg") in server.requests

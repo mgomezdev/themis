@@ -295,7 +295,13 @@ extruder, extruder1, extruder2, extruder3, toolhead`; `notify_status_update` del
 `POST /printer/print/start?filename=`; pause/resume/cancel → `/printer/print/{pause,resume,cancel}`;
 `send_gcode` → `POST /printer/gcode/script?script=` (enables `home`/`jog_z`/`set_bed_temp`=`M140`).
 Optional `api_key` → `X-Api-Key` header on the WS handshake + every httpx call (blank for an open LAN
-printer). `connection_fields` = `ip_address, port (7125), api_key`. Reconnect: bg-thread `run_forever`
+printer). `connection_fields` = `ip_address, port (7125), api_key` + per-print options `bed_leveling, flow_cali` (both on
+by default; `apply_options` hands an edit to the live client). **Per-print options**: before `print/start` it sends
+`SET_PRINT_USED_EXTRUDERS` (tools with grams in the file's `; filament used [g]` footer) and `SET_PRINT_PREFERENCES
+BED_LEVEL= FLOW_CALIBRATE=`, as Orca's send window does on U1 firmware below 1.3.0 (the firmware clears them when a print
+ends; a refusal is logged and the print still starts). The U1 profile's start G-code switches leveling on itself, so with
+leveling off `upload_file` drops that line. Firmware behaviour is from Snapmaker's `u1-klipper` source; that a print honours
+it needs a real-print check. Reconnect: bg-thread `run_forever`
 loop + `check_staleness` closes the WS to force reconnect on silence. RPC ids via `itertools.count`
 (atomic — `request_status_update` is called from the asyncio thread). **Slicing**: default
 `print_artifact_kind = "gcode"`. **State** map (`_NORM_STATE`):

@@ -784,6 +784,8 @@ async def update_printer(
         printer_manager.set_configured(printer.id, False)
         printer_manager.disconnect_printer(printer.id)      # the old connection must not keep printing/claiming on stale settings
         printer_setup.schedule(printer.id, _factory_of(session))
+    elif body.connection_config is not None and (live := printer_manager._clients.get(printer.id)) is not None:
+        live.apply_options(printer.connection_config or {})      # per-print options take effect on the next print
     if topology_contents_changed and not retest:
         await printer_manager.on_topology_change(printer.id)
         await session.refresh(printer)
