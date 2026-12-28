@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ..models import Job, Project, ProjectItem, SlicedVersion, UploadedFile
-from .artifact_store import ArtifactStore
-from .library_store import HISTORY_PREFIX
+from .artifact_store import ArtifactError, ArtifactStore
+from .library_store import HISTORY_PREFIX, get_filecache_store
 from ..ids import FileId
 
 logger = logging.getLogger(__name__)
@@ -55,6 +55,11 @@ async def discard_if_unreferenced(factory: async_sessionmaker, store: ArtifactSt
                 return False             # referenced: live, keep it
             await side.commit()
     await asyncio.to_thread(store.delete, key, missing_ok=True)
+    if file_id is not None:     # the plate previews published for it
+        try:
+            await asyncio.to_thread(get_filecache_store().delete_prefix, str(file_id))
+        except ArtifactError:
+            logger.warning("could not remove the previews of discarded pack %s", key, exc_info=True)
     return True
 
 
