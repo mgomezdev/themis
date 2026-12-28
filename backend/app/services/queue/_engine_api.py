@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         _slice_queue: asyncio.PriorityQueue[tuple[int, int, Coroutine[Any, Any, None]]]
         _slice_seq: itertools.count[int]
         _slice_cancels: dict[int, tuple[int, CancelToken]]
+        start_sent: set[int]
         _estimate_tasks: set[asyncio.Task[None]]
 
         def _spawn(self, coro: Coroutine[Any, Any, Any], *, name: str | None = None) -> asyncio.Task[Any]: ...

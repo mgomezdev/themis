@@ -154,6 +154,7 @@ class PrintingMixin(EngineContract):
         ))
         if result.rowcount == 0:
             return False  # no longer claimable
+        self.start_sent.discard(job.id)
         await session.commit()
         self._spawn(
             self._do_upload_and_print(job.id, printer_id, gcode_path, plate_number, filament_selection),
@@ -236,6 +237,7 @@ class PrintingMixin(EngineContract):
                 if not reserved:
                     await self._park_upload(session, job_id, printer_id)
                     return
+            self.start_sent.add(job_id)
             start_error_msg = await self._send_start(client, printer_id, job_id, gcode_filename, opts)
             if not start_error_msg:
                 power_budget.started(printer_id)

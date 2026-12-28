@@ -286,8 +286,11 @@ class SlicingMixin(EngineContract):
             plate_objects = None
         # Store gcode record; park as "sliced" if the printer isn't ready to receive.
         async with self._factory() as session:
+            # A write before the read: it locks out a cancel until this commits, so one landing now can't be overwritten.
+            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status != JobStatus.CANCELLED)
+                                          .values(updated_at=_qe._now()))
             job = await session.get(Job, job_id)
-            if job is None or job.status == JobStatus.CANCELLED:
+            if job is None or not rows_affected(claim):
                 # No GcodeFile row will exist to reference this artifact — nothing
                 # else will ever clean it up, so remove it here.
                 try:
@@ -335,6 +338,7 @@ class SlicingMixin(EngineContract):
                 await self._broadcast_job(job_id)
                 self.wake()
                 return
+            self.start_sent.discard(job_id)
             job.status = JobStatus.UPLOADING
             job.updated_at = _qe._now()
             await session.commit()

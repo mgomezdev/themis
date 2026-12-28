@@ -289,6 +289,9 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         self._slice_seq: itertools.count[int] = itertools.count()
         # In-flight production slices: job id -> (printer id, token). Job cancel and printer stop set the token (BIZ-295).
         self._slice_cancels: dict[int, tuple[int, CancelToken]] = {}
+        # Jobs whose current upload attempt has sent the start command: cancelling any other `uploading` job must not stop its printer,
+        # which may be running something else. In memory only: startup requeues every `uploading` job.
+        self.start_sent: set[int] = set()
         self._slice_worker_task: asyncio.Task | None = None
         self._estimate_tasks: set[asyncio.Task[None]] = set()
         # BIZ-362 pools: group id -> printer it is packing for (one pack per pool at a time), group id -> monotonic time its

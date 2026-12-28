@@ -718,6 +718,83 @@ async def test_run_slice_and_print_removes_gcode_when_cancelled_during_slice(db)
 
 
 @pytest.mark.asyncio
+async def test_a_cancel_landing_as_the_slice_finishes_is_not_overwritten(db, tmp_path):
+    from unittest.mock import patch, MagicMock, AsyncMock
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.services.slicer_service import SlicerService
+
+    printer_id = 1
+    job_id = await _seed_job(db, printer_id)
+    async with db() as session:
+        printer = await session.get(Printer, printer_id)
+        printer.machine_profile_override = "Test Machine"
+        printer.loaded_filaments = [{"filament_profile": "PLA Generic", "type": "PLA", "color": ""}]
+        (await session.get(Job, job_id)).status = "slicing"
+        await session.commit()
+    gcode = tmp_path / "out.gcode"
+    gcode.write_text("G28\n")
+
+    slicer = MagicMock(spec=SlicerService)
+    slicer._data_dir = tmp_path
+    engine = QueueEngine(db, _make_mock_printer_manager([printer_id]), slicer)
+    _install_fake_put(engine)
+    sliced, cancels = [], []
+
+    def fake_slice(req, *a, **kw):
+        sliced.append(True)
+        return str(gcode)
+
+    async def _cancel():
+        async with db() as s:
+            (await s.get(Job, job_id)).status = "cancelled"
+            await s.commit()
+
+    original_get = AsyncSession.get
+
+    async def get(session, model, ident, *a, **kw):
+        row = await original_get(session, model, ident, *a, **kw)
+        if model is Job and sliced and not cancels:      # the job was just read by the code that records the finished slice
+            cancels.append(asyncio.create_task(_cancel()))
+            await asyncio.wait(cancels, timeout=0.3)
+        return row
+
+    with patch.object(slicer, "slice", side_effect=fake_slice), patch.object(AsyncSession, "get", get), \
+         patch.object(engine, "_do_upload_and_print", new_callable=AsyncMock):
+        await engine._run_slice_and_print(job_id, printer_id, 1)
+        await cancels[0]
+
+    async with db() as session:
+        assert (await session.get(Job, job_id)).status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_a_job_counts_as_sent_from_the_moment_its_start_goes_out(db, tmp_path):
+    from unittest.mock import MagicMock
+
+    printer_id = 1
+    job_id = await _seed_job(db, printer_id)
+    gcode = tmp_path / "out.gcode"
+    gcode.write_text("G28\n")
+    async with db() as session:
+        (await session.get(Job, job_id)).status = "sliced"
+        session.add(GcodeFile(job_id=job_id, printer_id=printer_id, path=str(gcode)))
+        await session.commit()
+    mgr = _make_mock_printer_manager([printer_id])
+    engine = QueueEngine(db, mgr, MagicMock())
+    engine.start_sent.add(job_id)                 # left from an earlier attempt: a new upload starts unsent
+    at_start = []
+    client = mgr.get_client(printer_id)
+    client.start_print.side_effect = lambda *a, **kw: at_start.append(job_id in engine.start_sent) or True
+
+    async with db() as session:
+        assert await engine._try_resume_sliced_job(session, printer_id)
+    assert job_id not in engine.start_sent        # claimed and uploading, nothing sent yet
+    await settle_background_tasks()
+
+    assert at_start == [True]
+
+
+@pytest.mark.asyncio
 async def test_run_estimate_sets_done_with_fields(db):
     """run_estimate writes estimate fields when slice succeeds."""
     import tempfile

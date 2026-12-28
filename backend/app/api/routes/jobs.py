@@ -59,9 +59,6 @@ def _clean_overrides(o: dict | None) -> dict | None:
 
 
 # Statuses where a printer is physically working on the job and must be told to stop.
-_PRINTER_ACTIVE_STATUSES = {JobStatus.PRINTING, JobStatus.PAUSED, JobStatus.UPLOADING}
-
-
 # Collaborators the modules imported at the bottom of this file call as `_jobs.<name>` rather than importing
 # themselves: tests swap them out on THIS module, so this is the one place they are looked up.
 _PATCH_POINTS = (queue_engine, printer_manager, get_format_provider)
