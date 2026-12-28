@@ -100,6 +100,14 @@ class LivenessMixin(EngineContract):
         """A printer that was offline is back. Nothing happens for a blip that healed before the cutoff, unless work is waiting for
         it: a job sliced for it while it was away (undead) is picked up by waking the queue, and the normal ready path uploads and
         starts it only if the printer is idle with a clear plate. A dead printer returning reopens what its absence blocked."""
+        if edge == "tracking":                               # what a restart would need changed: save it now
+            async with self._factory() as session:
+                job_id = (await session.execute(select(Job.id).where(
+                    Job.status == JobStatus.PRINTING, Job.assigned_printer_id == printer_id))).scalars().first()
+            client = self._mgr._clients.get(printer_id)
+            if job_id is not None and client is not None:
+                await self._track_print(job_id, client)
+            return
         if edge == "busy":                                   # BIZ-414: it started printing — maybe not a print Themis sent
             await self._hold_pass([printer_id])
             return

@@ -44,6 +44,7 @@ class PrinterManager:
         self._dead: set[PrinterId] = set()
         self._on_connectivity: Callable | None = None
         self._busy: set[PrinterId] = set()          # BIZ-414: printers last seen running something (for the "busy" edge)
+        self._tracked: dict[PrinterId, tuple] = {}  # what of each client's print tracking was last announced
         # BIZ-369: printers whose setup no connection has confirmed yet (`printers.configured` False); never ready for work.
         self._unconfigured: set[PrinterId] = set()
 
@@ -336,6 +337,15 @@ class PrinterManager:
                     logger.exception("Connectivity handler failed for printer %s", printer_id)
             elif not busy:
                 self._busy.discard(printer_id)
+        if client is not None and self._on_connectivity is not None:
+            try:
+                tracking = client.print_tracking()
+                key = (tracking.get("file"), tracking.get("seen"), tracking.get("warmup_s")) if isinstance(tracking, dict) else None
+                if key is not None and key != self._tracked.get(printer_id):
+                    self._tracked[printer_id] = key
+                    await self._on_connectivity(printer_id, "tracking", False)    # save it: a restart would need it
+            except Exception:
+                logger.exception("Saving print tracking failed for printer %s", printer_id)
         from . import printer_setup
         # The first live connection confirms setup — but not while a test is pending or running: after a connection change the
         # old client may still report until the test replaces it, and that must not vouch for the new, untested config.
