@@ -754,6 +754,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         ))
         if result.rowcount == 0:
             return  # no longer claimable — bail without starting the slice/print
+        self.start_sent.discard(job_id)
         await session.commit()
 
         self._spawn(

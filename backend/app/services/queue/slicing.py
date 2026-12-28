@@ -542,8 +542,12 @@ class SlicingMixin(EngineContract):
 
     async def _fail_job_post_slice(self, job_id: JobId, printer_id: PrinterId, reason: str | None = None) -> None:
         async with self._factory() as session:
+            # A write before the read, as when a slice finishes: a job cancelled during the upload or start stays cancelled.
+            claim = await session.execute(update(Job).where(Job.id == job_id, Job.status != JobStatus.CANCELLED)
+                                          .values(updated_at=_qe._now()))
+            cancelled = not rows_affected(claim)
             job = await session.get(Job, job_id)
-            if job:
+            if job and not cancelled:
                 # Nothing printed: a pool plate is cancelled instead, so its parts go back into the pool (BIZ-362).
                 job.status = JobStatus.CANCELLED if job.pool_group_id is not None else JobStatus.FAILED
                 job.completed_at = _qe._now()
@@ -565,6 +569,8 @@ class SlicingMixin(EngineContract):
                     pass
                 await session.delete(gcode)
             await session.commit()
+        if cancelled:
+            return
         await self._pool_plate_dropped(job_id, printer_id)
         await self._broadcast_job(job_id)
         await self._fire_webhooks(job_id, "job.failed")

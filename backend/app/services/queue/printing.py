@@ -304,20 +304,14 @@ class PrintingMixin(EngineContract):
         returning False); without it only a cancelled/complete job is refused (the queue's own start path)."""
         async with self._factory() as session:
             now = _qe._now()
-            if only_from is not None:
-                claim = await session.execute(update(Job).where(Job.id == job_id, Job.status.in_(only_from))
-                                              .values(status=JobStatus.PRINTING, printed_on_printer_id=printer_id, updated_at=now))
-                if rows_affected(claim) == 0:
-                    return False
-                job = await session.get(Job, job_id)
-                assert job is not None  # the claim above just matched this row
-            else:
-                job = await session.get(Job, job_id)
-                if job is None or job.status in (JobStatus.CANCELLED, JobStatus.COMPLETE):
-                    return False
-                job.status = JobStatus.PRINTING
-                job.printed_on_printer_id = printer_id
-                job.updated_at = now
+            # One conditional write, first: a cancel landing around it is either seen here or applies after, never overwritten.
+            allowed = Job.status.in_(only_from) if only_from is not None else Job.status.not_in((JobStatus.CANCELLED, JobStatus.COMPLETE))
+            claim = await session.execute(update(Job).where(Job.id == job_id, allowed)
+                                          .values(status=JobStatus.PRINTING, printed_on_printer_id=printer_id, updated_at=now))
+            if rows_affected(claim) == 0:
+                return False
+            job = await session.get(Job, job_id)
+            assert job is not None  # the claim above just matched this row
             # BIZ-404: keep the printed artifact's plate geometry on the job (the GcodeFile goes once the print ends); a new
             # attempt starts with no skipped objects and no closeout.
             gcode = (await session.execute(select(GcodeFile).where(GcodeFile.job_id == job_id, GcodeFile.printer_id == printer_id)

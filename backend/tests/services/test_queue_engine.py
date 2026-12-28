@@ -794,6 +794,95 @@ async def test_a_job_counts_as_sent_from_the_moment_its_start_goes_out(db, tmp_p
     assert at_start == [True]
 
 
+async def _slice_ready_job(db, tmp_path, status="slicing"):
+    """A job on an idle printer, with an engine whose slicer returns a G-code file at once."""
+    from app.services.slicer_service import SlicerService
+    job_id = await _seed_job(db, 1)
+    async with db() as session:
+        printer = await session.get(Printer, 1)
+        printer.machine_profile_override = "Test Machine"
+        printer.loaded_filaments = [{"filament_profile": "PLA Generic", "type": "PLA", "color": ""}]
+        (await session.get(Job, job_id)).status = status
+        await session.commit()
+    gcode = tmp_path / "out.gcode"
+    gcode.write_text("G28\n")
+    slicer = MagicMock(spec=SlicerService)
+    slicer._data_dir = tmp_path
+    slicer.slice.return_value = str(gcode)
+    engine = QueueEngine(db, _make_mock_printer_manager([1]), slicer)
+    _install_fake_put(engine)
+    return engine, job_id
+
+
+@pytest.mark.asyncio
+async def test_a_slice_that_goes_straight_to_upload_starts_unsent(db, tmp_path):
+    engine, job_id = await _slice_ready_job(db, tmp_path)
+    engine.start_sent.add(job_id)                 # left from an earlier attempt
+    with patch.object(engine, "_do_upload_and_print", new_callable=AsyncMock) as upload:
+        await engine._run_slice_and_print(job_id, 1, 1)
+    upload.assert_awaited_once()
+    assert job_id not in engine.start_sent
+
+
+@pytest.mark.asyncio
+async def test_a_new_slicing_claim_starts_unsent(db, tmp_path):
+    engine, job_id = await _slice_ready_job(db, tmp_path, status="queued")
+    engine.start_sent.add(job_id)                 # started once, then requeued: it may now be claimed behind another print
+    with patch.object(engine, "_run_slice_and_print", new_callable=AsyncMock):
+        async with db() as session:
+            await engine._try_claim_for_printer(session, 1)
+        await settle_background_tasks()
+    async with db() as session:
+        assert (await session.get(Job, job_id)).status == "slicing"
+    assert job_id not in engine.start_sent
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_landing_as_the_start_is_confirmed_is_not_overwritten(db, tmp_path):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    engine, job_id = await _slice_ready_job(db, tmp_path, status="uploading")
+    cancels = []
+
+    async def _cancel():
+        async with db() as s:
+            (await s.get(Job, job_id)).status = "cancelled"
+            await s.commit()
+
+    original_get = AsyncSession.get
+
+    async def get(session, model, ident, *a, **kw):
+        row = await original_get(session, model, ident, *a, **kw)
+        if model is Job and not cancels:
+            cancels.append(asyncio.create_task(_cancel()))
+            await asyncio.wait(cancels, timeout=0.3)
+        return row
+
+    with patch.object(AsyncSession, "get", get):
+        await engine.mark_printing(job_id, 1, origin=None)
+        await cancels[0]
+
+    async with db() as session:
+        assert (await session.get(Job, job_id)).status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_an_upload_failing_after_a_cancel_leaves_the_job_cancelled(db, tmp_path):
+    engine, job_id = await _slice_ready_job(db, tmp_path, status="cancelled")
+    parked = tmp_path / "parked.gcode"
+    parked.write_text("G28\n")
+    async with db() as session:
+        session.add(GcodeFile(job_id=job_id, printer_id=1, path=str(parked)))
+        await session.commit()
+
+    with patch.object(engine, "_fire_notifications", new_callable=AsyncMock) as notify:
+        await engine._fail_job_post_slice(job_id, 1, "upload failed")
+
+    async with db() as session:
+        assert (await session.get(Job, job_id)).status == "cancelled"
+    notify.assert_not_awaited()
+    assert not parked.exists()
+
+
 @pytest.mark.asyncio
 async def test_run_estimate_sets_done_with_fields(db):
     """run_estimate writes estimate fields when slice succeeds."""
