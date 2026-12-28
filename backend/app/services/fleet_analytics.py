@@ -7,9 +7,9 @@ Definitions (also surfaced in the UI):
 - A job lands in the range by `completed_at` (UTC; stored for complete, failed and cancelled jobs).
 - success_rate = complete / (complete + failed). Cancelled jobs are a user decision, not a printer outcome, so
   they are counted but excluded from the rate. None when nothing completed or failed.
-- print time / grams / cost count *completed* jobs only. `actual_seconds`/`actual_filament_grams` are the
-  slicer's figures taken at slice time, not measured, so they'd overstate what a failed or cancelled print
-  really used; failed-print waste is deliberately not guessed at.
+- print time / grams / cost count *completed* jobs only. Print time is the printer's measured figure where it
+  reported one (`Job.best_seconds`), else the slicer's; grams are the slicer's figure taken at slice time. The
+  slicer's figures would overstate what a failed or cancelled print really used; failed-print waste is deliberately not guessed at.
 - utilization = print time / range length, clamped to 100 % (a job can finish early in the range after
   starting before it).
 - a job is attributed to `printed_on_printer_id`, falling back to `assigned_printer_id`; jobs with neither
@@ -63,7 +63,7 @@ class _Bucket:
     def add(self, job: Job) -> None:
         if job.status == JobStatus.COMPLETE:
             self.completed += 1
-            self.seconds += job.actual_seconds or 0
+            self.seconds += job.best_seconds or 0
             self.grams += job.actual_filament_grams or 0.0
             if job.filament_cost is not None:
                 self.cost += job.filament_cost

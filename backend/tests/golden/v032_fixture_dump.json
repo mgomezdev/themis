@@ -129,6 +129,7 @@
       "plate_number": 1,
       "print_record": null,
       "printed_on_printer_id": null,
+      "printed_seconds": null,
       "project_id": 1,
       "project_item_quantities": null,
       "queue_position": 1.0,

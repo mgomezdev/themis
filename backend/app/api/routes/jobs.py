@@ -368,6 +368,7 @@ def _to_dict(j: Job) -> dict:
         # Actual values (populated at production slice time)
         "actual_filament_grams": j.actual_filament_grams,
         "actual_seconds": j.actual_seconds,
+        "printed_seconds": j.printed_seconds,
         "actual_filament_breakdown": j.actual_filament_breakdown,
         "deduction_skipped": j.deduction_skipped,
         "deduction_note": j.deduction_note,

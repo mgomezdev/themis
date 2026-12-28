@@ -7726,6 +7726,8 @@ export interface components {
             actual_filament_grams: number | null;
             /** Actual Seconds */
             actual_seconds: number | null;
+            /** Printed Seconds */
+            printed_seconds: number | null;
             /** Actual Filament Breakdown */
             actual_filament_breakdown: components["schemas"]["JsonValue"][] | null;
             /** Deduction Skipped */
@@ -7900,6 +7902,8 @@ export interface components {
             actual_filament_grams: number | null;
             /** Actual Seconds */
             actual_seconds: number | null;
+            /** Printed Seconds */
+            printed_seconds: number | null;
             /** Actual Filament Breakdown */
             actual_filament_breakdown: components["schemas"]["JsonValue"][] | null;
             /** Deduction Skipped */
@@ -8013,6 +8017,8 @@ export interface components {
             actual_filament_grams: number | null;
             /** Actual Seconds */
             actual_seconds: number | null;
+            /** Printed Seconds */
+            printed_seconds: number | null;
             /** Actual Filament Breakdown */
             actual_filament_breakdown: components["schemas"]["JsonValue"][] | null;
             /** Deduction Skipped */
@@ -8131,6 +8137,8 @@ export interface components {
             actual_filament_grams: number | null;
             /** Actual Seconds */
             actual_seconds: number | null;
+            /** Printed Seconds */
+            printed_seconds: number | null;
             /** Actual Filament Breakdown */
             actual_filament_breakdown: components["schemas"]["JsonValue"][] | null;
             /** Deduction Skipped */
@@ -8235,6 +8243,8 @@ export interface components {
             actual_filament_grams: number | null;
             /** Actual Seconds */
             actual_seconds: number | null;
+            /** Printed Seconds */
+            printed_seconds: number | null;
             /** Actual Filament Breakdown */
             actual_filament_breakdown: components["schemas"]["JsonValue"][] | null;
             /** Deduction Skipped */

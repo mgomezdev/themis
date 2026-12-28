@@ -6,6 +6,7 @@ import { StatusPill } from '../components/ui';
 import { LateReportModal, OutcomeCell } from '../components/JobResults';
 import { canReprint, ReprintJobButton } from '../components/ReprintJobButton';
 import { plateLabel } from '../lib/plateLabel';
+import { timeDelta } from '../lib/timeDelta';
 import type { StatusKey } from '../data/types';
 import { apiFetch } from '../api/client';
 import type { Refine, Schemas } from '../api/schemaTypes';
@@ -17,6 +18,11 @@ function fmtTime(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+/** The estimate the real time is held against: the sliced file that was sent, else the earlier test slice. */
+function slicedSeconds(j: HistoryJob): number | null {
+  return j.actual_seconds ?? j.estimate_seconds;
 }
 
 function fmtDate(iso: string | null): string {
@@ -80,7 +86,7 @@ export function HistoryScreen() {
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Est. Filament</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Est. Time</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Act. Filament</th>
-              <th style={{ padding: '8px 12px', fontWeight: 500 }}>Act. Time</th>
+              <th style={{ padding: '8px 12px', fontWeight: 500 }}>Real Time</th>
               <th style={{ padding: '8px 12px', fontWeight: 500 }}>Outcome</th>
               <th aria-label="Actions" />
             </tr>
@@ -112,13 +118,16 @@ export function HistoryScreen() {
                   {j.estimate_filament_grams !== null ? `${j.estimate_filament_grams.toFixed(1)} g` : '—'}
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)', whiteSpace: 'nowrap' }}>
-                  {j.estimate_seconds !== null ? fmtTime(Math.round(j.estimate_seconds / 60)) : '—'}
+                  {slicedSeconds(j) !== null ? fmtTime(Math.round(slicedSeconds(j)! / 60)) : '—'}
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)', whiteSpace: 'nowrap' }}>
                   {j.actual_filament_grams !== null ? `${j.actual_filament_grams.toFixed(1)} g` : '—'}
                 </td>
                 <td style={{ padding: '8px 12px', color: 'var(--text-1)', whiteSpace: 'nowrap' }}>
-                  {j.actual_seconds !== null ? fmtTime(Math.round(j.actual_seconds / 60)) : '—'}
+                  {j.printed_seconds !== null ? fmtTime(Math.round(j.printed_seconds / 60)) : '—'}
+                  {timeDelta(slicedSeconds(j), j.printed_seconds) && (
+                    <div className="tiny muted">{timeDelta(slicedSeconds(j), j.printed_seconds)}</div>
+                  )}
                 </td>
                 <td style={{ padding: '8px 12px' }}>
                   <OutcomeCell job={j} busy={outcomingJob !== null} onReport={() => setOutcomingJob(j)} />

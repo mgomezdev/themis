@@ -623,7 +623,7 @@ describe('QueueScreen finished jobs', () => {
 
   it('rereads finished jobs when a printer starts waiting for a plate clear', async () => {
     vi.mocked(queueApi.listJobHistory).mockResolvedValue([]);
-    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()]);
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()] as never);
     const view = render(<QueueScreen />, { wrapper });
     await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(1));
 
@@ -631,7 +631,7 @@ describe('QueueScreen finished jobs', () => {
       confirmedIdle: true, awaitingPlateClear: true }], vi.fn()] as never);
     view.rerender(<QueueScreen />);
     await vi.waitFor(() => expect(queueApi.listJobHistory).toHaveBeenCalledTimes(2));
-    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()]);
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[], vi.fn()] as never);
   });
 
   it('does not ask about a job that failed before it reached a printer', async () => {
