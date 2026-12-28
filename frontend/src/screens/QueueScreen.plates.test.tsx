@@ -75,10 +75,10 @@ describe('QueueScreen paused print', () => {
 
   it('says so when the printer gives no reason, and nothing while it prints', () => {
     const { unmount } = setup([printing()], [printer({ status: 'paused', confirmedIdle: false, statusReason: null })]);
-    expect(screen.getByText('The printer gave no reason. Check its screen.')).toBeInTheDocument();
+    expect(screen.getByText("No reason available. Check the printer's screen.")).toBeInTheDocument();
     unmount();
     setup([printing()], [printer({ status: 'printing', confirmedIdle: false })]);
-    expect(screen.queryByText(/gave no reason/)).toBeNull();
+    expect(screen.queryByText(/No reason available/)).toBeNull();
   });
 });
 

@@ -180,7 +180,7 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
 
 // ── PrinterRow (rows layout — no video feed) ──────────────────────────────────
 export function PrinterRow({ printer: p, expanded, onClick, refetchFleet, dueRowsByPrinter }: { printer: Printer; expanded: boolean; onClick: () => void; refetchFleet: () => void; dueRowsByPrinter: Record<string, MaintenanceStatusRow[]> }) {
-  const isPrinting = p.status === 'printing';
+  const isPrinting = p.status === 'printing' || p.status === 'paused';
   return (
     <div className="card" onClick={onClick} style={{
       cursor: 'pointer', padding: '12px 14px',

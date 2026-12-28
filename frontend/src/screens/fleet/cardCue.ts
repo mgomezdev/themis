@@ -3,9 +3,9 @@ import React from 'react';
 import type { Printer } from '../../data/types';
 
 /** Themis sets the plate gate before it sends a start, so it is also set all through a print: offer "Ready for new work"
- *  only when no print is on the bed (the server refuses it otherwise). */
+ *  only when the printer says it is idle, or is offline (the server refuses a connected, busy one). */
 export function canMarkReady(p: Printer): boolean {
-  return p.awaitingPlateClear && p.status !== 'printing' && p.status !== 'paused';
+  return p.awaitingPlateClear && (p.status === 'offline' || !!p.confirmedIdle);
 }
 
 // Border/shadow that flags a card as needing attention (awaiting clear) or

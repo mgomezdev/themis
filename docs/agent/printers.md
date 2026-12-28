@@ -143,7 +143,7 @@ shared, vendor-neutral helper is `plugins/_protocols/payload.py` (`PayloadModel`
 
 Each client returns its normalized dict (module-level `serialize_bambu` / `serialize_elegoo` / `serialize_snapmaker` in the plugin's
 `client.py`, called by the method; the base default is `{id, printer_type, connected}`); `printer_manager.get_normalized_state` calls it and
-overlays `connected`, `capabilities`, `awaiting_plate_clear` and `idle` (connected and the client's own `is_idle`; `plate-cleared` refuses a connected printer that is not idle, and the UI gates its plate-clear prompts on `idle`). Consumed by `fleet.py` and the WS `printer_state` broadcast.
+overlays `status_reason` (the worst current alarm of a paused printer, warning and up, or of a failed one, error and up; `services/alarms.status_reason`; null when there is none), `connected`, `capabilities`, `awaiting_plate_clear` and `idle` (connected and the client's own `is_idle`; `plate-cleared` refuses a connected printer that is not idle, and the UI gates its plate-clear prompts on `idle`). Consumed by `fleet.py` and the WS `printer_state` broadcast.
 Normalized keys: `state, current_print, progress, remaining_time, layer_num, total_layers,
 temperatures, fan_model/aux/box, speed_factor, klippy_state, cover_url`. `loaded_filaments`/`awaiting_plate_clear`/`queue_on`/`enabled`
 come from the DB row in `fleet.py`, not the serializer.
@@ -302,7 +302,10 @@ BED_LEVEL= FLOW_CALIBRATE=`, as Orca's send window does on U1 firmware below 1.3
 ends; a refusal is logged and the print still starts). Flow calibration is only switched on when the tools are known: with it on,
 the firmware ignores the file's `SET_PRESSURE_ADVANCE`. The U1 profile's start G-code switches leveling on itself, so with
 leveling off `upload_file` drops that line. Firmware behaviour is from Snapmaker's `u1-klipper` source; that a print honours
-it needs a real-print check. Reconnect: bg-thread `run_forever`
+it needs a real-print check. **Faults** (`alarms.py`): standing ones are the `exception_manager` object; a one-shot
+one (a filament tangle) arrives only as `notify_exception_notification` while printing (levels 2 pause, 3 stop), becomes a
+`U1_<id>_<index>_<code>` alarm, and lasts until the print resumes (a stop-level one also through `error`/`cancelled`). It is
+held in memory: a Themis restart during the pause loses the reason. Reconnect: bg-thread `run_forever`
 loop + `check_staleness` closes the WS to force reconnect on silence. RPC ids via `itertools.count`
 (atomic — `request_status_update` is called from the asyncio thread). **Slicing**: default
 `print_artifact_kind = "gcode"`. **State** map (`_NORM_STATE`):

@@ -650,7 +650,7 @@ describe('FleetScreen — edit printer machine rate', () => {
 
 // ── Ready-for-work gate + reconnect (fetch-level: asserts the real request and the resulting UI) ───
 describe('FleetScreen — ready-for-work gate and reconnect', () => {
-  const AWAITING: FleetPrinter = { ...PRINTER_1, state: 'IDLE', progress: 0, remaining_time: 0, current_print: null, awaiting_plate_clear: true };
+  const AWAITING: FleetPrinter = { ...PRINTER_1, state: 'IDLE', progress: 0, remaining_time: 0, current_print: null, awaiting_plate_clear: true, idle: true };
   const OFFLINE: FleetPrinter = { ...PRINTER_1, connected: false, state: 'unknown', progress: 0, remaining_time: 0, current_print: null };
 
   type Call = { url: string; method: string };
@@ -698,7 +698,7 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     unmount();
     p = { ...p, status_reason: null };
     render(<FleetScreen />);
-    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: The printer gave no reason. Check its screen.');
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: No reason available. Check the printer\'s screen.');
   });
 
   it('keeps "Ready for new work" off a running print, and shows an error\'s reason with it on', async () => {
@@ -713,6 +713,25 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     render(<FleetScreen />);
     expect((await screen.findByTestId('status-reason')).textContent).toBe('Error: Move out of range');
     expect(screen.getByRole('button', { name: /ready for new work/i })).toBeInTheDocument();
+  });
+
+  it('shows the reason on a row and on the expanded card too, with no ready button on the row', async () => {
+    stubFleetApi(() => ({ ...AWAITING, state: 'PAUSE', idle: false, progress: 40, status_reason: 'T0: Tangle' }));
+    render(<FleetScreen />);
+    fireEvent.click(await screen.findByTitle('Rows'));
+    expect((await screen.findByTestId('status-reason')).textContent).toBe('Paused: T0: Tangle');
+    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
+    fireEvent.click(screen.getAllByText('Forge')[0]!);
+    await screen.findByText(/capable:/i);
+    expect(screen.getAllByTestId('status-reason')).toHaveLength(2);
+  });
+
+  it('does not offer "Ready for new work" on a connected printer that is busy in some other state', async () => {
+    stubFleetApi(() => ({ ...AWAITING, state: 'UNKNOWN', idle: false }));
+    render(<FleetScreen />);
+    await screen.findByText('Forge');
+    expect(screen.queryByRole('button', { name: /ready for new work/i })).toBeNull();
   });
 
   it('flags a printer that collected waived parts, and says when it stopped taking work (BIZ-365)', async () => {

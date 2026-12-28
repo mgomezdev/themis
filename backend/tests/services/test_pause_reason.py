@@ -57,6 +57,49 @@ def test_a_fault_raised_just_before_the_pause_survives_a_printing_frame(u1):
     assert _reason(client) == "T0: Tangle"
 
 
+def _raise(server, code: int, message: str, level: int = 2, tool: int = 0) -> None:
+    server.notify("notify_exception_notification", [{"id": 523, "index": tool, "code": code, "level": level, "message": message}])
+
+
+def test_the_newest_of_equal_faults_is_the_reason(u1):
+    server, client = u1
+    server.update(exception_manager={"exceptions": [{"id": 523, "index": 0, "code": 1, "level": 2, "message": "old standing"}]})
+    _raise(server, 2, "earlier")
+    server.tangle(1)
+    assert _reason(client) == "T1: Detect filament tangled!"
+    _raise(server, 3, "raised while paused")
+    assert _reason(client) == "T0: Raised while paused"
+
+
+def test_a_second_pause_after_a_resume_keeps_its_own_fault(u1):
+    server, client = u1
+    server.tangle(0)
+    server.print_state = "printing"
+    _raise(server, 7, "second")
+    server.update(heater_bed={"temperature": 55.0})
+    server.print_state = "paused"
+    assert _reason(client) == "T0: Second"
+
+
+@pytest.mark.parametrize("ended", ["error", "cancelled"])
+def test_a_stop_level_fault_outlives_the_print_it_stopped(u1, ended):
+    server, client = u1
+    _raise(server, 9, "pause only")
+    _raise(server, 10, "heater broke", level=3)
+    server.print_state = ended
+    assert _reason(client) == "T0: Heater broke"
+    assert [a.message for a in client.get_alarms() if a.source == "snapmaker"] == ["T0: Heater broke"]
+    server.print_state = "printing"              # the next print starts clean
+    assert [a for a in client.get_alarms() if a.source == "snapmaker"] == []
+
+
+def test_the_reason_is_null_when_alarms_cannot_be_read(u1, monkeypatch):
+    server, client = u1
+    server.tangle(0)
+    monkeypatch.setattr(client, "get_alarms", lambda: 1 / 0)
+    assert _reason(client) is None
+
+
 def test_information_level_and_idle_faults_are_ignored(u1):
     server, client = u1
     server.notify("notify_exception_notification", [{"id": 523, "index": 0, "code": 1, "level": 1, "message": "note"}])

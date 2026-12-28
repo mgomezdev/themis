@@ -119,6 +119,7 @@ class SnapmakerState(MoonrakerState):
     raised: list = field(default_factory=list)        # one-shot faults of the running print, newest last
     standing: list = field(default_factory=list)      # `exception_manager.exceptions`: faults not yet cleared
     was_paused: bool = False                          # this print has paused: resuming it drops `raised`
+    seen_state: str = "standby"                       # print_stats.state at the previous status frame
 
 
 def serialize_snapmaker(state: SnapmakerState, printer_id: int) -> dict:
@@ -205,7 +206,7 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
 
     def get_alarms(self) -> list[Alarm]:
         with self._lock:
-            faults = [*self.state.standing, *self.state.raised]
+            faults = [*reversed(self.state.raised), *reversed(self.state.standing)]    # newest first: it wins a tie
         return exception_alarms(faults) + super().get_alarms()
 
     def _apply_notification(self, method: str, params: object) -> bool:
@@ -221,12 +222,18 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
         listed = (status.get("exception_manager") or {}).get("exceptions")
         if isinstance(listed, list):
             self.state.standing = [f for f in listed if isinstance(f, dict)]
-        # A one-shot fault lasts until its print resumes or ends: nothing on the printer ever clears it.
-        now = self.state.print_state
+        # Nothing on the printer clears a one-shot fault. It lasts until its print resumes or a new one starts; a stop-level
+        # one (3) also outlives the print it stopped, as long as the printer still reads error or cancelled.
+        before, now = self.state.seen_state, self.state.print_state
+        self.state.seen_state = now
         if now == "paused":
             self.state.was_paused = True
-        elif now != "printing" or self.state.was_paused:
-            self.state.raised, self.state.was_paused = [], False
+        elif now == "printing":
+            if self.state.was_paused or before not in ("printing", "paused"):
+                self.state.raised, self.state.was_paused = [], False
+        else:
+            self.state.was_paused = False
+            self.state.raised = [f for f in self.state.raised if now in ("error", "cancelled") and f.get("level", 3) == 3]
         ptc = status.get("print_task_config")
         if not ptc:
             return False

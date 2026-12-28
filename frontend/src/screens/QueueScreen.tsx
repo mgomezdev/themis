@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { NO_REASON } from '../lib/statusReason';
 import { plateLabel } from '../lib/plateLabel';
 import { fmtTime } from '../data/helpers';
 import { Empty, ListState, LoadError } from '../components/ui';
@@ -91,7 +92,7 @@ export function QueueScreen() {
           elapsed = estTime - (printer.timeRemaining ?? 0);
           printerName = printer.name ?? null;
           // The job row stays "printing" while the printer pauses (a tangle, a runout): show what the printer says.
-          if (printer.status === 'paused') pauseReason = printer.statusReason ?? 'The printer gave no reason. Check its screen.';
+          if (printer.status === 'paused') pauseReason = printer.statusReason ?? NO_REASON;
         }
       }
 

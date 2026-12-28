@@ -1,10 +1,11 @@
 import type { Printer } from '../../data/types';
 import { Icons } from '../../components/icons';
+import { NO_REASON } from '../../lib/statusReason';
 
 /** Why a printer is paused or in error, spelled out on its card. A pause always says something; an error only with a reason
  *  (the status pill already says "Error", and a cancelled print reads as one). */
 export function StatusReason({ printer: p, className = '' }: { printer: Printer; className?: string }) {
-  const text = p.status === 'paused' ? (p.statusReason ?? "The printer gave no reason. Check its screen.")
+  const text = p.status === 'paused' ? (p.statusReason ?? NO_REASON)
     : p.status === 'error' ? p.statusReason : null;
   if (!text) return null;
   const tone = p.status === 'error' ? 'err' : 'warn';

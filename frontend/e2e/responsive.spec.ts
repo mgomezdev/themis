@@ -13,7 +13,7 @@ const printer = (o: Record<string, unknown>) => ({
 const FLEET = [
   printer({ id: 1, name: 'Forge Alpha Long Printer Name', printer_type: 'bambu', state: 'RUNNING', progress: 42,
     remaining_time: 95, layer_num: 120, total_layers: 300, current_print: '7', awaiting_plate_clear: true }),
-  printer({ id: 2, name: 'Centauri', printer_type: 'elegoo_centauri' }),
+  printer({ id: 2, name: 'Centauri', printer_type: 'elegoo_centauri', idle: true, awaiting_plate_clear: true }),
   printer({ id: 3, name: 'Offline one', printer_type: 'bambu', connected: false }),
 ];
 const job = (id: number, status: string, o: Record<string, unknown> = {}) => ({
@@ -269,7 +269,7 @@ test.describe('phone shop-floor controls', () => {
     const mocks = await setup(page);
     await page.goto('/fleet');
     await page.getByRole('button', { name: /Ready for new work/ }).first().tap();
-    await expect.poll(() => mocks.captured.some(c => c.method === 'POST' && c.url === '/printers/1/plate-cleared')).toBe(true);
+    await expect.poll(() => mocks.captured.some(c => c.method === 'POST' && c.url === '/printers/2/plate-cleared')).toBe(true);
   });
 
   test('pause and stop are two taps from Fleet (open the printer, then the button)', async ({ page }) => {
