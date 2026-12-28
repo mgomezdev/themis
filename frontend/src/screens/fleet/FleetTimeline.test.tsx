@@ -9,6 +9,7 @@ vi.mock('../../api/client', async importOriginal => ({
 }));
 
 import { FleetTimeline } from './FleetTimeline';
+import { gridLines, HOUR_PX, ticks } from './forecastLayout';
 
 const item = (id: number, over: object = {}) => ({ job_id: id, name: `job${id}.3mf · plate 1`, status: 'queued',
   start: '2026-12-01T07:00:00+00:00', end: '2026-12-01T08:00:00+00:00', estimated: false, draggable: true, planned: false, ...over });
@@ -108,5 +109,26 @@ describe('FleetTimeline (BIZ-397)', () => {
     expect(debounce).toBeTruthy();
     act(() => (debounce![0] as () => void)());
     await waitFor(() => expect(api.to('GET', '/api/v1/fleet/forecast')).toHaveLength(2));
+  });
+});
+
+describe('timeline time marks', () => {
+  it('marks whole hours and half hours at their place on the time axis', () => {
+    const origin = Date.parse('2026-12-01T07:10:00Z');
+    expect(gridLines(origin, 2)).toEqual([
+      [HOUR_PX / 3, false],        // 07:30
+      [HOUR_PX * 5 / 6, true],     // 08:00
+      [HOUR_PX * 4 / 3, false],    // 08:30
+      [HOUR_PX * 11 / 6, true],    // 09:00
+    ]);
+    expect(gridLines(origin, 2).filter(([, hour]) => hour).map(([x]) => x)).toEqual(ticks(origin, 2).map(([x]) => x));
+  });
+
+  it('draws a line per mark, classed so the hour ones are stronger', async () => {
+    stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
+    const { container } = render(<FleetTimeline />);
+    await screen.findByText('Atlas');
+    expect(container.querySelectorAll('.timeline-marks line.hour')).toHaveLength(48);
+    expect(container.querySelectorAll('.timeline-marks line.half')).toHaveLength(48);
   });
 });
