@@ -469,7 +469,7 @@ async def test_spoolman_raw_payloads_are_kept_for_the_plugins_own_alias_routes(s
     ("https://sm.local/spool/edit/8?from=list", "8"), ("sm.local:7912/spool/show/4", "4"),
     ("http://s-1.lan/spool/show/33", "33"),                                  # the path names the spool, not the host
     ("http://s-1.lan/filament/show/5", None), ("https://shop.test/red-s-12-pla", None),
-    ("http://sm.local/spool/show/12abc", None), ("http://sm.local/spool/show/", None),
+    ("https://shop.test/?next=/spool/show/3", None), ("http://sm.local/spool/show/12abc", None), ("http://sm.local/spool/show/", None),
 ])
 def test_spoolman_label_formats(text, ref):
     assert _spoolman().parse_label(text) == ref

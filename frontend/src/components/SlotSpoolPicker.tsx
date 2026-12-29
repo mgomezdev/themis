@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import type { LoadedFilament } from '../api/printers';
 import type { InvSpool } from '../api/inventory';
 import { activeSlotRef, profileLinks, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName } from '../api/inventory';
@@ -43,6 +43,13 @@ export function SlotSpoolPicker({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [scanProblem, setScanProblem] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const scan = useRef(0);
+  // A scan's answer is for this slot as it was. Rows are matched by position, so after a change or a removed row it could land
+  // in the wrong slot: drop it.
+  const dropScan = () => { scan.current++; setScanning(false); };
+  useEffect(() => dropScan, [slot]);
   const lookup = useLabelCode(canScan ? query : '');
 
   const boundRef = activeSlotRef(slot, provider);
@@ -84,6 +91,7 @@ export function SlotSpoolPicker({
 
   function pickSpool(spool: InvSpool) {
     onChange(slotPatchForSpool(spool, provider, printerPreset, slot));
+    dropScan();
     setScanProblem('');
     setQuery('');
     setOpen(false);
@@ -91,18 +99,23 @@ export function SlotSpoolPicker({
 
   /** A scan is a whole code, so its spool is picked at once; a filament link lists that filament's spools to choose from. */
   async function onScanned(text: string) {
-    setScanProblem('');
+    const mine = ++scan.current;
+    setScanProblem(''); setScanning(true);
     try {
       const found = await resolveLabel(text);
+      if (scan.current !== mine) return;
       const spool = spools.find(s => s.ref === found.spool_ref);
       if (spool) pickSpool(spool);
-      else if (found.material_ref != null && !selectedSpool) { setQuery(text); setOpen(true); }
+      else if (found.material_ref != null && !selectedSpool) { setQuery(text); inputRef.current?.focus(); }     // focus opens the list
       else setScanProblem(found.material_ref != null ? 'That code is for a filament, not one spool. Clear the spool to choose one of that filament.' : codeProblem(found));
-    } catch { setScanProblem(LOOKUP_FAILED); }
+    } catch { if (scan.current === mine) setScanProblem(LOOKUP_FAILED); }
+    finally { if (scan.current === mine) setScanning(false); }
   }
 
   function clearSpool() {
     onChange({ inventory: null, filament_profile: null });
+    dropScan();
+    setScanProblem('');
     setQuery('');
     setOpen(false);
   }
@@ -148,6 +161,7 @@ export function SlotSpoolPicker({
             </div>
           ) : (
             <input
+              ref={inputRef}
               className="input"
               placeholder={canScan ? 'Search spools or paste a link…' : 'Search spools…'}
               value={query}
@@ -159,6 +173,7 @@ export function SlotSpoolPicker({
           )}
           {canScan && <ScanCodeButton label="Scan a spool label" onCode={text => void onScanned(text)} />}
           </div>
+          {scanning && <div role="status" className="picker-note">Looking up the code…</div>}
           {scanProblem && <div role="alert" className="notice warn">{scanProblem}</div>}
 
           {open && !selectedSpool && (

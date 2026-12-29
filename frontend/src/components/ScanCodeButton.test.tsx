@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScanCodeButton } from './ScanCodeButton';
-import { decodeQrPhoto } from '../lib/qrDecode';
+import { QrReaderUnavailable, decodeQrPhoto } from '../lib/qrDecode';
 
 vi.mock('../lib/qrDecode', async orig => ({ ...await orig<typeof import('../lib/qrDecode')>(), decodeQrPhoto: vi.fn() }));
 const decode = vi.mocked(decodeQrPhoto);
@@ -38,6 +38,23 @@ describe('ScanCodeButton', () => {
     fireEvent.change(screen.getByLabelText('Photo of the QR code'), { target: { files: [png] } });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not be read/));
     expect(onCode).not.toHaveBeenCalled();
+  });
+
+  it('a photo still being read when the scanner is closed reports nothing', async () => {
+    let done: (text: string) => void = () => {};
+    decode.mockReturnValue(new Promise(r => { done = r; }));
+    const { onCode } = await open();
+    fireEvent.change(screen.getByLabelText('Photo of the QR code'), { target: { files: [png] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await act(async () => { done('s-12'); await Promise.resolve(); });
+    expect(onCode).not.toHaveBeenCalled();
+  });
+
+  it('tells a missing QR reader from an unreadable picture', async () => {
+    await open();
+    decode.mockRejectedValue(new QrReaderUnavailable('x'));
+    fireEvent.change(screen.getByLabelText('Photo of the QR code'), { target: { files: [png] } });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/reader could not be loaded/);
   });
 
   it('closes on Escape and on the backdrop, without the click reaching what is behind it', async () => {

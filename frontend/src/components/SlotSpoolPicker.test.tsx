@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SlotSpoolPicker } from './SlotSpoolPicker';
 import type { LoadedFilament } from '../api/printers';
@@ -241,8 +241,46 @@ describe('SlotSpoolPicker by link or label', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('offers no scanning, and no link lookup, when the provider cannot decode labels', () => {
+  it('scanning a filament label on an empty slot lists its spools, and Enter picks the only one', async () => {
+    stub();
+    const onChange = vi.fn();
+    render(picker(baseSlot, { canScan: true, onChange }));
+    await scan('http://inv/filament/m2');
+    expect(await screen.findByText('#2 ELEGOO Sky Blue PLA PLA')).toBeTruthy();
+    await userEvent.keyboard('{Enter}');                       // the search box has the focus
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ inventory: { provider: 'p1', spool_ref: '2' } }));
+  });
+
+  it.each(['the slot at this position changed (a row above was removed)', 'the spool was cleared meanwhile'])(
+    'drops a late scan answer when %s', async why => {
+      let answer: (hit: unknown) => void = () => {};
+      stubFetch({ 'POST /api/v1/inventory/resolve-label': () => new Promise(r => { answer = r; }) });
+      const onChange = vi.fn();
+      const { rerender } = render(picker(bound('2'), { canScan: true, onChange }));
+      await scan('http://inv/spool/5');
+      expect(await screen.findByText('Looking up the code…')).toBeTruthy();
+      if (why.startsWith('the slot')) rerender(picker({ ...bound('2'), name: 'Another slot' }, { canScan: true, onChange }));
+      else await userEvent.click(screen.getByLabelText('Clear spool selection'));
+      expect(screen.queryByText('Looking up the code…')).toBeNull();
+      onChange.mockClear();
+      await act(async () => { answer({ spool_ref: '5', material_ref: null }); await new Promise(r => setTimeout(r, 20)); });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+  it('a link without its scheme is still a link', async () => {
+    const api = stub();
+    render(picker(baseSlot, { canScan: true }));
+    await paste('192.168.1.5:7912/spool/show/4');
+    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/resolve-label')).toHaveLength(1));
+  });
+
+  it('offers no scanning, and no link lookup, when the provider cannot decode labels', async () => {
+    const api = stub();
     render(picker(baseSlot));
+    await userEvent.click(screen.getByPlaceholderText('Search spools…'));
+    await userEvent.paste('http://inv/spool/5');
+    await new Promise(r => setTimeout(r, 300));
+    expect(api.to('POST', '/api/v1/inventory/resolve-label')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Scan a spool label' })).toBeNull();
   });
 });

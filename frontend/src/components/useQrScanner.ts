@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { createFrameDecoder } from '../lib/qrDecode';
+import { QrReaderUnavailable, createFrameDecoder } from '../lib/qrDecode';
 
 /** True where the page may open the camera: browsers allow it on https (and localhost) only. */
 export const liveCameraSupported = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+
+export const READER_UNAVAILABLE = 'The QR reader could not be loaded. Check the connection and reload the page.';
 
 /**
  * Scans QR codes from the rear camera into `videoRef` while `active`; calls `onCode` for each distinct
@@ -21,12 +23,12 @@ export function useQrScanner(active: boolean, onCode: (text: string) => void) {
     let cancelled = false;
     let decoding = false;
     let last = '';
+    const release = () => stream?.getTracks().forEach(t => t.stop());
     setError(null);
 
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        const release = () => stream?.getTracks().forEach(t => t.stop());
         if (cancelled) { release(); return; }
         const video = videoRef.current;
         if (!video) { release(); return; }
@@ -44,8 +46,9 @@ export function useQrScanner(active: boolean, onCode: (text: string) => void) {
           finally { decoding = false; }
         }, 300);
       } catch (e) {
+        release();                                   // the camera may be on already (the decoder failed to load)
         if (cancelled) return;
-        setError(e instanceof Error && e.name === 'NotAllowedError'
+        setError(e instanceof QrReaderUnavailable ? READER_UNAVAILABLE : e instanceof Error && e.name === 'NotAllowedError'
           ? 'Camera permission was denied. Allow it in the browser, or take a photo of the code.'
           : 'Could not start the camera. Take a photo of the code instead.');
       }
@@ -54,7 +57,7 @@ export function useQrScanner(active: boolean, onCode: (text: string) => void) {
     return () => {
       cancelled = true;
       if (timer) clearInterval(timer);
-      stream?.getTracks().forEach(t => t.stop());
+      release();
     };
   }, [active]);
 

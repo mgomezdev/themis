@@ -17,12 +17,17 @@ def _first(patterns: tuple[re.Pattern[str], ...], text: str) -> str | None:
     return next((m.group(1) for p in patterns if (m := p.search(text))), None)
 
 
+def _path(link: str) -> str:
+    """The link without its query and fragment (another page's `?next=/spool/show/3` is not spool 3)."""
+    return re.split(r"[?#]", link, maxsplit=1)[0]
+
+
 def parse_label(text: str) -> str | None:
     t = (text or "").strip()
     # In a link only the path names a spool: a host or a shop page with "s-12" in it is not spool 12.
     is_link = "://" in t or _FILAMENT_LINK.search(t)
-    return _first((_SPOOL_LINK,) if is_link else (_SPOOL_LINK, *_CODES), t)
+    return _first((_SPOOL_LINK,), _path(t)) or (None if is_link else _first(_CODES, t))
 
 
 def parse_filament_link(text: str) -> str | None:
-    return _first((_FILAMENT_LINK,), text or "")
+    return _first((_FILAMENT_LINK,), _path(text or ""))

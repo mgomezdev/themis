@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { resolveLabel, type LabelHit } from '../api/inventory';
 
-/** A link or label code ("https://…", "scheme:s-12") rather than words to search for. Which ones mean something is the provider's call. */
-export const looksLikeCode = (text: string): boolean => /^[a-z][\w.+-]*:\S+$/i.test(text.trim());
+/** A link or label code ("https://…", "192.168.1.5:7912/…", "scheme:s-12") rather than words to search for. Which ones mean something is the provider's call. */
+export const looksLikeCode = (text: string): boolean => /^([\w.+-]+:\S+|[^\s/]+\/[^\s/]+\/\S+)$/.test(text.trim());
 
 /** What to say when a code did not lead to a spool or material that can be picked. */
 export function codeProblem(hit: LabelHit): string {
@@ -11,7 +11,7 @@ export function codeProblem(hit: LabelHit): string {
   return 'That isn’t a spool or filament of the active inventory.';
 }
 
-export const LOOKUP_FAILED = 'Could not look that code up. Try again.';
+export const LOOKUP_FAILED = 'Could not look that code up. Check the connection and enter it again.';
 
 export type LabelLookup = { status: 'idle' | 'pending' | 'failed' } | { status: 'done'; hit: LabelHit };
 

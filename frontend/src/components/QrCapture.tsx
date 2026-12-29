@@ -1,12 +1,20 @@
-import { useRef, useState } from 'react';
-import { decodeQrPhoto } from '../lib/qrDecode';
+import { useEffect, useRef, useState } from 'react';
+import { QrReaderUnavailable, decodeQrPhoto } from '../lib/qrDecode';
 import { Icons } from './icons';
-import { liveCameraSupported, useQrScanner } from './useQrScanner';
+import { READER_UNAVAILABLE, liveCameraSupported, useQrScanner } from './useQrScanner';
 
-/** Reads a QR code: live from the camera where the browser allows it (https), and from a photo everywhere. */
+/** Reads a QR code: live from the camera where the browser allows it (https), and from a photo everywhere.
+ *  `onCode` gets one code, and none once this is closed (a photo can still be decoding then). */
 export function QrCapture({ onCode }: { onCode: (text: string) => void }) {
   const live = liveCameraSupported();
-  const { videoRef, error: cameraError } = useQrScanner(live, onCode);
+  const finished = useRef(false);
+  useEffect(() => { finished.current = false; return () => { finished.current = true; }; }, []);
+  function report(text: string) {
+    if (finished.current) return;
+    finished.current = true;
+    onCode(text);
+  }
+  const { videoRef, error: cameraError } = useQrScanner(live, report);
   const fileRef = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [photoError, setPhotoError] = useState('');
@@ -15,9 +23,9 @@ export function QrCapture({ onCode }: { onCode: (text: string) => void }) {
     setReading(true); setPhotoError('');
     try {
       const text = await decodeQrPhoto(file);
-      if (text) onCode(text);
+      if (text) report(text);
       else setPhotoError('No QR code found in that photo. Move closer, keep it sharp and try again.');
-    } catch { setPhotoError('That picture could not be read.'); }
+    } catch (e) { setPhotoError(e instanceof QrReaderUnavailable ? READER_UNAVAILABLE : 'That picture could not be read.'); }
     finally { setReading(false); }
   }
 
@@ -27,7 +35,7 @@ export function QrCapture({ onCode }: { onCode: (text: string) => void }) {
       {live && !cameraError && <video ref={videoRef} className="qr-video" muted playsInline aria-label="Camera preview" />}
       {!live && <div className="small muted">Live scanning needs https. On this address, take a photo of the code instead.</div>}
       <button type="button" className="btn" disabled={reading} onClick={() => fileRef.current?.click()}>
-        {Icons.camera} {reading ? 'Reading photo…' : 'Take or choose a photo'}
+        {Icons.camera} {reading ? 'Reading photo…' : 'Take a photo'}
       </button>
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden aria-label="Photo of the QR code"
              onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readPhoto(f); }} />

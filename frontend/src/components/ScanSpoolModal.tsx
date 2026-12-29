@@ -7,6 +7,8 @@ import {
 import { fetchPrinter, fetchPrinters, updatePrinter, type ApiPrinter, type LoadedFilament } from '../api/printers';
 
 const NEW_SLOT = 'new';
+const NOT_A_CODE = 'That doesn’t look like a spool code of the active inventory.';
+const FILAMENT_CODE = 'That code is for a filament. Scan or enter the code of one spool.';
 
 /**
  * Load a spool into a printer slot from its label: scan the QR (or type/paste the code), pick the printer and
@@ -17,7 +19,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
   const inventory = useInventory();
   const [spools, setSpools] = useState<InvSpool[] | null>(null);
   const [spoolRef, setSpoolRef] = useState<string | null>(null);
-  const [badCode, setBadCode] = useState(false);
+  const [badCode, setBadCode] = useState('');
   const [printers, setPrinters] = useState<ApiPrinter[]>([]);
   const [code, setCode] = useState('');
   const [camera, setCamera] = useState(false);
@@ -38,11 +40,15 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
   // The provider decodes the code. Answers can arrive out of order while typing: only the latest one counts.
   useEffect(() => {
     const text = code.trim();
-    if (!text) { setSpoolRef(null); setBadCode(false); return; }
+    if (!text) { setSpoolRef(null); setBadCode(''); return; }
     let alive = true;
     resolveLabel(text)
-      .then(({ spool_ref: ref }) => { if (alive) { setSpoolRef(ref); setBadCode(ref == null); } })
-      .catch(() => { if (alive) { setSpoolRef(null); setBadCode(true); } });
+      .then(({ spool_ref: ref, material_ref: material }) => {
+        if (!alive) return;
+        setSpoolRef(ref);
+        setBadCode(ref != null ? '' : material != null ? FILAMENT_CODE : NOT_A_CODE);
+      })
+      .catch(() => { if (alive) { setSpoolRef(null); setBadCode(NOT_A_CODE); } });
     return () => { alive = false; };
   }, [code]);
 
@@ -104,7 +110,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
             </label>
 
             {spools === null ? <div className="muted small">Loading spools…</div>
-              : code.trim() && badCode ? <div style={{ color: 'var(--warn)', fontSize: 12 }}>That doesn’t look like a spool code of the active inventory.</div>
+              : code.trim() && badCode ? <div style={{ color: 'var(--warn)', fontSize: 12 }}>{badCode}</div>
               : spoolRef != null && !spool ? <div style={{ color: 'var(--warn)', fontSize: 12 }}>Spool #{spoolRef} isn’t in the inventory.</div>
               : spool && (
                 <div data-testid="scanned-spool" className="row gap-3"

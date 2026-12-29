@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useDialogFocus } from '../lib/dialogFocus';
 import { Icons } from './icons';
 import { QrCapture } from './QrCapture';
@@ -30,10 +30,14 @@ function ScanCodeDialog({ onCode, onClose }: { onCode: (text: string) => void; o
 /** Opens the QR scanner; `onCode` gets the text of the first code read, and the scanner closes. */
 export function ScanCodeButton({ onCode, label }: { onCode: (text: string) => void; label: string }) {
   const [open, setOpen] = useState(false);
+  function scanned(text: string) {
+    flushSync(() => setOpen(false));       // closing hands the focus back; do it first, so the caller may move it
+    onCode(text);
+  }
   return (
     <>
       <button type="button" className="btn icon" title={label} aria-label={label} onClick={() => setOpen(true)}>{Icons.camera}</button>
-      {open && <ScanCodeDialog onClose={() => setOpen(false)} onCode={text => { setOpen(false); onCode(text); }} />}
+      {open && <ScanCodeDialog onClose={() => setOpen(false)} onCode={scanned} />}
     </>
   );
 }

@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FilamentAskEditor } from './FilamentAskEditor';
 import userEvent from '@testing-library/user-event';
 import { resetPluginStore } from '../api/plugins';
+import { decodeQrPhoto } from '../lib/qrDecode';
+import { MaterialFill } from './MaterialFill';
 import { stubFetch } from '../test/fetchStub';
 import { inventoryRoutes, mkMaterial, mkPlugin, mkSpool } from '../test/inventoryFixtures';
 import { NO_ASK, type FilamentAsk } from '../lib/filamentAsk';
+
+vi.mock('../lib/qrDecode', async orig => ({ ...await orig<typeof import('../lib/qrDecode')>(), decodeQrPhoto: vi.fn() }));
 
 const ask = (over: Partial<FilamentAsk> = {}): FilamentAsk => ({ ...NO_ASK, ...over });
 
@@ -135,6 +139,34 @@ describe('FilamentAskEditor by link', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/isn’t a spool or filament/);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('fills the ask from a scanned label', async () => {
+    vi.mocked(decodeQrPhoto).mockResolvedValue('http://inv/spool/9');
+    const onChange = open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan a spool or filament label' }));
+    fireEvent.change(screen.getByLabelText('Photo of the QR code'), { target: { files: [new File(['x'], 'l.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(filled));
+  });
+
+  it('a late answer goes to the form as it is now, and only the latest lookup counts', async () => {
+    const answers: ((hit: unknown) => void)[] = [];
+    stubFetch({ ...inventoryRoutes({ plugin: mkPlugin({ id: 'inv' }), materials: [silk] }),
+      'POST /api/v1/inventory/resolve-label': () => new Promise(r => { answers.push(r); }) });
+    const blue = mkMaterial({ ref: '6', name: 'Blue' });
+    const before = vi.fn(); const now = vi.fn();
+    const ui = (onPick: (m: unknown) => void) => <MaterialFill id="x" materials={[silk, blue]} onPick={onPick} />;
+    const { rerender } = render(ui(before));
+    const field = await screen.findByLabelText('Spool or filament link');
+    await userEvent.type(field, 'a{Enter}');
+    await userEvent.type(field, 'b{Enter}');
+    await waitFor(() => expect(answers).toHaveLength(2));
+    rerender(ui(now));                                           // the form was edited while the lookups ran
+    answers[1]!({ spool_ref: null, material_ref: '6' });
+    await waitFor(() => expect(now).toHaveBeenCalledWith(blue));
+    await act(async () => { answers[0]!({ spool_ref: null, material_ref: '5' }); await new Promise(r => setTimeout(r, 20)); });
+    expect(now).toHaveBeenCalledTimes(1);
+    expect(before).not.toHaveBeenCalled();
   });
 
   it('offers no link field when the provider cannot decode labels', async () => {

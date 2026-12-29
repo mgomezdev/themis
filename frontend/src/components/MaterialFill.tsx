@@ -9,6 +9,8 @@ export function MaterialFill({ id, materials, onPick }: { id: string; materials:
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const pick = useRef(onPick);                               // the answer comes later: use the form as it is then, not as it was
+  pick.current = onPick;
   const lookup = useRef(0);                                  // only the latest lookup may answer; unmounting ends them all
   useEffect(() => () => { lookup.current = -1; }, []);
 
@@ -20,14 +22,15 @@ export function MaterialFill({ id, materials, onPick }: { id: string; materials:
     let failure = '';
     try {
       const hit = await resolveLabel(text.trim());
+      const spool = hit.spool_ref != null ? (await fetchSpools()).find(s => s.ref === hit.spool_ref) : undefined;
       found = hit.spool_ref != null
-        ? (await fetchSpools()).find(s => s.ref === hit.spool_ref)?.material ?? null
+        ? spool?.material ?? null
         : materials.find(m => m.ref === hit.material_ref) ?? null;
-      if (!found) failure = codeProblem(hit);
+      if (!found) failure = spool ? `Spool #${spool.ref} has no filament set.` : codeProblem(hit);
     } catch { failure = LOOKUP_FAILED; }
     if (lookup.current !== mine) return;
     setBusy(false);
-    if (found) onPick(found);
+    if (found) pick.current(found);
     else setProblem(failure);
   }
 

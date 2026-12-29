@@ -1,12 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveCameraSupported, useQrScanner } from './useQrScanner';
+import * as qrDecode from '../lib/qrDecode';
 import { QR_TEXT, stubCanvas } from '../test/qrFixture';
 
 function Probe({ active, onCode }: { active: boolean; onCode: (t: string) => void }) {
   const { videoRef, error } = useQrScanner(active, onCode);
   return <div><video ref={videoRef} data-testid="video" />{error && <span role="alert">{error}</span>}</div>;
 }
+
+vi.mock('../lib/qrDecode', { spy: true });
 
 const track = () => ({ stop: vi.fn() });
 
@@ -50,6 +53,25 @@ describe('useQrScanner', () => {
     expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'environment' } });
 
     rerender(<Probe active={false} onCode={onCode} />);
+    expect(t.stop).toHaveBeenCalled();
+  });
+
+  it('releases the camera when closed before it was granted', async () => {
+    const { t, getUserMedia } = stubCamera([]);
+    let grant: (s: unknown) => void = () => {};
+    getUserMedia.mockReturnValue(new Promise(r => { grant = r; }));
+    const { unmount } = render(<Probe active onCode={vi.fn()} />);
+    unmount();
+    expect(t.stop).not.toHaveBeenCalled();
+    grant({ getTracks: () => [t] });
+    await waitFor(() => expect(t.stop).toHaveBeenCalled());
+  });
+
+  it('turns the camera off again when the QR reader fails to load', async () => {
+    const { t } = stubCamera([]);
+    vi.spyOn(qrDecode, 'createFrameDecoder').mockRejectedValue(new qrDecode.QrReaderUnavailable('x'));
+    render(<Probe active onCode={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/reader could not be loaded/);
     expect(t.stop).toHaveBeenCalled();
   });
 

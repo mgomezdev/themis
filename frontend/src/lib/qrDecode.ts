@@ -40,7 +40,13 @@ function pixels(source: CanvasImageSource, width: number, height: number, max: n
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-const loadJsQr = async () => (await import('jsqr')).default;
+/** The decoder is a chunk of its own: offline, or after an update of Themis, it can be missing. */
+export class QrReaderUnavailable extends Error {}
+
+const loadJsQr = async () => {
+  try { return (await import('jsqr')).default; }
+  catch { throw new QrReaderUnavailable('the QR reader could not be loaded'); }
+};
 
 export async function createFrameDecoder(): Promise<FrameDecoder> {
   const native = await nativeDetector();
