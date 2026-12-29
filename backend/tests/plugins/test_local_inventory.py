@@ -1,5 +1,7 @@
 """The Local inventory plugin (BIZ-222): its tables and migration, the weight audit log, labels, and the plugin working as the
 ACTIVE provider through the neutral API, preflight, alerts and the deduction model — with core knowing nothing about it."""
+import asyncio
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -200,6 +202,35 @@ async def test_low_stock_preflight_and_effective_remaining_use_it_like_any_provi
         low = await alerts.process(db, "local_inventory", await local.list_spools())
         await db.commit()
     assert [l.spool_ref for l in low] == [s.ref]
+
+
+async def test_a_webhook_answered_at_once_does_not_make_the_low_stock_alert_repeat(client, session_factory, local, monkeypatch):
+    """The delivery records its outcome on its own connection. When that commits before the check has saved what it alerted for,
+    the save must not be the one that loses (`database is locked`), or the next poll alerts again."""
+    from app.services import webhook_service
+    from app.services.inventory.sync import InventorySyncLoop
+    from tests.webhook_helpers import destination, install_wire
+    wire = install_wire(monkeypatch)
+    real = webhook_service.dispatch
+
+    async def dispatch_then_let_it_finish(*args, **kwargs):
+        await real(*args, **kwargs)
+        await asyncio.sleep(0.2)
+    monkeypatch.setattr(webhook_service, "dispatch", dispatch_then_let_it_finish)
+    await _active(client)
+    async with session_factory() as s:
+        s.add(destination(events=["spool.low"]))
+        await s.commit()
+    assert (await client.put(f"{BASE}/settings", json={"low_stock": {"default_g": 100, "overrides": {}}})).status_code == 200
+    m = await local.create_material(MaterialDraft(name="PLA"))
+    await local.create_spool(SpoolDraft(material_ref=m.ref, initial_g=500.0, remaining_g=40.0))
+    loop = InventorySyncLoop()
+    loop.configure(session_factory)
+    for _ in range(2):
+        await loop._tick()
+        await tasks.drain()
+        await webhook_service.drain()
+    assert [p["remaining_g"] for p in wire.payloads("spool.low")] == [40.0]
 
 
 async def test_the_background_poll_raises_low_stock_once_per_drop_without_any_sync(client, session_factory, local, monkeypatch):
