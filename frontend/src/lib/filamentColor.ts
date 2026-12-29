@@ -76,7 +76,7 @@ export function colorFamily(hex: string): string {
   const top = Math.max(r, g, b), low = Math.min(r, g, b);
   const light = (top + low) / 510, chroma = (top - low) / 255;
   if (top <= 51) return 'black';
-  if (chroma < 0.12) return light >= 0.8 ? 'white' : light <= 0.2 ? 'black' : 'gray';
+  if (chroma < 0.12) return light >= 0.85 ? 'white' : light <= 0.2 ? 'black' : 'gray';
   const hue = top === r ? (60 * ((g - b) / (top - low)) + 360) % 360
     : top === g ? 60 * ((b - r) / (top - low)) + 120
     : 60 * ((r - g) / (top - low)) + 240;

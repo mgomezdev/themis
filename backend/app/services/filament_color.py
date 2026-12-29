@@ -100,7 +100,7 @@ def family(hex_digits: str) -> str:
     if top <= 51:
         return "black"
     if chroma < 0.12:
-        return "white" if light >= 0.8 else "black" if light <= 0.2 else "gray"
+        return "white" if light >= 0.85 else "black" if light <= 0.2 else "gray"
     if top == r:
         hue = 60 * ((g - b) / (top - low)) % 360
     elif top == g:

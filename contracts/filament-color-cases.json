@@ -61,6 +61,7 @@
   {"covers": "name: a hex ask stays exact", "ask": "#FFFFFF", "slot": "#E2DEDB", "match": false},
   {"covers": "name: a hex ask does not match a named slot", "ask": "#FF0000", "slot": "red", "match": false},
   {"covers": "name: a multi-color slot is not one name", "ask": "red", "slot": "#FF0000,#FF0000,#0000FF", "match": false},
-  {"covers": "name: unknown slot color fails", "ask": "white", "slot": null, "match": false}
+  {"covers": "name: unknown slot color fails", "ask": "white", "slot": null, "match": false},
+  {"covers": "name: light gray is not white", "ask": "white", "slot": "#D1D3D5", "match": false}
  ]
 }
