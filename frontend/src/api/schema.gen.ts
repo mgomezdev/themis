@@ -4498,6 +4498,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/tags/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find the spool an NFC tag is linked to */
+        post: operations["resolve_tag_api_v1_inventory_tags_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/spools/{ref}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link an NFC tag to a spool (moves it when another spool has it) */
+        post: operations["link_tag_api_v1_inventory_spools__ref__tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/materials/{ref}/profile-links": {
         parameters: {
             query?: never;
@@ -7589,6 +7623,13 @@ export interface components {
             url?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** InvTagOut */
+        InvTagOut: {
+            /** Uid */
+            uid: string;
+            /** Spool Ref */
+            spool_ref: string | null;
         };
         /** InventoryResolutionEntry */
         InventoryResolutionEntry: {
@@ -12401,6 +12442,14 @@ export interface components {
         TagAssign: {
             /** Tag Id */
             tag_id: TagId;
+        };
+        /** TagBody */
+        TagBody: {
+            /**
+             * Uid
+             * @description The NFC tag's serial number in hex, with or without separators (`04:a1:b2:c3`)
+             */
+            uid: string;
         };
         /** TagCreate */
         TagCreate: {
@@ -23413,6 +23462,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    resolve_tag_api_v1_inventory_tags_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvTagOut"];
+                };
+            };
+            /** @description The provider cannot link tags */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Provider unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link_tag_api_v1_inventory_spools__ref__tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvTagOut"];
+                };
+            };
+            /** @description Unknown ref */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider cannot link tags */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import text
 
 from app.plugins.capabilities.filament_inventory import (
-    ALL_CAPABILITIES, CAPABILITY, DATA_FLAGS, OPTIONAL_METHODS, contract_violations, LABEL_SCAN, MANAGE_MATERIALS, MANAGE_SPOOLS, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, TRACKS_WEIGHT,
+    ALL_CAPABILITIES, CAPABILITY, DATA_FLAGS, OPTIONAL_METHODS, contract_violations, LABEL_SCAN, MANAGE_MATERIALS, MANAGE_SPOOLS, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, TAG_LINKS, TRACKS_WEIGHT,
     WRITE_WEIGHT, FilamentInventoryProvider, InvMaterial, InvSpool, InventoryProviderError, MaterialDraft, NotSupported, SpoolDraft,
 )
 from app.plugins.local_inventory import MANIFEST as LOCAL_MANIFEST
@@ -151,6 +151,26 @@ async def test_label_parsing_works_with_the_capability_and_is_refused_without_it
     assert provider.parse_label("definitely not a label @@") is None
 
 
+async def test_a_tag_links_to_one_spool_and_a_spool_to_many_tags_or_every_call_is_refused(provider):
+    if TAG_LINKS not in provider.capabilities:
+        with pytest.raises(NotSupported):
+            await provider.find_spool_by_tag("04A1B2C3")
+        with pytest.raises(NotSupported):
+            await provider.link_tag("1", "04A1B2C3")
+        return
+    assert await provider.find_spool_by_tag("04A1B2C3") is None
+    await provider.link_tag("1", "04A1B2C3")
+    await provider.link_tag("1", "AABBCCDD")
+    await provider.link_tag("1", "AABBCCDD")                                 # again = once
+    assert [await provider.find_spool_by_tag(u) for u in ("04A1B2C3", "AABBCCDD")] == ["1", "1"]
+    await provider.link_tag("2", "04A1B2C3")                                 # moved, and the other tag stays
+    assert [await provider.find_spool_by_tag(u) for u in ("04A1B2C3", "AABBCCDD")] == ["2", "1"]
+    with pytest.raises(InventoryProviderError) as e:
+        await provider.link_tag("999", "AABBCCDD")
+    assert e.value.status == 404
+    assert await provider.find_spool_by_tag("AABBCCDD") == "1"               # a failed link takes the tag off nothing
+
+
 async def test_spool_url_is_a_string_or_none(provider):
     assert provider.spool_url("1") is None or isinstance(provider.spool_url("1"), str)
 
@@ -282,6 +302,8 @@ async def test_each_claimed_flag_means_its_methods_work_and_each_unclaimed_one_i
         "update_spool": lambda: provider.update_spool("1", {}),
         "archive_spool": lambda: provider.archive_spool("1", False),
         "parse_label": lambda: provider.parse_label("not a label"),
+        "find_spool_by_tag": lambda: provider.find_spool_by_tag("04A1B2C3"),
+        "link_tag": lambda: provider.link_tag("1", "04A1B2C3"),
     }
     assert set(calls) == set(OPTIONAL_METHODS)
     for method, flag in OPTIONAL_METHODS.items():

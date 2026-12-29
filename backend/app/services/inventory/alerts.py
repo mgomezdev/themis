@@ -88,6 +88,16 @@ async def process(session: AsyncSession, provider_id: str, spools: list[InvSpool
     still_low = {l.spool_ref for l in low}
     fresh = [l for l in low if l.spool_ref not in already]
 
+    def remember(alerted: list[LowSpool]) -> None:                            # refilled spools drop out (re-armed)
+        remembered = (already & still_low) | {l.spool_ref for l in alerted}
+        new_state = sorted([k for k in stored if not mine(k)] + [inv_config.ns(provider_id, r) for r in remembered])
+        if new_state != sorted(cfg.low_stock_alerted or []):
+            cfg.low_stock_alerted = new_state
+
+    # Saved before anything is sent: a delivery records its outcome on its own connection, and if that committed first this
+    # write would fail ("database is locked") after the alert went out, and the next check would send it again.
+    remember(fresh)
+    await session.flush()
     delivered: list[LowSpool] = []
     for l in fresh:
         try:
@@ -95,11 +105,7 @@ async def process(session: AsyncSession, provider_id: str, spools: list[InvSpool
             delivered.append(l)
         except Exception:
             logger.exception("Low-stock alert for spool %s could not be sent; will retry at the next check", l.spool_ref)
-
-    remembered = (already & still_low) | {l.spool_ref for l in delivered}     # refilled spools drop out (re-armed)
-    new_state = sorted([k for k in stored if not mine(k)] + [inv_config.ns(provider_id, r) for r in remembered])
-    if new_state != sorted(stored):
-        cfg.low_stock_alerted = new_state
+    remember(delivered)
     return delivered
 
 

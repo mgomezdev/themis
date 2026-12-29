@@ -3,7 +3,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { SlotSpoolPicker } from './SlotSpoolPicker';
 import type { LoadedFilament } from '../api/printers';
-import { mkSpool } from '../test/inventoryFixtures';
+import { inventoryRoutes, mkPlugin, mkSpool } from '../test/inventoryFixtures';
+import { stubNfc } from '../test/nfcFake';
 import { stubFetch } from '../test/fetchStub';
 import { decodeQrPhoto } from '../lib/qrDecode';
 
@@ -201,6 +202,17 @@ describe('SlotSpoolPicker by link or label', () => {
     await paste('http://inv/filament/m2');
     expect(await screen.findByText('#2 ELEGOO Sky Blue PLA PLA')).toBeTruthy();
     expect(screen.queryByText('#5 Bambu Basic Black PETG PETG')).toBeNull();
+  });
+
+  it('binds the spool whose NFC tag is held to the phone', async () => {
+    const nfc = stubNfc();
+    stubFetch({ ...inventoryRoutes({ plugin: mkPlugin({ id: 'p1', capabilities: ['TAG_LINKS'] }), spools: [spool2, spool5] }),
+      'POST /api/v1/inventory/tags/resolve': { uid: '04A1B2C3', spool_ref: '5' } });
+    const onChange = vi.fn();
+    render(picker(baseSlot, { onChange }));
+    await userEvent.click(await screen.findByRole('button', { name: "Scan a spool's NFC tag" }));
+    await nfc.tap('04:a1:b2:c3');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ inventory: { provider: 'p1', spool_ref: '5' }, type: 'PETG' })));
   });
 
   it('says why a link gives nothing: an unknown spool, or not a link of the inventory', async () => {

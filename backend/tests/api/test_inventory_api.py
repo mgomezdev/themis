@@ -7,7 +7,7 @@ import pytest
 from app.auth import SCOPES
 from app.models import InventoryConfig
 from app.plugins.capabilities.filament_inventory import (
-    LABEL_SCAN, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, REMOTE, TRACKS_WEIGHT, WRITE_WEIGHT, InvMaterial,
+    LABEL_SCAN, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, REMOTE, TAG_LINKS, TRACKS_WEIGHT, WRITE_WEIGHT, InvMaterial,
 )
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import enable_spoolman, spool, use_provider
@@ -30,6 +30,8 @@ def _fake(caps=frozenset({TRACKS_WEIGHT, WRITE_WEIGHT, PROFILE_LINKS_READ, PROFI
     ("GET", "/api/v1/inventory/spools", None),
     ("POST", "/api/v1/inventory/sync-now", None),
     ("POST", "/api/v1/inventory/resolve-label", {"text": "s-1"}),
+    ("POST", "/api/v1/inventory/tags/resolve", {"uid": "04A1B2C3"}),
+    ("POST", "/api/v1/inventory/spools/1/tags", {"uid": "04A1B2C3"}),
     ("PATCH", "/api/v1/inventory/materials/1/profile-links", {"links": {}}),
 ])
 async def test_routes_that_need_a_provider_answer_409_when_none_is_active(client, method, path, body):
@@ -86,6 +88,38 @@ async def test_resolve_label_needs_label_scan(client):
     await use_provider(_fake())
     resp = await client.post("/api/v1/inventory/resolve-label", json={"text": "s-1"})
     assert resp.status_code == 409 and resp.json()["feature"] == LABEL_SCAN
+
+
+async def test_tags_need_the_capability(client):
+    await use_provider(_fake())
+    for path in ("tags/resolve", "spools/1/tags"):
+        resp = await client.post(f"/api/v1/inventory/{path}", json={"uid": "04A1B2C3"})
+        assert resp.status_code == 409 and resp.json()["feature"] == TAG_LINKS
+
+
+async def test_a_tag_is_linked_and_found_in_any_spelling_of_its_serial_number(client, spoolman_upstream):
+    await enable_spoolman()
+    unknown = await client.post("/api/v1/inventory/tags/resolve", json={"uid": "04:a1:b2:c3:d4:e5:f6"})
+    linked = await client.post("/api/v1/inventory/spools/2/tags", json={"uid": "04:a1:b2:c3:d4:e5:f6"})
+    found = await client.post("/api/v1/inventory/tags/resolve", json={"uid": "04a1-b2c3 d4e5f6"})
+    assert unknown.json() == {"uid": "04A1B2C3D4E5F6", "spool_ref": None}
+    assert linked.status_code == 200 and linked.json() == found.json() == {"uid": "04A1B2C3D4E5F6", "spool_ref": "2"}
+
+
+@pytest.mark.parametrize("uid", ["", "04A1B2", "04A1B2C", "not hex!!", "04A1B2C3,AABBCCDD", "00" * 11])
+async def test_text_that_is_not_a_serial_number_is_refused_before_the_provider_sees_it(client, spoolman_upstream, uid):
+    await enable_spoolman()
+    spoolman_upstream.requests.clear()
+    resp = await client.post("/api/v1/inventory/spools/1/tags", json={"uid": uid})
+    assert resp.status_code == 422 and spoolman_upstream.requests == []
+
+
+async def test_tag_failures_unknown_spool_is_404_and_an_unreachable_provider_503(client, spoolman_upstream):
+    await enable_spoolman()
+    assert (await client.post("/api/v1/inventory/spools/99/tags", json={"uid": "04A1B2C3"})).status_code == 404
+    assert (await client.post("/api/v1/inventory/spools/x/tags", json={"uid": "04A1B2C3"})).status_code == 404
+    spoolman_upstream.handler = lambda request: httpx.Response(500, text="boom")
+    assert (await client.post("/api/v1/inventory/tags/resolve", json={"uid": "04A1B2C3"})).status_code == 503
 
 
 async def test_profile_links_need_the_write_capability_and_round_trip_with_it(client):

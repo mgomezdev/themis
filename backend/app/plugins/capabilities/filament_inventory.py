@@ -21,10 +21,11 @@ WRITE_WEIGHT = "WRITE_WEIGHT"              # set_remaining() works
 PROFILE_LINKS_READ = "PROFILE_LINKS_READ"  # materials carry {orca printer preset: [orca filament presets]}
 PROFILE_LINKS_WRITE = "PROFILE_LINKS_WRITE"
 LABEL_SCAN = "LABEL_SCAN"                  # parse_label() understands the provider's QR/label text
+TAG_LINKS = "TAG_LINKS"                    # an NFC tag's serial number (UID) can be looked up and linked to a spool
 REMOTE = "REMOTE"                          # lives elsewhere and can be unreachable (cache, outbox, disconnect alert)
 MANAGE_MATERIALS = "MANAGE_MATERIALS"      # create/update/archive materials (a provider that owns its own library)
 MANAGE_SPOOLS = "MANAGE_SPOOLS"            # create/update/archive spools
-ALL_CAPABILITIES = frozenset({TRACKS_WEIGHT, WRITE_WEIGHT, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, LABEL_SCAN, REMOTE,
+ALL_CAPABILITIES = frozenset({TRACKS_WEIGHT, WRITE_WEIGHT, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, LABEL_SCAN, TAG_LINKS, REMOTE,
                               MANAGE_MATERIALS, MANAGE_SPOOLS})
 
 DEFINITION = CapabilityDef(
@@ -48,6 +49,8 @@ OPTIONAL_METHODS: dict[str, str] = {
     "update_spool": MANAGE_SPOOLS,
     "archive_spool": MANAGE_SPOOLS,
     "parse_label": LABEL_SCAN,
+    "find_spool_by_tag": TAG_LINKS,
+    "link_tag": TAG_LINKS,
 }
 # Flags that gate *data*, not a method: they promise what list_*/get_spool return (weights; profile links), or how core treats the
 # provider (REMOTE: cache, outbox, disconnect alert).
@@ -199,6 +202,16 @@ class FilamentInventoryProvider(ABC):
 
     async def archive_spool(self, ref: str, archived: bool = True) -> InvSpool:             # MANAGE_SPOOLS
         raise NotSupported(MANAGE_SPOOLS)
+
+    # `uid` is always upper-case hex without separators ("04A1B2C3D4E5F6"): core normalises it.
+    async def find_spool_by_tag(self, uid: str) -> str | None:                              # TAG_LINKS -> spool ref
+        """The spool (not an archived one) this NFC tag is linked to, or None."""
+        raise NotSupported(TAG_LINKS)
+
+    async def link_tag(self, spool_ref: str, uid: str) -> None:                             # TAG_LINKS
+        """Link the tag to the spool. A spool can have several tags, a tag only one spool: it is taken off any other spool.
+        Linking twice is harmless; an unknown spool is an InventoryProviderError with status 404."""
+        raise NotSupported(TAG_LINKS)
 
     def parse_label(self, text: str) -> str | None:                                         # LABEL_SCAN -> spool ref
         raise NotSupported(LABEL_SCAN)

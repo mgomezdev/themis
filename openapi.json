@@ -12900,6 +12900,104 @@
         }
       }
     },
+    "/api/v1/inventory/tags/resolve": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Find the spool an NFC tag is linked to",
+        "operationId": "resolve_tag_api_v1_inventory_tags_resolve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvTagOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The provider cannot link tags"
+          },
+          "503": {
+            "description": "Provider unreachable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/spools/{ref}/tags": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Link an NFC tag to a spool (moves it when another spool has it)",
+        "operationId": "link_tag_api_v1_inventory_spools__ref__tags_post",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvTagOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The provider cannot link tags"
+          },
+          "404": {
+            "description": "Unknown ref"
+          },
+          "422": {
+            "description": "Invalid input"
+          }
+        }
+      }
+    },
     "/api/v1/inventory/materials/{ref}/profile-links": {
       "patch": {
         "tags": [
@@ -22561,6 +22659,31 @@
           "ref"
         ],
         "title": "InvSpoolOut"
+      },
+      "InvTagOut": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          },
+          "spool_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spool Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uid",
+          "spool_ref"
+        ],
+        "title": "InvTagOut"
       },
       "InventoryResolutionEntry": {
         "properties": {
@@ -39988,6 +40111,21 @@
           "tag_id"
         ],
         "title": "TagAssign"
+      },
+      "TagBody": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Uid",
+            "description": "The NFC tag's serial number in hex, with or without separators (`04:a1:b2:c3`)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uid"
+        ],
+        "title": "TagBody"
       },
       "TagCreate": {
         "properties": {
