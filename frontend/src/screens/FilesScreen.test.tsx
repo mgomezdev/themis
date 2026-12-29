@@ -283,3 +283,16 @@ it.each(['-1', '0', 'bad', '99999'])('ignores an invalid or absent local file de
   await screen.findByText('arm.3mf');
   expect(screen.queryByText('File details')).not.toBeInTheDocument();
 });
+
+it.each([['stl', true], ['3mf', false]])('offers a 3D preview in the details of a %s file: %s', async (kind, shown) => {
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/v1/files' || url.startsWith('/api/v1/files?')) {
+      return new Response(JSON.stringify([{ ...FILES[0], original_filename: `model.${kind}`, kind }]), { status: 200 });
+    }
+    return baseFetch(url, init);
+  }));
+  render(<MemoryRouter initialEntries={['/files?file=1']}><FilesScreen /></MemoryRouter>);
+  await screen.findByText('File details');
+  expect(screen.queryByRole('group', { name: `3D preview of model.${kind}` }) !== null).toBe(shown);
+});

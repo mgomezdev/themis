@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { ProjectDetailScreen } from './ProjectDetailScreen';
 
+vi.mock('../components/stlScene', () => ({ mountStlScene: () => () => {} }));   // jsdom has no WebGL
+
 const BASE_PROJECT = {
   id: 42, name: 'Test Project', customer: '', order_type: 'internal', on_hold: false,
   due_date: null, notes: null, result_file_id: null, source_app: null, source_user: null,
@@ -170,5 +172,44 @@ describe('ProjectDetailScreen save to part library', () => {
 
     expect(await screen.findByText('API key lacks required scope: files:write')).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('button', { name: 'Save to part library' })).toBeEnabled();
+  });
+});
+
+describe('ProjectDetailScreen part previews', () => {
+  const item = (id: number, file_name: string, kind: string) => ({
+    id, file_id: id * 10, file_name, kind, part_name: null, library_part_id: null, quantity: 1, quantity_completed: 0,
+    quantity_in_progress: 0, quantity_printing: 0, quantity_queued: 0, quantity_failed: 0, quantity_held: 0,
+    filament_manufacturer: null, filament_type: null, filament_subtype: null, filament_color: null,
+  });
+
+  beforeEach(() => {
+    const base = mockFetch({ enabled: false, token: null });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.match(/\/api\/v1\/projects\/42$/)) {
+        const project = { ...BASE_PROJECT, items: [item(1, 'bin.stl', 'stl'), item(2, 'lid.stl', 'stl'), item(3, 'card.3mf', '3mf_plate')] };
+        return Promise.resolve(new Response(JSON.stringify(project), { status: 200 }));
+      }
+      return base(url, init);
+    }));
+  });
+
+  it('links every part to its file in the library', async () => {
+    renderScreen();
+    expect((await screen.findByRole('link', { name: 'bin.stl' })).getAttribute('href')).toBe('/files?file=10');
+    expect(screen.getByRole('link', { name: 'card.3mf' }).getAttribute('href')).toBe('/files?file=30');
+  });
+
+  it('shows one STL preview at a time, only for STL parts', async () => {
+    renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: '3D preview of bin.stl' }));
+    expect(screen.getByRole('group', { name: '3D preview of bin.stl' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '3D preview of card.3mf' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: '3D preview of lid.stl' }));
+    expect(screen.getByRole('group', { name: '3D preview of lid.stl' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '3D preview of bin.stl' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: '3D preview of lid.stl' }));
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });

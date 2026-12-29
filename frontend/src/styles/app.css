@@ -877,6 +877,12 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .files-folders { padding: 10px; position: sticky; top: 0; }
 .file-detail-thumb { width: 100%; max-width: 240px; align-self: center; margin-bottom: 14px; }
 @media (max-height: 480px) { .file-detail-thumb { max-width: 80px; } }   /* a phone on its side: the details matter more */
+/* 3D model preview (components/StlViewer.tsx); the canvas takes its model colour from `color` */
+.stl-viewer { position: relative; width: 100%; margin-bottom: 14px; }
+.stl-viewer-canvas { width: 100%; aspect-ratio: 1 / 1; background: var(--bg-0); color: var(--text-1); border: 1px solid var(--border-2); overflow: hidden; }
+.stl-viewer-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; pointer-events: none; }
+.stl-viewer-hint { display: block; margin-top: 4px; }
+@media (max-height: 480px) { .stl-viewer-canvas { width: 60vh; height: 60vh; } }   /* a phone on its side: leave room beside it to swipe the page */
 /* in reach wherever the page is scrolled: pinned to the bottom while the files are further down, to the top once past it */
 .files-select-bar { padding: 8px 12px; position: sticky; top: 0; bottom: 0; z-index: 5; }
 .files-select-all { cursor: pointer; min-height: 28px; }
@@ -939,6 +945,11 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .project-item-cols { display: grid; grid-template-columns: minmax(0, 1fr) 150px 44px 70px 82px 44px; gap: 8px; }
 .project-item-count::before { display: none; content: attr(data-label) " "; font-size: 11px; color: var(--text-4); }
 .project-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-item-name:has(> .project-item-link) { display: flex; align-items: center; }
+.project-item-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.project-head-text { flex-basis: 260px; }   /* narrower than this and the header buttons drop to their own line */
+.project-item-view { margin-left: 8px; flex-shrink: 0; }   /* a long name is cut short, never the button */
+.project-item-preview { max-width: 420px; padding: 4px 4px 10px; }
 @media (max-width: 640px) {   /* no room beside the other columns: the name gets a line of its own */
   .project-part-name { flex-basis: 100%; }
   .project-item-heads { display: none; }
