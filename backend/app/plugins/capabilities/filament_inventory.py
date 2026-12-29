@@ -36,8 +36,8 @@ DEFINITION = CapabilityDef(
 
 # Machine-readable contract (BIZ-247): every optional provider method and the one capability flag that gates it. A provider that
 # claims a flag MUST override each method listed for it (the base class raises `NotSupported(flag)`); one that doesn't claim the
-# flag leaves the method alone and core never calls it (it checks `host.has(CAPABILITY, flag)` first). `spool_url` is optional
-# but ungated: the base returns None. Anything not in this map and not abstract is not part of the contract.
+# flag leaves the method alone and core never calls it (it checks `host.has(CAPABILITY, flag)` first). `spool_url` and
+# `parse_material_label` are optional but ungated: the base returns None. Anything not in this map and not abstract is not part of the contract.
 OPTIONAL_METHODS: dict[str, str] = {
     "set_remaining": WRITE_WEIGHT,
     "set_profile_links": PROFILE_LINKS_WRITE,
@@ -202,6 +202,10 @@ class FilamentInventoryProvider(ABC):
 
     def parse_label(self, text: str) -> str | None:                                         # LABEL_SCAN -> spool ref
         raise NotSupported(LABEL_SCAN)
+
+    def parse_material_label(self, text: str) -> str | None:
+        """The material ref a label or link names (asked only when `parse_label` found no spool in it), if the provider has such links."""
+        return None
 
     def spool_url(self, ref: str) -> str | None:
         """A deep link into the provider's own UI, if it has one."""

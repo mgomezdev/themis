@@ -53,6 +53,7 @@ see the neutral DTOs and branch on **capabilities**, never on a plugin id.
 | `create_material(MaterialDraft)` / `update_material(ref, patch)` / `archive_material(ref, archived=True)` | `InvMaterial` | `MANAGE_MATERIALS`. Patch keys ⊆ `MATERIAL_FIELDS` (name, material, color_hex, vendor, density, diameter). Archive is reversible; `list_materials` still returns archived ones (`archived=True`), core hides them unless `include_archived`. |
 | `create_spool(SpoolDraft)` / `update_spool(ref, patch)` / `archive_spool(ref, archived=True)` | `InvSpool` | `MANAGE_SPOOLS`. Patch keys ⊆ `SPOOL_FIELDS` (label, location); weight has its own absolute `set_remaining`. `remaining_g` defaults to `initial_g`. Errors: `InventoryProviderError` status 404 (unknown ref) / 422 (invalid). |
 | `parse_label(text)` / `spool_url(ref)` | `ref \| None` / `url \| None` | `LABEL_SCAN` / optional deep link. |
+| `parse_material_label(text)` | `ref \| None` | Optional, ungated (base: None): the material a link names, e.g. a filament page. Asked only when `parse_label` finds no spool. |
 
 Capabilities (`frozenset` class attr; the manifest declares the same set): `TRACKS_WEIGHT`, `WRITE_WEIGHT`,
 `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `LABEL_SCAN`, `REMOTE` (remote availability, sync loop, offline cache and disconnect handling), `MANAGE_MATERIALS`, `MANAGE_SPOOLS` (the provider owns its library; a provider without them is still valid — its library is managed in the external system).
@@ -127,7 +128,7 @@ These are core routes, not routes a provider implements. The active `inventory.f
 | `POST/PATCH /api/v1/inventory/materials[/{ref}]`, `POST …/materials/{ref}/archive` | `create_material`, `update_material`, `archive_material`; requires `MANAGE_MATERIALS`. |
 | `POST/PATCH /api/v1/inventory/spools[/{ref}]`, `POST …/spools/{ref}/archive` | `create_spool`, `update_spool`, `archive_spool`; requires `MANAGE_SPOOLS`. |
 | `PUT /api/v1/inventory/spools/{ref}/remaining` | `set_remaining`; requires `WRITE_WEIGHT`. |
-| `POST /api/v1/inventory/resolve-label` | `parse_label`; requires `LABEL_SCAN`. |
+| `POST /api/v1/inventory/resolve-label` | `{spool_ref, material_ref}` from `parse_label`, else `parse_material_label` (both null: not a code of this provider); requires `LABEL_SCAN`. |
 | `GET/PUT /api/v1/inventory/settings` | Core inventory settings; weight deduction and low-stock settings require relevant weight support. |
 
 `GET /api/v1/capabilities` reports provider selection and declared features; `PUT /api/v1/capabilities/{cap}/provider` selects an exclusive provider (settings scopes). The bundled `shared_router` optionally adds `GET/PUT /api/v1/capabilities/inventory.filament/low-stock`; it is not the inventory provider contract. See [plugin authoring](plugins.md#providing-filament-inventory-inventoryfilament) for a complete declaration example.

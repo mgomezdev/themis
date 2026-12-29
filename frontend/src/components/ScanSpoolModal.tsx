@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icons } from './icons';
-import { qrScanSupported, useQrScanner } from './useQrScanner';
+import { QrCapture } from './QrCapture';
 import {
   fetchSpools, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName, useInventory, type InvSpool,
 } from '../api/inventory';
 import { fetchPrinter, fetchPrinters, updatePrinter, type ApiPrinter, type LoadedFilament } from '../api/printers';
 
 const NEW_SLOT = 'new';
+const NOT_A_CODE = 'That doesn’t look like a spool code of the active inventory.';
+const FILAMENT_CODE = 'That code is for a filament. Scan or enter the code of one spool.';
 
 /**
  * Load a spool into a printer slot from its label: scan the QR (or type/paste the code), pick the printer and
@@ -17,7 +19,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
   const inventory = useInventory();
   const [spools, setSpools] = useState<InvSpool[] | null>(null);
   const [spoolRef, setSpoolRef] = useState<string | null>(null);
-  const [badCode, setBadCode] = useState(false);
+  const [badCode, setBadCode] = useState('');
   const [printers, setPrinters] = useState<ApiPrinter[]>([]);
   const [code, setCode] = useState('');
   const [camera, setCamera] = useState(false);
@@ -35,16 +37,18 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
     return () => { alive = false; };
   }, []);
 
-  const { videoRef, error: cameraError } = useQrScanner(camera, text => { setCode(text); setCamera(false); });
-
   // The provider decodes the code. Answers can arrive out of order while typing: only the latest one counts.
   useEffect(() => {
     const text = code.trim();
-    if (!text) { setSpoolRef(null); setBadCode(false); return; }
+    if (!text) { setSpoolRef(null); setBadCode(''); return; }
     let alive = true;
     resolveLabel(text)
-      .then(ref => { if (alive) { setSpoolRef(ref); setBadCode(ref == null); } })
-      .catch(() => { if (alive) { setSpoolRef(null); setBadCode(true); } });
+      .then(({ spool_ref: ref, material_ref: material }) => {
+        if (!alive) return;
+        setSpoolRef(ref);
+        setBadCode(ref != null ? '' : material != null ? FILAMENT_CODE : NOT_A_CODE);
+      })
+      .catch(() => { if (alive) { setSpoolRef(null); setBadCode(NOT_A_CODE); } });
     return () => { alive = false; };
   }, [code]);
 
@@ -94,23 +98,19 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
           </div>
         ) : (
           <div className="col gap-3">
-            {qrScanSupported() && (
-              <button className="btn" onClick={() => setCamera(c => !c)}>
-                {Icons.camera} {camera ? 'Stop camera' : 'Scan QR with camera'}
-              </button>
-            )}
-            {camera && <video ref={videoRef} muted playsInline aria-label="Camera preview"
-                              style={{ width: '100%', borderRadius: 8, background: '#000', aspectRatio: '4 / 3', objectFit: 'cover' }} />}
-            {cameraError && <div role="alert" style={{ color: 'var(--warn)', fontSize: 12 }}>{cameraError}</div>}
+            <button className="btn" onClick={() => setCamera(c => !c)}>
+              {Icons.camera} {camera ? 'Stop scanning' : 'Scan QR code'}
+            </button>
+            {camera && <QrCapture onCode={text => { setCode(text); setCamera(false); }} />}
 
             <label className="col gap-1">
               <span className="label">Spool code</span>
-              <input className="input" placeholder="Scan, or type the spool code" value={code}
+              <input className="input" placeholder="Scan, or type the code or paste its link" value={code}
                      onChange={e => setCode(e.target.value)} aria-label="Spool code" />
             </label>
 
             {spools === null ? <div className="muted small">Loading spools…</div>
-              : code.trim() && badCode ? <div style={{ color: 'var(--warn)', fontSize: 12 }}>That doesn’t look like a spool code of the active inventory.</div>
+              : code.trim() && badCode ? <div style={{ color: 'var(--warn)', fontSize: 12 }}>{badCode}</div>
               : spoolRef != null && !spool ? <div style={{ color: 'var(--warn)', fontSize: 12 }}>Spool #{spoolRef} isn’t in the inventory.</div>
               : spool && (
                 <div data-testid="scanned-spool" className="row gap-3"

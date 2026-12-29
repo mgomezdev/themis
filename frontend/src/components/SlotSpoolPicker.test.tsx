@@ -1,9 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SlotSpoolPicker } from './SlotSpoolPicker';
 import type { LoadedFilament } from '../api/printers';
 import { mkSpool } from '../test/inventoryFixtures';
+import { stubFetch } from '../test/fetchStub';
+import { decodeQrPhoto } from '../lib/qrDecode';
+
+vi.mock('../lib/qrDecode', async orig => ({ ...await orig<typeof import('../lib/qrDecode')>(), decodeQrPhoto: vi.fn() }));
 
 const baseSlot: LoadedFilament = {
   slot: 0, filament_id: null, name: 'Slot 1', type: '', color: '', filament_profile: null, inventory: null,
@@ -157,5 +161,126 @@ describe('SlotSpoolPicker', () => {
     expect(screen.queryByTestId('slot-conflict')).toBeNull();
     render(picker(baseSlot, { spools: [], conflict: true }));
     expect(screen.queryByTestId('slot-conflict')).toBeNull();
+  });
+});
+
+describe('SlotSpoolPicker by link or label', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const SEARCH = 'Search spools or paste a link…';
+  const hits: Record<string, { spool_ref: string | null; material_ref: string | null }> = {
+    'http://inv/spool/5': { spool_ref: '5', material_ref: null }, 'http://inv/spool/77': { spool_ref: '77', material_ref: null },
+    'http://inv/filament/m2': { spool_ref: null, material_ref: 'm2' },
+  };
+  const NONE = { spool_ref: null, material_ref: null };
+  const stub = () => stubFetch({ 'POST /api/v1/inventory/resolve-label': (c: { body: unknown }) => hits[(c.body as { text: string }).text] ?? NONE });
+  const paste = async (text: string) => {
+    await userEvent.click(screen.getByPlaceholderText(SEARCH));
+    await userEvent.paste(text);
+  };
+  const scan = async (text: string) => {
+    vi.mocked(decodeQrPhoto).mockResolvedValue(text);
+    await userEvent.click(screen.getByRole('button', { name: 'Scan a spool label' }));
+    fireEvent.change(screen.getByLabelText('Photo of the QR code'), { target: { files: [new File(['x'], 'l.png', { type: 'image/png' })] } });
+  };
+
+  it('a pasted spool link offers just that spool, and Enter binds it', async () => {
+    stub();
+    const onChange = vi.fn();
+    render(picker(baseSlot, { canScan: true, onChange }));
+    await paste('http://inv/spool/5');
+    expect(await screen.findByText('#5 Bambu Basic Black PETG PETG')).toBeTruthy();
+    expect(screen.queryByText('#2 ELEGOO Sky Blue PLA PLA')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();                    // a half-typed link must not bind anything
+    await userEvent.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ inventory: { provider: 'p1', spool_ref: '5' }, type: 'PETG' }));
+  });
+
+  it('a pasted filament link lists the spools of that filament', async () => {
+    stub();
+    render(picker(baseSlot, { canScan: true }));
+    await paste('http://inv/filament/m2');
+    expect(await screen.findByText('#2 ELEGOO Sky Blue PLA PLA')).toBeTruthy();
+    expect(screen.queryByText('#5 Bambu Basic Black PETG PETG')).toBeNull();
+  });
+
+  it('says why a link gives nothing: an unknown spool, or not a link of the inventory', async () => {
+    stub();
+    render(picker(baseSlot, { canScan: true }));
+    await paste('http://inv/spool/77');
+    expect(await screen.findByText('Spool #77 isn’t in the inventory.')).toBeTruthy();
+    await userEvent.clear(screen.getByPlaceholderText(SEARCH));
+    await userEvent.paste('https://shop.test/pla');
+    expect(await screen.findByText(/isn’t a spool or filament of the active inventory/)).toBeTruthy();
+  });
+
+  it('plain words are still a text search and ask the provider nothing', async () => {
+    const api = stub();
+    render(picker(baseSlot, { canScan: true }));
+    await paste('ELEGOO');
+    expect(screen.getByText('#2 ELEGOO Sky Blue PLA PLA')).toBeTruthy();
+    await new Promise(r => setTimeout(r, 300));               // past the lookup's typing pause
+    expect(api.to('POST', '/api/v1/inventory/resolve-label')).toHaveLength(0);
+  });
+
+  it('a scanned spool is bound at once, also over the spool that was there', async () => {
+    stub();
+    const onChange = vi.fn();
+    render(picker(bound('2'), { canScan: true, onChange }));
+    await scan('http://inv/spool/5');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ inventory: { provider: 'p1', spool_ref: '5' } })));
+  });
+
+  it('a scan that names no spool here changes nothing and says so', async () => {
+    stub();
+    const onChange = vi.fn();
+    render(picker(bound('2'), { canScan: true, onChange }));
+    await scan('http://inv/spool/77');
+    expect((await screen.findByRole('alert')).textContent).toBe('Spool #77 isn’t in the inventory.');
+    await scan('http://inv/filament/m2');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/for a filament, not one spool/));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('scanning a filament label on an empty slot lists its spools, and Enter picks the only one', async () => {
+    stub();
+    const onChange = vi.fn();
+    render(picker(baseSlot, { canScan: true, onChange }));
+    await scan('http://inv/filament/m2');
+    expect(await screen.findByText('#2 ELEGOO Sky Blue PLA PLA')).toBeTruthy();
+    await userEvent.keyboard('{Enter}');                       // the search box has the focus
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ inventory: { provider: 'p1', spool_ref: '2' } }));
+  });
+
+  it.each(['the slot at this position changed (a row above was removed)', 'the spool was cleared meanwhile'])(
+    'drops a late scan answer when %s', async why => {
+      let answer: (hit: unknown) => void = () => {};
+      stubFetch({ 'POST /api/v1/inventory/resolve-label': () => new Promise(r => { answer = r; }) });
+      const onChange = vi.fn();
+      const { rerender } = render(picker(bound('2'), { canScan: true, onChange }));
+      await scan('http://inv/spool/5');
+      expect(await screen.findByText('Looking up the code…')).toBeTruthy();
+      if (why.startsWith('the slot')) rerender(picker({ ...bound('2'), name: 'Another slot' }, { canScan: true, onChange }));
+      else await userEvent.click(screen.getByLabelText('Clear spool selection'));
+      expect(screen.queryByText('Looking up the code…')).toBeNull();
+      onChange.mockClear();
+      await act(async () => { answer({ spool_ref: '5', material_ref: null }); await new Promise(r => setTimeout(r, 20)); });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+  it('a link without its scheme is still a link', async () => {
+    const api = stub();
+    render(picker(baseSlot, { canScan: true }));
+    await paste('192.168.1.5:7912/spool/show/4');
+    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/resolve-label')).toHaveLength(1));
+  });
+
+  it('offers no scanning, and no link lookup, when the provider cannot decode labels', async () => {
+    const api = stub();
+    render(picker(baseSlot));
+    await userEvent.click(screen.getByPlaceholderText('Search spools…'));
+    await userEvent.paste('http://inv/spool/5');
+    await new Promise(r => setTimeout(r, 300));
+    expect(api.to('POST', '/api/v1/inventory/resolve-label')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Scan a spool label' })).toBeNull();
   });
 });

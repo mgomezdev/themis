@@ -130,6 +130,7 @@ class FlushedOut(ApiModel):
 
 class ResolvedLabelOut(ApiModel):
     spool_ref: str | None
+    material_ref: str | None        # set only when the text names a material (filament) rather than a spool
 
 
 class LowStockOut(ApiModel):

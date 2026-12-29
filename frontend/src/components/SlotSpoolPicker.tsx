@@ -1,10 +1,12 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import type { LoadedFilament } from '../api/printers';
 import type { InvSpool } from '../api/inventory';
-import { activeSlotRef, profileLinks, slotPatchForSpool, spoolColor, spoolDisplayName } from '../api/inventory';
+import { activeSlotRef, profileLinks, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName } from '../api/inventory';
 import { slotBinding } from '../api/printers';
 import { SUBTYPES } from '../lib/filamentAsk';
 import { ColorField } from './ColorField';
+import { ScanCodeButton } from './ScanCodeButton';
+import { LOOKUP_FAILED, codeProblem, useLabelCode } from './useLabelCode';
 
 export interface SlotSpoolPickerProps {
   slot: LoadedFilament;
@@ -16,6 +18,8 @@ export interface SlotSpoolPickerProps {
   onChange: (patch: Partial<LoadedFilament>) => void;
   /** The bound spool's material differs from what the printer reports for this slot: the queue skips the slot until it is fixed. */
   conflict?: boolean;
+  /** The provider can decode labels: a spool can also be picked by its link or label code, pasted or scanned. */
+  canScan?: boolean;
 }
 
 function spoolRowLabel(spool: InvSpool): string {
@@ -34,10 +38,19 @@ function spoolDetail(spool: InvSpool): string {
 }
 
 export function SlotSpoolPicker({
-  slot, printerPreset, provider, spools, filamentProfiles, onChange, conflict = false,
+  slot, printerPreset, provider, spools, filamentProfiles, onChange, conflict = false, canScan = false,
 }: SlotSpoolPickerProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  const [scanProblem, setScanProblem] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const scan = useRef(0);
+  // A scan's answer is for this slot as it was. Rows are matched by position, so after a change or a removed row it could land
+  // in the wrong slot: drop it.
+  const dropScan = () => { scan.current++; setScanning(false); };
+  useEffect(() => dropScan, [slot]);
+  const lookup = useLabelCode(canScan ? query : '');
 
   const boundRef = activeSlotRef(slot, provider);
   const binding = slotBinding(slot);
@@ -53,10 +66,13 @@ export function SlotSpoolPicker({
     return profiles && profiles.length > 0 ? profiles : null;
   }, [selectedSpool, printerPreset]);
 
+  const hit = lookup.status === 'done' ? lookup.hit : null;
+  const byCode = lookup.status !== 'idle';
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
     return spools
       .filter(s => {
+        if (byCode) return !!hit && (hit.spool_ref != null ? s.ref === hit.spool_ref : hit.material_ref != null && s.material_ref === hit.material_ref);
         if (!q) return true;
         return (
           s.ref.toLowerCase().includes(q) ||
@@ -66,16 +82,40 @@ export function SlotSpoolPicker({
         );
       })
       .sort((a, b) => spoolDisplayName(a).toLowerCase().localeCompare(spoolDisplayName(b).toLowerCase()));
-  }, [spools, query]);
+  }, [spools, query, byCode, hit]);
+
+  const emptyNote = lookup.status === 'pending' ? 'Looking up the code…'
+    : lookup.status === 'failed' ? LOOKUP_FAILED
+    : hit ? (hit.material_ref != null ? `No spool of filament #${hit.material_ref} in the inventory.` : codeProblem(hit))
+    : 'No spools match';
 
   function pickSpool(spool: InvSpool) {
     onChange(slotPatchForSpool(spool, provider, printerPreset, slot));
+    dropScan();
+    setScanProblem('');
     setQuery('');
     setOpen(false);
   }
 
+  /** A scan is a whole code, so its spool is picked at once; a filament link lists that filament's spools to choose from. */
+  async function onScanned(text: string) {
+    const mine = ++scan.current;
+    setScanProblem(''); setScanning(true);
+    try {
+      const found = await resolveLabel(text);
+      if (scan.current !== mine) return;
+      const spool = spools.find(s => s.ref === found.spool_ref);
+      if (spool) pickSpool(spool);
+      else if (found.material_ref != null && !selectedSpool) { setQuery(text); inputRef.current?.focus(); }     // focus opens the list
+      else setScanProblem(found.material_ref != null ? 'That code is for a filament, not one spool. Clear the spool to choose one of that filament.' : codeProblem(found));
+    } catch { if (scan.current === mine) setScanProblem(LOOKUP_FAILED); }
+    finally { if (scan.current === mine) setScanning(false); }
+  }
+
   function clearSpool() {
     onChange({ inventory: null, filament_profile: null });
+    dropScan();
+    setScanProblem('');
     setQuery('');
     setOpen(false);
   }
@@ -97,6 +137,7 @@ export function SlotSpoolPicker({
 
       {showCombobox && (
         <div style={{ position: 'relative' }}>
+          <div className="code-row">
           {selectedSpool ? (
             <div style={{
               display: 'flex', alignItems: 'center', gap: 8,
@@ -120,14 +161,20 @@ export function SlotSpoolPicker({
             </div>
           ) : (
             <input
+              ref={inputRef}
               className="input"
-              placeholder="Search spools…"
+              placeholder={canScan ? 'Search spools or paste a link…' : 'Search spools…'}
               value={query}
               onChange={e => setQuery(e.target.value)}
               onFocus={() => setOpen(true)}
               onBlur={() => setTimeout(() => setOpen(false), 150)}
+              onKeyDown={e => { if (e.key === 'Enter' && hit && filtered.length === 1) { e.preventDefault(); pickSpool(filtered[0]!); } }}
             />
           )}
+          {canScan && <ScanCodeButton label="Scan a spool label" onCode={text => void onScanned(text)} />}
+          </div>
+          {scanning && <div role="status" className="picker-note">Looking up the code…</div>}
+          {scanProblem && <div role="alert" className="notice warn">{scanProblem}</div>}
 
           {open && !selectedSpool && (
             <div style={{
@@ -145,9 +192,7 @@ export function SlotSpoolPicker({
               >
                 Custom
               </div>
-              {filtered.length === 0 && (
-                <div style={{ padding: '9px 14px', fontSize: 13, color: 'var(--text-3)' }}>No spools match</div>
-              )}
+              {filtered.length === 0 && <div className="picker-note">{emptyNote}</div>}
               {filtered.map(spool => (
                 <div
                   key={spool.ref}

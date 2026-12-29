@@ -170,7 +170,7 @@ async def test_the_whole_library_lifecycle_works_through_the_neutral_api_with_lo
     assert (await client.put(f"{BASE}/spools/1/remaining", json={"remaining_g": 412.5})).json()["remaining_g"] == 412.5
     assert (await client.patch(f"{BASE}/spools/1", json={"location": "Drawer 3"})).json()["location"] == "Drawer 3"
     assert (await client.patch(f"{BASE}/materials/1/profile-links", json={"links": {"Printer A": ["PLA @A"]}})).json()["profile_links"] == {"Printer A": ["PLA @A"]}
-    assert (await client.post(f"{BASE}/resolve-label", json={"text": "themis:s-1"})).json() == {"spool_ref": "1"}
+    assert (await client.post(f"{BASE}/resolve-label", json={"text": "themis:s-1"})).json() == {"spool_ref": "1", "material_ref": None}
 
     listed = (await client.get(f"{BASE}/spools")).json()
     assert (listed["stale"], listed["provider"]) == (False, "local_inventory")           # never cached, never stale

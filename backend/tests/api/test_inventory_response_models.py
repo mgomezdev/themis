@@ -72,7 +72,7 @@ def test_a_pending_write_keeps_its_nulls_and_number_types():
 
 def test_the_small_acknowledgement_bodies_round_trip():
     for model, body in ((SyncNowOut, {"material_count": 0, "spool_count": 0}), (FlushedOut, {"applied": 0}),
-                        (ResolvedLabelOut, {"spool_ref": None}),
+                        (ResolvedLabelOut, {"spool_ref": None, "material_ref": "2"}),
                         (ResumeTrackingOut, {"provider": "p", "spool_ref": "7", "tracking": "ok"})):
         assert _round_trip(model, body) == body
 

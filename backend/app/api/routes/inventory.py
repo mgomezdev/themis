@@ -3,6 +3,7 @@ plugin host and the neutral DTOs; a route that needs a capability the provider l
 `capability_unavailable`. `raw` provider payloads are never serialised here."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any, Literal, Protocol, cast, Self
 
@@ -430,7 +431,7 @@ class LabelBody(BaseModel):
     text: str = Field(max_length=2000)
 
 
-@router.post("/resolve-label", response_model=ResolvedLabelOut, summary="Resolve scanned label text to a spool",
+@router.post("/resolve-label", response_model=ResolvedLabelOut, summary="Resolve a scanned or pasted label / link to a spool or a material",
              responses={409: {"description": "The provider cannot scan labels"}},
              dependencies=[Depends(require_scope("inventory:read"))])
 async def resolve_label(body: LabelBody) -> dict[str, str | None]:
@@ -438,11 +439,16 @@ async def resolve_label(body: LabelBody) -> dict[str, str | None]:
     provider = inventory_provider.active_provider()
     if provider is None:                 # the provider went away since `require`
         raise inventory_provider.CapabilityUnavailable(LABEL_SCAN)
+    spool_ref = _parsed(provider.parse_label, body.text)
+    return {"spool_ref": spool_ref, "material_ref": None if spool_ref else _parsed(provider.parse_material_label, body.text)}
+
+
+def _parsed(parse: Callable[[str], str | None], text: str) -> str | None:
+    """A provider's parser over untrusted text: one that raises has recognised nothing."""
     try:
-        ref = provider.parse_label(body.text)
+        return parse(text)
     except Exception:
-        ref = None
-    return {"spool_ref": ref}
+        return None
 
 
 class LinksBody(BaseModel):

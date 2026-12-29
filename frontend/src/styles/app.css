@@ -1402,3 +1402,12 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .finished-job { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .finished-job-text { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
 .finished-jobs-title { font-size: 13px; font-weight: 600; margin: 0; }
+
+/* QR scanner (QrCapture, ScanCodeButton) */
+.qr-dialog { width: min(440px, 100%); max-height: 90vh; overflow: auto; padding: var(--card-pad); display: flex; flex-direction: column; gap: var(--pad-3); }
+.qr-video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-2); background: var(--bg-0); }
+
+/* A text field with a scan button beside it */
+.code-row { display: flex; gap: var(--pad-2); align-items: center; }
+.code-row > :first-child { flex: 1; min-width: 0; }
+.picker-note { padding: 9px 14px; font-size: 13px; color: var(--text-3); }

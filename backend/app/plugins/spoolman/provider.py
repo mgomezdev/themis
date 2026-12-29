@@ -128,5 +128,8 @@ class SpoolmanProvider(FilamentInventoryProvider):
     def parse_label(self, text: str) -> str | None:
         return labels.parse_label(text)
 
+    def parse_material_label(self, text: str) -> str | None:
+        return labels.parse_filament_link(text)
+
     def spool_url(self, ref: str) -> str | None:
         return f"{self._url.rstrip('/')}/spool/show/{ref}"

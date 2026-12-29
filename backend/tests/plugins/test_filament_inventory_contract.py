@@ -466,9 +466,21 @@ async def test_spoolman_raw_payloads_are_kept_for_the_plugins_own_alias_routes(s
 @pytest.mark.parametrize("text, ref", [
     ("web+spoolman:s-12", "12"), ("WEB+SPOOLMAN:S-7", "7"), ("s-9", "9"), ("see S-42 now", "42"),
     ("http://sm.local:7912/spool/show/33", "33"), (" 15 ", "15"), ("", None), ("hello", None), ("s-", None),
+    ("https://sm.local/spool/edit/8?from=list", "8"), ("sm.local:7912/spool/show/4", "4"),
+    ("http://s-1.lan/spool/show/33", "33"),                                  # the path names the spool, not the host
+    ("http://s-1.lan/filament/show/5", None), ("https://shop.test/red-s-12-pla", None),
+    ("https://shop.test/?next=/spool/show/3", None), ("http://sm.local/spool/show/12abc", None), ("http://sm.local/spool/show/", None),
 ])
 def test_spoolman_label_formats(text, ref):
     assert _spoolman().parse_label(text) == ref
+
+
+@pytest.mark.parametrize("text, ref", [
+    ("http://sm.local:7912/filament/show/5", "5"), ("https://sm.local/filament/edit/6?x=1", "6"), ("sm.local/filament/show/7", "7"),
+    ("http://sm.local/spool/show/33", None), ("http://sm.local/filament/show/5x", None), ("5", None), ("", None),
+])
+def test_spoolman_filament_links(text, ref):
+    assert _spoolman().parse_material_label(text) == ref
 
 
 def test_spoolman_spool_url_and_required_url():
