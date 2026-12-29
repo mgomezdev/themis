@@ -126,3 +126,19 @@ async def test_a_repaired_file_shows_a_view_of_the_model_it_is_now(client, lib, 
     else:
         assert await _picture(client, fid) == shown
     assert _pictures(tmp_path) == ([shown] if shown else [])
+
+
+@pytest.mark.parametrize("gone", ["the model edited since", "the picture"])
+async def test_a_repair_goes_through_without_a_view_that_no_longer_fits_or_is_gone(client, lib, tmp_path, gone):
+    lost, other = await _upload(client, "foot.stl", b"foot", "/A"), await _upload(client, "other.stl", b"other", "/B")
+    await _save(client, other, PNG)
+    (lib / "A" / "foot.stl").unlink()
+    await client.post(RESCAN)
+    if gone == "the picture":
+        for p in (tmp_path / "filecache").rglob("*.png"):
+            p.unlink()
+    else:
+        (lib / "B" / "other.stl").write_bytes(b"edited after its picture was saved")   # and not scanned yet
+    r = await client.post(f"/api/v1/files/{lost}/repair", json={"file_id": other})
+    assert r.status_code == 200, r.text
+    assert await _url(client, lost) is None and _pictures(tmp_path) == []
