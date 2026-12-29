@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { ProjectDetailScreen } from './ProjectDetailScreen';
 
-vi.mock('../components/stlScene', () => ({ mountStlScene: () => () => {} }));   // jsdom has no WebGL
+vi.mock('../components/stlScene', () => ({ mountStlScene: () => ({ dispose: () => {}, snapshot: () => Promise.resolve(new Blob()) }) }));   // jsdom has no WebGL
 
 const BASE_PROJECT = {
   id: 42, name: 'Test Project', customer: '', order_type: 'internal', on_hold: false,
