@@ -59,6 +59,8 @@ export function mountStlScene(host: HTMLElement, data: ArrayBuffer): () => void 
   // Drawn only when something changes: no animation loop to drain a phone's battery.
   const render = () => renderer.render(scene, camera);
   controls.addEventListener('change', render);
+  // a phone may drop the context in the background; nothing else redraws a still model when it comes back
+  canvas.addEventListener('webglcontextrestored', render);
   const resize = () => {
     const width = host.clientWidth || 1, height = host.clientHeight || 1;
     renderer.setSize(width, height, false);

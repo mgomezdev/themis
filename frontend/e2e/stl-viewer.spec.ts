@@ -86,3 +86,26 @@ test.describe('phone', () => {
     })).toBe(0);
   });
 });
+
+test('closing a preview removes the canvas and gives its WebGL context back', async ({ page }) => {
+  await setup(page);
+  await page.goto('/projects/1');
+  const toggle = page.getByRole('button', { name: '3D preview of screw-bin.stl' });
+  await toggle.click();
+  await expect(page.getByText(/drag to rotate/i)).toBeVisible();
+  const canvas = (await page.locator('.stl-viewer canvas').elementHandle())!;
+  await toggle.click();
+  await expect(page.locator('canvas')).toHaveCount(0);
+  expect(await canvas.evaluate(c => (c as HTMLCanvasElement).getContext('webgl2')!.isContextLost())).toBe(true);
+});
+
+test('a long part name is cut short, not the preview button', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await setup(page);
+  const name = `${'a-very-long-gridfinity-screw-bin-name-'.repeat(4)}.stl`;
+  await page.route('**/api/v1/projects/1', r => r.fulfill({ json: { ...PROJECT, items: [{ ...PROJECT.items[0], file_name: name }] } }));
+  await page.goto('/projects/1');
+  const cell = (await page.locator('[data-testid=part-row] .project-item-name').boundingBox())!;
+  const button = (await page.getByRole('button', { name: `3D preview of ${name}` }).boundingBox())!;
+  expect(button.x + button.width).toBeLessThanOrEqual(cell.x + cell.width + 1);
+});

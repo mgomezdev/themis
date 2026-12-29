@@ -613,7 +613,7 @@ export function ProjectDetailScreen() {
                   borderTop: '1px solid var(--border-1)',
                 }}>
                   <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
-                    <Link className="part-link-to" to={`/files?file=${item.file_id}`}>
+                    <Link className="part-link-to project-item-link" to={`/files?file=${item.file_id}`}>
                       {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
                     </Link>
                     {item.kind === 'stl' && (
