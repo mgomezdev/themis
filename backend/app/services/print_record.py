@@ -79,7 +79,7 @@ def _filaments(config: JobPrinterConfig | None, loaded: list[dict[str, Any]]) ->
         out.append({
             "model_filament": use.model_filament,
             "slot": use.slot,
-            "reported": {"type": _s(s.get("type")), "subtype": _s(s.get("subtype")), "color": _s(s.get("color")),
+            "reported": {"type": _s(s.get("type")), "subtype": _s(s.get("subtype")), "color": _s(refs.reported_color(s)),
                          "filament_id": _s(s.get("filament_id")), "name": _s(s.get("name"))},
             "filament_profile": _s(s.get("filament_profile")) or (_s(config.filament_profile) if config else None),
             "inventory": inv,

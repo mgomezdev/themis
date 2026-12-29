@@ -125,7 +125,9 @@ trigger math, never reset except by construction (per-item resets live on `print
   - A slot **is a filament tuple** (`manufacturer` null = unknown, `type` = base type, `subtype` always set for a typed slot: `standard` =
     plain, `plus`, `silk`, `cf`…; empty-tool placeholders `{type:"", empty:true}` have none). Every writer (`refs.normalize_slot`) splits a
     legacy combined type ("PLA+" → PLA/plus). **Hardware wins**: `on_filament_change` replaces the whole tuple from the report and sets
-    `reported: true`; only `filament_profile` and the spool binding survive. A *reported* slot whose bound spool's material differs in
+    `reported: true`; only `filament_profile` and the spool binding survive. When the bound spool has several colors
+    and the reported hex is one of them, `color` is the spool's and `reported_color` the hex; `spool_color` = the spool's colors as last read (both server-owned): `refs.with_spool_color`, on
+    topology refresh and slot PATCH. A *reported* slot whose bound spool's material differs in
     any part known on both sides is in **conflict** (`filament_matching.conflicting_slots`, `GET /printers/{id}/slot-conflicts`): skipped for
     matching. A hand-entered slot (no `reported`) never conflicts. Matching reads only this tuple, never the bound spool's material.
   - `filament_id` = Bambu AMS material code (e.g. `"GFL99"`) or `null`; **not** a Spoolman id.

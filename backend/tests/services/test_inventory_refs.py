@@ -1,5 +1,8 @@
 """The provider-namespaced ref normalizer (BIZ-217): slot dual-write resolution, AMS key preservation, material asks."""
 
+import pytest
+
+from app.plugins.capabilities.filament_inventory import InvMaterial, InvSpool
 from app.services.inventory import refs
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
@@ -129,3 +132,57 @@ def test_the_legacy_slot_key_is_an_int_after_a_rebind_when_the_ref_is_numeric():
     out = refs.normalize_slot({"slot": 0, "inventory": {"provider": "spoolman", "spool_ref": "12"}})
     assert out["spoolman_spool_id"] == 12 and isinstance(out["spoolman_spool_id"], int)
     assert refs.normalize_slot({"slot": 0, "inventory": {"provider": "spoolman", "spool_ref": "A-1"}})["spoolman_spool_id"] == "A-1"
+
+
+# --- a multicolor spool on a slot whose printer reports one hex (BIZ-444) -----------------------------------------------------------
+
+RGP = "#FF0000,#D4AF37,#FFC0CB"                             # red / gold / pink coextrusion
+FADE = "#FF0000>#0000FF"
+
+
+def _reported(color, **kw):
+    return {"slot": 0, "type": "PLA", "color": color, "inventory": INV, "reported": True, **kw}
+
+
+@pytest.mark.parametrize(("spool_color", "reported", "expected"), [
+    (RGP, "#D4AF37", RGP),                                  # any of the spool's colors, not only the first
+    (RGP, "ffc0cb", RGP),                                   # `#` and case ignored
+    (FADE, "#0000FF", FADE),
+    ("#FF0000FF,#0000FFFF", "#0000FF", "#FF0000FF,#0000FFFF"),   # Spoolman's alpha digits: printers report RRGGBB
+    ("#F00,#00F", "#0000FF", "#F00,#00F"),                  # shorthand
+    (RGP, "#00FF00", "#00FF00"),                            # not on the spool: the report stands (and conflicts)
+    (RGP, "Rainbow", "Rainbow"),                            # a named color is not one of its hexes
+    (RGP, FADE, FADE),
+    (FADE, "", ""),
+    ("#FF0000", "#FF0000", "#FF0000"),
+])
+async def test_a_report_of_one_of_the_bound_spools_colors_reads_as_the_whole_spool(session_factory, spool_color, reported, expected):
+    await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
+    out = refs.with_spool_color(_reported(reported), {"7": spool_color})
+    assert out["color"] == expected
+    assert refs.reported_color(out) == reported                                                # the hex itself stays known
+    assert ("reported_color" in out) == (expected != reported)
+    assert out.get("spool_color") == (spool_color if spool_color != "#FF0000" else None)
+
+
+async def test_only_a_reported_slot_bound_to_that_spool_takes_its_colors(session_factory):
+    await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
+    for slot in (_reported("#FF0000", reported=False), _reported("#FF0000", inventory={"provider": "spoolman", "spool_ref": "9"}),
+                 _reported("#FF0000", inventory={"provider": "other", "spool_ref": "7"})):
+        assert refs.with_spool_color(slot, {"7": RGP}) == slot
+
+
+async def test_a_client_can_not_claim_the_server_owned_colors(session_factory):
+    await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
+    assert "reported_color" not in refs.normalize_slot({"slot": 0, "color": RGP, "reported_color": "#FF0000"})
+    stored = _reported("#FF0000")
+    out = refs.normalize_slot({**stored, "reported_color": "#00FF00", "spool_color": RGP}, stored)
+    assert "reported_color" not in out and "spool_color" not in out
+    assert "spool_color" not in refs.normalize_slot({"slot": 0, "color": RGP, "spool_color": RGP})
+
+
+async def test_spool_colors_asks_the_provider_only_for_bound_slots(session_factory):
+    fake = FakeInventoryProvider(spools=[InvSpool(ref="7", material=InvMaterial(ref="m", name="x", color_hex=RGP)), InvSpool(ref="8")])      # 8: no material on record
+    await use_provider(fake, plugin_id="spoolman")
+    assert await refs.spool_colors([{"slot": 0}]) == {} == await refs.spool_colors(None) and fake.calls == []
+    assert await refs.spool_colors([{"slot": 0, "inventory": INV}]) == {"7": RGP, "8": None}
