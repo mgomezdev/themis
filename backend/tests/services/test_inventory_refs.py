@@ -1,5 +1,7 @@
 """The provider-namespaced ref normalizer (BIZ-217): slot dual-write resolution, AMS key preservation, material asks."""
 
+import pytest
+
 from app.services.inventory import refs
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
@@ -129,3 +131,61 @@ def test_the_legacy_slot_key_is_an_int_after_a_rebind_when_the_ref_is_numeric():
     out = refs.normalize_slot({"slot": 0, "inventory": {"provider": "spoolman", "spool_ref": "12"}})
     assert out["spoolman_spool_id"] == 12 and isinstance(out["spoolman_spool_id"], int)
     assert refs.normalize_slot({"slot": 0, "inventory": {"provider": "spoolman", "spool_ref": "A-1"}})["spoolman_spool_id"] == "A-1"
+
+
+# --- a multicolor spool on a slot whose printer reports one hex (BIZ-444) -----------------------------------------------------------
+
+RGP = "#FF0000,#D4AF37,#FFC0CB"                             # red / gold / pink coextrusion
+FADE = "#FF0000>#0000FF"
+
+
+def _bound(color, ref="7", **kw):
+    return {"slot": 0, "type": "PLA", "color": color, "inventory": {"provider": "spoolman", "spool_ref": ref}, **kw}
+
+
+def _report(color, **kw):
+    return {"slot": 0, "type": "PLA", "color": color, "reported": True, **kw}
+
+
+@pytest.mark.parametrize(("spool_color", "reported", "expected"), [
+    (RGP, "#D4AF37", RGP),                                  # any of the spool's colors, not only the first
+    (RGP, "ffc0cb", RGP),                                   # `#` and case ignored
+    (FADE, "#0000FF", FADE),
+    ("#FF0000FF,#0000FFFF", "#0000FF", "#FF0000FF,#0000FFFF"),   # Spoolman's alpha digits: printers report RRGGBB
+    (RGP, "#00FF00", "#00FF00"),                            # not on the spool: the report stands (and conflicts)
+    (FADE, "", ""),                                         # nothing reported is not one of its colors
+])
+def test_a_report_of_one_of_the_bound_spools_colors_reads_as_the_whole_spool(spool_color, reported, expected):
+    stored = refs.normalize_slot(_bound(spool_color))
+    assert refs.preserve_slot_keys(stored, _report(reported))["color"] == expected
+
+
+def test_the_spools_colors_return_after_an_empty_slot_or_a_wrong_report():
+    slot = refs.normalize_slot(_bound(RGP))
+    for color in ("#00FF00", None, "#FF0000"):
+        slot = refs.preserve_slot_keys(slot, _report(color))
+    assert slot["color"] == RGP
+
+
+def test_a_single_color_spool_and_an_unbound_slot_take_the_report():
+    assert refs.preserve_slot_keys(refs.normalize_slot(_bound("#FF0000")), _report("#0000FF"))["color"] == "#0000FF"
+    unbound = refs.normalize_slot({"slot": 0, "type": "PLA", "color": RGP})
+    assert refs.preserve_slot_keys(unbound, _report("#FF0000"))["color"] == "#FF0000"
+
+
+def test_only_a_hardware_report_is_replaced_by_the_spools_colors():
+    stored = refs.normalize_slot(_bound(RGP))
+    assert refs.preserve_slot_keys(stored, {"slot": 0, "color": "#FF0000", "reported": False})["color"] == "#FF0000"
+
+
+def test_spool_color_is_server_owned_and_follows_the_binding():
+    stored = refs.preserve_slot_keys(refs.normalize_slot(_bound(RGP)), _report("#00FF00"))
+    assert stored["color"] == "#00FF00" and stored["spool_color"] == RGP
+    echoed = {k: v for k, v in stored.items() if k != "spool_color"}
+    assert refs.normalize_slot(echoed, stored)["spool_color"] == RGP                                  # sent back as read: kept
+    assert refs.normalize_slot({**stored, **_bound(FADE)}, stored)["spool_color"] == FADE                           # its colors edited, picked again
+    assert "spool_color" not in refs.normalize_slot({**stored, **_bound("#0000FF")}, stored)                        # now a single-color spool
+    assert "spool_color" not in refs.normalize_slot({**stored, **_bound("#00FF00", ref="9")}, stored)               # another spool
+    assert "spool_color" not in refs.normalize_slot({**stored, "inventory": None}, stored)            # unbound
+    assert "spool_color" not in refs.normalize_slot({**_bound("#FF0000"), "spool_color": RGP})        # a client can't claim it
+    assert "spool_color" not in refs.preserve_slot_keys({"slot": 0}, _report("#FF0000", spool_color=RGP))

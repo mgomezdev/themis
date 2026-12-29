@@ -1,7 +1,14 @@
 """One test per writer of the legacy ids (BIZ-217): every path that stores a spool binding must write the provider-namespaced
 form next to the legacy one. Each fails if its writer skips the normalizer."""
 
+from types import SimpleNamespace
+
+import pytest
+
+from app.plugins.capabilities.filament_inventory import InvMaterial, InvSpool
 from app.services.printer_manager import printer_manager
+from tests.fake_providers import FakeInventoryProvider
+from tests.inventory_helpers import use_provider
 
 INV7 = {"provider": "spoolman", "spool_ref": "7"}
 
@@ -102,3 +109,50 @@ async def test_a_new_client_rebind_keeps_the_legacy_spool_id_an_int(client, crea
         {"slot": 0, "inventory": {"provider": "spoolman", "spool_ref": "12"}}]})
     (slot,) = await _slots(client, pid)
     assert slot["spoolman_spool_id"] == 12 and isinstance(slot["spoolman_spool_id"], int)
+
+
+# --- a multicolor spool on a slot the printer reports as one hex (BIZ-444) -----------------------------------------------------------
+
+async def _via_ams(session_factory, pid, tray, monkeypatch):
+    await printer_manager.on_filament_change(pid, [tray])
+
+
+async def _via_topology(session_factory, pid, tray, monkeypatch):
+    """The other report path: a printer with a topology (AMS positions, U1 tools)."""
+    from app.services import printer_topology
+    topology = {"tools": [{"id": "T0", "nozzle_mm": 0.4}], "swapping": False,
+                "positions": [{"id": "0", "filament": {k: v for k, v in tray.items() if k != "slot"}, "reported": True}]}
+    device = SimpleNamespace(connected=True, refresh_topology=lambda _config: topology)
+    monkeypatch.setitem(printer_manager._clients, pid, device)
+    async with session_factory() as session:
+        await printer_topology.refresh_device(session, pid)
+
+
+@pytest.mark.parametrize("report", [_via_ams, _via_topology])
+@pytest.mark.parametrize("colors", ["#FF0000,#D4AF37,#FFC0CB", "#FF0000>#0000FF"])
+async def test_a_bound_multicolor_spool_matches_only_its_own_color_set(client, create_printer, session_factory, monkeypatch, report, colors):
+    from app.services import filament_matching as fm
+    spool = InvSpool(ref="7", material_ref="m7", material=InvMaterial(ref="m7", name="x", material="PLA", subtype="silk",
+                                                                     color_hex=colors, vendor="Acme"))
+    await use_provider(FakeInventoryProvider(spools=[spool]), plugin_id="spoolman")
+    pid = await create_printer(configured=False, loaded_filaments=[])
+    printer_manager.set_session_factory(session_factory)
+    monkeypatch.setattr(printer_manager, "_on_state_broadcast", None)
+    red = {"slot": 0, "type": "PLA", "subtype": "silk", "manufacturer": None, "color": "#FF0000"}
+    await report(session_factory, pid, red, monkeypatch)
+    (slot,) = await _slots(client, pid)
+    await client.patch(f"/api/v1/printers/{pid}", json={"loaded_filaments": [{**slot, "color": colors, "inventory": INV7}]})
+
+    async def eligible(color, tray):
+        await report(session_factory, pid, tray, monkeypatch)
+        loaded = await _slots(client, pid)
+        ask = SimpleNamespace(ask_manufacturer=None, ask_type="PLA", ask_subtype="any", ask_color=color)
+        return fm.evaluate(ask, loaded, await fm.conflicts_for(loaded)).eligible
+
+    assert await eligible(colors, red)
+    assert await eligible(None, red)                                                     # any color
+    assert not await eligible("#FF0000", red)                                            # the color set is the required match
+    assert not await eligible(None, {**red, "color": "#00FF00"})                         # not on the spool: a wrong spool
+    assert not await eligible(colors, {**red, "type": "PETG"})                           # wrong material
+    assert not await eligible(colors, {**red, "manufacturer": "Other"})                  # wrong brand
+    assert await eligible(colors, red)                                                   # reported right again: no rebind needed

@@ -65,6 +65,11 @@ A slot stores **its own tuple**: manufacturer, type, subtype, color. It is fille
 what the hardware reports and keeps the Themis-owned keys (the bound spool, the filament profile). So a copy of a picked spool's
 material is only the starting value; telemetry overrides it.
 
+*Exception, multicolor spools:* a printer reports one hex per slot, which can't describe a multi or a gradient. The bound spool's colors
+are kept on the slot (`spool_color`, copied when picked) and are the slot's color while the reported hex is one of them. A reported hex that
+is not one of them stays the slot's color, so the slot is in conflict. The ask still has to name the same colors: a red/gold/pink
+multi never satisfies a red ask, whichever hex the printer reports.
+
 **Conflict.** A slot is in conflict when it has a bound spool whose material tuple differs from the slot's tuple in any part that is
 known on both sides (an unknown part, such as a manufacturer the hardware does not report, is not a difference). While a slot is in
 conflict:
@@ -144,7 +149,8 @@ The same key decides slot↔spool conflicts and snapshot identity.
 
 **Sources.** Spoolman's `multi_color_hexes` becomes a multi (`multi_color_direction` coaxial or unset) or a gradient (longitudinal);
 otherwise its `color_hex`. Local inventory and hand-entered slots/asks take the text as typed. Printers report single hexes; a slot gets a
-multi color when an operator sets it or binds a spool (printer-reported multicolor trays are a follow-up).
+multi color when an operator sets it or binds a spool, and keeps it across reports (see "Hardware wins"; reading a printer's own multicolor
+tray data is a follow-up).
 
 **UI.** A swatch is solid for a single hex, hard-stop stripes for a multi, a smooth blend for a gradient, and neutral with the name as its
 title for text. The ask editor uses a color picker for a single hex and a text input for the other kinds.
