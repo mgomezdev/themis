@@ -1,21 +1,28 @@
-"""Spoolman spool labels: `web+spoolman:s-<id>`, also `s-<id>`, a `/spool/show/<id>` URL, or a bare number."""
+"""What Spoolman puts on labels and in its address bar: `web+spoolman:s-<id>` (also `s-<id>` or a bare number), a
+`/spool/show/<id>` link, and for a filament a `/filament/show/<id>` link."""
 from __future__ import annotations
 
 import re
 
-_PATTERNS = (
+_SPOOL_LINK = re.compile(r"/spool/(?:show|edit)/([0-9]+)(?![\w-])")
+_FILAMENT_LINK = re.compile(r"/filament/(?:show|edit)/([0-9]+)(?![\w-])")
+_CODES = (
     re.compile(r"web\+spoolman:s-(\d+)", re.IGNORECASE),
     re.compile(r"(?:^|[^\w])s-(\d+)\b", re.IGNORECASE),
-    re.compile(r"^s-(\d+)$", re.IGNORECASE),
-    re.compile(r"/spool/show/(\d+)"),
     re.compile(r"^(\d+)$"),
 )
 
 
+def _first(patterns: tuple[re.Pattern[str], ...], text: str) -> str | None:
+    return next((m.group(1) for p in patterns if (m := p.search(text))), None)
+
+
 def parse_label(text: str) -> str | None:
     t = (text or "").strip()
-    for pattern in _PATTERNS:
-        m = pattern.search(t)
-        if m:
-            return m.group(1)
-    return None
+    # In a link only the path names a spool: a host or a shop page with "s-12" in it is not spool 12.
+    is_link = "://" in t or _FILAMENT_LINK.search(t)
+    return _first((_SPOOL_LINK,) if is_link else (_SPOOL_LINK, *_CODES), t)
+
+
+def parse_filament_link(text: str) -> str | None:
+    return _first((_FILAMENT_LINK,), text or "")

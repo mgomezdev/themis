@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FilamentAskEditor } from './FilamentAskEditor';
-import { mkMaterial } from '../test/inventoryFixtures';
+import userEvent from '@testing-library/user-event';
+import { resetPluginStore } from '../api/plugins';
+import { stubFetch } from '../test/fetchStub';
+import { inventoryRoutes, mkMaterial, mkPlugin, mkSpool } from '../test/inventoryFixtures';
 import { NO_ASK, type FilamentAsk } from '../lib/filamentAsk';
 
 const ask = (over: Partial<FilamentAsk> = {}): FilamentAsk => ({ ...NO_ASK, ...over });
@@ -97,5 +100,46 @@ describe('FilamentAskEditor typing', () => {
       rerender(<FilamentAskEditor value={{ ...NO_ASK, filament_manufacturer: text }} onChange={onChange} />);
       expect(screen.getByTestId('ask-manufacturer')).toHaveValue(text);
     }
+  });
+});
+
+describe('FilamentAskEditor by link', () => {
+  beforeEach(resetPluginStore);                               // an earlier test may have cached a failed load
+  afterEach(() => { vi.unstubAllGlobals(); resetPluginStore(); });
+  const silk = mkMaterial({ ref: '5', name: 'Silk Red', material: 'PLA', subtype: 'silk', vendor: 'Acme', color_hex: '#FF0000' });
+  const filled = ask({ filament_manufacturer: 'Acme', filament_type: 'PLA', filament_subtype: 'silk', filament_color: '#FF0000' });
+  const hits: Record<string, unknown> = {
+    'http://inv/spool/9': { spool_ref: '9', material_ref: null }, 'http://inv/filament/5': { spool_ref: null, material_ref: '5' },
+  };
+  const open = (capabilities?: string[]) => {
+    stubFetch({
+      ...inventoryRoutes({ plugin: mkPlugin({ id: 'inv', ...(capabilities ? { capabilities } : {}) }), spools: [mkSpool('9', { material: silk })], materials: [silk] }),
+      'POST /api/v1/inventory/resolve-label': (c: { body: unknown }) => hits[(c.body as { text: string }).text] ?? { spool_ref: null, material_ref: null },
+    });
+    const onChange = vi.fn();
+    render(<FilamentAskEditor value={NO_ASK} onChange={onChange} materials={[silk]} catalogEnabled />);
+    fireEvent.click(screen.getByTestId('ask-pick'));
+    return onChange;
+  };
+
+  it.each(['http://inv/filament/5', 'http://inv/spool/9'])('fills the ask from %s', async link => {
+    const onChange = open();
+    await userEvent.type(await screen.findByLabelText('Spool or filament link'), `${link}{Enter}`);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(filled));
+    expect(screen.queryByTestId('ask-material')).toBeNull();    // the picker closes
+  });
+
+  it('says so when the link is not one of the inventory, and changes nothing', async () => {
+    const onChange = open();
+    await userEvent.type(await screen.findByLabelText('Spool or filament link'), 'https://shop.test/pla');
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/isn’t a spool or filament/);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('offers no link field when the provider cannot decode labels', async () => {
+    open(['TRACKS_WEIGHT']);
+    await waitFor(() => expect(screen.getByTestId('ask-material')).toBeTruthy());
+    expect(screen.queryByLabelText('Spool or filament link')).toBeNull();
   });
 });

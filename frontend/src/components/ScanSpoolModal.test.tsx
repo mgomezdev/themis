@@ -13,7 +13,7 @@ const SPOOL = mkSpool('12', {
 // The provider decodes labels: `s-<n>` / a bare number / the QR payload name spool <n>; anything else is not a code.
 const resolve = (call: { body: unknown }) => {
   const m = String((call.body as { text: string }).text).trim().match(/(\d+)$/);
-  return { spool_ref: m ? m[1] : null };
+  return { spool_ref: m ? m[1] : null, material_ref: null };
 };
 const PRINTER = {
   id: 1, name: 'Forge', printer_type: 'bambu', connection_config: {}, awaiting_plate_clear: false, orca_printer_profiles: [],
@@ -119,9 +119,9 @@ describe('ScanSpoolModal', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('offers the camera only where the browser can scan QR codes', async () => {
+  it('offers scanning in every browser: without camera access, from a photo', async () => {
     open();
-    await screen.findByLabelText('Spool code');
-    expect(screen.queryByRole('button', { name: /Scan QR with camera/ })).toBeNull();   // jsdom: no BarcodeDetector
+    await userEvent.click(await screen.findByRole('button', { name: /Scan QR code/ }));
+    expect(screen.getByRole('button', { name: /Take or choose a photo/ })).toBeTruthy();   // jsdom has no mediaDevices
   });
 });

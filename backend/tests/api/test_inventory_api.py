@@ -113,6 +113,7 @@ async def test_spoolman_provider_end_to_end_through_the_neutral_api(client, spoo
     sync = await client.post("/api/v1/inventory/sync-now")
     status = (await client.get("/api/v1/inventory/sync-status")).json()
     label = (await client.post("/api/v1/inventory/resolve-label", json={"text": "web+spoolman:s-5"})).json()
+    filament = (await client.post("/api/v1/inventory/resolve-label", json={"text": "http://spoolman.test/filament/show/2"})).json()
     junk = (await client.post("/api/v1/inventory/resolve-label", json={"text": "hello"})).json()
     patched = await client.patch("/api/v1/inventory/materials/2/profile-links", json={"links": {"P1S": ["Bambu PLA @P1S"]}})
 
@@ -121,7 +122,8 @@ async def test_spoolman_provider_end_to_end_through_the_neutral_api(client, spoo
     assert (sync.status_code, sync.json()) == (200, {"material_count": 2, "spool_count": 2})
     assert status["provider"] == "spoolman" and status["enabled"] is True and "REMOTE" in status["capabilities"]
     assert status["last_sync_at"] is not None and status["last_error"] is None
-    assert (label, junk) == ({"spool_ref": "5"}, {"spool_ref": None})
+    assert label == {"spool_ref": "5", "material_ref": None} and filament == {"spool_ref": None, "material_ref": "2"}
+    assert junk == {"spool_ref": None, "material_ref": None}
     assert patched.status_code == 200 and patched.json()["profile_links"] == {"P1S": ["Bambu PLA @P1S"]}
 
 

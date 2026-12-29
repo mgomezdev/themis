@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from 'react';
+import { CAP, fetchSpools, materialDisplayName, resolveLabel, useInventory, type InvMaterial } from '../api/inventory';
+import { ScanCodeButton } from './ScanCodeButton';
+import { LOOKUP_FAILED, codeProblem } from './useLabelCode';
+
+/** Choose an inventory material: from the list, or by a spool's or filament's link or label code, pasted or scanned. */
+export function MaterialFill({ id, materials, onPick }: { id: string; materials: InvMaterial[]; onPick: (m: InvMaterial) => void }) {
+  const canScan = useInventory().has(CAP.LABEL_SCAN);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const lookup = useRef(0);                                  // only the latest lookup may answer; unmounting ends them all
+  useEffect(() => () => { lookup.current = -1; }, []);
+
+  async function fill(text: string) {
+    if (!text.trim()) return;
+    const mine = ++lookup.current;
+    setBusy(true); setProblem('');
+    let found: InvMaterial | null = null;
+    let failure = '';
+    try {
+      const hit = await resolveLabel(text.trim());
+      found = hit.spool_ref != null
+        ? (await fetchSpools()).find(s => s.ref === hit.spool_ref)?.material ?? null
+        : materials.find(m => m.ref === hit.material_ref) ?? null;
+      if (!found) failure = codeProblem(hit);
+    } catch { failure = LOOKUP_FAILED; }
+    if (lookup.current !== mine) return;
+    setBusy(false);
+    if (found) onPick(found);
+    else setProblem(failure);
+  }
+
+  return (
+    <div className="col gap-2">
+      <select
+        data-testid={`${id}-material`} aria-label="Fill from material" className="select fs-sm" defaultValue=""
+        onChange={e => { const m = materials.find(x => x.ref === e.target.value); if (m) onPick(m); }}
+      >
+        <option value="">— fill from a material —</option>
+        {materials.filter(m => !m.archived).map(m => (
+          <option key={m.ref} value={m.ref}>
+            {materialDisplayName(m)}{m.material ? ` (${m.material}${m.subtype && m.subtype !== 'standard' ? ` ${m.subtype}` : ''})` : ''}
+          </option>
+        ))}
+      </select>
+      {canScan && (
+        <div className="code-row">
+          <input className="input fs-sm" aria-label="Spool or filament link" placeholder="or paste a spool or filament link" value={code}
+                 onChange={e => { setCode(e.target.value); setProblem(''); }}
+                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void fill(code); } }} />
+          <button type="button" className="btn" disabled={busy || !code.trim()} onClick={() => void fill(code)}>{busy ? 'Looking up…' : 'Use'}</button>
+          <ScanCodeButton label="Scan a spool or filament label" onCode={text => { setCode(text); void fill(text); }} />
+        </div>
+      )}
+      {problem && <div role="alert" className="notice warn">{problem}</div>}
+    </div>
+  );
+}

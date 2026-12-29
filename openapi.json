@@ -12861,7 +12861,7 @@
         "tags": [
           "inventory"
         ],
-        "summary": "Resolve scanned label text to a spool",
+        "summary": "Resolve a scanned or pasted label / link to a spool or a material",
         "operationId": "resolve_label_api_v1_inventory_resolve_label_post",
         "requestBody": {
           "content": {
@@ -37945,11 +37945,23 @@
               }
             ],
             "title": "Spool Ref"
+          },
+          "material_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Ref"
           }
         },
         "type": "object",
         "required": [
-          "spool_ref"
+          "spool_ref",
+          "material_ref"
         ],
         "title": "ResolvedLabelOut"
       },

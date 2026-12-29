@@ -23,7 +23,7 @@ import { PrinterSlicerSettings } from '../components/PrinterSlicerSettings';
 import { ModelSlicerProfiles } from '../components/ModelSlicerProfiles';
 import type { ModelSlicerProfile } from '../api/slicerProfiles';
 import { getPrinterProfiles } from '../api/queue';
-import { useInventory, useSpools } from '../api/inventory';
+import { CAP, useInventory, useSpools } from '../api/inventory';
 import { SlotSpoolPicker } from '../components/SlotSpoolPicker';
 import { SliceOverridesEditor } from '../components/SliceOverridesEditor';
 import { useSlotConflicts } from '../components/useSlotConflicts';
@@ -314,6 +314,7 @@ export function EditForm({
                   filamentProfiles={filamentProfiles}
                   onChange={patch => updateSlot(i, patch)}
                   conflict={slotConflicts.includes(i)}
+                  canScan={inventory.has(CAP.LABEL_SCAN)}
                 />
               </div>
             ))}

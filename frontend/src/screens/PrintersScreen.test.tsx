@@ -270,7 +270,7 @@ describe('PrintersScreen EditForm + SlotSpoolPicker integration', () => {
     );
 
     // Wait for the spool combobox to appear (after useSpools fetches)
-    const searchInput = await screen.findByPlaceholderText('Search spools…');
+    const searchInput = await screen.findByPlaceholderText(/^Search spools/);
 
     // Focus to open dropdown, then pick the spool via mouseDown
     fireEvent.focus(searchInput);

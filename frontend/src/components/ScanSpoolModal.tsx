@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icons } from './icons';
-import { qrScanSupported, useQrScanner } from './useQrScanner';
+import { QrCapture } from './QrCapture';
 import {
   fetchSpools, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName, useInventory, type InvSpool,
 } from '../api/inventory';
@@ -35,15 +35,13 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
     return () => { alive = false; };
   }, []);
 
-  const { videoRef, error: cameraError } = useQrScanner(camera, text => { setCode(text); setCamera(false); });
-
   // The provider decodes the code. Answers can arrive out of order while typing: only the latest one counts.
   useEffect(() => {
     const text = code.trim();
     if (!text) { setSpoolRef(null); setBadCode(false); return; }
     let alive = true;
     resolveLabel(text)
-      .then(ref => { if (alive) { setSpoolRef(ref); setBadCode(ref == null); } })
+      .then(({ spool_ref: ref }) => { if (alive) { setSpoolRef(ref); setBadCode(ref == null); } })
       .catch(() => { if (alive) { setSpoolRef(null); setBadCode(true); } });
     return () => { alive = false; };
   }, [code]);
@@ -94,18 +92,14 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
           </div>
         ) : (
           <div className="col gap-3">
-            {qrScanSupported() && (
-              <button className="btn" onClick={() => setCamera(c => !c)}>
-                {Icons.camera} {camera ? 'Stop camera' : 'Scan QR with camera'}
-              </button>
-            )}
-            {camera && <video ref={videoRef} muted playsInline aria-label="Camera preview"
-                              style={{ width: '100%', borderRadius: 8, background: '#000', aspectRatio: '4 / 3', objectFit: 'cover' }} />}
-            {cameraError && <div role="alert" style={{ color: 'var(--warn)', fontSize: 12 }}>{cameraError}</div>}
+            <button className="btn" onClick={() => setCamera(c => !c)}>
+              {Icons.camera} {camera ? 'Stop scanning' : 'Scan QR code'}
+            </button>
+            {camera && <QrCapture onCode={text => { setCode(text); setCamera(false); }} />}
 
             <label className="col gap-1">
               <span className="label">Spool code</span>
-              <input className="input" placeholder="Scan, or type the spool code" value={code}
+              <input className="input" placeholder="Scan, or type the code or paste its link" value={code}
                      onChange={e => setCode(e.target.value)} aria-label="Spool code" />
             </label>
 

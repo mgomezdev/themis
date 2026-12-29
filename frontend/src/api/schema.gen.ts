@@ -4490,7 +4490,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resolve scanned label text to a spool */
+        /** Resolve a scanned or pasted label / link to a spool or a material */
         post: operations["resolve_label_api_v1_inventory_resolve_label_post"];
         delete?: never;
         options?: never;
@@ -11762,6 +11762,8 @@ export interface components {
         ResolvedLabelOut: {
             /** Spool Ref */
             spool_ref: string | null;
+            /** Material Ref */
+            material_ref: string | null;
         };
         /** RestartBody */
         RestartBody: {

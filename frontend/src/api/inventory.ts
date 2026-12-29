@@ -83,10 +83,9 @@ export const getInventorySettings = (): Promise<InventorySettings> => request(ap
 export const saveInventorySettings = (patch: { deduct_on_complete?: boolean; low_stock?: LowStockConfig }): Promise<InventorySettings> =>
   request(api.PUT('/api/v1/inventory/settings', { body: patch }));
 
-/** The spool ref a scanned/typed label code names (null = not a code of the active provider). */
-export async function resolveLabel(text: string): Promise<string | null> {
-  return (await request<Schemas['ResolvedLabelOut']>(api.POST('/api/v1/inventory/resolve-label', { body: { text } }))).spool_ref;
-}
+/** What a scanned or pasted label / link names: a spool, else a material, else neither (not a code of the active provider). */
+export type LabelHit = Schemas['ResolvedLabelOut'];
+export const resolveLabel = (text: string): Promise<LabelHit> => request(api.POST('/api/v1/inventory/resolve-label', { body: { text } }));
 
 // ---- library management (providers that own their library: MANAGE_MATERIALS / MANAGE_SPOOLS / WRITE_WEIGHT) ----
 

@@ -36,7 +36,7 @@ test('cached inventory, outage alert, queued writes and suspended tracking recov
   await page.goto('/fleet');
   await page.locator('.card').filter({ hasText: 'U1' }).first().click({ position: { x: 100, y: 20 } });
   await page.getByRole('button', { name: 'Change' }).click();
-  await page.getByPlaceholder('Search spools…').first().focus();
+  await page.getByPlaceholder(/^Search spools/).first().focus();
   await expect(page.getByText(/#11 Cached red spool/)).toBeVisible();
   expect(spoolReads.length).toBeGreaterThan(0);
   const banner = page.getByTestId('inventory-banner');

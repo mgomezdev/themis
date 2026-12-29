@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { qrScanSupported, useQrScanner } from './useQrScanner';
+import { liveCameraSupported, useQrScanner } from './useQrScanner';
+import { QR_TEXT, stubCanvas } from '../test/qrFixture';
 
 function Probe({ active, onCode }: { active: boolean; onCode: (t: string) => void }) {
   const { videoRef, error } = useQrScanner(active, onCode);
@@ -20,12 +21,23 @@ function stubCamera(codes: string[][]) {
 }
 
 describe('useQrScanner', () => {
-  afterEach(() => { vi.unstubAllGlobals(); delete window.BarcodeDetector; });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete window.BarcodeDetector; });
 
-  it('is unsupported without BarcodeDetector and then reports a helpful error instead of opening the camera', () => {
-    expect(qrScanSupported()).toBe(false);
-    render(<Probe active onCode={vi.fn()} />);
-    expect(screen.getByRole('alert').textContent).toMatch(/cannot scan QR codes/);
+  it('knows whether the page may open the camera', () => {
+    expect(liveCameraSupported()).toBe(false);            // plain http: browsers hide mediaDevices
+    stubCamera([]);
+    expect(liveCameraSupported()).toBe(true);
+  });
+
+  it('scans without a built-in detector (iPhone, Firefox)', async () => {
+    stubCamera([]);
+    delete window.BarcodeDetector;
+    stubCanvas();
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(300);
+    const onCode = vi.fn();
+    render(<Probe active onCode={onCode} />);
+    await waitFor(() => expect(onCode).toHaveBeenCalledWith(QR_TEXT), { timeout: 3000 });
   });
 
   it('reports each distinct code once, and releases the camera when deactivated', async () => {

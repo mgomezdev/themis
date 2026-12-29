@@ -1,15 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { createFrameDecoder } from '../lib/qrDecode';
 
-interface DetectedCode { rawValue: string }
-interface BarcodeDetectorLike { detect(source: CanvasImageSource): Promise<DetectedCode[]> }
-
-declare global {
-  interface Window { BarcodeDetector?: new (opts?: { formats: string[] }) => BarcodeDetectorLike }
-}
-
-/** True where the browser can decode QR codes from the camera (Chromium/Android; not Firefox or older Safari). */
-export const qrScanSupported = () =>
-  typeof window !== 'undefined' && !!window.BarcodeDetector && !!navigator.mediaDevices?.getUserMedia;
+/** True where the page may open the camera: browsers allow it on https (and localhost) only. */
+export const liveCameraSupported = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
 /**
  * Scans QR codes from the rear camera into `videoRef` while `active`; calls `onCode` for each distinct
@@ -23,32 +16,38 @@ export function useQrScanner(active: boolean, onCode: (text: string) => void) {
 
   useEffect(() => {
     if (!active) return;
-    if (!qrScanSupported()) { setError('This browser cannot scan QR codes — type the code instead.'); return; }
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
     let cancelled = false;
+    let decoding = false;
     let last = '';
     setError(null);
 
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
+        const release = () => stream?.getTracks().forEach(t => t.stop());
+        if (cancelled) { release(); return; }
         const video = videoRef.current;
-        if (!video) return;
+        if (!video) { release(); return; }
         video.srcObject = stream;
         await video.play().catch(() => {});
-        const detector = new window.BarcodeDetector!({ formats: ['qr_code'] });
+        const decode = await createFrameDecoder();
+        if (cancelled) return;                       // the cleanup below already stopped the camera
         timer = setInterval(async () => {
+          if (decoding) return;                      // a slow frame: don't pile up
+          decoding = true;
           try {
-            const [hit] = await detector.detect(video);
-            if (hit && hit.rawValue !== last) { last = hit.rawValue; onCodeRef.current(hit.rawValue); }
+            const text = await decode(video);
+            if (text && text !== last && !cancelled) { last = text; onCodeRef.current(text); }
           } catch { /* a frame that can't be decoded yet */ }
+          finally { decoding = false; }
         }, 300);
       } catch (e) {
+        if (cancelled) return;
         setError(e instanceof Error && e.name === 'NotAllowedError'
-          ? 'Camera permission was denied — allow it in the browser, or type the code instead.'
-          : 'Could not start the camera — type the code instead.');
+          ? 'Camera permission was denied. Allow it in the browser, or take a photo of the code.'
+          : 'Could not start the camera. Take a photo of the code instead.');
       }
     })();
 
