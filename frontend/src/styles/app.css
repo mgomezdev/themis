@@ -932,6 +932,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .part-qty { width: 72px; flex-shrink: 0; }
 .part-qty-total { min-width: 40px; text-align: right; }
 .part-picker-list { max-height: 50vh; overflow: auto; }
+.builder-add-from .btn { min-width: max-content; }  /* a narrow column wraps the switch instead of squeezing its labels */
 .part-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; background: none; border: 0; color: var(--text-1); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .part-row:hover:not(:disabled), .part-row:focus-visible { background: var(--bg-2); }
 .part-row:disabled { opacity: 0.6; cursor: default; }

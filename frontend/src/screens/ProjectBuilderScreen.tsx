@@ -312,7 +312,7 @@ export function ProjectBuilderScreen() {
         {(!phone || libraryOpen) && (
           <div id="builder-file-library" className="col gap-2">
             {!pendingFile && !adding.pending && (
-              <div className="row gap-1" role="group" aria-label="Add from">
+              <div className="row gap-1 wrap builder-add-from" role="group" aria-label="Add from">
                 {(Object.keys(PICK_FROM) as (keyof typeof PICK_FROM)[]).map(p => (
                   <button key={p} className={`btn sm grow${picking === p ? '' : ' ghost'}`} aria-pressed={picking === p} onClick={() => setPicking(p)}>
                     {PICK_FROM[p]}
