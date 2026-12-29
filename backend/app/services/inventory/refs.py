@@ -85,30 +85,41 @@ def reported_color(slot: dict) -> object:
     return slot.get(REPORTED_COLOR_KEY) or slot.get("color")
 
 
-async def spool_colors(slots: list[dict] | None) -> dict[str, str]:
-    """`{spool ref: colour}` of the active provider's spools, for `with_spool_color`. Empty without a bound slot (the provider is not
-    asked) or when the inventory cannot be read. It may call the provider: await it before changing anything in a session."""
+async def spool_colors(slots: list[dict] | None) -> dict[str, str | None]:
+    """`{spool ref: colour, None = it has none}` of the active provider's spools, for `with_spool_color`; a ref that is not in it is
+    unknown. Empty without a bound slot (the provider is not asked) or when the inventory cannot be read. It may call the provider: await it before changing anything in a session."""
     if not any(isinstance(s, dict) and slot_spool_ref(s) is not None for s in slots or []):
         return {}
-    return {s.ref: s.material.color_hex for s in await read.spools() or [] if s.material is not None and s.material.color_hex}
+    return {s.ref: s.material.color_hex if s.material else None for s in await read.spools() or []}
 
 
-def with_spool_color(slot: dict, colors: dict[str, str]) -> dict:
+def _bound_color(slot: dict, previous: dict | None, colors: dict[str, str | None]) -> str | None:
+    """The colour of the spool bound to `slot`. When the inventory can't tell (unreachable, switched off, the spool archived) the colours
+    already standing in on the stored slot are kept while its binding is the same: a red/gold spool must not turn into a red one."""
+    ref = slot_spool_ref(slot)
+    if ref is not None and ref in colors:
+        return colors[ref]
+    if previous and previous.get(REPORTED_COLOR_KEY) and slot_inventory(slot) is not None and slot_inventory(slot) == slot_inventory(previous):
+        return previous.get("color")
+    return None
+
+
+def with_spool_color(slot: dict, colors: dict[str, str | None], previous: dict | None = None) -> dict:
     """A hardware-reported slot (`color` = the reported hex) as it is stored: the bound spool's colours when that hex is one of them,
-    else the hex, which then conflicts with the spool. Any other slot is returned as it is."""
+    else the hex, which then conflicts with the spool. Any other slot is returned as it is. `previous` = the stored slot."""
     out = {k: v for k, v in slot.items() if k != REPORTED_COLOR_KEY}
-    bound = colors.get(slot_spool_ref(slot) or "")
+    bound = _bound_color(slot, previous, colors)
     if slot.get("reported") and bound and _stands_in(bound, slot.get("color")):
         out[REPORTED_COLOR_KEY], out["color"] = slot["color"], bound
     return out
 
 
-def _edited_color(out: dict, previous: dict, colors: dict[str, str]) -> object:
+def _edited_color(out: dict, previous: dict, colors: dict[str, str | None]) -> object:
     """The reported hex behind a client's edit of a reported slot. The client's own colour counts only when it changed it to
     something that is not the bound spool's: it otherwise echoes the stored colour, a stale read of it, or the picked spool's."""
     hw = reported_color(previous)
     sent = filament_color.key(out.get("color"))
-    bound = colors.get(slot_spool_ref(out) or "")
+    bound = _bound_color(out, previous, colors)
     if sent == filament_color.key(previous.get("color")) or (bound and _stands_in(bound, hw)):
         return hw
     parsed = filament_color.parse(bound)
@@ -117,7 +128,7 @@ def _edited_color(out: dict, previous: dict, colors: dict[str, str]) -> object:
     return out.get("color")
 
 
-def normalize_slot(slot: dict, previous: dict | None = None, colors: dict[str, str] | None = None) -> dict:
+def normalize_slot(slot: dict, previous: dict | None = None, colors: dict[str, str | None] | None = None) -> dict:
     """One slot as it will be stored: `inventory` and the legacy key agree. Conflicts resolve by *what changed* relative to
     the stored slot: an edited `inventory` wins (new client); otherwise an edited legacy key wins (old client, which also
     echoes the stale `inventory` it read); otherwise nothing changed and the stored binding is kept.
@@ -161,11 +172,11 @@ def normalize_slot(slot: dict, previous: dict | None = None, colors: dict[str, s
     if previous and out.get("reported"):
         if "color" in out or "color" in previous:
             out["color"] = _edited_color(out, previous, colors or {})
-        out = with_spool_color(out, colors or {})
+        out = with_spool_color(out, colors or {}, previous)
     return out
 
 
-def normalize_slots(new: list[dict] | None, previous: list[dict] | None = None, colors: dict[str, str] | None = None) -> list[dict]:
+def normalize_slots(new: list[dict] | None, previous: list[dict] | None = None, colors: dict[str, str | None] | None = None) -> list[dict]:
     """`new` as it will be stored, each slot resolved against the stored slot with the same `slot` number (else index)."""
     prev = list(previous or [])
     by_number = {s.get("slot"): s for s in prev if isinstance(s, dict) and s.get("slot") is not None}

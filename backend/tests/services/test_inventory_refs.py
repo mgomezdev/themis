@@ -179,7 +179,7 @@ async def test_a_client_can_not_claim_a_reported_color(session_factory):
 
 
 async def test_spool_colors_asks_the_provider_only_for_bound_slots(session_factory):
-    fake = FakeInventoryProvider(spools=[InvSpool(ref="7", material=InvMaterial(ref="m", name="x", color_hex=RGP)), InvSpool(ref="8")])
+    fake = FakeInventoryProvider(spools=[InvSpool(ref="7", material=InvMaterial(ref="m", name="x", color_hex=RGP)), InvSpool(ref="8")])      # 8: no material on record
     await use_provider(fake, plugin_id="spoolman")
     assert await refs.spool_colors([{"slot": 0}]) == {} == await refs.spool_colors(None) and fake.calls == []
-    assert await refs.spool_colors([{"slot": 0, "inventory": INV}]) == {"7": RGP}
+    assert await refs.spool_colors([{"slot": 0, "inventory": INV}]) == {"7": RGP, "8": None}

@@ -4,8 +4,11 @@ form next to the legacy one. Each fails if its writer skips the normalizer."""
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import update
 
-from app.plugins.capabilities.filament_inventory import InvMaterial, InvSpool
+from app.models import Printer
+from app.plugins.capabilities.filament_inventory import CAPABILITY, InvMaterial, InvSpool
+from app.plugins.host import plugin_host
 from app.services import filament_matching as fm, printer_topology
 from app.services.printer_manager import printer_manager
 from tests.fake_providers import FakeInventoryProvider
@@ -235,3 +238,59 @@ async def test_the_print_record_keeps_the_hex_the_printer_reported(rig):
     await rig.pick("7", RGP)
     config = SimpleNamespace(slot_plan=[{"model_filament": None, "slot": 0}], filament_profile=None)
     assert _filaments(config, [await rig.slot()])[0]["reported"]["color"] == RED
+
+
+async def _outage(rig, monkeypatch):
+    async def down():
+        raise RuntimeError("inventory down")
+    monkeypatch.setattr(rig.inventory, "list_spools", down)
+
+
+async def _archived(rig, monkeypatch):
+    del rig.inventory.spools["7"]
+
+
+async def _switched_off(rig, monkeypatch):
+    await plugin_host.set_provider(CAPABILITY, None)
+
+
+@pytest.mark.parametrize("lose", [_outage, _archived, _switched_off])
+async def test_a_multicolor_spool_the_inventory_can_not_show_never_becomes_a_red_one(rig, monkeypatch, lose):
+    await rig.pick("7", RGP)
+    await lose(rig, monkeypatch)
+    for step in (rig.report, lambda: rig.report(color="#D4AF37"), lambda: rig.report(color=RED)):
+        await step()
+        assert await rig.eligible(RGP) and not await rig.eligible(RED)
+    await rig.patch(await rig.slot(), name="renamed")
+    assert await rig.eligible(RGP) and not await rig.eligible(RED)
+    await rig.patch(await rig.slot(), inventory=None)                                     # unbound: the hex again
+    assert await rig.eligible(RED) and not await rig.eligible(RGP)
+
+
+async def test_an_edit_made_while_the_inventory_is_read_is_not_lost(rig, monkeypatch):
+    await rig.pick("7", RGP)
+    read_spools = rig.inventory.list_spools
+
+    def editing(**values):
+        async def list_spools():
+            async with rig.factory() as session:
+                await session.execute(update(Printer).where(Printer.id == rig.pid).values(**values))
+                await session.commit()
+            return await read_spools()
+        return list_spools
+
+    slot = await rig.slot()
+    monkeypatch.setattr(rig.inventory, "list_spools", editing(loaded_filaments=[{**slot, "filament_profile": "Silk"}]))
+    await rig.report()
+    assert (await rig.slot())["filament_profile"] == "Silk"                                # the topology refresh
+    monkeypatch.setattr(rig.inventory, "list_spools", editing(loaded_filaments=[{**slot, "reported_color": "#D4AF37"}]))
+    await rig.patch(slot, inventory=None)
+    assert (await rig.slot())["color"] == "#D4AF37"                                        # the PATCH: unbound against the newest report
+
+
+async def test_binding_to_an_empty_slot_and_a_differing_single_color_keep_what_was_sent(rig):
+    await rig.pick("8", "#0000FF")
+    assert (await rig.slot())["color"] == "#0000FF"                                        # a single-color pick holds until the next report
+    await rig.report(color="")
+    await rig.pick("7", RGP)
+    assert (await rig.slot())["color"] == RGP

@@ -122,7 +122,7 @@ async def refresh_device(session: AsyncSession, printer_id: PrinterId, configura
             slot = {**(position.filament or {}), 'slot': index, 'position_id': position.id, 'empty': position.filament is None, 'reported': position.reported}
             if position.id in previous:
                 slot = preserve_slot_keys(previous[position.id], slot)
-            slots.append(with_spool_color(slot, colors))
+            slots.append(with_spool_color(slot, colors, previous.get(position.id)))
         printer.loaded_filaments = slots
         await session.commit()
         if _refresh_generations[printer_id] == generation:
