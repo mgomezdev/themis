@@ -1,10 +1,14 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScanSpoolModal } from './ScanSpoolModal';
+import { decodeQrPhoto } from '../lib/qrDecode';
 import { stubFetch } from '../test/fetchStub';
-import { inventoryRoutes, mkSpool } from '../test/inventoryFixtures';
+import { inventoryRoutes, mkPlugin, mkSpool } from '../test/inventoryFixtures';
+import { stubNfc } from '../test/nfcFake';
 import { resetPluginStore } from '../api/plugins';
+
+vi.mock('../lib/qrDecode', async orig => ({ ...await orig<typeof import('../lib/qrDecode')>(), decodeQrPhoto: vi.fn() }));
 
 const SPOOL = mkSpool('12', {
   remaining_g: 412.4, location: 'Shelf B · Bin 3',
@@ -13,7 +17,7 @@ const SPOOL = mkSpool('12', {
 // The provider decodes labels: `s-<n>` / a bare number / the QR payload name spool <n>; anything else is not a code.
 const resolve = (call: { body: unknown }) => {
   const m = String((call.body as { text: string }).text).trim().match(/(\d+)$/);
-  return { spool_ref: m ? m[1] : null };
+  return { spool_ref: m ? m[1] : null, material_ref: null };
 };
 const PRINTER = {
   id: 1, name: 'Forge', printer_type: 'bambu', connection_config: {}, awaiting_plate_clear: false, orca_printer_profiles: [],
@@ -119,9 +123,50 @@ describe('ScanSpoolModal', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('offers the camera only where the browser can scan QR codes', async () => {
+  it('a scanned label fills in the code, finds the spool and closes the scanner', async () => {
+    vi.mocked(decodeQrPhoto).mockResolvedValue('web+label:s-12');
     open();
-    await screen.findByLabelText('Spool code');
-    expect(screen.queryByRole('button', { name: /Scan QR with camera/ })).toBeNull();   // jsdom: no BarcodeDetector
+    await userEvent.click(await screen.findByRole('button', { name: /Scan QR code/ }));
+    fireEvent.change(screen.getByLabelText('Photo of the QR code'), { target: { files: [new File(['x'], 'l.png', { type: 'image/png' })] } });
+    expect(await screen.findByTestId('scanned-spool')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Spool code').value).toBe('web+label:s-12');
+    expect(screen.queryByRole('button', { name: /Take a photo/ })).toBeNull();
+  });
+
+  it('loads the spool whose NFC tag is held to the phone', async () => {
+    const nfc = stubNfc();
+    const { api } = open({ ...inventoryRoutes({ plugin: mkPlugin({ id: 'spoolman', capabilities: ['LABEL_SCAN', 'TAG_LINKS'] }), spools: [SPOOL, { ...SPOOL, ref: '13' }] }),
+      'POST /api/v1/inventory/tags/resolve': { uid: '04A1B2C3', spool_ref: '13' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan NFC tag' }));
+    await nfc.tap('04:a1:b2:c3');
+    expect((await screen.findByTestId('scanned-spool')).textContent).toContain('#13');
+    await userEvent.selectOptions(screen.getByLabelText('Printer'), 'Forge');
+    await userEvent.click(screen.getByRole('button', { name: 'Load into printer' }));
+    await screen.findByRole('status');
+    const sent = (api.to('PATCH', '/api/v1/printers/1')[0]!.body as { loaded_filaments: { inventory?: { spool_ref: string } }[] }).loaded_filaments;
+    expect(sent[2]!.inventory?.spool_ref).toBe('13');
+  });
+
+  it('a code typed after a tag replaces the spool', async () => {
+    const nfc = stubNfc();
+    open({ ...inventoryRoutes({ plugin: mkPlugin({ id: 'spoolman', capabilities: ['LABEL_SCAN', 'TAG_LINKS'] }), spools: [SPOOL, { ...SPOOL, ref: '13' }] }),
+      'POST /api/v1/inventory/tags/resolve': { uid: '04A1B2C3', spool_ref: '13' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan NFC tag' }));
+    await nfc.tap('04:a1:b2:c3');
+    await screen.findByTestId('scanned-spool');
+    await enterCode('12');
+    await waitFor(() => expect(screen.getByTestId('scanned-spool').textContent).toContain('#12'));
+  });
+
+  it('says when the code is for a filament instead of a spool', async () => {
+    open({ 'POST /api/v1/inventory/resolve-label': { spool_ref: null, material_ref: '4' } });
+    await enterCode('x');
+    expect(await screen.findByText(/That code is for a filament/)).toBeTruthy();
+  });
+
+  it('offers scanning in every browser: without camera access, from a photo', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: /Scan QR code/ }));
+    expect(screen.getByRole('button', { name: /Take a photo/ })).toBeTruthy();   // jsdom has no mediaDevices
   });
 });

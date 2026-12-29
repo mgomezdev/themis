@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { Icons } from '../../components/icons';
 import { fetchPrinter, updatePrinter, type LoadedFilament } from '../../api/printers';
-import { useInventory, useSpools } from '../../api/inventory';
+import { CAP, useInventory, useSpools } from '../../api/inventory';
 import { getPrinterProfiles } from '../../api/queue';
 import { SlotSpoolPicker } from '../../components/SlotSpoolPicker';
 import { useSlotConflicts } from '../../components/useSlotConflicts';
@@ -91,6 +91,7 @@ export function FilamentPicker({ printerId, onClose, onSaved }: {
               filamentProfiles={filamentProfiles}
               onChange={patch => updateSlot(i, patch)}
               conflict={slotConflicts.includes(i)}
+              canScan={inventory.has(CAP.LABEL_SCAN)}
             />
           </div>
         ))}

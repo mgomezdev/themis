@@ -28,6 +28,12 @@ Parts is the part library. A part is printed, purchased, or an assembly of other
 
 The Filament library appears when the active inventory provider advertises material or spool management capabilities. Spool tracking, profile links, label scanning, and inventory deduction depend on provider capabilities and settings.
 
+Wherever you pick a spool or a filament you can also paste its link or label code (with Spoolman: the address of the spool's or filament's page, or the text of a printed label), or scan the label's QR code with the camera button. A spool's code picks that spool, or in a job, order or project fills in its maker, type, subtype and color. A filament's link lists the spools you have of it. Browsers only allow live scanning when Themis is opened over https; otherwise the camera button takes a photo of the code instead. Links to shops or manufacturers are not recognized.
+
+On an Android phone, in Chrome and with Themis opened over https, the same places also have an NFC button. Hold the phone to the tag on a spool to pick that spool. The first time Themis sees a tag it asks which spool it is on and remembers it. This uses only the tag's serial number, so the tag's content does not matter and nothing is written to it. A spool can have several tags. Chrome cannot read tags with a maker's own protection, such as Bambu Lab's and Snapmaker's; use the QR code for those.
+
+With Spoolman, the link is saved in the spool's `card_uids` custom field, which Themis creates if it is missing. The Snapmaker U1 extended firmware uses the same field, so a tag linked in Themis is recognized by the printer and the other way round. Keep the firmware's *Spoolman Tag Storage* on *Card UIDs* (its default); Themis does not read Spoolman's own tags.
+
 ## Orders, projects, and customers
 
 Orders group work and expose their linked jobs. Projects organize parts, quantities, materials and reference links; project generation can prepare print jobs and associate them with an order when Laminus and the required profiles are available. Project detail also provides labor and payment records where enabled.
