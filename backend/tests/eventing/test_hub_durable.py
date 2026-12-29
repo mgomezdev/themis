@@ -305,6 +305,12 @@ async def _stage(hub, session_factory, envelope) -> None:
         await s.commit()
 
 
+async def _stop_dispatching(hub) -> None:
+    """Without this a running dispatcher can deliver a staged row before the test has edited it. Deliver with `deliver_pending`."""
+    hub._s.loop_task.cancel()
+    await asyncio.gather(hub._s.loop_task, return_exceptions=True)
+
+
 async def test_the_dispatcher_does_not_busy_poll_while_a_handler_is_in_flight(hub, session_factory):
     started = asyncio.Event()
 
@@ -340,6 +346,7 @@ async def test_a_subscriber_with_a_backlog_cannot_starve_another(hub, session_fa
 
 
 async def test_an_unreadable_stored_envelope_goes_dead_without_calling_the_handler(hub, session_factory):
+    await _stop_dispatching(hub)
     calls = []
 
     async def handler(e):
@@ -351,8 +358,8 @@ async def test_an_unreadable_stored_envelope_goes_dead_without_calling_the_handl
         o = (await s.execute(select(EventOutbox))).scalar_one()
         o.envelope = {"name": "job.complete", "mystery_field": 1}
         await s.commit()
-    hub.wake()
-    (d,) = await wait_until(lambda: _with_status(session_factory, "dead"), what="dead delivery")
+    await hub.deliver_pending()
+    (d,) = await _with_status(session_factory, "dead")
     assert calls == [] and "unreadable envelope" in d.last_error
 
 
@@ -387,8 +394,7 @@ async def test_a_delivery_that_already_used_all_its_attempts_is_dead_without_run
     monkeypatch.setattr(hubmod, "MAX_ATTEMPTS", 3)
     # This test constructs a post-crash row. A running dispatcher can consume it
     # between _stage() and _set(), before its exhausted attempt count is written.
-    hub._s.loop_task.cancel()
-    await asyncio.gather(hub._s.loop_task, return_exceptions=True)
+    await _stop_dispatching(hub)
     calls = []
 
     async def handler(e):
@@ -404,6 +410,7 @@ async def test_a_delivery_that_already_used_all_its_attempts_is_dead_without_run
 
 
 async def test_a_delivery_whose_subscriber_stays_unavailable_for_a_week_goes_dead(hub, session_factory):
+    await _stop_dispatching(hub)
     async def handler(e): ...
 
     hub.subscribe("job.complete", handler, name="t.gone_for_good")
@@ -413,16 +420,15 @@ async def test_a_delivery_whose_subscriber_stays_unavailable_for_a_week_goes_dea
         o = (await s.execute(select(EventOutbox))).scalar_one()
         o.created_at = hubmod._iso(datetime.now(timezone.utc) - timedelta(days=8))
         await s.commit()
-    hub.wake()
-    (d,) = await wait_until(lambda: _with_status(session_factory, "dead"), what="dead delivery")
+    await hub.deliver_pending()
+    (d,) = await _with_status(session_factory, "dead")
     assert "unavailable" in d.last_error
 
 
 async def test_purge_drops_old_finished_events_but_keeps_pending_and_recent_dead_ones(hub, session_factory):
     # This test builds historical delivery states directly. Automatic delivery would turn
     # the old pending row into a delivered row before the explicit purge under test.
-    hub._s.loop_task.cancel()
-    await asyncio.gather(hub._s.loop_task, return_exceptions=True)
+    await _stop_dispatching(hub)
     async def handler(e): ...
 
     hub.subscribe("job.complete", handler, name="t.purge")
@@ -449,8 +455,7 @@ async def test_purge_drops_old_finished_events_but_keeps_pending_and_recent_dead
 
 async def test_the_origin_survives_the_outbox_and_a_stored_v1_envelope_without_one_is_still_delivered(hub, session_factory):
     # Stage and rewrite the legacy envelope before letting the real dispatcher read it.
-    hub._s.loop_task.cancel()
-    await asyncio.gather(hub._s.loop_task, return_exceptions=True)
+    await _stop_dispatching(hub)
     got = []
 
     async def handler(e):

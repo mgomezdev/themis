@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { materialDisplayName, type InvMaterial } from '../api/inventory';
+import type { InvMaterial } from '../api/inventory';
 import {
   ANY, FILAMENT_TYPES, SUBTYPES, askFromMaterial, normalizeAsk, type FilamentAsk,
 } from '../lib/filamentAsk';
 import { ColorField } from './ColorField';
 import { Icons } from './icons';
+import { MaterialFill } from './MaterialFill';
 
 interface Props {
   value: FilamentAsk;
@@ -87,20 +88,7 @@ export function FilamentAskEditor({ value, onChange, materials = [], catalogEnab
       </div>
 
       {picking && (
-        <select
-          data-testid={`${id}-material`} aria-label="Fill from material" className="select" style={{ fontSize: 12 }} defaultValue=""
-          onChange={e => {
-            const m = materials.find(x => x.ref === e.target.value);
-            if (m) { onChange(normalizeAsk(askFromMaterial(m))); setPicking(false); }
-          }}
-        >
-          <option value="">— fill from a material —</option>
-          {materials.filter(m => !m.archived).map(m => (
-            <option key={m.ref} value={m.ref}>
-              {materialDisplayName(m)}{m.material ? ` (${m.material}${m.subtype && m.subtype !== 'standard' ? ` ${m.subtype}` : ''})` : ''}
-            </option>
-          ))}
-        </select>
+        <MaterialFill id={id} materials={materials} onPick={m => { onChange(normalizeAsk(askFromMaterial(m))); setPicking(false); }} />
       )}
     </div>
   );

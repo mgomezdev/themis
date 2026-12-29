@@ -17,6 +17,7 @@
     "gen:api": "node scripts/genApi.mjs"
   },
   "dependencies": {
+    "jsqr": "1.4.0",
     "openapi-fetch": "0.17.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

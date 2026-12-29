@@ -53,7 +53,7 @@ const literalCount = (files: readonly (readonly [string, string])[]) =>
 
 // Measured 2026-11-11, after develop's palette consolidation was merged in. What is left is mostly drop shadows and
 // white-on-thumbnail overlays; turn those into tokens and lower this.
-const LITERAL_BUDGET = 37;
+const LITERAL_BUDGET = 32;
 
 // Class names: `className="row gap-1"` for a class app.css never defined renders with no styling and no error (it happened:
 // `gap-1` was used 50 times before it existed, and four tables said `table` where the class is `tbl`).

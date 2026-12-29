@@ -38,10 +38,34 @@ async function openParts(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Parts' }));
   await screen.findByTitle('Add Lid');
 }
+async function openAssemblies(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Assemblies' }));
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Project Builder: parts of the part library', () => {
+  it('lists assemblies under their own switch, apart from single parts, with their own search', async () => {
+    const user = userEvent.setup();
+    open();
+    await openParts(user);
+    expect(screen.getByTitle('Add Shade')).toBeInTheDocument();
+    expect(screen.queryByTitle('Add Desk lamp')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search parts'), 'lid');
+    await openAssemblies(user);
+    expect(await screen.findByTitle('Add Desk lamp')).toBeInTheDocument();                    // the parts search doesn't carry over
+    expect(screen.queryByTitle('Add Lid')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search assemblies'), 'zzz');
+    expect(screen.getByText('No matching assemblies')).toBeInTheDocument();
+  });
+
+  it('says how to make an assembly when the library only has single parts', async () => {
+    const user = userEvent.setup();
+    open({ 'GET /api/v1/parts': [libraryPart(1, 'Lid')] });
+    await openAssemblies(user);
+    expect(await screen.findByText(/^No assemblies yet\. Add one under Parts/)).toBeInTheDocument();
+  });
+
   it('asks which file to print a part from when it has several and no default', async () => {
     const user = userEvent.setup();
     open({ 'GET /api/v1/parts/1/contents': contents(1, 'Lid', 'printed', [LID]) });
@@ -78,7 +102,8 @@ describe('Project Builder: parts of the part library', () => {
         { ...LID_DEFAULT, quantity: 2 }, line(3, 'Shade'), line(4, 'M3 screw', { kind: 'purchased', quantity: 6, unit_cost: 0.05 })]),
       'PATCH /api/v1/projects/7': PROJECT, 'POST /api/v1/projects/7/items': { id: 60 }, 'POST /api/v1/projects/7/parts': { id: 90 }, 'PUT /api/v1/projects/7/parts/80': {},
     });
-    await openParts(user);
+    await openAssemblies(user);
+    await screen.findByTitle('Add Desk lamp');
     await user.clear(screen.getByLabelText('How many to add'));
     await user.type(screen.getByLabelText('How many to add'), '3');
     await user.click(screen.getByTitle('Add Desk lamp'));

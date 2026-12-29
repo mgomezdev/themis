@@ -280,6 +280,21 @@ def test_spoolman_weight_verification_checks_pass_against_the_mock_spoolman():
         spoolman_mock._SPOOLS[:] = saved[1]
 
 
+def test_spoolman_tag_verification_checks_pass_against_the_mock_spoolman():
+    """The mock encodes the custom-field semantics NFC tag links rely on (BIZ-448)."""
+    from types import SimpleNamespace
+    from starlette.testclient import TestClient
+    from app.plugins.spoolman import tags
+    from tests import spoolman_mock
+
+    with TestClient(spoolman_mock.app) as http:
+        assert http.post(f"/api/v1/field/spool/{tags.FIELD}", json=tags.FIELD_DEFINITION).status_code == 200
+        spoolman_mock._SPOOLS[0]["extra"] = {tags.FIELD: tags.encode_uids(["AABBCCDD"])}
+        ran = _run_all("protocol_verification.test_spoolman_tags", spoolman=SimpleNamespace(http=http, spool_id=1), require_write=None)
+    assert len(ran) == 3
+    assert spoolman_mock._SPOOLS[0]["extra"] == {tags.FIELD: tags.encode_uids(["AABBCCDD"])}      # the checks restored the spool
+
+
 def test_the_suite_skips_cleanly_without_a_printer_configured():
     """Collected by hand (not by default), every check must skip — never error — when no printer is configured."""
     import subprocess

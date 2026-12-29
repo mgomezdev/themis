@@ -30,8 +30,8 @@ async def fetch_filament(url: str, api_key: Optional[str] = None, filament_id: i
     return await _get(url, api_key, f"/api/v1/filament/{filament_id}", 10)
 
 
-async def fetch_spools(url: str, api_key: Optional[str] = None) -> list[dict]:
-    return await _get(url, api_key, "/api/v1/spool", 10)
+async def fetch_spools(url: str, api_key: Optional[str] = None, include_archived: bool = False) -> list[dict]:
+    return await _get(url, api_key, "/api/v1/spool" + ("?allow_archived=true" if include_archived else ""), 10)
 
 
 async def fetch_spool(url: str, api_key: Optional[str], spool_id: int) -> dict:
@@ -57,3 +57,17 @@ async def patch_filament(url: str, api_key: Optional[str], filament_id: int, orc
 async def patch_spool_remaining(url: str, api_key: Optional[str], spool_id: int, remaining_g: float) -> dict:
     """`PATCH /spool/{id}` with an absolute remaining weight (verified by protocol_verification/test_spoolman_weight.py)."""
     return await _patch(url, api_key, f"/api/v1/spool/{spool_id}", {"remaining_weight": remaining_g})
+
+
+async def ensure_spool_field(url: str, api_key: Optional[str], key: str, definition: dict[str, Any]) -> None:
+    """Creates the custom spool field `key` unless Spoolman has it (an existing one is left as it is)."""
+    if any(f.get("key") == key for f in await _get(url, api_key, "/api/v1/field/spool", 10)):
+        return
+    async with httpx.AsyncClient(timeout=10) as client:
+        resp = await client.post(f"{url.rstrip('/')}/api/v1/field/spool/{key}", json=definition, headers=_headers(api_key))
+        resp.raise_for_status()
+
+
+async def patch_spool_extra(url: str, api_key: Optional[str], spool_id: int, key: str, value: str) -> dict:
+    """Sets one custom field; Spoolman merges `extra` per key, so the spool's other custom fields stay."""
+    return await _patch(url, api_key, f"/api/v1/spool/{spool_id}", {"extra": {key: value}})
