@@ -5930,6 +5930,62 @@
         }
       }
     },
+    "/api/v1/files/{file_id}/thumbnail": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Set an STL's thumbnail",
+        "description": "Make this PNG the STL's thumbnail, in place of the one it has: the old picture is deleted. It is kept until the model's\ncontent changes.",
+        "operationId": "set_thumbnail_api_v1_files__file_id__thumbnail_post",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "file",
+              "title": "File Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_thumbnail_api_v1_files__file_id__thumbnail_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFileOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "409": {
+            "description": "The file is lost"
+          },
+          "413": {
+            "description": "The picture is over 4 MB"
+          },
+          "422": {
+            "description": "Not an STL, or not a PNG"
+          }
+        }
+      }
+    },
     "/api/v1/files/{file_id}/thumbnails/{filename}": {
       "get": {
         "tags": [
@@ -16563,6 +16619,21 @@
           "file"
         ],
         "title": "Body_install_upload_api_v1_plugins_install_post"
+      },
+      "Body_set_thumbnail_api_v1_files__file_id__thumbnail_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_set_thumbnail_api_v1_files__file_id__thumbnail_post"
       },
       "Body_stage_restore_api_v1_backups_restore_post": {
         "properties": {

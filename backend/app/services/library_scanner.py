@@ -202,6 +202,11 @@ def best_match(rows: list[UploadedFile], name: str) -> UploadedFile | None:
     return min(same_kind, key=lambda r: (r.removed, r.original_filename.lower() != name.lower(), r.id), default=None)
 
 
+def saved_view(row: UploadedFile) -> str | None:
+    """Filecache key of the thumbnail a person saved for an STL (`POST /files/{id}/thumbnail`): parsing the file can't bring it back."""
+    return row.plates[0].get("thumbnail_path") if row.plates and file_kind(row.original_filename) == "stl" else None
+
+
 class LibraryScanner:
     """Indexes the library into `uploaded_files`. Reads bytes only through the library `ArtifactStore` (list/stat/sha256) and
     its parsers through `materialize`; thumbnails are published to the filecache store (BIZ-286). By default the stores are
@@ -304,6 +309,8 @@ class LibraryScanner:
         plates = await asyncio.to_thread(self.parse_plates, row.relative_path, row.id)
         if row.content_hash and content_hash != row.content_hash:
             await self.detach_edited_version(row, content_hash)
+        elif row.content_hash and (view := saved_view(row)):     # the same model: the picture a person took of it stays
+            plates[0]["thumbnail_path"] = view
         row.content_hash, row.size_bytes, row.mtime, row.missing = content_hash, size, mtime, False
         row.removed, row.plates = False, plates
 

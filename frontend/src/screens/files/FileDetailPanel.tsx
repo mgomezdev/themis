@@ -9,6 +9,7 @@ import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
 import { FileLinksCard } from '../../components/FileLinksCard';
 import { FilePartsCard } from '../../components/FilePartsCard';
 import { StlViewer } from '../../components/StlViewer';
+import { withKeyParam } from '../../api/client';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
 import { asTagId, type FileId, type TagId } from '../../api/ids';
@@ -29,7 +30,7 @@ export function FileThumb({ file, large, bare }: { file: LibraryFile; large?: bo
       overflow: 'hidden',
     }}>
       {file.thumbnail_url ? (
-        <img src={file.thumbnail_url} alt={file.original_filename}
+        <img src={withKeyParam(file.thumbnail_url)} alt={file.original_filename}
              style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
       ) : (
         <div style={{
@@ -66,10 +67,11 @@ interface FileDetailPanelProps {
   onUseInJob: (f: LibraryFile) => void;
   onEligibilitySaved?: () => void;
   onPartsSaved?: () => void;
+  onThumbnailSaved?: () => void;
 }
 
 export function FileDetailPanel({
-  file, tags, onClose, onRename, onMove, onDelete, onRepair, onAddTag, onRemoveTag, onUseInJob, onEligibilitySaved, onPartsSaved,
+  file, tags, onClose, onRename, onMove, onDelete, onRepair, onAddTag, onRemoveTag, onUseInJob, onEligibilitySaved, onPartsSaved, onThumbnailSaved,
 }: FileDetailPanelProps) {
   const fileTagIds = new Set(file.tags.map(t => t.id));
   const available = tags.filter(t => !fileTagIds.has(t.id));
@@ -92,7 +94,7 @@ export function FileDetailPanel({
       </div>
 
       {file.kind === 'stl' && !file.missing ? (
-        <StlViewer key={file.id} fileId={file.id} name={file.original_filename} />
+        <StlViewer key={file.id} fileId={file.id} name={file.original_filename} onThumbnailSaved={onThumbnailSaved} />
       ) : thumbs.length > 1 ? (
         <div style={{ marginBottom: 14 }}>
           {/* Large view of the selected plate */}
@@ -101,7 +103,7 @@ export function FileDetailPanel({
             border: '1px solid var(--border-2)', marginBottom: 8, position: 'relative',
           }}>
             {activeThumb && (
-              <img src={activeThumb.thumbnail_url} alt={`Plate ${activePlate}`}
+              <img src={withKeyParam(activeThumb.thumbnail_url)} alt={`Plate ${activePlate}`}
                    style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             )}
             <div style={{
@@ -127,7 +129,7 @@ export function FileDetailPanel({
                   background: 'var(--bg-0)',
                 }}
               >
-                <img src={t.thumbnail_url} alt={`Plate ${t.plate_number}`}
+                <img src={withKeyParam(t.thumbnail_url)} alt={`Plate ${t.plate_number}`}
                      style={{ width: '100%', aspectRatio: '1/1', objectFit: 'contain', display: 'block' }} />
                 <div style={{
                   fontFamily: 'var(--font-mono)', fontSize: 9, textAlign: 'center',
