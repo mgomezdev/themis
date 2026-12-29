@@ -44,6 +44,9 @@ import type { GroupId, ProjectId } from '../api/ids';
 // ProjectBuilderScreen
 // ---------------------------------------------------------------------------
 
+/** The Items tab's "Add from" switch. */
+const PICK_FROM = { files: 'Files', parts: 'Parts', assemblies: 'Assemblies' } as const;
+
 export function ProjectBuilderScreen() {
   const { id } = useParams<{ id: string }>();
   // "New project" from a customer's page links here with ?customer=<id>; used on create only.
@@ -98,8 +101,8 @@ export function ProjectBuilderScreen() {
     file: LibraryFile; groupId: GroupId | null; source: ReturnType<typeof initialSource>;
   } | null>(null);
   const [focusItem, setFocusItem] = useState<string>();
-  // What the Items tab picks from: library files, or parts of the part library (their files, or a whole assembly).
-  const [picking, setPicking] = useState<'files' | 'parts'>('files');
+  // What the Items tab picks from: library files, single parts of the part library, or whole assemblies.
+  const [picking, setPicking] = useState<keyof typeof PICK_FROM>('files');
 
   // Print groups of a saved project, in queue order (the Default Group is created lazily by the list).
   useEffect(() => {
@@ -310,14 +313,14 @@ export function ProjectBuilderScreen() {
           <div id="builder-file-library" className="col gap-2">
             {!pendingFile && !adding.pending && (
               <div className="row gap-1" role="group" aria-label="Add from">
-                {(['files', 'parts'] as const).map(p => (
+                {(Object.keys(PICK_FROM) as (keyof typeof PICK_FROM)[]).map(p => (
                   <button key={p} className={`btn sm grow${picking === p ? '' : ' ghost'}`} aria-pressed={picking === p} onClick={() => setPicking(p)}>
-                    {p === 'files' ? 'Files' : 'Parts'}
+                    {PICK_FROM[p]}
                   </button>
                 ))}
               </div>
             )}
-            {picking === 'parts' || adding.pending ? <PartPicker adding={adding} /> : pendingFile ? (
+            {picking !== 'files' || adding.pending ? <PartPicker key={picking} show={picking === 'assemblies' ? 'assemblies' : 'parts'} adding={adding} /> : pendingFile ? (
               <div className="card col gap-3 builder-file-selection">
                 <strong className="builder-item-name">{pendingFile.file.original_filename}</strong>
                 <ItemSourcePicker fileId={pendingFile.file.id} fileKind={pendingFile.file.kind}
