@@ -538,6 +538,10 @@ input, textarea, select { font-family: inherit; color: inherit; }
   z-index: 3;
   font-family: var(--font-mono);
 }
+.printer-image { display: flex; align-items: center; justify-content: center; background: var(--bg-1); color: var(--text-3); }
+.printer-thumb { display: inline-grid; place-items: center; flex: none; color: var(--text-3); }
+.printer-picture { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.printer-image .printer-picture { padding: 8px; }
 .video .feed-noise {
   position: absolute;
   inset: 0;

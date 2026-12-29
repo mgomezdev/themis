@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { RecordingsScreen } from './RecordingsScreen';
 import { dayLabel, flatten, groupItems } from './recordingsModel';
 import { stubFetch, Reply } from '../test/fetchStub';
+import { thumbSrcs } from '../test/printerThumbs';
 import { asPrinterId } from '../api/ids';
 
 const rec = (over: object) => ({
@@ -47,6 +48,7 @@ describe('RecordingsScreen', () => {
     expect(notes.textContent).toContain('Klippy: No timelapse storage');
     expect(notes.textContent).toContain('Down: Printer not connected');
     expect(screen.getByRole('button', { name: 'All · 3' })).toBeTruthy();
+    expect(thumbSrcs(screen.getByRole('group', { name: 'Printer' }))[0]).toBe('/api/v1/printers/1/image');
   });
 
   it('links download and thumbnails to the proxy with the id encoded, and offers delete only where the printer can', async () => {

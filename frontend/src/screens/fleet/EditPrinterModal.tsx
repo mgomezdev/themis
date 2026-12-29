@@ -1,6 +1,7 @@
 // Fleet: the edit-printer dialog (connection, profiles, loaded filament slots, delete).
 import { useState, useEffect } from 'react';
 import { Icons } from '../../components/icons';
+import { PrinterThumb } from '../../components/ui';
 import { Toggle } from '../../components/settingsUi';
 import type { Printer } from '../../data/types';
 import {
@@ -157,13 +158,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           alignItems: 'center', background: 'var(--bg-2)',
         }}>
           <div className="row gap-3">
-            <div style={{
-              width: 36, height: 36, borderRadius: 8,
-              background: `linear-gradient(135deg, ${p.accent}33, transparent)`,
-              border: '1px solid var(--border-1)', display: 'grid', placeItems: 'center',
-            }}>
-              <span className="mono tiny" style={{ color: p.accent }}>{p.badge}</span>
-            </div>
+            <PrinterThumb printerId={p.id} printing={p.status === 'printing'} size={40} />
             <div className="col">
               <div className="tag-key">Edit printer</div>
               <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em' }}>{p.name}</div>

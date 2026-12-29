@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Card, Empty, Icons, Progress, SectionHeader } from '../components/ui';
+import { Card, Empty, Icons, PrinterThumb, Progress, SectionHeader } from '../components/ui';
 import { useFleetAnalytics, type AnalyticsStats } from '../api/analytics';
 
 type Preset = '7' | '30' | '90' | 'custom';
@@ -121,7 +121,7 @@ export function AnalyticsScreen() {
                   <tbody>
                     {data.printers.map(p => (
                       <tr key={p.printer_id} data-testid={`printer-row-${p.printer_id}`} style={{ borderBottom: '1px solid var(--border-1)' }}>
-                        <td style={{ ...td, color: 'var(--text-1)' }}>{p.name}</td>
+                        <td style={{ ...td, color: 'var(--text-1)' }}><span className="row gap-2"><PrinterThumb printerId={p.printer_id} size={28} />{p.name}</span></td>
                         <td style={td}>{p.completed}</td>
                         <td style={td}>{p.failed}</td>
                         <td style={td}>{fmtRate(p.success_rate)}</td>
@@ -140,7 +140,7 @@ export function AnalyticsScreen() {
               <div className="analytics-mobile-list">
                 {data.printers.map(p => (
                   <article className="analytics-printer-card" key={p.printer_id} data-testid={`printer-card-${p.printer_id}`}>
-                    <h3>{p.name}</h3>
+                    <h3 className="row gap-2"><PrinterThumb printerId={p.printer_id} />{p.name}</h3>
                     <dl>
                       <div><dt>Completed</dt><dd>{p.completed}</dd></div>
                       <div><dt>Failed</dt><dd>{p.failed}</dd></div>
