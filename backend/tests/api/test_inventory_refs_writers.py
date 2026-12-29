@@ -164,7 +164,7 @@ async def rig(client, create_printer, session_factory, monkeypatch):
     monkeypatch.setattr(printer_manager, "_on_state_broadcast", None)
     monkeypatch.setattr(printer_manager, "_session_factory", None)          # a PATCH must be right by itself, not after a re-read
     monkeypatch.setitem(printer_manager._clients, out.pid, SimpleNamespace(connected=True, refresh_topology=lambda _config: {
-        "tools": [{"id": "T0", "nozzle_mm": 0.4}], "swapping": False, "positions": [{"id": "0", "filament": out.tray, "reported": True}]}))
+        "tools": [{"id": "T0", "nozzle_mm": 0.4}], "swapping": False, "positions": [{"id": "0", "filament": out.tray if out.tray["type"] else None, "reported": True}]}))
     await out.report()
     return out
 
@@ -263,6 +263,12 @@ async def test_a_multicolor_spool_the_inventory_can_not_show_never_becomes_a_red
         assert await rig.eligible(RGP) and not await rig.eligible(RED)
     await rig.patch(await rig.slot(), name="renamed")
     assert await rig.eligible(RGP) and not await rig.eligible(RED)
+    for away in ({"type": ""}, {"color": GREEN}):                                         # the tray emptied; a wrong report
+        before = dict(rig.tray)
+        await rig.report(**away)
+        await rig.report()
+        await rig.report(**before)
+        assert await rig.eligible(RGP) and not await rig.eligible(RED), away
     await rig.patch(await rig.slot(), inventory=None)                                     # unbound: the hex again
     assert await rig.eligible(RED) and not await rig.eligible(RGP)
 
@@ -294,3 +300,6 @@ async def test_binding_to_an_empty_slot_and_a_differing_single_color_keep_what_w
     await rig.report(color="")
     await rig.pick("7", RGP)
     assert (await rig.slot())["color"] == RGP
+    await _archived(rig, None)
+    await rig.report(color=RED)
+    assert await rig.eligible(RGP) and not await rig.eligible(RED)

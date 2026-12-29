@@ -87,7 +87,7 @@ async def refresh_device(session: AsyncSession, printer_id: PrinterId, configura
                 fallback = known[index]['id'] if index < len(known) else str(slot.get('slot', index))
                 key = str(slot.get('position_id') or fallback)
                 # Position bookkeeping is not part of the material description.
-                filament = {k: v for k, v in slot.items() if v is not None and k not in {'slot', 'position_id', 'empty', 'reported', 'reported_color'}}
+                filament = {k: v for k, v in slot.items() if v is not None and k not in {'slot', 'position_id', 'empty', 'reported', 'reported_color', 'spool_color'}}
                 by_id[key] = None if slot.get('empty') else filament
             ids = [p['id'] for p in known]
             ids.extend(key for key in by_id if key not in ids)

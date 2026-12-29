@@ -69,7 +69,7 @@ material is only the starting value; telemetry overrides it.
 hex is one of the bound spool's colors, the slot's color is the spool's (read from the inventory on every topology report and slot edit) and
 the hex is kept beside it as `reported_color`. A reported hex that is not one of them stays the slot's color, so the slot is in conflict.
 Unbinding or rebinding starts again from the reported hex. When the inventory can't tell the spool's colors (unreachable, spool archived),
-the slot keeps the ones it has. The ask still has to name the same colors: a red/gold/pink multi never satisfies
+the ones last read for that binding hold (`spool_color`), also after the tray was emptied. The ask still has to name the same colors: a red/gold/pink multi never satisfies
 a red ask, whichever hex the printer reports.
 
 **Conflict.** A slot is in conflict when it has a bound spool whose material tuple differs from the slot's tuple in any part that is

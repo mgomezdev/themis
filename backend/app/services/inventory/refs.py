@@ -23,6 +23,7 @@ LEGACY_SLOT_KEY = "spoolman_spool_id"
 # Slot keys Themis owns: an AMS/vendor report must never wipe them (the vendor client only reports hardware facts).
 THEMIS_SLOT_KEYS = ("filament_profile", LEGACY_SLOT_KEY, "inventory")
 REPORTED_COLOR_KEY = "reported_color"      # the hex the printer reported, only while the bound spool's colours stand in for it (server-owned)
+SPOOL_COLOR_KEY = "spool_color"            # a bound multi-colour / gradient spool's colour as last read from the inventory (server-owned)
 
 
 def _blank(v: object) -> bool:
@@ -73,10 +74,15 @@ def _rgb(hex_: str) -> str:
     return "".join(c * 2 for c in hex_) if len(hex_) == 3 else hex_[:6]
 
 
+def _several(color: object) -> bool:
+    parsed = filament_color.parse(color)
+    return parsed is not None and parsed.kind in ("multi", "gradient")
+
+
 def _stands_in(spool_color: str, reported: object) -> bool:
     """Whether `spool_color` (a multi-colour or a gradient) contains the one hex the printer reported."""
     spool, hw = filament_color.parse(spool_color), filament_color.parse(reported)
-    return (spool is not None and spool.kind in ("multi", "gradient") and hw is not None and hw.kind == "single"
+    return (spool is not None and _several(spool_color) and hw is not None and hw.kind == "single"
             and _rgb(hw.hexes[0]) in {_rgb(h) for h in spool.hexes})
 
 
@@ -94,22 +100,25 @@ async def spool_colors(slots: list[dict] | None) -> dict[str, str | None]:
 
 
 def _bound_color(slot: dict, previous: dict | None, colors: dict[str, str | None]) -> str | None:
-    """The colour of the spool bound to `slot`. When the inventory can't tell (unreachable, switched off, the spool archived) the colours
-    already standing in on the stored slot are kept while its binding is the same: a red/gold spool must not turn into a red one."""
+    """The colour of the spool bound to `slot`. When the inventory can't tell (unreachable, switched off, the spool archived) the
+    colours last read for the same binding hold, whatever was reported since: a red/gold spool must not turn into a red one."""
     ref = slot_spool_ref(slot)
     if ref is not None and ref in colors:
         return colors[ref]
-    if previous and previous.get(REPORTED_COLOR_KEY) and slot_inventory(slot) is not None and slot_inventory(slot) == slot_inventory(previous):
-        return previous.get("color")
+    if previous and slot_inventory(slot) is not None and slot_inventory(slot) == slot_inventory(previous):
+        return previous.get(SPOOL_COLOR_KEY)
     return None
 
 
 def with_spool_color(slot: dict, colors: dict[str, str | None], previous: dict | None = None) -> dict:
     """A hardware-reported slot (`color` = the reported hex) as it is stored: the bound spool's colours when that hex is one of them,
     else the hex, which then conflicts with the spool. Any other slot is returned as it is. `previous` = the stored slot."""
-    out = {k: v for k, v in slot.items() if k != REPORTED_COLOR_KEY}
+    out = {k: v for k, v in slot.items() if k not in (REPORTED_COLOR_KEY, SPOOL_COLOR_KEY)}
     bound = _bound_color(slot, previous, colors)
-    if slot.get("reported") and bound and _stands_in(bound, slot.get("color")):
+    if not slot.get("reported") or not bound or not _several(bound):
+        return out
+    out[SPOOL_COLOR_KEY] = bound
+    if _stands_in(bound, slot.get("color")):
         out[REPORTED_COLOR_KEY], out["color"] = slot["color"], bound
     return out
 
@@ -122,8 +131,7 @@ def _edited_color(out: dict, previous: dict, colors: dict[str, str | None]) -> o
     bound = _bound_color(out, previous, colors)
     if sent == filament_color.key(previous.get("color")) or (bound and _stands_in(bound, hw)):
         return hw
-    parsed = filament_color.parse(bound)
-    if hw and parsed is not None and parsed.kind != "single" and sent == filament_color.key(bound):
+    if hw and _several(bound) and sent == filament_color.key(bound):
         return hw                                   # the picked spool lacks the reported hex: show the conflict now, not at the next report
     return out.get("color")
 
@@ -169,6 +177,7 @@ def normalize_slot(slot: dict, previous: dict | None = None, colors: dict[str, s
     elif LEGACY_SLOT_KEY in slot or LEGACY_SLOT_KEY in out:
         out[LEGACY_SLOT_KEY] = None
     out.pop(REPORTED_COLOR_KEY, None)
+    out.pop(SPOOL_COLOR_KEY, None)
     if previous and out.get("reported"):
         if "color" in out or "color" in previous:
             out["color"] = _edited_color(out, previous, colors or {})

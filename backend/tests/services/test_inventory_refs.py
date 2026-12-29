@@ -162,6 +162,7 @@ async def test_a_report_of_one_of_the_bound_spools_colors_reads_as_the_whole_spo
     assert out["color"] == expected
     assert refs.reported_color(out) == reported                                                # the hex itself stays known
     assert ("reported_color" in out) == (expected != reported)
+    assert out.get("spool_color") == (spool_color if spool_color != "#FF0000" else None)
 
 
 async def test_only_a_reported_slot_bound_to_that_spool_takes_its_colors(session_factory):
@@ -171,11 +172,13 @@ async def test_only_a_reported_slot_bound_to_that_spool_takes_its_colors(session
         assert refs.with_spool_color(slot, {"7": RGP}) == slot
 
 
-async def test_a_client_can_not_claim_a_reported_color(session_factory):
+async def test_a_client_can_not_claim_the_server_owned_colors(session_factory):
     await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
     assert "reported_color" not in refs.normalize_slot({"slot": 0, "color": RGP, "reported_color": "#FF0000"})
     stored = _reported("#FF0000")
-    assert "reported_color" not in refs.normalize_slot({**stored, "reported_color": "#00FF00"}, stored)
+    out = refs.normalize_slot({**stored, "reported_color": "#00FF00", "spool_color": RGP}, stored)
+    assert "reported_color" not in out and "spool_color" not in out
+    assert "spool_color" not in refs.normalize_slot({"slot": 0, "color": RGP, "spool_color": RGP})
 
 
 async def test_spool_colors_asks_the_provider_only_for_bound_slots(session_factory):
