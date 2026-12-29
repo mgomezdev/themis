@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, Swatch, ResyncButton, ListState, LoadError, ConfirmButton } from './ui';
+import { StatusPill, Progress, Card, Empty, Kv, VideoTile, PrinterImage, PrinterThumb, Swatch, ResyncButton, ListState, LoadError, ConfirmButton } from './ui';
 import { Icons } from './icons';
 
 describe('StatusPill', () => {
@@ -143,6 +143,43 @@ describe('PrinterImage', () => {
     rerender(<PrinterImage printerId="2" />);                       // another printer gets its own image
     expect(screen.queryByTestId('printer-image-fallback')).toBeNull();
     expect(container.querySelector('img')!.getAttribute('src')).toContain('/api/v1/printers/2/image');
+  });
+
+  it('PrinterThumb shows a generic icon when the model has no picture', () => {
+    render(<PrinterThumb printerId={7} />);
+    const thumb = screen.getByTestId('printer-thumb');
+    expect(thumb.querySelector('img')!.getAttribute('src')).toBe('/api/v1/printers/7/image');
+    fireEvent.error(thumb.querySelector('img')!);
+    expect(thumb.querySelector('img')).toBeNull();
+    expect(thumb.querySelector('svg')).not.toBeNull();
+  });
+
+  describe('animation', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const src = (c: HTMLElement) => c.querySelector('img')!.getAttribute('src');
+
+    it('asks for the moving picture only while printing', () => {
+      const { container, rerender } = render(<PrinterImage printerId="1" printing />);
+      expect(src(container)).toBe('/api/v1/printers/1/image?animated=true');
+      rerender(<PrinterImage printerId="1" printing={false} />);
+      expect(src(container)).toBe('/api/v1/printers/1/image');
+    });
+
+    it('tries the still again after the animation failed', () => {
+      const { container, rerender } = render(<PrinterImage printerId="1" printing />);
+      fireEvent.error(container.querySelector('img')!);
+      expect(screen.getByTestId('printer-image-fallback')).toBeInTheDocument();
+      rerender(<PrinterImage printerId="1" printing={false} />);
+      expect(src(container)).toBe('/api/v1/printers/1/image');
+    });
+
+    it('keeps the still while printing when the browser asks for reduced motion', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)', addEventListener: () => {}, removeEventListener: () => {},
+      }));
+      const { container } = render(<PrinterImage printerId="1" printing />);
+      expect(src(container)).toBe('/api/v1/printers/1/image');
+    });
   });
 });
 

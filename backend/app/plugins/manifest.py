@@ -85,6 +85,9 @@ class PrinterModel:
     # Picture of this model for the Fleet card: a `.png` path inside the plugin package, relative to its root (e.g.
     # `images/p1s.png`). The plugin owns the file; core serves it through `services/printer_images.py` and stores nothing.
     image: str | None = None
+    # Looping `.gif` of the same picture with the print head moving, same path rules as `image`; the UI plays it while the
+    # printer prints. Declare it with a matching `image`: that still is shown the rest of the time.
+    animation: str | None = None
 
 
 @dataclass(frozen=True)

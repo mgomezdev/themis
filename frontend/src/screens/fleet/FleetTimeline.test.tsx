@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { thumbSrcs } from '../../test/printerThumbs';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { stubFetch, Reply } from '../../test/fetchStub';
 
@@ -8,6 +9,7 @@ vi.mock('../../api/client', async importOriginal => ({
   openLiveSocket: (onMessage: (e: MessageEvent) => void) => { live.onMessage = onMessage; return () => {}; },
 }));
 
+import type { Printer } from '../../data/types';
 import { FleetTimeline } from './FleetTimeline';
 import { gridLines, HOUR_PX, ticks } from './forecastLayout';
 
@@ -24,6 +26,8 @@ const FORECAST = {
   unplaced: [{ job_id: 12, name: 'job12.3mf · plate 1', reason: 'No printer that can take it is available' }],
 };
 
+const fleetEntry = (id: number, status: Printer['status']) => ({ id: String(id), status }) as Printer;
+
 afterEach(() => vi.restoreAllMocks());
 
 function drag(jobId: number, toPrinter: number) {
@@ -36,7 +40,7 @@ function drag(jobId: number, toPrinter: number) {
 describe('FleetTimeline (BIZ-397)', () => {
   it('shows a lane per printer with its jobs, unavailable time and the jobs it could not place', async () => {
     stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     expect(await screen.findByText('Atlas')).toBeTruthy();
     expect(screen.getByText('offline')).toBeTruthy();
     expect(screen.getByLabelText('Unavailable: Off schedule: Day')).toBeTruthy();
@@ -46,9 +50,18 @@ describe('FleetTimeline (BIZ-397)', () => {
     expect(screen.getByText(/Not on the timeline: job12/)).toBeTruthy();
   });
 
+  it('shows each printer\'s picture in its lane, moving by the printer\'s live status, not its job\'s', async () => {
+    stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });                              // Atlas (1) has a printing job, Boreas (2) none
+    const { rerender } = render(<FleetTimeline printers={[fleetEntry(1, 'printing'), fleetEntry(2, 'idle')]} />);
+    await screen.findByText('Atlas');
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/1/image?animated=true', '/api/v1/printers/2/image']);
+    rerender(<FleetTimeline printers={[fleetEntry(1, 'paused'), fleetEntry(2, 'printing')]} />);
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/1/image', '/api/v1/printers/2/image?animated=true']);
+  });
+
   it('dropping a job on another lane plans it there and reloads', async () => {
     const api = stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST, 'PUT /api/v1/jobs/11/planned-printer': { id: 11 } });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     await screen.findByText('Atlas');
     drag(11, 2);
     await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/11/planned-printer')[0]?.body).toEqual({ printer_id: 2 }));
@@ -58,7 +71,7 @@ describe('FleetTimeline (BIZ-397)', () => {
   it('clicking the pin of a planned job clears its plan and reloads', async () => {
     const planned = { ...FORECAST, lanes: [{ ...FORECAST.lanes[0], items: [item(11, { planned: true })] }, FORECAST.lanes[1]] };
     const api = stubFetch({ 'GET /api/v1/fleet/forecast': planned, 'PUT /api/v1/jobs/11/planned-printer': { id: 11 } });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Clear the plan for job11.3mf · plate 1' }));
     await waitFor(() => expect(api.to('PUT', '/api/v1/jobs/11/planned-printer')[0]?.body).toEqual({ printer_id: null }));
     await waitFor(() => expect(api.to('GET', '/api/v1/fleet/forecast')).toHaveLength(2));
@@ -68,7 +81,7 @@ describe('FleetTimeline (BIZ-397)', () => {
     const planned = { ...FORECAST, lanes: [{ ...FORECAST.lanes[0], items: [item(11, { planned: true })] }, FORECAST.lanes[1]] };
     stubFetch({ 'GET /api/v1/fleet/forecast': planned,
       'PUT /api/v1/jobs/11/planned-printer': new Reply(409, { detail: 'Job 11 is already printing' }) });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Clear the plan for job11.3mf · plate 1' }));
     expect((await screen.findByRole('alert')).textContent).toContain("Can't clear the plan: Job 11 is already printing");
   });
@@ -76,7 +89,7 @@ describe('FleetTimeline (BIZ-397)', () => {
   it('a planned job that is no longer movable has no clear button', async () => {
     const planned = { ...FORECAST, lanes: [{ ...FORECAST.lanes[0], items: [item(11, { planned: true, draggable: false })] }, FORECAST.lanes[1]] };
     stubFetch({ 'GET /api/v1/fleet/forecast': planned });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     expect((await screen.findByTestId('item-11')).textContent).toContain('📌');
     expect(screen.queryByRole('button', { name: /Clear the plan/ })).toBeNull();
   });
@@ -84,7 +97,7 @@ describe('FleetTimeline (BIZ-397)', () => {
   it('shows the reason when the printer refuses the job', async () => {
     stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST,
       'PUT /api/v1/jobs/11/planned-printer': new Reply(422, { detail: "Boreas isn't one of this job's printers (model or compatibility)" }) });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     await screen.findByText('Atlas');
     drag(11, 2);
     expect((await screen.findByRole('alert')).textContent).toBe("Can't move it there: Boreas isn't one of this job's printers (model or compatibility)");
@@ -92,7 +105,7 @@ describe('FleetTimeline (BIZ-397)', () => {
 
   it('a printing job cannot be dropped anywhere', async () => {
     const api = stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     await screen.findByText('Atlas');
     drag(10, 2);
     await act(async () => {});
@@ -102,7 +115,7 @@ describe('FleetTimeline (BIZ-397)', () => {
   it('refetches when the queue changes', async () => {
     const timeout = vi.spyOn(globalThis, 'setTimeout');
     const api = stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
-    render(<FleetTimeline />);
+    render(<FleetTimeline printers={[]} />);
     await screen.findByText('Atlas');
     act(() => live.onMessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'queue_update', data: [] }) })));
     const debounce = timeout.mock.calls.find(([, ms]) => ms === 500);
@@ -126,7 +139,7 @@ describe('timeline time marks', () => {
 
   it('draws a line per mark, classed so the hour ones are stronger', async () => {
     stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });
-    const { container } = render(<FleetTimeline />);
+    const { container } = render(<FleetTimeline printers={[]} />);
     await screen.findByText('Atlas');
     const lines = [...container.querySelectorAll('.timeline-marks line')]
       .map(l => [l.getAttribute('class'), Number(l.getAttribute('x1')), Number(l.getAttribute('x2')), l.getAttribute('y1')]);

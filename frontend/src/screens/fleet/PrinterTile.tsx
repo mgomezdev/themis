@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { fmtTime } from '../../data/helpers';
-import { StatusPill, Progress, VideoTile, PrinterImage, Swatch } from '../../components/ui';
+import { StatusPill, Progress, VideoTile, PrinterImage, PrinterThumb, Swatch } from '../../components/ui';
 import { Icons } from '../../components/icons';
 import { SEVERITY_COLOR } from '../../lib/severity';
 import type { Printer } from '../../data/types';
@@ -122,7 +122,7 @@ export function PrinterTile({ printer: p, onClick, refetchFleet, snapshotInterva
       <StatusReason printer={p} className="in-tile" />
       <div style={{ padding: '0 14px' }}>
         {media === 'image'
-          ? <PrinterImage printerId={p.id} />
+          ? <PrinterImage printerId={p.id} printing={p.status === 'printing'} />
           : <VideoTile
               live={p.status !== 'offline'}
               status={p.status}
@@ -193,13 +193,15 @@ export function PrinterRow({ printer: p, expanded, onClick, refetchFleet, dueRow
       <span style={{ display: 'inline-flex', color: 'var(--text-3)', transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform 120ms ease' }}>
         {Icons.chevR}
       </span>
-      <div style={{
-        width: 36, height: 36, borderRadius: 6,
-        background: `linear-gradient(135deg, ${p.accent}33, transparent)`,
-        border: '1px solid var(--border-1)', display: 'grid', placeItems: 'center',
-      }}>
-        <span className="mono tiny" style={{ color: p.accent }}>{p.badge}</span>
-      </div>
+      <PrinterThumb printerId={p.id} printing={p.status === 'printing'} size={48} fallback={
+        <span style={{
+          width: 36, height: 36, borderRadius: 6,
+          background: `linear-gradient(135deg, ${p.accent}33, transparent)`,
+          border: '1px solid var(--border-1)', display: 'grid', placeItems: 'center',
+        }}>
+          <span className="mono tiny" style={{ color: p.accent }}>{p.badge}</span>
+        </span>
+      } />
       <div className="col min-0">
         <div className="row gap-1">
           <DueMaintenanceHat dueItemNames={(dueRowsByPrinter[p.id] ?? []).map(r => r.item_name)} />

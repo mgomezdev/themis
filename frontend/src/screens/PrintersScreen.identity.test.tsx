@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PrintersScreen, EditForm } from './PrintersScreen';
@@ -49,6 +50,7 @@ describe('PrintersScreen — type label', () => {
     await screen.findByText('Forge');
     expect(await screen.findByText('Bambu Lab X1 Carbon')).toBeTruthy();
     expect(screen.getByText('Voron 2.4')).toBeTruthy();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/1/image', '/api/v1/printers/2/image']);
     expect(screen.queryByText('legacy_string')).toBeNull();
     expect(screen.queryByText('legacy_voron')).toBeNull();
     expect(screen.queryByText('Bambu Lab P1S')).toBeNull();

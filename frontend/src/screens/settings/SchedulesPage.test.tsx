@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { thumbSrcs } from '../../test/printerThumbs';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { SchedulesPage } from './SchedulesPage';
 import { stubFetch, Reply } from '../../test/fetchStub';
@@ -27,6 +28,7 @@ describe('SchedulesPage (BIZ-403)', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: '  Early ' } });
     fireEvent.change(screen.getByLabelText('Queue on at'), { target: { value: '06:30' } });
     fireEvent.change(screen.getByLabelText('Queue off at'), { target: { value: '14:00' } });
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/1/image', '/api/v1/printers/5/image', '/api/v1/printers/6/image']);
     fireEvent.click(screen.getByRole('checkbox', { name: /Ceres/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Boreas/ }));
     expect(screen.getByText('(now on “Nights”; moves here)')).toBeTruthy();       // its current schedule is shown

@@ -1,5 +1,5 @@
 // Settings → Availability schedules (BIZ-403): daily windows whose start/end switch assigned printers' queue on and off.
-import { ConfirmButton } from '../../components/ui';
+import { ConfirmButton, PrinterThumb } from '../../components/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { createSchedule, deleteSchedule, getSchedules, updateSchedule, type Schedule } from '../../api/schedules';
 import { fetchPrinters, type ApiPrinter } from '../../api/printers';
@@ -42,6 +42,7 @@ function Editor({ initial, printers, schedules, editingId, busy, onSave, onCance
           return (
             <label key={p.id} className="row gap-2">
               <input type="checkbox" checked={d.printer_ids.includes(p.id)} onChange={() => toggle(p.id)} />
+              <PrinterThumb printerId={p.id} size={24} />
               {p.name}
               {other && <span className="tiny muted">(now on “{other}”; moves here)</span>}
             </label>

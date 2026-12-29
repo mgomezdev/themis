@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { NO_REASON } from '../lib/statusReason';
 import { plateLabel } from '../lib/plateLabel';
 import { fmtTime } from '../data/helpers';
-import { Empty, ListState, LoadError } from '../components/ui';
+import { Empty, ListState, LoadError, PrinterThumb } from '../components/ui';
 import { Icons } from '../components/icons';
 import { useQueue, useFilePlates, cancelJob, unblockJob, reorderJob, listJobHistory, type ApiHistoryJob } from '../api/queue';
 import { useResource } from '../api/resource';
@@ -266,6 +266,7 @@ export function QueueScreen() {
             <div className="row gap-3 wrap">
               {toClear.map(p => (
                 <span key={p.id} className="row gap-2">
+                  <PrinterThumb printerId={p.id} size={28} />
                   <span className="small plates-to-clear-name">{p.nickname}</span>
                   <ReadyForWorkButton printerId={p.id} refetchFleet={afterClear} primary={false} />
                 </span>

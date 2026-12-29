@@ -222,7 +222,7 @@ export function FleetScreen() {
       {(layout === 'cards' || narrow) && (
         <FleetGrid media={media} printers={printers} expandedId={expandedId} onToggle={toggle} onAdd={() => setAdding(true)} printerTypes={printerTypes} refetchFleet={refetchFleet} snapshotIntervalMs={snapshotIntervalMs} dueRowsByPrinter={dueRowsByPrinter} refetchMaintenance={refetchMaintenance} fleetModels={fleetModels} />
       )}
-      {layout === 'timeline' && !narrow && <FleetTimeline />}
+      {layout === 'timeline' && !narrow && <FleetTimeline printers={printers} />}
       {layout === 'rows' && !narrow && (
         <FleetRows printers={printers} expandedId={expandedId} onToggle={toggle} onAdd={() => setAdding(true)} printerTypes={printerTypes} refetchFleet={refetchFleet} snapshotIntervalMs={snapshotIntervalMs} dueRowsByPrinter={dueRowsByPrinter} refetchMaintenance={refetchMaintenance} fleetModels={fleetModels} />
       )}
