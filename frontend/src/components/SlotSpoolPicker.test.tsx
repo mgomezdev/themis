@@ -26,7 +26,7 @@ describe('SlotSpoolPicker', () => {
   it('shows Custom fields when no spools provided (no inventory provider)', () => {
     render(picker(baseSlot, { spools: [] }));
     expect(screen.getByPlaceholderText('Type (e.g. PLA)')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Color (#hex)')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Color (e.g. white)')).toBeTruthy();
     expect(screen.queryByPlaceholderText('Search spools…')).toBeNull();
   });
 
@@ -100,7 +100,7 @@ describe('SlotSpoolPicker', () => {
     render(picker(baseSlot));
     expect(screen.getByPlaceholderText('Search spools…')).toBeTruthy();
     expect(screen.getByPlaceholderText('Type (e.g. PLA)')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Color (#hex)')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Color (e.g. white)')).toBeTruthy();
   });
 
   it('falls back to full filamentProfiles when no profile links match', () => {

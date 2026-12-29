@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { materialDisplayName, type InvMaterial } from '../api/inventory';
 import {
-  ANY, FILAMENT_TYPES, SUBTYPES, askFromMaterial, normalizeAsk, normColor, type FilamentAsk,
+  ANY, FILAMENT_TYPES, SUBTYPES, askFromMaterial, normalizeAsk, type FilamentAsk,
 } from '../lib/filamentAsk';
-import { parseColor } from '../lib/filamentColor';
+import { ColorField } from './ColorField';
 import { Icons } from './icons';
 
 interface Props {
@@ -23,7 +23,6 @@ interface Props {
  */
 export function FilamentAskEditor({ value, onChange, materials = [], catalogEnabled = false, id = 'ask' }: Props) {
   const [picking, setPicking] = useState(false);
-  const [typing, setTyping] = useState(false);   // the color as text: a multi-color, a gradient or a named color (BIZ-311)
   const set = (patch: Partial<FilamentAsk>) => onChange(normalizeAsk({ ...value, ...patch }));
   const makers = [...new Set(materials.map(m => m.vendor).filter((v): v is string => !!v))].sort();
   const typeOptions = value.filament_type && !FILAMENT_TYPES.some(t => t.toLowerCase() === value.filament_type!.toLowerCase())
@@ -32,7 +31,6 @@ export function FilamentAskEditor({ value, onChange, materials = [], catalogEnab
     ? [...SUBTYPES, value.filament_subtype] : SUBTYPES;
   const hasType = !!value.filament_type;
   const color = value.filament_color;
-  const asText = typing || (!!color && parseColor(color)?.kind !== 'single');
 
   return (
     <div className="col gap-2">
@@ -66,35 +64,19 @@ export function FilamentAskEditor({ value, onChange, materials = [], catalogEnab
           {subtypeOptions.map(s => <option key={s} value={s}>{s === ANY ? 'any subtype' : s}</option>)}
         </select>
 
-        {asText ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flex: '1 1 140px', minWidth: 0 }}>
-            <input
-              data-testid={`${id}-color-text`} aria-label="Filament color text" className="input"
-              placeholder="hex,hex · hex>hex · name" style={{ flex: 1, minWidth: 0, fontSize: 12 }}
-              title="One hex; hexes joined by , for a multi-color (any order); joined by > for a gradient (in order); or a color name"
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flex: '1 1 140px', minWidth: 0 }}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <ColorField
+              testId={`${id}-color`} label="Filament color" placeholder="Any color"
               value={color ?? ''}
-              onChange={e => { setTyping(true); onChange({ ...value, filament_color: e.target.value.trim() ? e.target.value : null }); }}   // stay in text while it passes through a single hex; the server trims
+              onChange={v => onChange({ ...value, filament_color: v.trim() ? v : null })}   // the server trims
             />
+          </span>
+          {color && (
             <button className="btn ghost icon sm" title="Any color" aria-label="Any color" style={{ padding: '0 4px' }}
-                    onClick={() => { setTyping(false); set({ filament_color: null }); }}>{Icons.x}</button>
-          </span>
-        ) : color ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <input
-              data-testid={`${id}-color`} aria-label="Filament color" type="color"
-              value={`#${normColor(color)?.padEnd(6, '0').slice(0, 6) ?? '888888'}`}
-              onChange={e => set({ filament_color: e.target.value })}
-              style={{ width: 28, height: 28, padding: 2, borderRadius: 4, border: '1px solid var(--border-1)', cursor: 'pointer' }}
-            />
-            <button data-testid={`${id}-color-as-text`} className="btn ghost sm" style={{ fontSize: 11, padding: '0 6px' }}
-                    title="Type the color: a multi-color, a gradient or a color name" onClick={() => setTyping(true)}>abc</button>
-            <button className="btn ghost icon sm" title="Any color" aria-label="Any color" onClick={() => set({ filament_color: null })}
-                    style={{ padding: '0 4px' }}>{Icons.x}</button>
-          </span>
-        ) : (
-          <button data-testid={`${id}-color`} className="btn ghost sm" style={{ fontSize: 11, whiteSpace: 'nowrap', padding: '0 8px' }}
-                  title="Pick a specific color" onClick={() => set({ filament_color: '#1a73e8' })}>any color</button>
-        )}
+                    onClick={() => set({ filament_color: null })}>{Icons.x}</button>
+          )}
+        </span>
 
         {catalogEnabled && materials.length > 0 && (
           <button data-testid={`${id}-pick`} className="btn ghost sm" style={{ fontSize: 11, whiteSpace: 'nowrap', padding: '0 8px' }}

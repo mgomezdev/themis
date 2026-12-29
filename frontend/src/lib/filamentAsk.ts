@@ -3,7 +3,7 @@
  *  and to turn an inventory material into an ask; the server decides eligibility. `null` = undefined (matches anything). */
 import type { InvMaterial } from '../api/inventory';
 import type { LoadedFilament } from '../api/printers';
-import { colorKey, describeColor, parseColor } from './filamentColor';
+import { colorMatches, describeColor, parseColor } from './filamentColor';
 
 // A `type`, not an `interface`: an interface has no implicit index signature, so it can't be sent as a generated `{ [key: string]: unknown }` body field.
 export type FilamentAsk = {
@@ -24,9 +24,6 @@ const clean = (v: string | null | undefined): string | null => {
   return t ? t : null;
 };
 const name = (v: string | null | undefined): string | null => clean(v)?.toLowerCase() ?? null;
-/** A single hex color without `#`, lower-cased (null for blank). For matching use `colorKey` (filamentColor.ts), which also reads
- *  multi-colors, gradients and text. */
-export const normColor = (v: string | null | undefined): string | null => clean(clean(v)?.replace(/^#+/, ''))?.toLowerCase() ?? null;
 
 const SUFFIX: Record<string, string> = {
   '+': 'plus', plus: 'plus', silk: 'silk', cf: 'cf', gf: 'gf', hf: 'hf', basic: STANDARD, standard: STANDARD,
@@ -99,7 +96,7 @@ export function slotSatisfies(ask: FilamentAsk, slot: SlotLike): boolean {
   if (ask.filament_manufacturer && name(ask.filament_manufacturer) !== name(t.manufacturer)) return false;
   if (ask.filament_type && name(ask.filament_type) !== name(t.type)) return false;
   if (ask.filament_subtype && name(ask.filament_subtype) !== ANY && subKey(ask.filament_subtype) !== subKey(t.subtype)) return false;
-  if (ask.filament_color && colorKey(ask.filament_color) !== colorKey(t.color)) return false;   // a different kind never matches
+  if (ask.filament_color && !colorMatches(ask.filament_color, t.color)) return false;
   return true;
 }
 

@@ -22,7 +22,7 @@ A filament is described by four parts: **manufacturer**, **type**, **subtype**, 
 | manufacturer | the maker ("Bambu Lab", "Acme"). The inventory contract already calls it `vendor` | case-insensitive |
 | type | base material: PLA, PETG, ABS, TPU... | case-insensitive |
 | subtype | variant of the type: `standard` (plain), `plus` ("+"), `silk`, `cf`, `gf`, `hf`, others a provider reports | case-insensitive |
-| color | one color text (see **Color**) | same kind and same key; a single hex: `#` and case ignored, otherwise exact (no tolerance) |
+| color | one color text (see **Color**) | same kind and same key; a single hex: `#` and case ignored, otherwise exact (no tolerance), except a color name in the ask (see **Color names**) |
 
 * **Type and subtype are two separate fields everywhere** (inventory contract, job asks, slots). A provider plugin translates its own
   provider's strings into the two fields and back; core never parses a combined string. How Spoolman splits "PLA+" is Spoolman's
@@ -138,7 +138,11 @@ both run `contracts/filament-color-cases.json`):
 A hex is an optional `#` and 3, 6 or 8 hex digits; digit length is kept (`#F00` ≠ `#FF0000`). Spaces around separators are ignored. A list
 with a part that is not a hex, or one mixing `,` and `>`, is text. A list with one hex (`#FF0000,`) is single.
 
-**Different kinds never match.** A multi or gradient ask fails against a single-hex slot, and the reverse: a slot's single hex can't say
+**Color names.** An ask of `black`, `white`, `gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink` or `brown`
+(`grey`, `silver` = gray; `violet` = purple) also matches a single-hex slot of that family, and a slot spelling the same name or alias:
+printers report exact hexes nobody can type. The family comes from the hex (`family` / `colorFamily`). One way only: a hex ask stays exact.
+
+**Different kinds never match** otherwise. A multi or gradient ask fails against a single-hex slot, and the reverse: a slot's single hex can't say
 "red and blue", and Themis doesn't guess. Reasons name both colors as written (`T0: PLA standard #FF0000; wanted PLA #FF0000,#0000FF`).
 The same key decides slot↔spool conflicts and snapshot identity.
 
@@ -147,7 +151,7 @@ otherwise its `color_hex`. Local inventory and hand-entered slots/asks take the 
 multi color when an operator sets it or binds a spool (printer-reported multicolor trays are a follow-up).
 
 **UI.** A swatch is solid for a single hex, hard-stop stripes for a multi, a smooth blend for a gradient, and neutral with the name as its
-title for text. The ask editor uses a color picker for a single hex and a text input for the other kinds.
+title for text. The ask editor and the slot editor use one text input (names offered) with a swatch picker beside it.
 
 ## Deduction
 

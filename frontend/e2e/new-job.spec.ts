@@ -144,3 +144,16 @@ test.describe('New Job — filament/tool', () => {
   });
 
 });
+
+test('clicking a filled color field selects it all, so typing replaces the color', async ({ page }) => {
+  await mockApi(page, { modelFilaments: [{ index: 1, color: '#F78E0E', type: 'PLA' }] });
+  await page.goto('/queue/new');
+  await page.waitForLoadState('networkidle');
+  await driveToPerPrinter(page, 'Mono');
+  const color = page.getByTestId('filament-ask-color');
+  await color.fill('#E2DEDB');
+  await color.blur();
+  await color.click();
+  await page.keyboard.type('white');
+  await expect(color).toHaveValue('white');
+});

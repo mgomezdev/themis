@@ -214,13 +214,13 @@ describe('Filament ask — no inventory', () => {
     await user.type(await screen.findByTestId('filament-ask-manufacturer'), 'Acme');
     await user.selectOptions(screen.getByTestId('filament-ask-type'), 'PETG');
     await user.selectOptions(screen.getByTestId('filament-ask-subtype'), 'silk');
-    await user.click(screen.getByTestId('filament-ask-color'));
+    await user.type(screen.getByTestId('filament-ask-color'), 'white');
 
     await user.click(screen.getByRole('button', { name: /add.*job/i }));
     await waitFor(() => expect(vi.mocked(queueApi.createJob)).toHaveBeenCalled());
 
     const cfg = vi.mocked(queueApi.createJob).mock.calls[0]![0].printer_configs[0]!;
-    expect(cfg).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PETG', filament_subtype: 'silk', filament_color: '#1a73e8' });
+    expect(cfg).toMatchObject({ filament_manufacturer: 'Acme', filament_type: 'PETG', filament_subtype: 'silk', filament_color: 'white' });
     expect(Object.keys(cfg).filter(k => /material|filament_id/.test(k))).toEqual([]);
   });
 });
