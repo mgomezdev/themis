@@ -174,7 +174,7 @@ async def test_a_bound_multicolor_spool_matches_only_its_own_color_set(rig, ref,
     await rig.pick(ref, colors)
     for _ in range(2):                                                                   # as saved, then as reported again
         assert await rig.eligible(colors) and await rig.eligible(None)
-        assert not await rig.eligible(RED)                                               # the color set is the required match
+        assert not await rig.eligible(RED) and not await rig.eligible("red")             # the color set is the required match
         await rig.report()
     for wrong in ({"color": GREEN}, {"type": "PETG"}, {"manufacturer": "Other"}):
         before = dict(rig.tray)
