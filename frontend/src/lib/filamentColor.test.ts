@@ -47,3 +47,11 @@ describe('asks with a non-single color', () => {
     expect(describeAsk({ ...NO_ASK, filament_color: 'Rainbow' })).toBe('Rainbow');
   });
 });
+
+describe('swatchBackground for a color name', () => {
+  it('paints the name, aliases included, and leaves other text unpainted', () => {
+    expect(swatchBackground('white')).toBe('#ffffff');
+    expect(swatchBackground('Grey')).toBe('#808080');
+    expect(swatchBackground('Rainbow')).toBeNull();
+  });
+});

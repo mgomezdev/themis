@@ -136,7 +136,7 @@ def mismatches(ask: FilamentTuple, slot: FilamentTuple) -> list[str]:
         out.append("type")
     if ask.subtype and norm_name(ask.subtype) != ANY and subtype_key(ask.subtype) != subtype_key(slot.subtype):
         out.append("subtype")
-    if ask.color and norm_color(ask.color) != norm_color(slot.color):
+    if ask.color and not filament_color.matches(ask.color, slot.color):
         out.append("color")
     return out
 

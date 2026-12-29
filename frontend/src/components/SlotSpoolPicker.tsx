@@ -4,6 +4,7 @@ import type { InvSpool } from '../api/inventory';
 import { activeSlotRef, profileLinks, slotPatchForSpool, spoolColor, spoolDisplayName } from '../api/inventory';
 import { slotBinding } from '../api/printers';
 import { SUBTYPES } from '../lib/filamentAsk';
+import { ColorField } from './ColorField';
 
 export interface SlotSpoolPickerProps {
   slot: LoadedFilament;
@@ -197,11 +198,10 @@ export function SlotSpoolPicker({
                 .map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
-          <input
-            className="input"
-            placeholder="Color (#hex)"
+          <ColorField
+            testId={`slot-${slot.slot}-color`} label={`Color for slot ${slot.slot + 1}`} placeholder="Color (e.g. white)"
             value={slot.color}
-            onChange={e => onChange({ color: e.target.value })}
+            onChange={color => onChange({ color })}
           />
           <select
             className="select"
