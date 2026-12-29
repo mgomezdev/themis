@@ -6,6 +6,8 @@
  *  order) · text, anything else (`Rainbow`; case and spacing ignored). Different kinds never match, except that a common color name asked
  *  for also matches a single hex of that family (`colorMatches`), because printers report exact hexes. */
 
+import { COLOR_NAMES } from '../data/helpers';
+
 export type ColorKind = 'single' | 'multi' | 'gradient' | 'text';
 export interface FilamentColor { kind: ColorKind; hexes: string[]; label: string }   // hexes lower-case, no `#`, as written
 
@@ -55,11 +57,6 @@ export function describeColor(value: string | null | undefined): string | null {
   return c.hexes.map(h => `#${h.toUpperCase()}`).join(c.kind === 'gradient' ? '>' : ',');
 }
 
-// The names offered in the color field, with the swatch each one paints.
-export const COLOR_NAMES: Record<string, string> = {
-  black: '#000000', white: '#ffffff', gray: '#808080', red: '#d32f2f', orange: '#f57c00', yellow: '#fbc02d',
-  green: '#388e3c', blue: '#1976d2', purple: '#7b1fa2', pink: '#ec407a', brown: '#795548',
-};
 const NAME_ALIASES: Record<string, string> = { grey: 'gray', silver: 'gray', violet: 'purple' };
 
 /** The common color name `value` spells, aliases folded; null for anything else. */

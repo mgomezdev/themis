@@ -1,4 +1,5 @@
-import { COLOR_NAMES, parseColor, swatchBackground } from '../lib/filamentColor';
+import { COLOR_NAMES, NEW_SLOT_COLOR } from '../data/helpers';
+import { parseColor, swatchBackground } from '../lib/filamentColor';
 
 interface Props {
   value: string;
@@ -20,7 +21,7 @@ export function ColorField({ value, onChange, label, testId, placeholder }: Prop
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
       {pickable ? (
-        <input type="color" data-testid={`${testId}-swatch`} aria-label={`Pick ${label.toLowerCase()}`} value={`#${six ?? '888888'}`}
+        <input type="color" data-testid={`${testId}-swatch`} aria-label={`Pick ${label.toLowerCase()}`} value={six ? `#${six}` : NEW_SLOT_COLOR}
                onChange={e => onChange(e.target.value)} style={{ ...box, padding: 2, cursor: 'pointer' }} />
       ) : (
         <span data-testid={`${testId}-swatch`} style={{ ...box, background: paint ?? 'var(--bg-2)' }} />

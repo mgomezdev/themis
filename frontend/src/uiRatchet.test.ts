@@ -19,7 +19,7 @@ const NATIVE_CONFIRM = /\bwindow\.confirm\(|(?<![.\w])confirm\(\s*['"`]/g;
 const count = (texts: readonly string[], re: RegExp) => texts.reduce((n, t) => n + (t.match(re)?.length ?? 0), 0);
 
 const BUDGETS = {
-  inlineStyle: { re: INLINE_STYLE, budget: 1716 },
+  inlineStyle: { re: INLINE_STYLE, budget: 1711 },
   fontSizeLiteral: { re: FONT_SIZE_LITERAL, budget: 335 },
   nativeConfirm: { re: NATIVE_CONFIRM, budget: 13 },
 } as const;
