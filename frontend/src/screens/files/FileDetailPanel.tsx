@@ -8,6 +8,7 @@ import type { SlicedVersion } from '../../api/files';
 import { FileEligibilityEditor } from '../../components/FileEligibilityEditor';
 import { FileLinksCard } from '../../components/FileLinksCard';
 import { FilePartsCard } from '../../components/FilePartsCard';
+import { StlViewer } from '../../components/StlViewer';
 import type { Tag } from '../../api/tags';
 import { fallbackColor, versionSummary } from './palette';
 import { asTagId, type FileId, type TagId } from '../../api/ids';
@@ -90,7 +91,9 @@ export function FileDetailPanel({
         <button className="btn ghost icon sm" title="Close" onClick={onClose}>{Icons.x}</button>
       </div>
 
-      {thumbs.length > 1 ? (
+      {file.kind === 'stl' && !file.missing ? (
+        <StlViewer key={file.id} fileId={file.id} name={file.original_filename} />
+      ) : thumbs.length > 1 ? (
         <div style={{ marginBottom: 14 }}>
           {/* Large view of the selected plate */}
           <div style={{

@@ -1,5 +1,5 @@
 import { describeAsk } from '../lib/filamentAsk';
-import { useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { ItemProgress } from '../components/ItemProgress';
@@ -8,6 +8,7 @@ import { partCounts, totalCounts } from '../lib/partCounts';
 import { plateLabel } from '../lib/plateLabel';
 import { useTopbarOverride, type Crumb } from '../components/topbarOverride';
 import { PrintGroupsCard } from '../components/PrintGroupsCard';
+import { StlViewer } from '../components/StlViewer';
 import { FailureLogCard } from '../components/FailureLogCard';
 import { ReprintDialog } from '../components/ReprintDialog';
 import { PackBedNote, PrinterTargetPicker, coveredPrinterIds, splitTargets, toggleKey, useEnabledPrinters } from '../components/PrinterTargetPicker';
@@ -25,7 +26,7 @@ import { CostsCard } from '../components/CostsCard';
 import { FileDropZone } from '../components/FileDropZone';
 import { customerName, listCustomers, promoteProject, NEXT_STAGE, type Customer } from '../api/customers';
 import type { LibraryFile } from '../data/types';
-import { asCustomerId, asProjectId } from '../api/ids';
+import { asCustomerId, asProjectId, type ProjectItemId } from '../api/ids';
 
 const STAGE_LABEL = { draft: 'Draft', planning: 'Planning', queued: 'Queued' } as const;
 
@@ -51,6 +52,7 @@ export function ProjectDetailScreen() {
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState('');
   const [savingParts, setSavingParts] = useState(false);
+  const [previewItem, setPreviewItem] = useState<ProjectItemId | null>(null);   // one 3D preview open at a time
   const [saveParts, setSaveParts] = useState<{ saved: number } | { error: string } | null>(null);
   useEffect(() => setSaveParts(null), [projectId]);   // the note belongs to the project it was saved on
   const [generateResult, setGenerateResult] = useState<{ jobCount: number; pools: number; warnings: string[]; files: GenerateOut['files'] } | null>(null);
@@ -219,8 +221,8 @@ export function ProjectDetailScreen() {
 
         {/* ── Header card ─────────────────────────────────────────────────── */}
         <div className="card" style={{ padding: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-            <div className="grow min-0">
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+            <div className="grow min-0 project-head-text">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-1)' }}>
                   {project.name}
@@ -318,7 +320,7 @@ export function ProjectDetailScreen() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {NEXT_STAGE[project.stage] && (
                 <button className="btn sm" onClick={() => void handlePromote()}>
                   Promote to {STAGE_LABEL[NEXT_STAGE[project.stage]!]}
@@ -605,16 +607,32 @@ export function ProjectDetailScreen() {
                 <span>File</span><span>Filament</span><span>Qty</span><span>Pending</span><span>In progress</span><span>Done</span>
               </div>
               {project.items.map(item => (
-                <div key={item.id} className="project-item-cols" data-testid="part-row" style={{
+                <Fragment key={item.id}>
+                <div className="project-item-cols" data-testid="part-row" style={{
                   alignItems: 'center', padding: '7px 4px',
                   borderTop: '1px solid var(--border-1)',
                 }}>
                   <span className="project-item-name" style={{ fontSize: 13, color: 'var(--text-1)' }} title={item.file_name}>
-                    {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
+                    <Link className="part-link-to project-item-link" to={`/files?file=${item.file_id}`}>
+                      {item.part_name ? <>{item.part_name} <span className="muted">· {item.file_name}</span></> : item.file_name}
+                    </Link>
+                    {item.kind === 'stl' && (
+                      <button className="btn ghost sm project-item-view" aria-expanded={previewItem === item.id}
+                              aria-label={`3D preview of ${item.file_name}`}
+                              onClick={() => setPreviewItem(v => v === item.id ? null : item.id)}>
+                        {previewItem === item.id ? 'Hide' : '3D'}
+                      </button>
+                    )}
                   </span>
                   <span className="project-item-filament" style={{ fontSize: 12, color: 'var(--text-3)' }}>{describeAsk(item)}</span>
                   <PartCounts counts={partCounts(item)} failed={item.quantity_failed} held={item.quantity_held} />
                 </div>
+                {previewItem === item.id && (
+                  <div className="project-item-preview">
+                    <StlViewer fileId={item.file_id} name={item.file_name} />
+                  </div>
+                )}
+                </Fragment>
               ))}
               {project.items.length > 1 && (
                 <div className="project-item-cols" data-testid="part-total" style={{
