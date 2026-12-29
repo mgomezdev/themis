@@ -22,6 +22,8 @@ function ScanTagDialog({ onSpool, onClose }: { onSpool: (spool: InvSpool) => voi
   const current = useRef('');                 // the tag being handled: the phone keeps reporting one that is held to it
   const busy = useRef(false);                 // a link is being saved: another tag must not change what is on screen
   const open = useRef(true);
+  const pick = useRef(onSpool);               // the newest one: what it applies to can change during a lookup
+  pick.current = onSpool;
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
 
   async function onTag(uid: string) {
@@ -33,8 +35,12 @@ function ScanTagDialog({ onSpool, onClose }: { onSpool: (spool: InvSpool) => voi
       const [hit, spools] = await Promise.all([resolveTag(uid), fetchSpools()]);
       if (!latest()) return;
       const spool = spools.find(s => s.ref === hit.spool_ref);
-      if (spool) { onSpool(spool); return; }
-      setUnknown({ uid: hit.uid, spools });
+      if (spool) { pick.current(spool); return; }
+      if (hit.spool_ref == null) setUnknown({ uid: hit.uid, spools });
+      else {                                  // the list can be an older copy: don't offer to move a good link
+        current.current = '';
+        setProblem(`This tag is on spool #${hit.spool_ref}, which isn’t in the list yet. Hold it to the phone again in a moment.`);
+      }
     } catch (e) {
       if (!latest()) return;
       current.current = '';                   // holding the same tag again retries
@@ -45,12 +51,12 @@ function ScanTagDialog({ onSpool, onClose }: { onSpool: (spool: InvSpool) => voi
   const { error } = useTagReader(uid => void onTag(uid));
 
   async function link() {
-    if (!unknown || !chosen) return;
+    if (!unknown || !chosen || busy.current) return;
     busy.current = true;
     setLinking(true); setProblem('');
     try {
       await linkTag(chosen.ref, unknown.uid);
-      if (open.current) onSpool(chosen);
+      if (open.current) pick.current(chosen);
     } catch (e) { if (open.current) setProblem(`Could not link the tag: ${message(e)}`); }
     finally { busy.current = false; if (open.current) setLinking(false); }
   }
@@ -72,9 +78,12 @@ function ScanTagDialog({ onSpool, onClose }: { onSpool: (spool: InvSpool) => voi
           <button type="button" className="btn ghost icon sm" aria-label="Close" onClick={onClose}>{Icons.x}</button>
         </div>
         {(problem || error) && <div role="alert" className="notice warn">{problem || error}</div>}
-        {unknown ? (
+        <div role="status" className={unknown ? 'small' : 'small muted'}>
+          {unknown ? `Tag ${unknown.uid} isn’t linked to a spool yet. Which spool is it on?`
+            : looking ? 'Looking up the tag…' : 'Hold the back of the phone to the tag on the spool.'}
+        </div>
+        {unknown && (
           <>
-            <div role="status" className="small">Tag {unknown.uid} isn’t linked to a spool yet. Which spool is it on?</div>
             <input className="input" aria-label="Search spools" placeholder="Search spools…" value={query} disabled={linking}
                    onChange={e => { setQuery(e.target.value); setChosen(null); }} />
             <div className="tag-spools">
@@ -87,12 +96,10 @@ function ScanTagDialog({ onSpool, onClose }: { onSpool: (spool: InvSpool) => voi
                 </button>
               ))}
             </div>
-            <button type="button" className="btn primary" disabled={!chosen || linking} onClick={() => void link()}>
+            <button type="button" className="btn primary" disabled={!chosen} aria-disabled={linking} onClick={() => void link()}>
               {linking ? 'Linking…' : chosen ? `Link tag to #${chosen.ref} and use it` : 'Choose a spool'}
             </button>
           </>
-        ) : (
-          <div role="status" className="small muted">{looking ? 'Looking up the tag…' : 'Hold the back of the phone to the tag on the spool.'}</div>
         )}
       </div>
     </div>,

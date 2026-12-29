@@ -77,10 +77,11 @@ describe('ScanTagButton', () => {
     await nfc.tap(TAG);
     await nfc.tap('aa:bb:cc:dd');
     await waitFor(() => expect(answers).toHaveLength(2));
+    answers[0]!({ uid: UID, spool_ref: '11' });
+    await new Promise(r => setTimeout(r, 20));
+    expect(onSpool).not.toHaveBeenCalled();
     answers[1]!({ uid: 'AABBCCDD', spool_ref: '12' });
     await waitFor(() => expect(onSpool).toHaveBeenCalledTimes(1));
-    answers[0]!({ uid: UID, spool_ref: '11' });
-    await new Promise(r => setTimeout(r));
     expect(onSpool.mock.calls).toEqual([[SPOOLS[1]]]);
   });
 
@@ -93,6 +94,65 @@ describe('ScanTagButton', () => {
     answer({ uid: UID, spool_ref: '12' });
     await new Promise(r => setTimeout(r));
     expect(onSpool).not.toHaveBeenCalled();
+  });
+
+  /** Opens the dialog on a new tag and starts linking it to #11; the link route answers when `finish` is called. */
+  async function linking(resolve: unknown = { uid: UID, spool_ref: null }) {
+    let finish: () => void = () => {};
+    const r = await open({ [RESOLVE]: resolve,
+      'POST /api/v1/inventory/spools/11/tags': () => new Promise(done => { finish = () => done({ uid: UID, spool_ref: '11' }); }) });
+    await r.nfc.tap(TAG);
+    await userEvent.click(await screen.findByRole('button', { name: /#11 Red/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Link tag to #11/ }));
+    return { ...r, finish: () => { finish(); } };
+  }
+
+  it('while a link is being saved another tag and a second press are ignored, and the button keeps the focus', async () => {
+    const { api, onSpool, nfc, finish } = await linking();
+    const button = screen.getByRole('button', { name: 'Linking…' });
+    expect(document.activeElement).toBe(button);
+    await userEvent.click(button);
+    await nfc.tap('aa:bb:cc:dd');
+    expect(api.to('POST', '/api/v1/inventory/tags/resolve')).toHaveLength(1);
+    expect(api.to('POST', '/api/v1/inventory/spools/11/tags')).toHaveLength(1);
+    finish();
+    await waitFor(() => expect(onSpool.mock.calls).toEqual([[SPOOLS[0]]]));
+  });
+
+  it('closing the dialog while a link is being saved picks nothing', async () => {
+    const { onSpool, finish } = await linking();
+    await userEvent.keyboard('{Escape}');
+    finish();
+    await new Promise(r => setTimeout(r, 20));
+    expect(onSpool).not.toHaveBeenCalled();
+  });
+
+  it('a linked tag whose spool is missing from the list is not offered for linking, and can be held up again', async () => {
+    const { api, onSpool, nfc } = await open({ [RESOLVE]: { uid: UID, spool_ref: '99' } });
+    await nfc.tap(TAG);
+    expect((await screen.findByRole('alert')).textContent).toContain('on spool #99');
+    expect(screen.queryByLabelText('Search spools')).toBeNull();
+    expect(onSpool).not.toHaveBeenCalled();
+    await nfc.tap(TAG);
+    await waitFor(() => expect(api.to('POST', '/api/v1/inventory/tags/resolve')).toHaveLength(2));
+  });
+
+  it('uses the handler of the latest render, and leaves the focus where that handler puts it', async () => {
+    let answer: (v: unknown) => void = () => {};
+    stubFetch({ ...inventoryRoutes({ spools: SPOOLS, plugin: mkPlugin({ id: 'p', capabilities: ['TAG_LINKS'] }) }),
+      [RESOLVE]: () => new Promise(r => { answer = r; }) });
+    const nfc = stubNfc();
+    const old = vi.fn(), latest = vi.fn(() => screen.getByLabelText('Next').focus());
+    const ui = (onSpool: () => void) => <><ScanTagButton label="Scan tag" onSpool={onSpool} /><input aria-label="Next" /></>;
+    const { rerender } = render(ui(old));
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan tag' }));
+    await nfc.tap(TAG);
+    rerender(ui(latest));
+    answer({ uid: UID, spool_ref: '12' });
+    await waitFor(() => expect(latest).toHaveBeenCalledTimes(1));
+    expect(old).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByLabelText('Next'));
   });
 
   it('explains a tag the browser cannot read', async () => {

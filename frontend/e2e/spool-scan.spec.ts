@@ -58,7 +58,6 @@ test('a new NFC tag is linked to a spool and binds it to the slot', async ({ pag
   await expect(page.getByText(/Hold the back of the phone/)).toBeVisible();
   await page.evaluate(() => (window as any).tap('04:a1:b2:c3'));
   await page.getByRole('button', { name: /#12 Sky blue/ }).click();
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.getByRole('button', { name: 'Link tag to #12 and use it' }).click();
   await expect(page.getByRole('dialog', { name: 'Scan an NFC tag' })).toBeHidden();
 
