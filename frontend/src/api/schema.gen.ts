@@ -2087,6 +2087,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{file_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set an STL's thumbnail
+         * @description Make this PNG the STL's thumbnail, in place of the one it has: the old picture is deleted. It is kept until the model's
+         *     content changes.
+         */
+        post: operations["set_thumbnail_api_v1_files__file_id__thumbnail_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}/thumbnails/{filename}": {
         parameters: {
             query?: never;
@@ -5761,6 +5782,14 @@ export interface components {
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_set_thumbnail_api_v1_files__file_id__thumbnail_post */
+        Body_set_thumbnail_api_v1_files__file_id__thumbnail_post: {
             /**
              * File
              * Format: binary
@@ -17967,6 +17996,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    set_thumbnail_api_v1_files__file_id__thumbnail_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_thumbnail_api_v1_files__file_id__thumbnail_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is lost */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The picture is over 4 MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an STL, or not a PNG */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

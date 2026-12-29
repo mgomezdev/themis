@@ -72,6 +72,13 @@ export async function uploadLibraryFile(file: File, folder?: string, eligibleMod
   return uploadForm<LibraryFile>('/api/v1/files/upload', body, statusAndText);
 }
 
+/** Make this PNG the STL's thumbnail; the one it had is gone. */
+export function saveFileThumbnail(id: FileId, png: Blob): Promise<LibraryFile> {
+  const body = new FormData();
+  body.append('file', png, 'view.png');
+  return uploadForm<LibraryFile>(`/api/v1/files/${id}/thumbnail`, body, validationDetailOrStatus);
+}
+
 export const createFolder = (path: string) =>
   request<Schemas['FolderPathOut']>(api.POST('/api/v1/files/folders', { body: { path } }));
 export const deleteFolder = (path: string) =>

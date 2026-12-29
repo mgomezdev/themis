@@ -35,8 +35,8 @@ const PROJECT = {
     filament_manufacturer: null, filament_type: 'PLA', filament_subtype: null, filament_color: null }],
 };
 
-async function setup(page: Page) {
-  await mockApi(page, { files: [FILE] });
+async function setup(page: Page, file: Omit<typeof FILE, 'thumbnail_url'> & { thumbnail_url: string | null } = FILE) {
+  await mockApi(page, { files: [file] });
   await page.route('**/api/v1/files/1/download', r => r.fulfill({ body: binStl(), contentType: 'model/stl' }));
   await page.route('**/api/v1/projects/1', r => r.fulfill({ json: PROJECT }));
   await page.route('**/api/v1/projects/1/jobs', r => r.fulfill({ json: [] }));
@@ -70,6 +70,42 @@ test('library details draw an STL that can be turned', async ({ page }) => {
   await setup(page);
   await page.goto('/files?file=1');
   await expectRotatable(page);
+});
+
+test('the view on screen becomes the thumbnail in the library', async ({ page }) => {
+  const file = { ...FILE, thumbnail_url: null as string | null };
+  await setup(page, file);
+  const sent: Buffer[] = [];
+  await page.route('**/api/v1/files/1/thumbnail', r => {
+    const body = r.request().postDataBuffer()!;
+    const png = body.subarray(body.indexOf('\x89PNG', 0, 'latin1'), body.lastIndexOf('\r\n--'));
+    sent.push(png);
+    file.thumbnail_url = `/api/v1/files/1/thumbnails/view-${sent.length}.png`;
+    return r.fulfill({ json: file });
+  });
+  await page.route('**/api/v1/files/1/thumbnails/*', r => r.fulfill({ body: sent.at(-1)!, contentType: 'image/png' }));
+  await page.goto('/files?file=1');
+  const save = page.getByRole('button', { name: 'Use view as thumbnail' });
+  await save.click();
+  await expect(page.getByText('Thumbnail saved')).toBeVisible();
+  await expectRotatable(page);
+  await save.click();
+  await expect(page.getByRole('img', { name: 'screw-bin.stl' })).toHaveAttribute('src', /view-2\.png/);   // the list behind the details
+  const pictures = await page.evaluate(pngs => Promise.all(pngs.map(async png => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, image.width, image.height);
+    let model = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) model++;
+    return { size: [image.width, image.height], corner: data[3], share: model / (data.length / 4) };
+  })), sent.map(p => p.toString('base64')));
+  for (const p of pictures) {
+    expect(p.size).toEqual([512, 512]);
+    expect(p.corner).toBe(0);                 // no background
+    expect(p.share).toBeGreaterThan(0.05);    // the model, not an empty frame
+  }
+  expect(sent[1]!.equals(sent[0]!)).toBe(false);          // the turned model, not the first view again
 });
 
 test.describe('phone', () => {

@@ -592,6 +592,7 @@ export function FilesScreen() {
           onUseInJob={handleUseInJob}
           onEligibilitySaved={refetch}
           onPartsSaved={refetch}
+          onThumbnailSaved={refetch}
         />
       )}
 

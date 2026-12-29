@@ -25,7 +25,7 @@ from ..models import (
 from . import part_library
 from .artifact_store import ArtifactError, ArtifactStore
 from .library_scanner import (
-    ACTIVE_JOB_STATUSES, EMPTY_HASH, LibraryScanner, file_kind, fold, folder_of, fresh_content_hash, is_taken, paths_there,
+    ACTIVE_JOB_STATUSES, EMPTY_HASH, LibraryScanner, file_kind, fold, folder_of, fresh_content_hash, is_taken, paths_there, saved_view,
 )
 
 IN_THE_MACHINE = {JobStatus.SLICING, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED}   # these hold the file id outside the database
@@ -178,9 +178,15 @@ async def repair(session: AsyncSession, scanner: LibraryScanner, entry: Uploaded
     await _refuse(session, entry, file, changed)                          # before the slow part, and again below when nobody else can write
     was = file.relative_path
     try:                                                         # under names of their own: the entry's thumbnails stay if this is refused
-        plates = await asyncio.to_thread(scanner.parse_plates, file.relative_path, entry_id, f"{uuid.uuid4().hex[:8]}-")
+        prefix = f"{uuid.uuid4().hex[:8]}-"
+        plates = await asyncio.to_thread(scanner.parse_plates, file.relative_path, entry_id, prefix)
     except ArtifactError as e:
         raise RepairConflict(f"{file.original_filename} can't be read") from e
+    # A saved view goes along when it shows these bytes: the file's own, else the entry's.
+    view = (saved_view(file) if file.content_hash == content_hash else None) or (None if changed else saved_view(entry))
+    if view:
+        with contextlib.suppress(ArtifactError):                 # the picture is gone: no thumbnail, as for any STL
+            plates[0]["thumbnail_path"] = await asyncio.to_thread(_copy_thumbnail, scanner, view, f"{entry_id}/thumbnails/{prefix}{Path(view).name}")
     old_thumbs, new_thumbs = [[p["thumbnail_path"] for p in ps or [] if p.get("thumbnail_path")] for ps in (entry.plates, plates)]
     try:
         await _take_over(session, scanner, entry, file, was, content_hash, size, mtime, plates, changed)
@@ -189,6 +195,12 @@ async def repair(session: AsyncSession, scanner: LibraryScanner, entry: Uploaded
         raise
     await _drop_thumbnails(scanner, old_thumbs)
     return file_id
+
+
+def _copy_thumbnail(scanner: LibraryScanner, key: str, to: str) -> str:
+    with scanner.filecache_store.open(key) as png:
+        scanner.filecache_store.put(to, png)
+    return to
 
 
 async def _drop_thumbnails(scanner: LibraryScanner, keys: list[str]) -> None:
