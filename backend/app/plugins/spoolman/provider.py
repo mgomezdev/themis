@@ -7,11 +7,11 @@ import json
 import httpx
 
 from ..capabilities.filament_inventory import (
-    LABEL_SCAN, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, REMOTE, TRACKS_WEIGHT, WRITE_WEIGHT,
+    LABEL_SCAN, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, REMOTE, TAG_LINKS, TRACKS_WEIGHT, WRITE_WEIGHT,
     FilamentInventoryProvider, InvMaterial, InvSpool, InventoryProviderError,
 )
 from ...services.filament_tuple import split_type
-from . import client, labels
+from . import client, labels, tags
 from .settings import SpoolmanSettings
 
 
@@ -76,7 +76,7 @@ def to_spool(raw: dict) -> InvSpool:
 
 
 class SpoolmanProvider(FilamentInventoryProvider):
-    capabilities = frozenset({TRACKS_WEIGHT, WRITE_WEIGHT, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, LABEL_SCAN, REMOTE})
+    capabilities = frozenset({TRACKS_WEIGHT, WRITE_WEIGHT, PROFILE_LINKS_READ, PROFILE_LINKS_WRITE, LABEL_SCAN, TAG_LINKS, REMOTE})
 
     def __init__(self, settings: SpoolmanSettings) -> None:
         if not settings.url:
@@ -124,6 +124,33 @@ class SpoolmanProvider(FilamentInventoryProvider):
             return to_material(await client.patch_filament(self._url, self._api_key, int(material_ref), links))
         except Exception as e:
             raise _map_error(e) from e
+
+    async def find_spool_by_tag(self, uid: str) -> str | None:
+        try:
+            spools = await client.fetch_spools(self._url, self._api_key)
+        except Exception as e:
+            raise _map_error(e) from e
+        return next((str(s["id"]) for s in spools if uid in tags.spool_uids(s)), None)
+
+    async def link_tag(self, spool_ref: str, uid: str) -> None:
+        if not spool_ref.isdigit():
+            raise InventoryProviderError(f"Spool {spool_ref} not found", code="404", status=404)
+        try:
+            target = await client.fetch_spool(self._url, self._api_key, int(spool_ref))
+            await client.ensure_spool_field(self._url, self._api_key, tags.FIELD, tags.FIELD_DEFINITION)
+            # Off the others first: if a write fails midway the tag is unknown (scan again), never on two spools.
+            for other in await client.fetch_spools(self._url, self._api_key, include_archived=True):
+                uids = tags.spool_uids(other)
+                if other["id"] != target["id"] and uid in uids:
+                    await self._write_uids(other["id"], [u for u in uids if u != uid])
+            uids = tags.spool_uids(target)
+            if uid not in uids:
+                await self._write_uids(target["id"], [*uids, uid])
+        except Exception as e:
+            raise _map_error(e) from e
+
+    async def _write_uids(self, spool_id: int, uids: list[str]) -> None:
+        await client.patch_spool_extra(self._url, self._api_key, spool_id, tags.FIELD, tags.encode_uids(uids))
 
     def parse_label(self, text: str) -> str | None:
         return labels.parse_label(text)

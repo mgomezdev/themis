@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icons } from './icons';
 import { QrCapture } from './QrCapture';
+import { ScanTagButton } from './ScanTagButton';
 import {
   fetchSpools, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName, useInventory, type InvSpool,
 } from '../api/inventory';
@@ -11,7 +12,7 @@ const NOT_A_CODE = 'That doesn’t look like a spool code of the active inventor
 const FILAMENT_CODE = 'That code is for a filament. Scan or enter the code of one spool.';
 
 /**
- * Load a spool into a printer slot from its label: scan the QR (or type/paste the code), pick the printer and
+ * Load a spool into a printer slot from its label or NFC tag: scan the QR (or type/paste the code) or the tag, pick the printer and
  * slot, done. The active inventory provider decodes the label (`resolve-label`); the slot's filament is set from the
  * spool and the spool is linked.
  */
@@ -19,6 +20,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
   const inventory = useInventory();
   const [spools, setSpools] = useState<InvSpool[] | null>(null);
   const [spoolRef, setSpoolRef] = useState<string | null>(null);
+  const [tagSpool, setTagSpool] = useState<InvSpool | null>(null);       // from an NFC tag; entering a code replaces it
   const [badCode, setBadCode] = useState('');
   const [printers, setPrinters] = useState<ApiPrinter[]>([]);
   const [code, setCode] = useState('');
@@ -52,7 +54,9 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
     return () => { alive = false; };
   }, [code]);
 
-  const spool = useMemo(() => (spoolRef != null ? spools?.find(s => s.ref === spoolRef) ?? null : null), [spools, spoolRef]);
+  const codeSpool = useMemo(() => (spoolRef != null ? spools?.find(s => s.ref === spoolRef) ?? null : null), [spools, spoolRef]);
+  const spool = tagSpool ?? codeSpool;
+  const enterCode = (text: string) => { setTagSpool(null); setCode(text); };
   const printer = printers.find(p => String(p.id) === printerId) ?? null;
 
   const slotLabel = (s: LoadedFilament) => `T${s.slot} — ${s.name || s.type || 'empty'}`;
@@ -101,12 +105,13 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
             <button className="btn" onClick={() => setCamera(c => !c)}>
               {Icons.camera} {camera ? 'Stop scanning' : 'Scan QR code'}
             </button>
-            {camera && <QrCapture onCode={text => { setCode(text); setCamera(false); }} />}
+            <ScanTagButton label="Scan NFC tag" showLabel onSpool={s => { setCamera(false); setCode(''); setTagSpool(s); }} />
+            {camera && <QrCapture onCode={text => { enterCode(text); setCamera(false); }} />}
 
             <label className="col gap-1">
               <span className="label">Spool code</span>
               <input className="input" placeholder="Scan, or type the code or paste its link" value={code}
-                     onChange={e => setCode(e.target.value)} aria-label="Spool code" />
+                     onChange={e => enterCode(e.target.value)} aria-label="Spool code" />
             </label>
 
             {spools === null ? <div className="muted small">Loading spools…</div>

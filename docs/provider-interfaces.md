@@ -53,17 +53,18 @@ see the neutral DTOs and branch on **capabilities**, never on a plugin id.
 | `create_material(MaterialDraft)` / `update_material(ref, patch)` / `archive_material(ref, archived=True)` | `InvMaterial` | `MANAGE_MATERIALS`. Patch keys ⊆ `MATERIAL_FIELDS` (name, material, color_hex, vendor, density, diameter). Archive is reversible; `list_materials` still returns archived ones (`archived=True`), core hides them unless `include_archived`. |
 | `create_spool(SpoolDraft)` / `update_spool(ref, patch)` / `archive_spool(ref, archived=True)` | `InvSpool` | `MANAGE_SPOOLS`. Patch keys ⊆ `SPOOL_FIELDS` (label, location); weight has its own absolute `set_remaining`. `remaining_g` defaults to `initial_g`. Errors: `InventoryProviderError` status 404 (unknown ref) / 422 (invalid). |
 | `parse_label(text)` / `spool_url(ref)` | `ref \| None` / `url \| None` | `LABEL_SCAN` / optional deep link. |
+| `find_spool_by_tag(uid)` / `link_tag(ref, uid)` | `ref \| None` / `None` | `TAG_LINKS`. An NFC tag's serial number, upper-case hex without separators (core normalises it). A spool has any number of tags, a tag one spool: linking moves it. 404 = unknown spool. Spoolman: `extra.card_uids`, the format of the Snapmaker U1 extended firmware (`plugins/spoolman/tags.py`; the field is created when missing). |
 | `parse_material_label(text)` | `ref \| None` | Optional, ungated (base: None): the material a link names, e.g. a filament page. Asked only when `parse_label` finds no spool. |
 
 Capabilities (`frozenset` class attr; the manifest declares the same set): `TRACKS_WEIGHT`, `WRITE_WEIGHT`,
-`PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `LABEL_SCAN`, `REMOTE` (remote availability, sync loop, offline cache and disconnect handling), `MANAGE_MATERIALS`, `MANAGE_SPOOLS` (the provider owns its library; a provider without them is still valid — its library is managed in the external system).
+`PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `LABEL_SCAN`, `TAG_LINKS`, `REMOTE` (remote availability, sync loop, offline cache and disconnect handling), `MANAGE_MATERIALS`, `MANAGE_SPOOLS` (the provider owns its library; a provider without them is still valid — its library is managed in the external system).
 Optional methods raise `NotSupported(capability)` by default; callers check `host.has("inventory.filament", flag)` first.
 
 ### The verified contract (BIZ-247)
 
 The method↔flag map is machine-readable: `OPTIONAL_METHODS` in `filament_inventory.py` maps **every optional method to exactly one flag**
 (`set_remaining`→`WRITE_WEIGHT`, `set_profile_links`→`PROFILE_LINKS_WRITE`, `create/update/archive_material`→`MANAGE_MATERIALS`,
-`create/update/archive_spool`→`MANAGE_SPOOLS`, `parse_label`→`LABEL_SCAN`); `DATA_FLAGS` (`TRACKS_WEIGHT`, `PROFILE_LINKS_READ`, `REMOTE`)
+`create/update/archive_spool`→`MANAGE_SPOOLS`, `parse_label`→`LABEL_SCAN`, `find_spool_by_tag/link_tag`→`TAG_LINKS`); `DATA_FLAGS` (`TRACKS_WEIGHT`, `PROFILE_LINKS_READ`, `REMOTE`)
 gate data / treatment, not a method. `contract_violations(provider)` reports a provider that **claims a flag without implementing its
 method**, implements a method **without claiming the flag**, or claims an unknown flag; a provider that simply doesn't advertise an
 optional method is valid.
@@ -129,6 +130,7 @@ These are core routes, not routes a provider implements. The active `inventory.f
 | `POST/PATCH /api/v1/inventory/spools[/{ref}]`, `POST …/spools/{ref}/archive` | `create_spool`, `update_spool`, `archive_spool`; requires `MANAGE_SPOOLS`. |
 | `PUT /api/v1/inventory/spools/{ref}/remaining` | `set_remaining`; requires `WRITE_WEIGHT`. |
 | `POST /api/v1/inventory/resolve-label` | `{spool_ref, material_ref}` from `parse_label`, else `parse_material_label` (both null: not a code of this provider); requires `LABEL_SCAN`. |
+| `POST /api/v1/inventory/tags/resolve`, `POST /api/v1/inventory/spools/{ref}/tags` | `{uid, spool_ref}` from `find_spool_by_tag` / after `link_tag`; both take `{uid}`; require `TAG_LINKS`. |
 | `GET/PUT /api/v1/inventory/settings` | Core inventory settings; weight deduction and low-stock settings require relevant weight support. |
 
 `GET /api/v1/capabilities` reports provider selection and declared features; `PUT /api/v1/capabilities/{cap}/provider` selects an exclusive provider (settings scopes). The bundled `shared_router` optionally adds `GET/PUT /api/v1/capabilities/inventory.filament/low-stock`; it is not the inventory provider contract. See [plugin authoring](plugins.md#providing-filament-inventory-inventoryfilament) for a complete declaration example.
@@ -247,7 +249,7 @@ suites. Those remain the owners of behaviour; the shared suite only checks what 
 
 | Capability | Mode | Required operations (a provider without one is rejected) | Optional: feature flags (each gates specific operations; claim only what works) |
 |---|---|---|---|
-| `inventory.filament` | exclusive | `get_spool`, `list_materials`, `list_spools`, `test_connection` | `LABEL_SCAN`, `MANAGE_MATERIALS`, `MANAGE_SPOOLS`, `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `REMOTE`, `TRACKS_WEIGHT`, `WRITE_WEIGHT` |
+| `inventory.filament` | exclusive | `get_spool`, `list_materials`, `list_spools`, `test_connection` | `LABEL_SCAN`, `MANAGE_MATERIALS`, `MANAGE_SPOOLS`, `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `REMOTE`, `TAG_LINKS`, `TRACKS_WEIGHT`, `WRITE_WEIGHT` |
 | `printer.client` | routed | `connect`, `connected`, `connection_problem`, `delete_file`, `delete_recording`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `list_recordings`, `open_recording`, `open_recording_thumbnail`, `pause_print`, `print_tracking`, `print_usage`, `refresh_topology`, `request_status_update`, `resume_print`, `resume_print_tracking`, `select_tool`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
 | `notify.channel` | fan_out | `deliver`, `test_connection` | none defined |
 | `gcode.produce` | choose_one | `gcode_producer` | none defined |

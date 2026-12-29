@@ -7,6 +7,7 @@ import { decodeQrPhoto } from '../lib/qrDecode';
 import { MaterialFill } from './MaterialFill';
 import { stubFetch } from '../test/fetchStub';
 import { inventoryRoutes, mkMaterial, mkPlugin, mkSpool } from '../test/inventoryFixtures';
+import { stubNfc } from '../test/nfcFake';
 import { NO_ASK, type FilamentAsk } from '../lib/filamentAsk';
 
 vi.mock('../lib/qrDecode', async orig => ({ ...await orig<typeof import('../lib/qrDecode')>(), decodeQrPhoto: vi.fn() }));
@@ -119,6 +120,7 @@ describe('FilamentAskEditor by link', () => {
     stubFetch({
       ...inventoryRoutes({ plugin: mkPlugin({ id: 'inv', ...(capabilities ? { capabilities } : {}) }), spools: [mkSpool('9', { material: silk })], materials: [silk] }),
       'POST /api/v1/inventory/resolve-label': (c: { body: unknown }) => hits[(c.body as { text: string }).text] ?? { spool_ref: null, material_ref: null },
+      'POST /api/v1/inventory/tags/resolve': { uid: '04A1B2C3', spool_ref: '9' },
     });
     const onChange = vi.fn();
     render(<FilamentAskEditor value={NO_ASK} onChange={onChange} materials={[silk]} catalogEnabled />);
@@ -131,6 +133,14 @@ describe('FilamentAskEditor by link', () => {
     await userEvent.type(await screen.findByLabelText('Spool or filament link'), `${link}{Enter}`);
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(filled));
     expect(screen.queryByTestId('ask-material')).toBeNull();    // the picker closes
+  });
+
+  it('fills the ask from the spool whose NFC tag is held to the phone', async () => {
+    const nfc = stubNfc();
+    const onChange = open(['LABEL_SCAN', 'TAG_LINKS']);
+    await userEvent.click(await screen.findByRole('button', { name: "Scan a spool's NFC tag" }));
+    await nfc.tap('04:a1:b2:c3');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(filled));
   });
 
   it('says so when the link is not one of the inventory, and changes nothing', async () => {

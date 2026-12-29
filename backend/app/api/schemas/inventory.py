@@ -133,6 +133,11 @@ class ResolvedLabelOut(ApiModel):
     material_ref: str | None        # set only when the text names a material (filament) rather than a spool
 
 
+class InvTagOut(ApiModel):
+    uid: str                        # normalised: upper-case hex, no separators
+    spool_ref: str | None           # null: the tag is not linked to a spool
+
+
 class LowStockOut(ApiModel):
     default_g: Number | None
     overrides: dict[str, Number]

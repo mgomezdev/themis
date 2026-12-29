@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import type { LoadedFilament } from '../api/printers';
 import type { InvSpool } from '../api/inventory';
-import { activeSlotRef, profileLinks, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName } from '../api/inventory';
+import {
+  activeSlotRef, profileLinks, remainingLabel, resolveLabel, slotPatchForSpool, spoolColor, spoolDetail, spoolDisplayName, spoolMatches, spoolRowLabel,
+} from '../api/inventory';
 import { slotBinding } from '../api/printers';
 import { SUBTYPES } from '../lib/filamentAsk';
 import { ColorField } from './ColorField';
 import { ScanCodeButton } from './ScanCodeButton';
+import { ScanTagButton } from './ScanTagButton';
 import { LOOKUP_FAILED, codeProblem, useLabelCode } from './useLabelCode';
 
 export interface SlotSpoolPickerProps {
@@ -20,21 +23,6 @@ export interface SlotSpoolPickerProps {
   conflict?: boolean;
   /** The provider can decode labels: a spool can also be picked by its link or label code, pasted or scanned. */
   canScan?: boolean;
-}
-
-function spoolRowLabel(spool: InvSpool): string {
-  return `#${spool.ref} ${spoolDisplayName(spool)}${spool.material?.material ? ` ${spool.material.material}` : ''}`;
-}
-
-/** "412g left" (+ "not yet synced" while a queued deduction hasn't reached the provider). */
-function remainingLabel(spool: InvSpool): string | null {
-  if (spool.remaining_g == null) return null;
-  return `${Math.round(spool.remaining_g)}g left${spool.unsynced ? ' · not yet synced' : ''}`;
-}
-
-/** "Shelf B · 412g" — where the spool lives and what's left, so the right one can be found and trusted. */
-function spoolDetail(spool: InvSpool): string {
-  return [spool.location?.trim() || null, remainingLabel(spool)].filter(Boolean).join(' · ');
 }
 
 export function SlotSpoolPicker({
@@ -69,17 +57,10 @@ export function SlotSpoolPicker({
   const hit = lookup.status === 'done' ? lookup.hit : null;
   const byCode = lookup.status !== 'idle';
   const filtered = useMemo(() => {
-    const q = query.toLowerCase();
     return spools
       .filter(s => {
         if (byCode) return !!hit && (hit.spool_ref != null ? s.ref === hit.spool_ref : hit.material_ref != null && s.material_ref === hit.material_ref);
-        if (!q) return true;
-        return (
-          s.ref.toLowerCase().includes(q) ||
-          spoolDisplayName(s).toLowerCase().includes(q) ||
-          (s.material?.material ?? '').toLowerCase().includes(q) ||
-          (s.location ?? '').toLowerCase().includes(q)
-        );
+        return spoolMatches(s, query);
       })
       .sort((a, b) => spoolDisplayName(a).toLowerCase().localeCompare(spoolDisplayName(b).toLowerCase()));
   }, [spools, query, byCode, hit]);
@@ -172,6 +153,7 @@ export function SlotSpoolPicker({
             />
           )}
           {canScan && <ScanCodeButton label="Scan a spool label" onCode={text => void onScanned(text)} />}
+          <ScanTagButton label="Scan a spool's NFC tag" onSpool={pickSpool} />
           </div>
           {scanning && <div role="status" className="picker-note">Looking up the code…</div>}
           {scanProblem && <div role="alert" className="notice warn">{scanProblem}</div>}
