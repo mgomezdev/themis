@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { JobDispatchExplainer, PrinterDispatchExplainer } from './DispatchExplainer';
 import { asJobId, asPrinterId } from '../api/ids';
@@ -23,6 +24,7 @@ describe('JobDispatchExplainer (BIZ-411)', () => {
     render(<JobDispatchExplainer jobId={asJobId(7)} />);
     expect(await screen.findByText('Bed too small')).toBeTruthy();
     expect(screen.getByText('✓ eligible')).toBeTruthy();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/1/image', '/api/v1/printers/2/image']);
     expect(screen.getByText("Its project isn't queued yet")).toBeTruthy();
     expect(m.mock.calls[0]![0]).toBe('/api/v1/jobs/7/dispatch');
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));

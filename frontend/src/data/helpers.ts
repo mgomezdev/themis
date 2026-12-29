@@ -106,3 +106,9 @@ export function shade(hex: string, amt: number): string {
 export function darken(hex: string): string {
   return shade(hex, -30);
 }
+
+// The names offered in the color field, with the swatch each one paints.
+export const COLOR_NAMES: Record<string, string> = {
+  black: '#000000', white: '#ffffff', gray: '#808080', red: '#d32f2f', orange: '#f57c00', yellow: '#fbc02d',
+  green: '#388e3c', blue: '#1976d2', purple: '#7b1fa2', pink: '#ec407a', brown: '#795548',
+};

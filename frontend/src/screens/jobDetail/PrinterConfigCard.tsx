@@ -1,6 +1,7 @@
 // Job detail: one eligible printer's slicing configuration, with its slice / low-stock / filament-match status.
 import type { ApiJobPrinterConfig } from '../../api/queue';
 import { typeBadge } from '../../api/fleet';
+import { PrinterThumb } from '../../components/ui';
 import { askIsUndefined, describeAsk } from '../../lib/filamentAsk';
 import { swatchBackground } from '../../lib/filamentColor';
 
@@ -49,6 +50,7 @@ export function PrinterConfigCard({ cfg, isAssigned }: { cfg: ApiJobPrinterConfi
       border: `1px solid ${isAssigned ? 'var(--accent)' : 'var(--border-1)'}`,
     }}>
       <div className="row gap-2" style={{ alignItems: 'center', marginBottom: 12 }}>
+        <PrinterThumb printerId={cfg.printer_id} />
         <span className={`elig ${isAssigned ? 'on' : 'off'}`}
               style={isAssigned ? { background: 'var(--accent-tint)' } : undefined}>
           {badge}

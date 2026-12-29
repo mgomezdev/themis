@@ -1,6 +1,7 @@
 // Fleet: add a maintenance item for a printer without leaving the page.
 import { useState, useEffect, useRef } from 'react';
 import { Icons } from '../../components/icons';
+import { PrinterThumb } from '../../components/ui';
 import type { Printer } from '../../data/types';
 import { fetchPrinter, fetchMachineCatalog } from '../../api/printers';
 import { MaintenanceItemForm, emptyDraft, type ItemDraft } from '../../components/MaintenanceItemForm';
@@ -71,9 +72,12 @@ export function QuickAddMaintenanceModal({ printer, fleetModels, onClose, onSave
           padding: '16px 20px', borderBottom: '1px solid var(--border-1)',
           alignItems: 'center', background: 'var(--bg-2)',
         }}>
-          <div className="col">
-            <div className="tag-key">Add maintenance item</div>
-            <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em' }}>{printer.nickname}</div>
+          <div className="row gap-3">
+            <PrinterThumb printerId={printer.id} size={40} />
+            <div className="col">
+              <div className="tag-key">Add maintenance item</div>
+              <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em' }}>{printer.nickname}</div>
+            </div>
           </div>
           <button className="btn ghost icon sm" onClick={onClose}>{Icons.x}</button>
         </div>

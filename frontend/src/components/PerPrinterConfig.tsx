@@ -8,6 +8,7 @@ import { FilamentAskEditor } from './FilamentAskEditor';
 import { FilamentProfileSelect } from './FilamentProfileSelect';
 import { UNKNOWN_DOT_COLOR } from '../data/helpers';
 import { typeBadge } from '../api/fleet';
+import { PrinterThumb } from './ui';
 import type { FileId, PrinterId } from '../api/ids';
 import { asPrinterId } from '../api/ids';
 
@@ -135,6 +136,7 @@ export function PerPrinterConfig({ printerId, printers, config, onChange, modelF
   return (
     <div style={{ padding: 14, background: 'var(--bg-0)', border: '1px solid var(--border-1)', borderRadius: 10 }}>
       <div className="row gap-2" style={{ alignItems: 'center', marginBottom: 12 }}>
+        <PrinterThumb printerId={printer.id} />
         <span className="elig on">{badge}</span>
         <div className="col grow min-0">
           <div className="small fw-500">{printer.name}</div>

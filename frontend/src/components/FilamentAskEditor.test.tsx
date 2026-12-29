@@ -46,36 +46,29 @@ describe('FilamentAskEditor', () => {
     expect(onChange).toHaveBeenLastCalledWith(NO_ASK);
   });
 
-  it('sets and clears a specific color', () => {
+  it('takes a color name typed into the one color field, and picks or clears a color', () => {
     const onChange = vi.fn();
     const { rerender } = render(<FilamentAskEditor value={NO_ASK} onChange={onChange} />);
-    fireEvent.click(screen.getByTestId('ask-color'));
+    fireEvent.change(screen.getByLabelText('Filament color'), { target: { value: 'white' } });
+    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: 'white' }));
+    fireEvent.change(screen.getByTestId('ask-color-swatch'), { target: { value: '#1a73e8' } });
     expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#1a73e8' }));
     rerender(<FilamentAskEditor value={ask({ filament_color: '#ff0000' })} onChange={onChange} />);
     fireEvent.click(screen.getByLabelText('Any color'));
     expect(onChange).toHaveBeenLastCalledWith(NO_ASK);
   });
 
-  it('edits a multi-color, gradient or named color as text and stays in text through a single hex', () => {
-    const onChange = vi.fn();
-    const { rerender } = render(<FilamentAskEditor value={ask({ filament_color: '#FF0000,#0000FF' })} onChange={onChange} />);
-    expect(screen.queryByLabelText('Filament color')).toBeNull();                  // no picker: one hex can't show two colors
-    const input = screen.getByTestId<HTMLInputElement>('ask-color-text');
-    expect(input.value).toBe('#FF0000,#0000FF');
-    fireEvent.change(input, { target: { value: '#FF0000' } });
-    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#FF0000' }));
-    rerender(<FilamentAskEditor value={ask({ filament_color: '#FF0000' })} onChange={onChange} />);
-    expect(screen.getByTestId('ask-color-text')).toBeTruthy();                        // mid-edit, a single hex doesn't swap the input away
-    fireEvent.change(screen.getByTestId('ask-color-text'), { target: { value: '#FF0000>#0000FF' } });
-    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: '#FF0000>#0000FF' }));
+  it('selects the whole color on focus, so typing replaces it', () => {
+    render(<FilamentAskEditor value={ask({ filament_color: '#E2DEDB' })} onChange={vi.fn()} />);
+    const input = screen.getByTestId<HTMLInputElement>('ask-color');
+    fireEvent.focus(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 7]);
   });
 
-  it('switches a single hex to text to enter a multi-color', () => {
-    const onChange = vi.fn();
-    render(<FilamentAskEditor value={ask({ filament_color: '#ff0000' })} onChange={onChange} />);
-    fireEvent.click(screen.getByTestId('ask-color-as-text'));
-    fireEvent.change(screen.getByTestId('ask-color-text'), { target: { value: 'Rainbow' } });
-    expect(onChange).toHaveBeenLastCalledWith(ask({ filament_color: 'Rainbow' }));
+  it('shows a multi-color as text with a swatch that is not a picker', () => {
+    render(<FilamentAskEditor value={ask({ filament_color: '#FF0000,#0000FF' })} onChange={vi.fn()} />);
+    expect(screen.getByTestId<HTMLInputElement>('ask-color').value).toBe('#FF0000,#0000FF');
+    expect(screen.queryByLabelText('Pick filament color')).toBeNull();
   });
 
   it('fills all four parts from an inventory material and keeps no reference to it', () => {

@@ -1,5 +1,6 @@
 import { fleetPrinter } from '../test/apiFixtures';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -52,6 +53,13 @@ beforeEach(() => {
   vi.mocked(printersApi.setChamberTemp).mockResolvedValue(undefined);
   vi.mocked(printersApi.selectTool).mockResolvedValue(undefined);
   vi.mocked(printersApi.uploadToPrinter).mockResolvedValue({ ok: true, filename: 'a.gcode', started: false });
+});
+
+describe('PrinterConsoleScreen — picture', () => {
+  it.each([['RUNNING', '/api/v1/printers/1/image?animated=true'], ['PAUSE', '/api/v1/printers/1/image'], ['IDLE', '/api/v1/printers/1/image']])('%s shows %s', (state, src) => {
+    show([printer({ state })]);
+    expect(thumbSrcs()).toEqual([src]);
+  });
 });
 
 describe('PrinterConsoleScreen — capability gating', () => {

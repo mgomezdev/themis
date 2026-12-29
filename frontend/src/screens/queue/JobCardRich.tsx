@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SliceCacheMarkers } from '../../components/SliceCache';
 import { fmtTime, matColor } from '../../data/helpers';
-import { StatusPill, Progress, MaterialChip, Kv } from '../../components/ui';
+import { PrinterThumb, StatusPill, Progress, MaterialChip, Kv } from '../../components/ui';
 import { StlPreview } from '../../components/StlPreview';
 import { Icons } from '../../components/icons';
 import { plateThumbnailUrl } from '../../api/queue';
@@ -166,7 +166,7 @@ export function JobCardRich({
               <Kv k="Starts" v={<StartsIn iso={job.notBefore!} />} />
             )}
             {job.clearPlate && job.printerName && (
-              <Kv k="Printer" v={<span className="small">{job.printerName} · print ended</span>} />
+              <Kv k="Printer" v={<span className="small row gap-2">{job.printerId && <PrinterThumb printerId={job.printerId} size={24} />}{job.printerName} · print ended</span>} />
             )}
             {!isActive && !isFailed && !job.clearPlate && (
               <Kv k="Slicing" v={
@@ -182,7 +182,7 @@ export function JobCardRich({
               } />
             )}
             {isActive && job.printerName && (
-              <Kv k="Printer" v={<span className="small">{job.printerName}</span>} />
+              <Kv k="Printer" v={<span className="small row gap-2">{job.printerId && <PrinterThumb printerId={job.printerId} printing={job.status === 'printing'} size={24} />}{job.printerName}</span>} />
             )}
           </div>
 

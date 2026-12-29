@@ -1,7 +1,7 @@
 import { WaivedPartsCard } from '../components/WaivedPartsCard';
 import { useState, useEffect, Fragment } from 'react';
 import { Icons } from '../components/icons';
-import { StatusPill, SectionHeader } from '../components/ui';
+import { PrinterThumb, StatusPill, SectionHeader } from '../components/ui';
 import {
   fetchPrinters,
   fetchPrinter,
@@ -790,9 +790,12 @@ export function PrintersScreen() {
                 <Fragment key={p.id}>
                   <tr style={{ opacity: p.enabled ? 1 : 0.5 }}>
                     <td>
-                      <div className="col">
-                        <div className="fw-500">{p.name}</div>
-                        <div className="mono tiny muted">#{p.id}</div>
+                      <div className="row gap-2">
+                        <PrinterThumb printerId={p.id} size={36} />
+                        <div className="col">
+                          <div className="fw-500">{p.name}</div>
+                          <div className="mono tiny muted">#{p.id}</div>
+                        </div>
                       </div>
                     </td>
                     <td><div className="small">{displayName(p)}</div></td>

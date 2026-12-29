@@ -1,3 +1,4 @@
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,8 @@ describe('AnalyticsScreen', () => {
     expect(screen.getByTestId('analytics-range').textContent).toContain('2026-09-02 → 2026-10-01');
 
     const bravo = within(screen.getByTestId('printer-row-2'));
+    expect(thumbSrcs(screen.getByTestId('printer-row-2'))).toEqual(['/api/v1/printers/2/image']);
+    expect(thumbSrcs(screen.getByTestId('printer-card-2'))).toEqual(['/api/v1/printers/2/image']);
     expect(bravo.getByText('Bravo')).toBeTruthy();
     expect(bravo.getByText('50%')).toBeTruthy();
     expect(bravo.getByText('0.3%')).toBeTruthy();

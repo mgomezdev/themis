@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { thumbSrcs } from '../../test/printerThumbs';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EditPrinterModal } from './EditPrinterModal';
 import { apiPrinter } from '../../test/apiFixtures';
@@ -36,6 +37,17 @@ const patched = async () => {
   await waitFor(() => expect(find()).toBeTruthy());
   return jsonBodyOf<{ default_process_profile: string | null }>(find()![1]);
 };
+
+describe('EditPrinterModal picture', () => {
+  it('shows the printer being edited, moving while it prints', async () => {
+    const modal = (status: Printer['status']) => <EditPrinterModal printer={{ ...CARD, status }} printerTypes={[]} onSaved={() => {}} onDeleted={() => {}} onClose={() => {}} />;
+    const { rerender } = render(modal('paused'));
+    await screen.findByRole('option', { name: '0.12 Fine' });
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/7/image']);
+    rerender(modal('printing'));
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/7/image?animated=true']);
+  });
+});
 
 describe('EditPrinterModal default process profile', () => {
   it('saves the chosen profile', async () => {

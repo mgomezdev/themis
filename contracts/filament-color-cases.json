@@ -41,6 +41,27 @@
   {"covers": "cross-kind: gradient ask, single slot", "ask": "#FF0000>#0000FF", "slot": "#FF0000", "match": false},
   {"covers": "cross-kind: text ask, single slot", "ask": "Rainbow", "slot": "#FF0000", "match": false},
   {"covers": "cross-kind: text that spells a multi key", "ask": "multi:0000ff,ff0000", "slot": "#FF0000,#0000FF", "match": false},
-  {"covers": "unknown slot color fails a color ask", "ask": "#FF0000,#0000FF", "slot": null, "match": false}
+  {"covers": "unknown slot color fails a color ask", "ask": "#FF0000,#0000FF", "slot": null, "match": false},
+  {"covers": "name: white matches the printer's off-white", "ask": "white", "slot": "#E2DEDB", "match": true},
+  {"covers": "name: case and # ignored", "ask": "White", "slot": "FFFFFF", "match": true},
+  {"covers": "name: gray", "ask": "gray", "slot": "#8C9099", "match": true},
+  {"covers": "name: grey and silver are gray", "ask": "Silver", "slot": "#8C9099", "match": true},
+  {"covers": "name: black", "ask": "black", "slot": "#000000", "match": true},
+  {"covers": "name: red", "ask": "red", "slot": "#D32F2F", "match": true},
+  {"covers": "name: dark blue is still blue", "ask": "blue", "slot": "#0A2989", "match": true},
+  {"covers": "name: brown is not orange", "ask": "orange", "slot": "#8B4513", "match": false},
+  {"covers": "name: brown", "ask": "brown", "slot": "#8B4513", "match": true},
+  {"covers": "name: orange", "ask": "orange", "slot": "#FF6A13", "match": true},
+  {"covers": "name: pink", "ask": "pink", "slot": "#FF69B4", "match": true},
+  {"covers": "name: purple", "ask": "violet", "slot": "#5E43B7", "match": true},
+  {"covers": "name: green", "ask": "green", "slot": "#00AE42", "match": true},
+  {"covers": "name: yellow", "ask": "yellow", "slot": "#F4EE2A", "match": true},
+  {"covers": "name: another family fails", "ask": "black", "slot": "#E2DEDB", "match": false},
+  {"covers": "name: a slot spelled with the alias", "ask": "grey", "slot": "Gray", "match": true},
+  {"covers": "name: a hex ask stays exact", "ask": "#FFFFFF", "slot": "#E2DEDB", "match": false},
+  {"covers": "name: a hex ask does not match a named slot", "ask": "#FF0000", "slot": "red", "match": false},
+  {"covers": "name: a multi-color slot is not one name", "ask": "red", "slot": "#FF0000,#FF0000,#0000FF", "match": false},
+  {"covers": "name: unknown slot color fails", "ask": "white", "slot": null, "match": false},
+  {"covers": "name: light gray is not white", "ask": "white", "slot": "#D1D3D5", "match": false}
  ]
 }

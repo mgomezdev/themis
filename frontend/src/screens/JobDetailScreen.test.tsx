@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { thumbSrcs } from '../test/printerThumbs';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -104,6 +105,18 @@ describe('JobDetailScreen — low_stock_warning', () => {
     renderJobDetail();
     expect(await screen.findByText('Paused: T0: Tangle')).toBeInTheDocument();
     expect(screen.queryByText('Printing')).toBeNull();
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/2/image', '/api/v1/printers/3/image']);       // paused: the head stands still; then the config card
+  });
+
+  it('moves the printer picture while its printer prints', async () => {
+    vi.mocked(fleetApi.useFleetData).mockReturnValue([[{ id: '2', status: 'printing' } as Printer], vi.fn(), { status: 'ready', error: null }]);
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({
+      ...BASE_JOB, status: 'printing', printer_configs: [],
+      assigned_printer: { id: asPrinterId(2), name: 'lava', printer_type: 'snapmaker_extended' },
+    });
+    renderJobDetail();
+    await screen.findByText('lava');
+    expect(thumbSrcs()).toEqual(['/api/v1/printers/2/image?animated=true']);
   });
 
   it('shows the low-stock warning on the printer config card when present', async () => {
