@@ -222,7 +222,7 @@ export function ProjectDetailScreen() {
         {/* ── Header card ─────────────────────────────────────────────────── */}
         <div className="card" style={{ padding: 20 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-            <div className="grow min-0" style={{ flexBasis: 260 }}>
+            <div className="grow min-0 project-head-text">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-1)' }}>
                   {project.name}
