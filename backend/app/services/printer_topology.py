@@ -87,7 +87,7 @@ async def refresh_device(session: AsyncSession, printer_id: PrinterId, configura
                 fallback = known[index]['id'] if index < len(known) else str(slot.get('slot', index))
                 key = str(slot.get('position_id') or fallback)
                 # Position bookkeeping is not part of the material description.
-                filament = {k: v for k, v in slot.items() if v is not None and k not in {'slot', 'position_id', 'empty', 'reported'}}
+                filament = {k: v for k, v in slot.items() if v is not None and k not in {'slot', 'position_id', 'empty', 'reported', 'reported_color'}}
                 by_id[key] = None if slot.get('empty') else filament
             ids = [p['id'] for p in known]
             ids.extend(key for key in by_id if key not in ids)
@@ -108,20 +108,21 @@ async def refresh_device(session: AsyncSession, printer_id: PrinterId, configura
             if printer_manager._on_state_broadcast:
                 await printer_manager._on_state_broadcast('printer_topology', {'printer_id': printer_id, 'error': 'Refresh failed', 'revision': printer.topology_revision})
             raise TopologyRefreshError('Topology refresh failed; last snapshot retained') from exc
+        from .inventory.refs import preserve_slot_keys, spool_colors, with_spool_color
+        colors = await spool_colors(printer.loaded_filaments)      # may call the provider: before the refresh, so no edit made meanwhile is lost
         await session.refresh(printer)
         snapshot = topology.model_dump(mode='json')
         if snapshot != printer.topology:
             printer.topology_revision += 1
         printer.topology, printer.topology_config, printer.topology_error = snapshot, configuration, None
         # Existing scheduling/inventory use a position-aligned list. Keep empty placeholders.
-        from .inventory.refs import preserve_slot_keys
         previous = {str(s.get('position_id', s.get('slot'))): s for s in (printer.loaded_filaments or [])}
         slots = []
         for index, position in enumerate(topology.positions):
             slot = {**(position.filament or {}), 'slot': index, 'position_id': position.id, 'empty': position.filament is None, 'reported': position.reported}
             if position.id in previous:
                 slot = preserve_slot_keys(previous[position.id], slot)
-            slots.append(slot)
+            slots.append(with_spool_color(slot, colors))
         printer.loaded_filaments = slots
         await session.commit()
         if _refresh_generations[printer_id] == generation:

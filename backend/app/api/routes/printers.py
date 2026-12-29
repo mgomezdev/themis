@@ -795,6 +795,10 @@ async def update_printer(
 
 async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session: AsyncSession) -> tuple[Printer, bool, bool]:
     printer = await _get_or_404(printer_id, session)
+    colors: dict[str, str] = {}
+    if body.loaded_filaments is not None:       # may call the provider: before anything is changed
+        colors = await inventory_refs.spool_colors([*body.loaded_filaments, *(printer.loaded_filaments or [])])
+        await session.refresh(printer)
     old_model_uuid = printer.model_uuid
     topology_contents_changed = False
     if "plugin_id" in body.model_fields_set and body.plugin_id != printer.plugin_id:
@@ -858,7 +862,7 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
             printer.schedule_paused = True                # BIZ-403: switched off by hand, so its schedule never re-adds it
     if body.loaded_filaments is not None:
         # whole-list replace from the client: resolve each slot against what is stored (dual-write, see inventory/refs.py)
-        updated = inventory_refs.normalize_slots(body.loaded_filaments, printer.loaded_filaments)
+        updated = inventory_refs.normalize_slots(body.loaded_filaments, printer.loaded_filaments, colors)
         if printer.topology is not None:
             before = [(filament_matching.slot_identity(s), bool(s.get('empty'))) for s in (printer.loaded_filaments or [])]
             after = [(filament_matching.slot_identity(s), bool(s.get('empty'))) for s in updated]

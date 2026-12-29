@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.plugins.capabilities.filament_inventory import InvMaterial, InvSpool
 from app.services.inventory import refs
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
@@ -139,12 +140,8 @@ RGP = "#FF0000,#D4AF37,#FFC0CB"                             # red / gold / pink 
 FADE = "#FF0000>#0000FF"
 
 
-def _bound(color, ref="7", **kw):
-    return {"slot": 0, "type": "PLA", "color": color, "inventory": {"provider": "spoolman", "spool_ref": ref}, **kw}
-
-
-def _report(color, **kw):
-    return {"slot": 0, "type": "PLA", "color": color, "reported": True, **kw}
+def _reported(color, **kw):
+    return {"slot": 0, "type": "PLA", "color": color, "inventory": INV, "reported": True, **kw}
 
 
 @pytest.mark.parametrize(("spool_color", "reported", "expected"), [
@@ -152,40 +149,37 @@ def _report(color, **kw):
     (RGP, "ffc0cb", RGP),                                   # `#` and case ignored
     (FADE, "#0000FF", FADE),
     ("#FF0000FF,#0000FFFF", "#0000FF", "#FF0000FF,#0000FFFF"),   # Spoolman's alpha digits: printers report RRGGBB
+    ("#F00,#00F", "#0000FF", "#F00,#00F"),                  # shorthand
     (RGP, "#00FF00", "#00FF00"),                            # not on the spool: the report stands (and conflicts)
-    (FADE, "", ""),                                         # nothing reported is not one of its colors
+    (RGP, "Rainbow", "Rainbow"),                            # a named color is not one of its hexes
+    (RGP, FADE, FADE),
+    (FADE, "", ""),
+    ("#FF0000", "#FF0000", "#FF0000"),
 ])
-def test_a_report_of_one_of_the_bound_spools_colors_reads_as_the_whole_spool(spool_color, reported, expected):
-    stored = refs.normalize_slot(_bound(spool_color))
-    assert refs.preserve_slot_keys(stored, _report(reported))["color"] == expected
+async def test_a_report_of_one_of_the_bound_spools_colors_reads_as_the_whole_spool(session_factory, spool_color, reported, expected):
+    await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
+    out = refs.with_spool_color(_reported(reported), {"7": spool_color})
+    assert out["color"] == expected
+    assert refs.reported_color(out) == reported                                                # the hex itself stays known
+    assert ("reported_color" in out) == (expected != reported)
 
 
-def test_the_spools_colors_return_after_an_empty_slot_or_a_wrong_report():
-    slot = refs.normalize_slot(_bound(RGP))
-    for color in ("#00FF00", None, "#FF0000"):
-        slot = refs.preserve_slot_keys(slot, _report(color))
-    assert slot["color"] == RGP
+async def test_only_a_reported_slot_bound_to_that_spool_takes_its_colors(session_factory):
+    await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
+    for slot in (_reported("#FF0000", reported=False), _reported("#FF0000", inventory={"provider": "spoolman", "spool_ref": "9"}),
+                 _reported("#FF0000", inventory={"provider": "other", "spool_ref": "7"})):
+        assert refs.with_spool_color(slot, {"7": RGP}) == slot
 
 
-def test_a_single_color_spool_and_an_unbound_slot_take_the_report():
-    assert refs.preserve_slot_keys(refs.normalize_slot(_bound("#FF0000")), _report("#0000FF"))["color"] == "#0000FF"
-    unbound = refs.normalize_slot({"slot": 0, "type": "PLA", "color": RGP})
-    assert refs.preserve_slot_keys(unbound, _report("#FF0000"))["color"] == "#FF0000"
+async def test_a_client_can_not_claim_a_reported_color(session_factory):
+    await use_provider(FakeInventoryProvider(), plugin_id="spoolman")
+    assert "reported_color" not in refs.normalize_slot({"slot": 0, "color": RGP, "reported_color": "#FF0000"})
+    stored = _reported("#FF0000")
+    assert "reported_color" not in refs.normalize_slot({**stored, "reported_color": "#00FF00"}, stored)
 
 
-def test_only_a_hardware_report_is_replaced_by_the_spools_colors():
-    stored = refs.normalize_slot(_bound(RGP))
-    assert refs.preserve_slot_keys(stored, {"slot": 0, "color": "#FF0000", "reported": False})["color"] == "#FF0000"
-
-
-def test_spool_color_is_server_owned_and_follows_the_binding():
-    stored = refs.preserve_slot_keys(refs.normalize_slot(_bound(RGP)), _report("#00FF00"))
-    assert stored["color"] == "#00FF00" and stored["spool_color"] == RGP
-    echoed = {k: v for k, v in stored.items() if k != "spool_color"}
-    assert refs.normalize_slot(echoed, stored)["spool_color"] == RGP                                  # sent back as read: kept
-    assert refs.normalize_slot({**stored, **_bound(FADE)}, stored)["spool_color"] == FADE                           # its colors edited, picked again
-    assert "spool_color" not in refs.normalize_slot({**stored, **_bound("#0000FF")}, stored)                        # now a single-color spool
-    assert "spool_color" not in refs.normalize_slot({**stored, **_bound("#00FF00", ref="9")}, stored)               # another spool
-    assert "spool_color" not in refs.normalize_slot({**stored, "inventory": None}, stored)            # unbound
-    assert "spool_color" not in refs.normalize_slot({**_bound("#FF0000"), "spool_color": RGP})        # a client can't claim it
-    assert "spool_color" not in refs.preserve_slot_keys({"slot": 0}, _report("#FF0000", spool_color=RGP))
+async def test_spool_colors_asks_the_provider_only_for_bound_slots(session_factory):
+    fake = FakeInventoryProvider(spools=[InvSpool(ref="7", material=InvMaterial(ref="m", name="x", color_hex=RGP)), InvSpool(ref="8")])
+    await use_provider(fake, plugin_id="spoolman")
+    assert await refs.spool_colors([{"slot": 0}]) == {} == await refs.spool_colors(None) and fake.calls == []
+    assert await refs.spool_colors([{"slot": 0, "inventory": INV}]) == {"7": RGP}

@@ -65,10 +65,11 @@ A slot stores **its own tuple**: manufacturer, type, subtype, color. It is fille
 what the hardware reports and keeps the Themis-owned keys (the bound spool, the filament profile). So a copy of a picked spool's
 material is only the starting value; telemetry overrides it.
 
-*Exception, multicolor spools:* a printer reports one hex per slot, which can't describe a multi or a gradient. The bound spool's colors
-are kept on the slot (`spool_color`, copied when picked) and are the slot's color while the reported hex is one of them. A reported hex that
-is not one of them stays the slot's color, so the slot is in conflict. The ask still has to name the same colors: a red/gold/pink
-multi never satisfies a red ask, whichever hex the printer reports.
+*Exception, multicolor spools (BIZ-444):* a printer reports one hex per slot, which can't describe a multi or a gradient. While the reported
+hex is one of the bound spool's colors, the slot's color is the spool's (read from the inventory on every topology report and slot edit) and
+the hex is kept beside it as `reported_color`. A reported hex that is not one of them stays the slot's color, so the slot is in conflict.
+Unbinding or rebinding starts again from the reported hex. The ask still has to name the same colors: a red/gold/pink multi never satisfies
+a red ask, whichever hex the printer reports.
 
 **Conflict.** A slot is in conflict when it has a bound spool whose material tuple differs from the slot's tuple in any part that is
 known on both sides (an unknown part, such as a manufacturer the hardware does not report, is not a difference). While a slot is in

@@ -7,21 +7,22 @@ are still written next to them while the provider is Spoolman, because old front
 keep writing the old keys — so EVERY writer runs through this module:
 
 * `normalize_slots` — `PATCH /printers`, printer create, fleet import (whole-list replace, resolved against the stored slots).
-* `preserve_slot_keys` — the AMS report merge keeps every Themis-owned key (not just two named ones). A printer reports one hex per
-  slot, so a bound multi-colour / gradient spool's colour is kept as `slot["spool_color"]` and stands in for a reported hex it contains.
+* `preserve_slot_keys` — the AMS report merge keeps every Themis-owned key (not just two named ones).
+* `with_spool_color` — a printer reports one hex per slot: a bound multi-colour / gradient spool's colour stands in for a reported hex
+  it contains, and the hex itself is kept as `slot["reported_color"]` (BIZ-444).
 
 The legacy key names live here (and in migrations/models) only; BIZ-221 removes the fallbacks."""
 from __future__ import annotations
 
 from .. import filament_color
 from ..filament_tuple import clean, split_type
-from . import provider
+from . import provider, read
 
 LEGACY_PROVIDER = "spoolman"
 LEGACY_SLOT_KEY = "spoolman_spool_id"
 # Slot keys Themis owns: an AMS/vendor report must never wipe them (the vendor client only reports hardware facts).
 THEMIS_SLOT_KEYS = ("filament_profile", LEGACY_SLOT_KEY, "inventory")
-SPOOL_COLOR_KEY = "spool_color"     # the bound spool's colour when it has several (server-owned: derived from the slot's colour at binding)
+REPORTED_COLOR_KEY = "reported_color"      # the hex the printer reported, only while the bound spool's colours stand in for it (server-owned)
 
 
 def _blank(v: object) -> bool:
@@ -65,38 +66,62 @@ def _slot_tuple_keys(out: dict) -> dict:
     return out
 
 
-def _several(color: object) -> filament_color.Color | None:
-    """`color` parsed when it is a multi-colour or a gradient, else None."""
-    c = filament_color.parse(color)
-    return c if c is not None and c.kind in ("multi", "gradient") else None
+# --- a bound spool with several colours (BIZ-444) ----------------------------------------------------------------------------
+
+def _rgb(hex_: str) -> str:
+    """RRGGBB of a parsed hex: printers report no alpha, and a 3-digit hex is shorthand."""
+    return "".join(c * 2 for c in hex_) if len(hex_) == 3 else hex_[:6]
 
 
-def _set_spool_color(out: dict, binding: dict | None, previous: dict | None) -> None:
-    """Remember the bound spool's colours: a client binding a spool sends its colour as the slot's. A slot sent back unchanged (same
-    binding, same colour) keeps what was stored; an edited colour or another spool drops it."""
-    out.pop(SPOOL_COLOR_KEY, None)
-    if binding is None:
-        return
-    if _several(out.get("color")) is not None:
-        out[SPOOL_COLOR_KEY] = out["color"]
-    elif (previous and previous.get(SPOOL_COLOR_KEY) and slot_inventory(previous) == binding
-          and filament_color.key(previous.get("color")) == filament_color.key(out.get("color"))):
-        out[SPOOL_COLOR_KEY] = previous[SPOOL_COLOR_KEY]
+def _stands_in(spool_color: str, reported: object) -> bool:
+    """Whether `spool_color` (a multi-colour or a gradient) contains the one hex the printer reported."""
+    spool, hw = filament_color.parse(spool_color), filament_color.parse(reported)
+    return (spool is not None and spool.kind in ("multi", "gradient") and hw is not None and hw.kind == "single"
+            and _rgb(hw.hexes[0]) in {_rgb(h) for h in spool.hexes})
 
 
-def _reported_color(reported: object, spool_color: object) -> object:
-    """The slot's colour for a hardware report: the bound spool's colours when the reported hex is one of them (alpha ignored: printers
-    report RRGGBB), else the report itself, which then conflicts with the spool."""
-    hw, spool = filament_color.parse(reported), _several(spool_color)
-    if hw is None or spool is None or hw.kind != "single":
-        return reported
-    return spool_color if hw.hexes[0][:6] in {h[:6] for h in spool.hexes} else reported
+def reported_color(slot: dict) -> object:
+    """The colour the printer reported for this slot (a hand-entered slot: its colour)."""
+    return slot.get(REPORTED_COLOR_KEY) or slot.get("color")
 
 
-def normalize_slot(slot: dict, previous: dict | None = None) -> dict:
+async def spool_colors(slots: list[dict] | None) -> dict[str, str]:
+    """`{spool ref: colour}` of the active provider's spools, for `with_spool_color`. Empty without a bound slot (the provider is not
+    asked) or when the inventory cannot be read. It may call the provider: await it before changing anything in a session."""
+    if not any(isinstance(s, dict) and slot_spool_ref(s) is not None for s in slots or []):
+        return {}
+    return {s.ref: s.material.color_hex for s in await read.spools() or [] if s.material is not None and s.material.color_hex}
+
+
+def with_spool_color(slot: dict, colors: dict[str, str]) -> dict:
+    """A hardware-reported slot (`color` = the reported hex) as it is stored: the bound spool's colours when that hex is one of them,
+    else the hex, which then conflicts with the spool. Any other slot is returned as it is."""
+    out = {k: v for k, v in slot.items() if k != REPORTED_COLOR_KEY}
+    bound = colors.get(slot_spool_ref(slot) or "")
+    if slot.get("reported") and bound and _stands_in(bound, slot.get("color")):
+        out[REPORTED_COLOR_KEY], out["color"] = slot["color"], bound
+    return out
+
+
+def _edited_color(out: dict, previous: dict, colors: dict[str, str]) -> object:
+    """The reported hex behind a client's edit of a reported slot. The client's own colour counts only when it changed it to
+    something that is not the bound spool's: it otherwise echoes the stored colour, a stale read of it, or the picked spool's."""
+    hw = reported_color(previous)
+    sent = filament_color.key(out.get("color"))
+    bound = colors.get(slot_spool_ref(out) or "")
+    if sent == filament_color.key(previous.get("color")) or (bound and _stands_in(bound, hw)):
+        return hw
+    parsed = filament_color.parse(bound)
+    if hw and parsed is not None and parsed.kind != "single" and sent == filament_color.key(bound):
+        return hw                                   # the picked spool lacks the reported hex: show the conflict now, not at the next report
+    return out.get("color")
+
+
+def normalize_slot(slot: dict, previous: dict | None = None, colors: dict[str, str] | None = None) -> dict:
     """One slot as it will be stored: `inventory` and the legacy key agree. Conflicts resolve by *what changed* relative to
     the stored slot: an edited `inventory` wins (new client); otherwise an edited legacy key wins (old client, which also
-    echoes the stale `inventory` it read); otherwise nothing changed and the stored binding is kept."""
+    echoes the stale `inventory` it read); otherwise nothing changed and the stored binding is kept.
+    `colors` = `spool_colors` of the slots, for a reported slot's colour."""
     out = _slot_tuple_keys(dict(slot))
     out.pop("reported", None)                       # hardware-owned: a client can neither claim nor clear it (only the telemetry merge sets it)
     if previous and previous.get("reported"):
@@ -132,11 +157,15 @@ def normalize_slot(slot: dict, previous: dict | None = None) -> dict:
         out[LEGACY_SLOT_KEY] = legacy if legacy_set and str(legacy) == ref else (int(ref) if ref.isdigit() else ref)
     elif LEGACY_SLOT_KEY in slot or LEGACY_SLOT_KEY in out:
         out[LEGACY_SLOT_KEY] = None
-    _set_spool_color(out, chosen, previous)
+    out.pop(REPORTED_COLOR_KEY, None)
+    if previous and out.get("reported"):
+        if "color" in out or "color" in previous:
+            out["color"] = _edited_color(out, previous, colors or {})
+        out = with_spool_color(out, colors or {})
     return out
 
 
-def normalize_slots(new: list[dict] | None, previous: list[dict] | None = None) -> list[dict]:
+def normalize_slots(new: list[dict] | None, previous: list[dict] | None = None, colors: dict[str, str] | None = None) -> list[dict]:
     """`new` as it will be stored, each slot resolved against the stored slot with the same `slot` number (else index)."""
     prev = list(previous or [])
     by_number = {s.get("slot"): s for s in prev if isinstance(s, dict) and s.get("slot") is not None}
@@ -146,21 +175,15 @@ def normalize_slots(new: list[dict] | None, previous: list[dict] | None = None) 
             out.append(slot)
             continue
         before = by_number.get(slot.get("slot")) if slot.get("slot") is not None else (prev[i] if i < len(prev) else None)
-        out.append(normalize_slot(slot, before))
+        out.append(normalize_slot(slot, before, colors))
     return out
 
 
 def preserve_slot_keys(previous: dict | None, fresh: dict) -> dict:
-    """`fresh` (a vendor report for one slot) plus every Themis-owned key of the stored slot. The report's colour becomes the bound
-    spool's when that has several and the reported one is among them (`_reported_color`)."""
+    """`fresh` (a vendor report for one slot) plus every Themis-owned key of the stored slot."""
     out = dict(fresh)
     previous = previous or {}
     for key in THEMIS_SLOT_KEYS:
         if key in previous or key != "inventory":          # the two legacy keys are always present (None when unset), as before
             out[key] = previous.get(key)
-    out.pop(SPOOL_COLOR_KEY, None)                         # a topology report can echo the stored slot: only `previous` is the source
-    if spool_color := previous.get(SPOOL_COLOR_KEY):
-        out[SPOOL_COLOR_KEY] = spool_color
-        if fresh.get("reported"):
-            out["color"] = _reported_color(fresh.get("color"), spool_color)
     return out

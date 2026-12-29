@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.plugins.capabilities.filament_inventory import InvMaterial, InvSpool
+from app.services import filament_matching as fm, printer_topology
 from app.services.printer_manager import printer_manager
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
@@ -113,46 +114,124 @@ async def test_a_new_client_rebind_keeps_the_legacy_spool_id_an_int(client, crea
 
 # --- a multicolor spool on a slot the printer reports as one hex (BIZ-444) -----------------------------------------------------------
 
-async def _via_ams(session_factory, pid, tray, monkeypatch):
-    await printer_manager.on_filament_change(pid, [tray])
+RGP, FADE = "#FF0000,#D4AF37,#FFC0CB", "#FF0000>#0000FF"
+RED, GREEN = "#FF0000", "#00FF00"
 
 
-async def _via_topology(session_factory, pid, tray, monkeypatch):
-    """The other report path: a printer with a topology (AMS positions, U1 tools)."""
-    from app.services import printer_topology
-    topology = {"tools": [{"id": "T0", "nozzle_mm": 0.4}], "swapping": False,
-                "positions": [{"id": "0", "filament": {k: v for k, v in tray.items() if k != "slot"}, "reported": True}]}
-    device = SimpleNamespace(connected=True, refresh_topology=lambda _config: topology)
-    monkeypatch.setitem(printer_manager._clients, pid, device)
-    async with session_factory() as session:
-        await printer_topology.refresh_device(session, pid)
+def _spool(ref, color):
+    return InvSpool(ref=ref, material_ref="m" + ref, material=InvMaterial(ref="m" + ref, name="x", material="PLA", subtype="silk",
+                                                                          color_hex=color, vendor="Acme"))
 
 
-@pytest.mark.parametrize("report", [_via_ams, _via_topology])
-@pytest.mark.parametrize("colors", ["#FF0000,#D4AF37,#FFC0CB", "#FF0000>#0000FF"])
-async def test_a_bound_multicolor_spool_matches_only_its_own_color_set(client, create_printer, session_factory, monkeypatch, report, colors):
-    from app.services import filament_matching as fm
-    spool = InvSpool(ref="7", material_ref="m7", material=InvMaterial(ref="m7", name="x", material="PLA", subtype="silk",
-                                                                     color_hex=colors, vendor="Acme"))
-    await use_provider(FakeInventoryProvider(spools=[spool]), plugin_id="spoolman")
-    pid = await create_printer(configured=False, loaded_filaments=[])
-    printer_manager.set_session_factory(session_factory)
-    monkeypatch.setattr(printer_manager, "_on_state_broadcast", None)
-    red = {"slot": 0, "type": "PLA", "subtype": "silk", "manufacturer": None, "color": "#FF0000"}
-    await report(session_factory, pid, red, monkeypatch)
-    (slot,) = await _slots(client, pid)
-    await client.patch(f"/api/v1/printers/{pid}", json={"loaded_filaments": [{**slot, "color": colors, "inventory": INV7}]})
+class _Rig:
+    """A printer with one hardware-reported position, driven through the real report, PATCH and matching paths."""
 
-    async def eligible(color, tray):
-        await report(session_factory, pid, tray, monkeypatch)
-        loaded = await _slots(client, pid)
+    def __init__(self, client, session_factory, pid):
+        self.client, self.factory, self.pid = client, session_factory, pid
+        self.tray = {"type": "PLA", "subtype": "silk", "manufacturer": None, "color": RED}
+        self.inventory = FakeInventoryProvider(spools=[_spool("7", RGP), _spool("8", RED), _spool("9", None), _spool("10", FADE)])
+
+    async def report(self, **changes):
+        self.tray = {**self.tray, **changes}
+        async with self.factory() as session:
+            await printer_topology.refresh_device(session, self.pid)
+
+    async def slot(self):
+        (slot,) = await _slots(self.client, self.pid)
+        return slot
+
+    async def patch(self, slot, **changes):
+        resp = await self.client.patch(f"/api/v1/printers/{self.pid}", json={"loaded_filaments": [{**slot, **changes}]})
+        assert resp.status_code == 200, resp.text
+
+    async def pick(self, ref, color):
+        """What the spool picker sends."""
+        await self.patch(await self.slot(), color=color, inventory={"provider": "spoolman", "spool_ref": ref})
+
+    async def eligible(self, color):
+        loaded = await _slots(self.client, self.pid)
         ask = SimpleNamespace(ask_manufacturer=None, ask_type="PLA", ask_subtype="any", ask_color=color)
         return fm.evaluate(ask, loaded, await fm.conflicts_for(loaded)).eligible
 
-    assert await eligible(colors, red)
-    assert await eligible(None, red)                                                     # any color
-    assert not await eligible("#FF0000", red)                                            # the color set is the required match
-    assert not await eligible(None, {**red, "color": "#00FF00"})                         # not on the spool: a wrong spool
-    assert not await eligible(colors, {**red, "type": "PETG"})                           # wrong material
-    assert not await eligible(colors, {**red, "manufacturer": "Other"})                  # wrong brand
-    assert await eligible(colors, red)                                                   # reported right again: no rebind needed
+
+@pytest.fixture
+async def rig(client, create_printer, session_factory, monkeypatch):
+    out = _Rig(client, session_factory, await create_printer(configured=False, loaded_filaments=[]))
+    await use_provider(out.inventory, plugin_id="spoolman")
+    monkeypatch.setattr(printer_manager, "_on_state_broadcast", None)
+    monkeypatch.setattr(printer_manager, "_session_factory", None)          # a PATCH must be right by itself, not after a re-read
+    monkeypatch.setitem(printer_manager._clients, out.pid, SimpleNamespace(connected=True, refresh_topology=lambda _config: {
+        "tools": [{"id": "T0", "nozzle_mm": 0.4}], "swapping": False, "positions": [{"id": "0", "filament": out.tray, "reported": True}]}))
+    await out.report()
+    return out
+
+
+@pytest.mark.parametrize(("ref", "colors"), [("7", RGP), ("10", FADE)])
+async def test_a_bound_multicolor_spool_matches_only_its_own_color_set(rig, ref, colors):
+    await rig.pick(ref, colors)
+    for _ in range(2):                                                                   # as saved, then as reported again
+        assert await rig.eligible(colors) and await rig.eligible(None)
+        assert not await rig.eligible(RED)                                               # the color set is the required match
+        await rig.report()
+    for wrong in ({"color": GREEN}, {"type": "PETG"}, {"manufacturer": "Other"}):
+        before = dict(rig.tray)
+        await rig.report(**wrong)
+        assert not await rig.eligible(colors) and not await rig.eligible(None), wrong
+        await rig.report(**before)
+        assert await rig.eligible(colors), "reported right again: no rebind needed"
+
+
+async def test_picking_a_spool_without_the_reported_color_conflicts_at_once(rig):
+    await rig.report(color=GREEN)
+    await rig.pick("7", RGP)
+    assert (await rig.slot())["color"] == GREEN and not await rig.eligible(RGP)
+
+
+async def test_unbinding_a_multicolor_spool_goes_back_to_the_reported_color(rig):
+    await rig.pick("7", RGP)
+    await rig.patch(await rig.slot(), inventory=None)                                     # the color is sent back as it was read
+    slot = await rig.slot()
+    assert slot["color"] == RED and "reported_color" not in slot
+    assert await rig.eligible(RED) and not await rig.eligible(RGP)
+
+
+@pytest.mark.parametrize("ref", ["8", "9"])                                               # a red spool; one with no color on record
+async def test_rebinding_with_the_old_spools_color_echoed_does_not_keep_it(rig, ref):
+    await rig.pick("7", RGP)
+    await rig.patch(await rig.slot(), inventory={"provider": "spoolman", "spool_ref": ref})
+    for _ in range(2):
+        assert await rig.eligible(RED) and not await rig.eligible(RGP)
+        await rig.report()
+
+
+async def test_saving_a_form_read_during_a_wrong_report_keeps_the_spools_colors(rig):
+    await rig.pick("7", RGP)
+    await rig.report(color=GREEN)
+    stale = await rig.slot()
+    await rig.report(color=RED)
+    await rig.patch(stale)
+    assert (await rig.slot())["color"] == RGP and await rig.eligible(RGP)
+
+
+async def test_colors_edited_in_the_inventory_after_binding_apply_at_the_next_report(rig):
+    await rig.pick("8", RED)
+    rig.inventory.spools["8"] = _spool("8", RGP)
+    await rig.report()
+    assert await rig.eligible(RGP) and not await rig.eligible(RED)
+    rig.inventory.spools["8"] = _spool("8", RED)
+    await rig.report()
+    assert await rig.eligible(RED) and not await rig.eligible(RGP)
+
+
+async def test_a_reported_slots_color_edited_by_hand_still_holds_until_the_next_report(rig):
+    await rig.patch(await rig.slot(), color=GREEN)
+    assert (await rig.slot())["color"] == GREEN
+    await rig.report()
+    assert (await rig.slot())["color"] == RED
+
+
+async def test_the_print_record_keeps_the_hex_the_printer_reported(rig):
+    from app.services.print_record import _filaments
+    await rig.pick("7", RGP)
+    config = SimpleNamespace(slot_plan=[{"model_filament": None, "slot": 0}], filament_profile=None)
+    assert _filaments(config, [await rig.slot()])[0]["reported"]["color"] == RED
