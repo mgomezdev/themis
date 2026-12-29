@@ -20,7 +20,7 @@ const count = (texts: readonly string[], re: RegExp) => texts.reduce((n, t) => n
 
 const BUDGETS = {
   inlineStyle: { re: INLINE_STYLE, budget: 1711 },
-  fontSizeLiteral: { re: FONT_SIZE_LITERAL, budget: 335 },
+  fontSizeLiteral: { re: FONT_SIZE_LITERAL, budget: 330 },
   nativeConfirm: { re: NATIVE_CONFIRM, budget: 13 },
 } as const;
 

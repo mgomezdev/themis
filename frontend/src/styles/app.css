@@ -361,7 +361,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .btn.ghost:hover { background: var(--bg-2); }
 .btn.sm { padding: 4px 9px; font-size: 12px; border-radius: 0; }
 .btn.icon { padding: 7px; }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .btn:disabled:hover { background: var(--bg-1); border-color: var(--border-2); filter: none; }
 .btn.primary:disabled:hover { background: var(--accent); border-color: var(--accent); }
 .btn.ghost:disabled:hover { background: transparent; border-color: transparent; }
@@ -881,7 +881,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .stl-viewer { position: relative; width: 100%; margin-bottom: 14px; }
 .stl-viewer-canvas { width: 100%; aspect-ratio: 1 / 1; background: var(--bg-0); color: var(--text-1); border: 1px solid var(--border-2); overflow: hidden; }
 .stl-viewer-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; pointer-events: none; }
-.stl-viewer-hint { display: block; margin-top: 4px; }
+.stl-viewer-foot { margin-top: 4px; }
 @media (max-height: 480px) { .stl-viewer-canvas { width: 60vh; height: 60vh; } }   /* a phone on its side: leave room beside it to swipe the page */
 /* in reach wherever the page is scrolled: pinned to the bottom while the files are further down, to the top once past it */
 .files-select-bar { padding: 8px 12px; position: sticky; top: 0; bottom: 0; z-index: 5; }
@@ -932,6 +932,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .part-qty { width: 72px; flex-shrink: 0; }
 .part-qty-total { min-width: 40px; text-align: right; }
 .part-picker-list { max-height: 50vh; overflow: auto; }
+.builder-add-from .btn { min-width: max-content; }  /* a narrow column wraps the switch instead of squeezing its labels */
 .part-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; background: none; border: 0; color: var(--text-1); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .part-row:hover:not(:disabled), .part-row:focus-visible { background: var(--bg-2); }
 .part-row:disabled { opacity: 0.6; cursor: default; }
@@ -1402,3 +1403,20 @@ input, textarea, select { font-family: inherit; color: inherit; }
 .finished-job { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .finished-job-text { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
 .finished-jobs-title { font-size: 13px; font-weight: 600; margin: 0; }
+
+/* QR scanner (QrCapture, ScanCodeButton) */
+.qr-dialog { width: min(440px, 100%); max-height: 90vh; overflow: auto; padding: var(--card-pad); display: flex; flex-direction: column; gap: var(--pad-3); }
+.qr-video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-2); background: var(--bg-0); }
+
+/* A text field with a scan button beside it */
+.code-row { display: flex; gap: var(--pad-2); align-items: center; }
+.code-row > :first-child { flex: 1; min-width: 0; }
+.picker-note { padding: 9px 14px; font-size: 13px; color: var(--text-3); }
+
+/* NFC tag scanner (ScanTagButton): opens over the "Load a spool" dialog too */
+.rec-modal.over { z-index: 210; }
+.tag-spools { max-height: 40vh; overflow-y: auto; border: 1px solid var(--border-1); border-radius: var(--r-2); }
+.tag-spool { display: flex; align-items: center; gap: var(--pad-2); width: 100%; min-height: 44px; padding: 8px 12px; background: none; border: 0; font-size: 13px; text-align: left; cursor: pointer; }
+.tag-spool + .tag-spool { border-top: 1px solid var(--border-1); }
+.tag-spool:hover { background: var(--bg-2); }
+.tag-spool[aria-pressed="true"] { background: var(--bg-2); box-shadow: inset 3px 0 0 var(--accent); }

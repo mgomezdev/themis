@@ -17,8 +17,16 @@ function cssColor(css: string): Color {
   return new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
 }
 
-/** Draws the STL into `host` (rotate / zoom / pan); returns the teardown. Throws on an unreadable file or no WebGL. */
-export function mountStlScene(host: HTMLElement, data: ArrayBuffer): () => void {
+export interface StlScene {
+  dispose: () => void;
+  /** The model as it is turned and zoomed now, as a PNG without a background. */
+  snapshot: () => Promise<Blob>;
+}
+
+const SNAPSHOT_PX = 512;   // the long side
+
+/** Draws the STL into `host` (rotate / zoom / pan). Throws on an unreadable file or no WebGL. */
+export function mountStlScene(host: HTMLElement, data: ArrayBuffer): StlScene {
   const geometry = new STLLoader().parse(data);
   geometry.computeBoundingBox();
   const box = geometry.boundingBox ?? new Box3();
@@ -32,7 +40,8 @@ export function mountStlScene(host: HTMLElement, data: ArrayBuffer): () => void 
   geometry.computeVertexNormals();   // flat faces from the triangles: a file's own normals are often zero, which draws black
 
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });   // the host's CSS background shows through
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  renderer.setPixelRatio(pixelRatio);
   const canvas = renderer.domElement;
   canvas.style.display = 'block';
   canvas.style.width = '100%';
@@ -72,7 +81,19 @@ export function mountStlScene(host: HTMLElement, data: ArrayBuffer): () => void 
   observer.observe(host);
   resize();
 
-  return () => {
+  const snapshot = () => new Promise<Blob>((resolve, reject) => {
+    if (renderer.getContext().isContextLost()) { reject(new Error('the 3D view was interrupted, open it again')); return; }
+    // Same picture whatever the screen: redrawn at a fixed size, copied by toBlob, and back, all before the browser paints.
+    const scale = SNAPSHOT_PX / Math.max(camera.aspect, 1);
+    renderer.setPixelRatio(1);
+    renderer.setSize(Math.round(scale * camera.aspect), Math.round(scale), false);
+    render();
+    canvas.toBlob(blob => { if (blob) resolve(blob); else reject(new Error('the picture could not be made')); }, 'image/png');
+    renderer.setPixelRatio(pixelRatio);
+    resize();
+  });
+
+  const dispose = () => {
     observer.disconnect();
     controls.dispose();
     geometry.dispose();
@@ -81,4 +102,5 @@ export function mountStlScene(host: HTMLElement, data: ArrayBuffer): () => void 
     renderer.forceContextLoss();   // browsers cap live WebGL contexts
     canvas.remove();
   };
+  return { dispose, snapshot };
 }

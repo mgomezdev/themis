@@ -9,6 +9,8 @@ Implements the Spoolman REST API subset used by Themis:
     GET  /api/v1/spool/{id}
     PATCH /api/v1/spool/{id}
     PUT  /api/v1/spool/{id}/use
+    GET  /api/v1/field/spool
+    POST /api/v1/field/spool/{key}
 
 Run via docker-compose.test.yml, or standalone:
     uvicorn spoolman_mock:app --host 0.0.0.0 --port 7912
@@ -49,6 +51,8 @@ _FILAMENTS: list[dict] = [
         "extra": {},
     },
 ]
+
+_SPOOL_FIELDS: list[dict] = []
 
 _SPOOLS: list[dict] = [
     {
@@ -115,8 +119,19 @@ async def patch_filament(filament_id: int, body: dict):
 
 
 @app.get("/api/v1/spool")
-async def list_spools():
-    return _SPOOLS
+async def list_spools(allow_archived: bool = False):
+    return [s for s in _SPOOLS if allow_archived or not s["archived"]]
+
+
+@app.get("/api/v1/field/spool")
+async def list_spool_fields():
+    return _SPOOL_FIELDS
+
+
+@app.post("/api/v1/field/spool/{key}")
+async def add_spool_field(key: str, body: dict):
+    _SPOOL_FIELDS.append({**body, "key": key, "entity_type": "spool"})
+    return _SPOOL_FIELDS
 
 
 def _spool(spool_id: int) -> dict:
@@ -138,6 +153,10 @@ async def patch_spool(spool_id: int, body: dict):
     is a 400. Setting a value never changes it afterwards, and sending it again is a no-op.
     Verified against a real instance by protocol_verification/test_spoolman_weight.py (BIZ-203)."""
     s = _spool(spool_id)
+    unknown = set(body.get("extra", {})) - {f["key"] for f in _SPOOL_FIELDS}
+    if unknown:                                     # Spoolman 0.27.1: an undefined field is a 400, defined ones merge per key
+        raise HTTPException(400, f"Unknown extra field {sorted(unknown)[0]}.")
+    s["extra"].update(body.get("extra", {}))
     if "remaining_weight" in body and "used_weight" in body:
         raise HTTPException(400, "Only specify either remaining_weight or used_weight.")
     initial = s["filament"].get("weight")

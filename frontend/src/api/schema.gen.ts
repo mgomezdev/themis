@@ -2087,6 +2087,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{file_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set an STL's thumbnail
+         * @description Make this PNG the STL's thumbnail, in place of the one it has: the old picture is deleted. It is kept until the model's
+         *     content changes.
+         */
+        post: operations["set_thumbnail_api_v1_files__file_id__thumbnail_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}/thumbnails/{filename}": {
         parameters: {
             query?: never;
@@ -4490,8 +4511,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resolve scanned label text to a spool */
+        /** Resolve a scanned or pasted label / link to a spool or a material */
         post: operations["resolve_label_api_v1_inventory_resolve_label_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/tags/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find the spool an NFC tag is linked to */
+        post: operations["resolve_tag_api_v1_inventory_tags_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/spools/{ref}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link an NFC tag to a spool (moves it when another spool has it) */
+        post: operations["link_tag_api_v1_inventory_spools__ref__tags_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5727,6 +5782,14 @@ export interface components {
         };
         /** Body_install_upload_api_v1_plugins_install_post */
         Body_install_upload_api_v1_plugins_install_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_set_thumbnail_api_v1_files__file_id__thumbnail_post */
+        Body_set_thumbnail_api_v1_files__file_id__thumbnail_post: {
             /**
              * File
              * Format: binary
@@ -7589,6 +7652,13 @@ export interface components {
             url?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** InvTagOut */
+        InvTagOut: {
+            /** Uid */
+            uid: string;
+            /** Spool Ref */
+            spool_ref: string | null;
         };
         /** InventoryResolutionEntry */
         InventoryResolutionEntry: {
@@ -11762,6 +11832,8 @@ export interface components {
         ResolvedLabelOut: {
             /** Spool Ref */
             spool_ref: string | null;
+            /** Material Ref */
+            material_ref: string | null;
         };
         /** RestartBody */
         RestartBody: {
@@ -12399,6 +12471,14 @@ export interface components {
         TagAssign: {
             /** Tag Id */
             tag_id: TagId;
+        };
+        /** TagBody */
+        TagBody: {
+            /**
+             * Uid
+             * @description The NFC tag's serial number in hex, with or without separators (`04:a1:b2:c3`)
+             */
+            uid: string;
         };
         /** TagCreate */
         TagCreate: {
@@ -17919,6 +17999,60 @@ export interface operations {
             };
         };
     };
+    set_thumbnail_api_v1_files__file_id__thumbnail_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: FileId;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_thumbnail_api_v1_files__file_id__thumbnail_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileOut"];
+                };
+            };
+            /** @description File not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is lost */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The picture is over 4 MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an STL, or not a PNG */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_thumbnail_api_v1_files__file_id__thumbnails__filename__get: {
         parameters: {
             query?: never;
@@ -23411,6 +23545,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    resolve_tag_api_v1_inventory_tags_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvTagOut"];
+                };
+            };
+            /** @description The provider cannot link tags */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Provider unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link_tag_api_v1_inventory_spools__ref__tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvTagOut"];
+                };
+            };
+            /** @description Unknown ref */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider cannot link tags */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

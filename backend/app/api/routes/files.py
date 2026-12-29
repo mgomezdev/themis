@@ -2,6 +2,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import contextlib
+import hashlib
 import io
 import os
 import logging
@@ -1126,6 +1127,57 @@ async def get_setting_translations(file_id: FileId, session: AsyncSession = Depe
     if record is None:
         raise HTTPException(404, f"File {file_id} not found")
     return await translations_for(record)
+
+
+MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+_thumbnail_lock = asyncio.Lock()   # two saves at once must not delete each other's picture
+
+
+@router.post(
+    "/{file_id}/thumbnail",
+    summary="Set an STL's thumbnail",
+    response_model=LibraryFileOut,
+    responses={
+        404: {"description": "File not found"},
+        409: {"description": "The file is lost"},
+        413: {"description": "The picture is over 4 MB"},
+        422: {"description": "Not an STL, or not a PNG"},
+    },
+    dependencies=[Depends(require_scope("files:write"))],
+)
+async def set_thumbnail(file_id: FileId, file: UploadFile, session: AsyncSession = Depends(get_session)) -> dict:
+    """Make this PNG the STL's thumbnail, in place of the one it has: the old picture is deleted. It is kept until the model's
+    content changes."""
+    png = await file.read(MAX_THUMBNAIL_BYTES + 1)
+    if len(png) > MAX_THUMBNAIL_BYTES:
+        raise HTTPException(413, "The picture is over 4 MB")
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(422, "The thumbnail must be a PNG")
+    store = get_filecache_store()
+    folder = f"{file_id}/thumbnails"
+    # Named by its content: a new picture has a new URL, so no browser goes on showing the old one.
+    key = f"{folder}/view-{hashlib.sha256(png).hexdigest()[:12]}.png"
+    async with _thumbnail_lock:
+        record = await _file_or_404(session, file_id)
+        if file_kind(record.original_filename) != "stl":
+            raise HTTPException(422, f"{record.original_filename} is not an STL")
+        if record.missing:
+            raise HTTPException(409, f"{record.original_filename} is lost")
+        await asyncio.to_thread(store.put, key, io.BytesIO(png), overwrite=True)
+        plates = record.plates or [{"plate_number": 1, "estimated_time": 0, "filament_g": 0.0}]
+        record.plates = [{**plates[0], "thumbnail_path": key}, *plates[1:]]
+        await session.commit()
+        try:
+            await asyncio.to_thread(_delete_others, store, folder, key)
+        except ArtifactError:
+            logger.exception("Couldn't remove the old thumbnail of record %s", file_id)
+    return _to_dict(record, (await _tags_for(session, [file_id])).get(file_id, []), await _cache_for(session, [file_id]))
+
+
+def _delete_others(store: ArtifactStore, prefix: str, keep: str) -> None:
+    for info in list(store.list(prefix)):
+        if info.key != keep:
+            store.delete(info.key, missing_ok=True)
 
 
 @router.get(

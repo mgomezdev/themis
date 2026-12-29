@@ -75,7 +75,7 @@ test('Local inventory lifecycle, Fleet binding, tuple matching and disabled navi
   await page.goto('/fleet');
   await page.locator('.card').filter({ hasText: printer.name }).first().click({ position: { x: 100, y: 20 } });
   await page.getByRole('button', { name: 'Change', exact: true }).click();
-  await page.getByPlaceholder('Search spools…').focus();
+  await page.getByPlaceholder(/^Search spools/).focus();
   await page.getByText(new RegExp(`#${spool.ref} Fixture vendor Acceptance silk red`)).click();
   await page.getByRole('button', { name: 'Save filaments' }).click();
   await expect.poll(async () => (await api('GET', `/printers/${printer.id}`)).loaded_filaments[0].inventory?.spool_ref).toBe(spool.ref);

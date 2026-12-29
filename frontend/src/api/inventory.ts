@@ -11,7 +11,7 @@ export const INVENTORY_CAPABILITY = 'inventory.filament';
 export const CAP = {
   TRACKS_WEIGHT: 'TRACKS_WEIGHT', WRITE_WEIGHT: 'WRITE_WEIGHT',
   PROFILE_LINKS_READ: 'PROFILE_LINKS_READ', PROFILE_LINKS_WRITE: 'PROFILE_LINKS_WRITE',
-  LABEL_SCAN: 'LABEL_SCAN', REMOTE: 'REMOTE', MANAGE_MATERIALS: 'MANAGE_MATERIALS', MANAGE_SPOOLS: 'MANAGE_SPOOLS',
+  LABEL_SCAN: 'LABEL_SCAN', TAG_LINKS: 'TAG_LINKS', REMOTE: 'REMOTE', MANAGE_MATERIALS: 'MANAGE_MATERIALS', MANAGE_SPOOLS: 'MANAGE_SPOOLS',
 } as const;
 
 // Materials and spools are provider-owned (`extra="allow"`, most fields optional in the OpenAPI schema); the UI reads this normalised
@@ -83,10 +83,15 @@ export const getInventorySettings = (): Promise<InventorySettings> => request(ap
 export const saveInventorySettings = (patch: { deduct_on_complete?: boolean; low_stock?: LowStockConfig }): Promise<InventorySettings> =>
   request(api.PUT('/api/v1/inventory/settings', { body: patch }));
 
-/** The spool ref a scanned/typed label code names (null = not a code of the active provider). */
-export async function resolveLabel(text: string): Promise<string | null> {
-  return (await request<Schemas['ResolvedLabelOut']>(api.POST('/api/v1/inventory/resolve-label', { body: { text } }))).spool_ref;
-}
+/** What a scanned or pasted label / link names: a spool, else a material, else neither (not a code of the active provider). */
+export type LabelHit = Schemas['ResolvedLabelOut'];
+export const resolveLabel = (text: string): Promise<LabelHit> => request(api.POST('/api/v1/inventory/resolve-label', { body: { text } }));
+
+/** An NFC tag's serial number and the spool it is linked to (`spool_ref` null: none yet). */
+export type TagHit = Schemas['InvTagOut'];
+export const resolveTag = (uid: string): Promise<TagHit> => request(api.POST('/api/v1/inventory/tags/resolve', { body: { uid } }));
+export const linkTag = (spoolRef: string, uid: string): Promise<TagHit> =>
+  request(api.POST('/api/v1/inventory/spools/{ref}/tags', { params: { path: { ref: spoolRef } }, body: { uid } }));
 
 // ---- library management (providers that own their library: MANAGE_MATERIALS / MANAGE_SPOOLS / WRITE_WEIGHT) ----
 
@@ -128,6 +133,27 @@ export function materialDisplayName(m: Pick<InvMaterial, 'name' | 'vendor'>): st
 
 export function spoolDisplayName(s: InvSpool): string {
   return s.material ? materialDisplayName(s.material) : s.label || `Spool ${s.ref}`;
+}
+
+export function spoolRowLabel(spool: InvSpool): string {
+  return `#${spool.ref} ${spoolDisplayName(spool)}${spool.material?.material ? ` ${spool.material.material}` : ''}`;
+}
+
+/** "412g left" (+ "not yet synced" while a queued deduction hasn't reached the provider). */
+export function remainingLabel(spool: InvSpool): string | null {
+  if (spool.remaining_g == null) return null;
+  return `${Math.round(spool.remaining_g)}g left${spool.unsynced ? ' · not yet synced' : ''}`;
+}
+
+/** "Shelf B · 412g" — where the spool lives and what's left, so the right one can be found and trusted. */
+export function spoolDetail(spool: InvSpool): string {
+  return [spool.location?.trim() || null, remainingLabel(spool)].filter(Boolean).join(' · ');
+}
+
+/** Whether a spool matches what was typed in a spool search box (empty = all). */
+export function spoolMatches(s: InvSpool, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return [s.ref, spoolDisplayName(s), s.material?.material ?? '', s.location ?? ''].some(text => text.toLowerCase().includes(q));
 }
 
 export function spoolColor(s: InvSpool): string {

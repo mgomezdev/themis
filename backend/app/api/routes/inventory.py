@@ -3,6 +3,8 @@ plugin host and the neutral DTOs; a route that needs a capability the provider l
 `capability_unavailable`. `raw` provider payloads are never serialised here."""
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any, Literal, Protocol, cast, Self
 
@@ -13,13 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...api.schemas.inventory import (
     FlushedOut, InvMaterialOut, InvSpoolOut, InventorySettingsOut, MaterialsOut, PendingWriteOut, PendingWritesOut, ResolvedLabelOut,
-    ResumeTrackingOut, SpoolsOut, SyncNowOut, SyncStatusOut, TrackingOut,
+    ResumeTrackingOut, SpoolsOut, SyncNowOut, SyncStatusOut, InvTagOut, TrackingOut,
 )
 from ...auth import require_scope
 from ...database import get_session
 from ...plugins.capabilities.inventory_routes import LowStock
 from ...plugins.capabilities.filament_inventory import (
-    LABEL_SCAN, MANAGE_MATERIALS, MANAGE_SPOOLS, PROFILE_LINKS_WRITE, REMOTE, TRACKS_WEIGHT, WRITE_WEIGHT,
+    LABEL_SCAN, MANAGE_MATERIALS, MANAGE_SPOOLS, PROFILE_LINKS_WRITE, REMOTE, TAG_LINKS, TRACKS_WEIGHT, WRITE_WEIGHT,
     InventoryProviderError, InvMaterial, InvSpool, MaterialDraft, NotSupported, SpoolDraft,
 )
 from ...models import InventoryPendingWrite, Job
@@ -430,7 +432,7 @@ class LabelBody(BaseModel):
     text: str = Field(max_length=2000)
 
 
-@router.post("/resolve-label", response_model=ResolvedLabelOut, summary="Resolve scanned label text to a spool",
+@router.post("/resolve-label", response_model=ResolvedLabelOut, summary="Resolve a scanned or pasted label / link to a spool or a material",
              responses={409: {"description": "The provider cannot scan labels"}},
              dependencies=[Depends(require_scope("inventory:read"))])
 async def resolve_label(body: LabelBody) -> dict[str, str | None]:
@@ -438,11 +440,48 @@ async def resolve_label(body: LabelBody) -> dict[str, str | None]:
     provider = inventory_provider.active_provider()
     if provider is None:                 # the provider went away since `require`
         raise inventory_provider.CapabilityUnavailable(LABEL_SCAN)
+    spool_ref = _parsed(provider.parse_label, body.text)
+    return {"spool_ref": spool_ref, "material_ref": None if spool_ref else _parsed(provider.parse_material_label, body.text)}
+
+
+def _parsed(parse: Callable[[str], str | None], text: str) -> str | None:
+    """A provider's parser over untrusted text: one that raises has recognised nothing."""
     try:
-        ref = provider.parse_label(body.text)
+        return parse(text)
     except Exception:
-        ref = None
-    return {"spool_ref": ref}
+        return None
+
+
+class TagBody(BaseModel):
+    uid: str = Field(max_length=64, description="The NFC tag's serial number in hex, with or without separators (`04:a1:b2:c3`)")
+
+    @field_validator("uid")
+    @classmethod
+    def _normalise(cls, v: str) -> str:
+        uid = re.sub(r"[\s:-]", "", v).upper()
+        if not re.fullmatch(r"(?:[0-9A-F]{2}){4,10}", uid):
+            raise ValueError("not an NFC tag serial number")
+        return uid
+
+
+@router.post("/tags/resolve", response_model=InvTagOut, summary="Find the spool an NFC tag is linked to",
+             responses={409: {"description": "The provider cannot link tags"}, 503: {"description": "Provider unreachable"}},
+             dependencies=[Depends(require_scope("inventory:read"))])
+async def resolve_tag(body: TagBody) -> dict[str, str | None]:
+    inventory_provider.require(TAG_LINKS)
+    result = await inventory_provider.call("find_spool_by_tag", body.uid)
+    if not result.ok:
+        raise _unavailable(result)
+    return {"uid": body.uid, "spool_ref": result.value}
+
+
+@router.post("/spools/{ref}/tags", response_model=InvTagOut, summary="Link an NFC tag to a spool (moves it when another spool has it)",
+             responses={**_LIBRARY_RESPONSES, 409: {"description": "The provider cannot link tags"}},
+             dependencies=[Depends(require_scope("inventory:write"))])
+async def link_tag(ref: str, body: TagBody) -> dict[str, str]:
+    inventory_provider.require(TAG_LINKS)
+    await _write("link_tag", ref, body.uid)
+    return {"uid": body.uid, "spool_ref": ref}
 
 
 class LinksBody(BaseModel):

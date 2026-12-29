@@ -574,7 +574,8 @@ describe('FleetScreen FilamentPicker + SlotSpoolPicker integration', () => {
     await user.click(changeBtn);
 
     // Wait for the spool combobox to appear (FilamentPicker fetches printer data)
-    const searchInput = await screen.findByPlaceholderText('Search spools…');
+    const searchInput = await screen.findByPlaceholderText(/^Search spools/);
+    expect(screen.getByRole('button', { name: 'Scan a spool label' })).toBeTruthy();    // the provider can decode labels
 
     // Focus to open dropdown, then pick the spool via mouseDown
     fireEvent.focus(searchInput);
@@ -908,7 +909,7 @@ describe('FleetScreen — inventory capability gating', () => {
     fireEvent.click(await screen.findByText('Atlas'));
     fireEvent.click(await screen.findByRole('button', { name: /change/i }));
     expect(await screen.findByPlaceholderText('Type (e.g. PLA)')).toBeTruthy();
-    expect(screen.queryByPlaceholderText('Search spools…')).toBeNull();
+    expect(screen.queryByPlaceholderText(/^Search spools/)).toBeNull();
   });
 });
 
