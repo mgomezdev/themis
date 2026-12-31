@@ -44,6 +44,32 @@ def test_bambu_verification_checks_pass_against_the_virtual_printer(monkeypatch)
     assert len(ran) == 6 and not storage.files.keys() & {SACRIFICIAL}         # the write round trip cleaned up after itself
 
 
+def test_bambu_camera_check_passes_against_the_virtual_camera(monkeypatch):
+    import asyncio
+    import threading
+
+    from tests.virtual_printers import fake_bambu_camera
+
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)      # the check runs its own loop, so the camera needs another
+    thread.start()
+
+    async def start():
+        return await fake_bambu_camera.VirtualBambuCamera([b"\xff\xd8" + n + b"\xff\xd9" for n in (b"0", b"1", b"2")]).__aenter__()
+
+    printer = asyncio.run_coroutine_threadsafe(start(), loop).result(5)
+    try:
+        fake_bambu_camera.install(monkeypatch, printer)
+        ran = _run_all("protocol_verification.test_bambu_camera",
+                       jpeg_port_cfg={"host": "127.0.0.1", "access_code": fake_bambu_camera.ACCESS_CODE})
+    finally:
+        asyncio.run_coroutine_threadsafe(printer.stop(), loop).result(5)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(5)
+        loop.close()
+    assert ran == ["test_the_camera_port_sends_whole_live_jpegs"]
+
+
 def test_moonraker_verification_checks_pass_against_the_virtual_printer(monkeypatch):
     server = moon_fake.VirtualMoonraker({
         "part.gcode": {"data": b"G28\n", "modified": 1_759_000_000.0,

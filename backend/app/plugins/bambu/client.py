@@ -464,11 +464,17 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
 
     @property
     def camera_rtsp_url(self) -> str | None:
+        if camera.uses_jpeg_port(self._serial_number):
+            return None
         return f"rtsps://bblp:{self._access_code}@{self._ip}:322/streaming/live/1"
 
     @property
     def camera_mjpeg_url(self) -> str | None:
         return None
+
+    @property
+    def camera_configured(self) -> bool:
+        return True
 
     def camera_unavailable_reason(self) -> str | None:
         if self.camera_rtsp_url and not camera.ffmpeg_available():
@@ -477,17 +483,13 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
 
     async def camera_stream(self) -> AsyncGenerator[bytes, None]:
         url = self.camera_rtsp_url
-        if not url:
-            async for chunk in super().camera_stream():
-                yield chunk
-            return
-        async for chunk in camera.stream_rtsp_ffmpeg(url):
+        async for chunk in camera.stream_rtsp_ffmpeg(url) if url else camera.stream_jpeg_port(self._ip, self._access_code):
             yield chunk
 
     async def camera_snapshot(self) -> bytes | None:
         url = self.camera_rtsp_url
         if not url:
-            return await super().camera_snapshot()
+            return await camera.grab_jpeg_port(self._ip, self._access_code)
         return await camera.grab_rtsp_frame(url)
 
     @property
