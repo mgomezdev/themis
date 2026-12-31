@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import functools
 import shutil
 import ssl
 import struct
@@ -29,8 +31,9 @@ def uses_jpeg_port(serial_number: str) -> bool:
     return serial_number.strip().upper().startswith(_JPEG_SERIAL_PREFIXES)
 
 
+@functools.cache
 def _tls() -> ssl.SSLContext | None:
-    ctx = ssl.create_default_context()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE                       # the printer's certificate is self-signed, as for MQTT and FTPS
     return ctx
@@ -47,10 +50,12 @@ async def stream_jpeg_port(ip: str, access_code: str) -> AsyncGenerator[bytes, N
         reader, writer = await asyncio.wait_for(asyncio.open_connection(ip, JPEG_PORT, ssl=_tls()), CONNECT_TIMEOUT)
     except (OSError, asyncio.TimeoutError) as exc:
         raise CameraUnavailable(f"Could not reach the camera at {ip}:{JPEG_PORT}. Another app may be using it.") from exc
+    buffered: bytes | None = None
     try:
         writer.write(_login(access_code))
         await writer.drain()
-        buffered: bytes | None = None
+        live = False
+        give_up_at = asyncio.get_running_loop().time() + FRAME_TIMEOUT
         while True:
             header = await asyncio.wait_for(reader.readexactly(_FRAME_HEADER), FRAME_TIMEOUT)
             size = int.from_bytes(header[:4], "little")
@@ -59,14 +64,20 @@ async def stream_jpeg_port(ip: str, access_code: str) -> AsyncGenerator[bytes, N
             jpeg = await asyncio.wait_for(reader.readexactly(size), FRAME_TIMEOUT)
             if buffered is None:
                 buffered = jpeg
-            elif jpeg != buffered:
+            elif live or jpeg != buffered:
+                live = True
                 yield jpeg
+            elif asyncio.get_running_loop().time() > give_up_at:
+                raise CameraUnavailable("The camera keeps sending the same old picture")
     except asyncio.TimeoutError as exc:
         raise CameraUnavailable("The camera stopped sending pictures") from exc
     except (OSError, asyncio.IncompleteReadError) as exc:
-        raise CameraUnavailable("The printer closed the camera connection. Check the access code.") from exc
+        hint = "" if buffered else " Check the access code, and that no other app is using the camera."
+        raise CameraUnavailable(f"The printer closed the camera connection.{hint}") from exc
     finally:
-        writer.close()
+        writer.close()                                    # few connections allowed: let this one end before the next starts
+        with contextlib.suppress(OSError, asyncio.TimeoutError):
+            await asyncio.wait_for(writer.wait_closed(), 1)
 
 
 async def grab_jpeg_port(ip: str, access_code: str) -> bytes:

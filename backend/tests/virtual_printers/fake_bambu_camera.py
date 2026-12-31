@@ -11,6 +11,8 @@ class VirtualBambuCamera:
     def __init__(self, frames: list[bytes], access_code: str = ACCESS_CODE) -> None:
         self.frames = frames
         self.access_code = access_code
+        self.repeat_every: float | None = None            # keep re-sending the last frame, this many seconds apart
+        self.hang_up = False                              # close the connection after the frames
         self.logins: list[tuple[str, str]] = []
         self.closed = asyncio.Event()                     # a logged-in client hung up
         self.port = 0
@@ -38,6 +40,12 @@ class VirtualBambuCamera:
             for jpeg in self.frames:
                 writer.write(struct.pack("<4I", len(jpeg), 0, 1, 0) + jpeg)
             await writer.drain()
+            if self.hang_up:
+                return
+            while self.repeat_every and not reader.at_eof():
+                writer.write(struct.pack("<4I", len(self.frames[-1]), 0, 1, 0) + self.frames[-1])
+                await writer.drain()
+                await asyncio.sleep(self.repeat_every)
             await reader.read()                           # until the client closes
             self.closed.set()
         except (OSError, asyncio.IncompleteReadError):

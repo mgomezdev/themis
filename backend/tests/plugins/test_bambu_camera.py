@@ -201,6 +201,30 @@ async def test_p1s_camera_refuses_a_nonsense_frame_length(monkeypatch, cam):
         await _p1s().camera_snapshot()
 
 
+async def test_p1s_snapshot_ends_when_the_camera_only_repeats_its_old_picture(monkeypatch, cam):
+    monkeypatch.setattr(camera, "FRAME_TIMEOUT", 0.3)
+    cam.frames, cam.repeat_every = [OLD], 0.02
+    with pytest.raises(CameraUnavailable, match="same old picture"):
+        await asyncio.wait_for(_p1s().camera_snapshot(), 10)
+    await asyncio.wait_for(cam.closed.wait(), 5)
+
+
+async def test_p1s_camera_does_not_blame_the_access_code_once_pictures_arrived(cam):
+    cam.frames, cam.hang_up = [OLD, ONE], True
+    frames = _p1s().camera_stream()
+    assert await anext(frames) == ONE
+    with pytest.raises(CameraUnavailable, match=r"closed the camera connection\.$"):
+        await anext(frames)
+
+
+async def test_p1s_camera_connects_over_tls(monkeypatch):
+    connect = AsyncMock(side_effect=OSError("refused"))
+    monkeypatch.setattr(camera.asyncio, "open_connection", connect)
+    with pytest.raises(CameraUnavailable):
+        await _p1s().camera_snapshot()
+    connect.assert_awaited_once_with("127.0.0.1", 6000, ssl=camera._tls())
+
+
 def test_the_camera_connection_is_encrypted_without_checking_the_self_signed_certificate():
     ctx = camera._tls()
     assert ctx is not None and ctx.verify_mode == ssl.CERT_NONE and ctx.check_hostname is False
