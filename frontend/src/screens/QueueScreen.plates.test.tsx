@@ -97,7 +97,7 @@ describe('QueueScreen clear-plate', () => {
     expect(thumbSrcs()).toEqual(['/api/v1/printers/2/image']);
 
     await userEvent.click(screen.getByRole('button', { name: /Ready for new work/ }));
-    await waitFor(() => expect(printersApi.markPlateCleared).toHaveBeenCalledWith('2'));
+    await waitFor(() => expect(printersApi.markPlateCleared).toHaveBeenCalledWith('2', { report_later: true }));
     expect(refetch).toHaveBeenCalled();
     expect(refetchFleet).toHaveBeenCalled();
     // the card covers this printer, so the strip doesn't repeat it
@@ -120,7 +120,7 @@ describe('QueueScreen clear-plate', () => {
     expect(within(strip).getByText('Minerva')).toBeInTheDocument();
     expect(within(strip).queryByText('Busy')).toBeNull();
     await userEvent.click(within(strip).getByRole('button', { name: /Ready for new work/ }));
-    await waitFor(() => expect(printersApi.markPlateCleared).toHaveBeenCalledWith('7'));
+    await waitFor(() => expect(printersApi.markPlateCleared).toHaveBeenCalledWith('7', { report_later: true }));
   });
 });
 

@@ -31,7 +31,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     expect(screen.getByRole('list', { name: 'Objects' })).toBeTruthy();
     expect(screen.queryByRole('spinbutton')).toBeNull();                 // the per-part count inputs are gone
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, objects: [], whole_plate_failed: false }));
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, objects: [], whole_plate_failed: false }));
   });
 
   it('marks red and yellow objects with their parts; green objects never ask for one', async () => {
@@ -48,7 +48,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.change(panel(LABELS[2]!).getByRole('combobox'), { target: { value: '51' } });
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, whole_plate_failed: false, objects: [
       { label: LABELS[0], state: 'failed', project_item_id: asProjectItemId(50) },
       { label: LABELS[2], state: 'not_printed', project_item_id: asProjectItemId(51) }] }));
   });
@@ -60,7 +60,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(panel(LABELS[1]!).getByRole('button', { name: 'Failed' }));
     fireEvent.click(panel(LABELS[1]!).getByRole('button', { name: 'Succeeded' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, objects: [], whole_plate_failed: false }));
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, objects: [], whole_plate_failed: false }));
   });
 
   it('refuses more of a part than the plate held', () => {
@@ -84,7 +84,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(panel(LABELS[1]!).getByRole('button', { name: 'Did not print' }));
     fireEvent.change(panel(LABELS[1]!).getByRole('combobox'), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false,
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, whole_plate_failed: false,
       objects: [{ label: LABELS[1], state: 'not_printed', project_item_id: asProjectItemId(50) }] }));
   });
 
@@ -94,7 +94,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Whole plate failed' }));
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, objects: [], whole_plate_failed: true }));
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, objects: [], whole_plate_failed: true }));
     unmount();
 
     render(<PrintResultsModal printerId="1" pending={pending()} onClose={() => {}} onDone={() => {}} />);
@@ -111,7 +111,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
       fireEvent.change(panel(label).getByRole('combobox'), { target: { value: '50' } });
     }
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api, 1)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
+    await waitFor(() => expect(posted(api, 1)).toEqual({ report_later: true, job_id: 5, whole_plate_failed: false, objects: [
       { label: LABELS[0], state: 'failed', project_item_id: asProjectItemId(50) },
       { label: LABELS[1], state: 'failed', project_item_id: asProjectItemId(50) },
       { label: LABELS[2], state: 'not_printed', project_item_id: asProjectItemId(51) },
@@ -126,7 +126,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(row(LABELS[1]!));
     fireEvent.click(panel(LABELS[1]!).getByRole('button', { name: 'Succeeded' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false, objects: [
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, whole_plate_failed: false, objects: [
       { label: LABELS[0], state: 'failed', project_item_id: asProjectItemId(50) },
       { label: LABELS[2], state: 'failed', project_item_id: asProjectItemId(50) },
     ] }));
@@ -138,7 +138,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     expect(screen.getByText(NOTICE)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Whole plate failed' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, objects: [], whole_plate_failed: true }));
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, objects: [], whole_plate_failed: true }));
   });
 
   it('a completed print opens with nothing failed and no notice', () => {
@@ -155,7 +155,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(panel(LABELS[0]!).getByRole('button', { name: 'Failed' }));
     expect(panel(LABELS[0]!).queryByRole('combobox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, whole_plate_failed: false,
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, whole_plate_failed: false,
       objects: [{ label: LABELS[0], state: 'failed' }] }));
   });
 
@@ -167,7 +167,7 @@ describe('PrintResultsModal: plate map closeout (BIZ-404)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Whole plate failed' }));
     fireEvent.click(screen.getByRole('button', { name: 'Whole plate succeeded' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
-    await waitFor(() => expect(posted(api)).toEqual({ job_id: 5, objects: [], whole_plate_failed: false }));
+    await waitFor(() => expect(posted(api)).toEqual({ report_later: true, job_id: 5, objects: [], whole_plate_failed: false }));
   });
 });
 

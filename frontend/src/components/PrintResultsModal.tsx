@@ -69,7 +69,7 @@ export function PrintResultsModal({ printerId, pending, onClose, onDone, onSubmi
       const closeout: Closeout = { objects, whole_plate_failed: wholeFailed };
       if (onSubmit) await onSubmit(closeout);
       else await markPlateCleared(printerId as string, {
-        job_id: pending.job_id, ...closeout, ...(isTest ? { clear_waiver: clearIt && !anyFailed } : {}),
+        job_id: pending.job_id, ...closeout, report_later: true, ...(isTest ? { clear_waiver: clearIt && !anyFailed } : {}),
       });
       onDone();
     } catch (e) {

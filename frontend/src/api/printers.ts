@@ -254,7 +254,7 @@ export function resumeHold(id: string): Promise<void> {
 
 /** Mark the printer ready for new work (plate cleared) so it can claim the next job.
  *  Same endpoint a QR code / home-automation trigger would hit. */
-export function markPlateCleared(id: string | number, results?: PlateResultsIn): Promise<PlateClearedOut> {
+export function markPlateCleared(id: string | number, results?: PlateResultsIn | { report_later: true }): Promise<PlateClearedOut> {
   return request(api.POST('/api/v1/printers/{printer_id}/plate-cleared', { params: { path: { printer_id: asPrinterId(Number(id)) } }, ...(results ? { body: results } : {}) }));
 }
 
@@ -268,6 +268,7 @@ export interface Closeout { objects: ObjectMark[]; whole_plate_failed: boolean }
 export interface PlateResultsIn extends Partial<Closeout> {
   job_id: JobId;
   results?: { project_item_id: ProjectItemId; quantity_failed: number }[];
+  report_later?: boolean;          // other unreported plates of this printer stay awaiting results
   clear_waiver?: boolean;          // BIZ-365: a test print that came out fine clears its printer's waiver
 }
 

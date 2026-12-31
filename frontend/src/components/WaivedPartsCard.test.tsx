@@ -59,12 +59,12 @@ describe('PrintResultsModal on a test print (BIZ-365)', () => {
     expect(screen.getByLabelText(/clear the waiver/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/printers/1/plate-cleared')[0]?.body).toEqual(
-      { job_id: 9, clear_waiver: true, objects: [], whole_plate_failed: false }));
+      { report_later: true, job_id: 9, clear_waiver: true, objects: [], whole_plate_failed: false }));
     unmount();
     render(<PrintResultsModal printerId="1" pending={pending} onClose={() => {}} onDone={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Whole plate failed' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(api.to('POST', '/api/v1/printers/1/plate-cleared')[1]?.body).toEqual(
-      { job_id: 9, clear_waiver: false, objects: [], whole_plate_failed: true }));
+      { report_later: true, job_id: 9, clear_waiver: false, objects: [], whole_plate_failed: true }));
   });
 });

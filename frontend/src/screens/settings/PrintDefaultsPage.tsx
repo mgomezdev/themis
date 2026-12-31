@@ -391,7 +391,7 @@ export function PrintDefaultsPage() {
       </FieldRow>
 
       <FieldRow label="A finished print cleared without results"
-                hint="A plate cleared from a QR code or automation, or without answering the results dialog, gets this result. Assumed plates are labelled in History and can be corrected there.">
+                hint="A plate cleared from a QR code, automation or the API gets this result, and is labelled in History where you can correct it. Ready for new work applies neither default: it leaves the plate for you to report.">
         <div className="row gap-2">
           <select className="select" aria-label="A finished print cleared without results" value={clearComplete}
                   onChange={e => void commitClearComplete(e.target.value === 'ask' ? 'ask' : 'assume_good')} style={{ maxWidth: 260 }}>
@@ -403,7 +403,7 @@ export function PrintDefaultsPage() {
       </FieldRow>
 
       <FieldRow label="A failed print cleared without results"
-                hint="Assumed failures are printed again, but they do not count against a part or a printer's waivers (nobody said which part failed).">
+                hint="Not applied by Ready for new work. Assumed failures are printed again, but they do not count against a part or a printer's waivers (nobody said which part failed).">
         <div className="row gap-2">
           <select className="select" aria-label="A failed print cleared without results" value={clearFailed}
                   onChange={e => void commitClearFailed(e.target.value === 'ask' ? 'ask' : 'assume_failed')} style={{ maxWidth: 260 }}>
