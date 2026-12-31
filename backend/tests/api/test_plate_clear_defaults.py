@@ -879,3 +879,33 @@ async def test_an_assumed_failed_plate_that_cannot_be_repacked_holds_its_parts_a
     async with session_factory() as s:
         assert (await s.get(ProjectItem, pl.item)).quantity_held == 2             # a person decides: Reprint or Drop
         assert (await s.get(Printer, pl.a)).awaiting_plate_clear is False
+
+
+# ---- swap now, check later: `report_later` clears the plate and settles nothing ----------------------------------------
+
+async def test_clearing_to_report_later_leaves_every_stacked_plate_awaiting_results(
+        client, upload_3mf, create_printer, session_factory, tmp_path):
+    """The default settings (assume good / assume failed) stay on: `report_later` alone keeps both plates open."""
+    a = await create_printer(name="A")
+    b = await create_printer(name="B")
+    pid1, item1, job1 = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name="One", qty=2)
+    pid2, item2, job2 = await sc._project_job(client, upload_3mf, [a, b], tmp_path, name="Two", qty=2)
+    await _finish(session_factory, job1, a, "complete")
+    await _finish(session_factory, job2, a, "failed")
+
+    with _builder(tmp_path):
+        r = await client.post(f"/api/v1/printers/{a}/plate-cleared", json={"report_later": True})
+
+    assert r.status_code == 200, r.text
+    assert "assumed" not in r.json()
+    async with session_factory() as s:
+        assert (await s.get(Printer, a)).awaiting_plate_clear is False
+    for job, item, pid in ((job1, item1, pid1), (job2, item2, pid2)):
+        assert await _outcome(session_factory, job) is None
+        assert await _counts(session_factory, item) == (0, 0, 0)
+        assert len(await _project_jobs(session_factory, pid)) == 1        # nothing reprinted on a guess
+    p = SimpleNamespace(client=client, tmp_path=tmp_path, packer=None)
+    await _report(client, p, job1, {})
+    assert await _outcome(session_factory, job1) == "reviewed"
+    assert await _counts(session_factory, item1) == (2, 0, 0)
+    assert await _outcome(session_factory, job2) is None                  # each plate keeps its own result

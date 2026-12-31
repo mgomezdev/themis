@@ -175,7 +175,8 @@ async def plate_cleared(
 ) -> dict:
     """Mark the printer's bed as cleared so the queue engine can assign the next job. With `results` (BIZ-364), also record
     what printed on `job_id` (a project job this printer ran): failed parts are requeued in their print group, or held once
-    they have failed on `part_retry_limit` different printers. No body = a plain clear (the QR / home-automation hook)."""
+    they have failed on `part_retry_limit` different printers. No body = a plain clear (the QR / home-automation hook),
+    which gives unreported plates the Settings default; `report_later` clears and leaves them awaiting results."""
     if body is not None and body.job_id is not None and await print_results.has_pending(session, body.job_id):
         return await _resume_interrupted_requeue(printer_id, body.job_id, key, session)
     lock = print_start.lock_for(printer_id)
@@ -254,12 +255,13 @@ async def _save_plate_clear(printer_id: PrinterId, body: PlateResults | None, ke
                 session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})
     # Every other finished plate of this printer that nobody reported (all of them, on a clear without results) gets the
     # Settings default for how its print ended: nothing is left in limbo, and what was assumed is recorded on the job.
+    # `report_later` is the person saying they will check them: they all stay awaiting results.
     # A write first, so the transaction is open before the savepoint: with SQLite a SAVEPOINT that opens the transaction is
     # committed for good by its RELEASE, and assumed results could then outlive a failed clear.
     await session.execute(sa_update(Printer).where(Printer.id == printer_id).values(awaiting_plate_clear=Printer.awaiting_plate_clear))
     try:
         async with session.begin_nested():     # bookkeeping must never fail the clear itself (the QR / home-automation hook)
-            assumed = await print_results.apply_clear_defaults(session, printer)
+            assumed = [] if body is not None and body.report_later else await print_results.apply_clear_defaults(session, printer)
     except Exception:                          # noqa: BLE001 - the plates stay awaiting results; History can still report them
         import logging
         logging.getLogger("app").exception("Applying the plate-clear defaults for printer %s failed", printer_id)

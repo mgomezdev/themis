@@ -834,7 +834,8 @@ export interface paths {
          * Confirm plate cleared
          * @description Mark the printer's bed as cleared so the queue engine can assign the next job. With `results` (BIZ-364), also record
          *     what printed on `job_id` (a project job this printer ran): failed parts are requeued in their print group, or held once
-         *     they have failed on `part_retry_limit` different printers. No body = a plain clear (the QR / home-automation hook).
+         *     they have failed on `part_retry_limit` different printers. No body = a plain clear (the QR / home-automation hook),
+         *     which gives unreported plates the Settings default; `report_later` clears and leaves them awaiting results.
          */
         post: operations["plate_cleared_api_v1_printers__printer_id__plate_cleared_post"];
         delete?: never;
@@ -9828,6 +9829,11 @@ export interface components {
              * @default false
              */
             clear_waiver?: boolean;
+            /**
+             * Report Later
+             * @default false
+             */
+            report_later?: boolean;
         };
         /**
          * PlateResultsOut

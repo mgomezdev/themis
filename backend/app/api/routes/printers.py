@@ -171,6 +171,7 @@ class PlateResults(BaseModel):
     objects: list[ObjectMark] = Field(default=[], max_length=10000)
     whole_plate_failed: bool = False
     clear_waiver: bool = False        # BIZ-365: the job was a test print and it came out fine: clear its printer's waiver
+    report_later: bool = False        # swap now, check later: no finished plate gets the no-results default
 
 
 class LightBody(BaseModel):

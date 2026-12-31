@@ -53,10 +53,11 @@ export function ReadyForWorkButton({ printerId, refetchFleet, block, primary = t
           e.stopPropagation();
           setBusy(true);
           try {
-            // A finished job with parts or a plate map asks what printed first (BIZ-364/404); anything else is a plain clear.
+            // Swapping the plate is not checking the print: results stay waiting under "Report results" (Queue, History).
+            // A test print of a waived part is the exception: its dialog is where the waiver gets cleared.
             const pending = await getPlateResults(printerId).catch(() => null);
-            if (pending?.job_id != null && (pending.parts.length > 0 || pending.objects.length > 0)) { setAsking(pending); return; }
-            await markPlateCleared(printerId);
+            if (pending?.test_print_waiver_id != null) { setAsking(pending); return; }
+            await markPlateCleared(printerId, { report_later: true });
             refetchFleet();
           } finally { setBusy(false); }
         })()}>

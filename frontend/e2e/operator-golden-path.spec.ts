@@ -81,7 +81,7 @@ test('operator golden path: create job, cancel it, clear the plate', async ({ pa
 
   await expect(ready).toHaveCount(0);
   expect(posts('/printers/1/plate-cleared')).toHaveLength(1);
-  expect(posts('/printers/1/plate-cleared')[0].body).toBeNull();
+  expect(posts('/printers/1/plate-cleared')[0].body).toEqual({ report_later: true });
 
   // Nothing else was written along the way.
   expect(mocks.captured.map(c => `${c.method} ${c.url}`)).toEqual([

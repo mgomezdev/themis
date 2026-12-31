@@ -391,7 +391,7 @@ export function PrintDefaultsPage() {
       </FieldRow>
 
       <FieldRow label="A finished print cleared without results"
-                hint="A plate cleared from a QR code or automation, or without answering the results dialog, gets this result. Assumed plates are labelled in History and can be corrected there.">
+                hint="A plate cleared from a QR code, automation or the API gets this result, and is labelled in History where you can correct it. Ready for new work never does: it leaves the plate for you to report.">
         <div className="row gap-2">
           <select className="select" aria-label="A finished print cleared without results" value={clearComplete}
                   onChange={e => void commitClearComplete(e.target.value === 'ask' ? 'ask' : 'assume_good')} style={{ maxWidth: 260 }}>

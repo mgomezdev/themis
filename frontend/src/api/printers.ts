@@ -254,7 +254,7 @@ export function resumeHold(id: string): Promise<void> {
 
 /** Mark the printer ready for new work (plate cleared) so it can claim the next job.
  *  Same endpoint a QR code / home-automation trigger would hit. */
-export function markPlateCleared(id: string | number, results?: PlateResultsIn): Promise<PlateClearedOut> {
+export function markPlateCleared(id: string | number, results?: PlateResultsIn | { report_later: true }): Promise<PlateClearedOut> {
   return request(api.POST('/api/v1/printers/{printer_id}/plate-cleared', { params: { path: { printer_id: asPrinterId(Number(id)) } }, ...(results ? { body: results } : {}) }));
 }
 
