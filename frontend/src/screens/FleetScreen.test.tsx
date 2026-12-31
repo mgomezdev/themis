@@ -848,7 +848,7 @@ describe('FleetScreen — ready-for-work gate and reconnect', () => {
     fireEvent.change(panel.getByRole('combobox'), { target: { value: '50' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear plate' }));
     await waitFor(() => expect(posts).toEqual([{ url: '/api/v1/printers/1/plate-cleared', body: { job_id: 5, whole_plate_failed: false,
-      objects: [{ label: 'bracket_id_0_copy_0', state: 'failed', project_item_id: 50 }], clear_waiver: false } }]));
+      objects: [{ label: 'bracket_id_0_copy_0', state: 'failed', project_item_id: 50 }], report_later: true, clear_waiver: false } }]));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Print results' })).toBeNull());
   });
 

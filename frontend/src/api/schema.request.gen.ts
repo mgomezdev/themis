@@ -808,7 +808,7 @@ export interface paths {
         /**
          * The finished job whose plate is to be closed out on this printer (BIZ-364, BIZ-404)
          * @description The latest finished project job on this printer with no reported results yet: its parts (name × quantity on the
-         *     plate) and its plate (bed + labelled objects, for the plate map), so the plate-clear dialog can ask what didn't succeed.
+         *     plate) and its plate (bed + labelled objects, for the plate map), so the plate dialog (opened by "Ready for new work" for a waiver test print) can ask what didn't succeed.
          *     With none, the printer's latest finished job when it is outside project processing, has a plate map and no closeout
          *     yet (marks only, no parts). `job_id` null = nothing to report: a plain clear.
          */

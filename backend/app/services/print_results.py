@@ -384,6 +384,16 @@ async def unreported_failed(session: AsyncSession) -> ColumnElement[bool]:
     return where
 
 
+CHECK_LATER = "check_later"            # in `jobs.plate_closeout`: a person will check this plate; no default may settle it
+
+
+async def defer_results(session: AsyncSession, printer_id: int) -> None:
+    """The plate was swapped to be checked later: mark this printer's unreported plates so no later clear (QR, automation,
+    API) settles them with a default either. A report replaces the mark."""
+    for job in await awaiting_results(session, printer_id):
+        job.plate_closeout = {**(job.plate_closeout or {}), CHECK_LATER: True}
+
+
 async def apply_clear_defaults(session: AsyncSession, printer: Printer) -> list[dict]:
     """The plate was cleared WITHOUT results: give every finished, unreported project plate of this printer the Settings default
     for how its print ended (a test print is not a project result and is skipped). Returns [{job_id, result, requeue}] for the
@@ -391,7 +401,7 @@ async def apply_clear_defaults(session: AsyncSession, printer: Printer) -> list[
     on_complete, on_failed = await clear_defaults(session)
     applied: list[dict] = []
     for job in await awaiting_results(session, printer.id):
-        if job.id == printer.test_print_job_id:
+        if job.id == printer.test_print_job_id or (job.plate_closeout or {}).get(CHECK_LATER):
             continue
         on_plate = {int(k): int(n) for k, n in json.loads(job.project_item_quantities or "{}").items() if int(n) > 0}
         if job.status == JobStatus.COMPLETE and on_complete == "assume_good":
