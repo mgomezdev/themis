@@ -40,6 +40,7 @@ from ..printer_topology import PrinterTopology
 logger = logging.getLogger(__name__)
 
 MQTT_PORT = 8883
+_JOIN_TIMEOUT = 2.0          # how long disconnect() waits for the MQTT thread; callers run it on the event loop
 FTPS_PORT = 990  # Bambu LAN file transfer is implicit FTPS
 
 
@@ -209,6 +210,17 @@ def _is_tray_id(loc: tuple) -> bool:
     return len(loc) >= 3 and loc[-1] == "id" and loc[-3] == "tray"
 
 
+def _forget_sent(client: mqtt.Client, mid: int) -> None:
+    """Drop a QoS 1 message from paho's outbox once it is handed to the socket: each command is sent at most once.
+
+    Commands need QoS 1 on the wire (the printer drops QoS 0), but the printer does not reliably send the PUBACK, and paho keeps an
+    unacknowledged message for the life of the client. It would re-send a stale stop or start on the next reconnect, stop sending
+    after 20 of them (its in-flight limit), and never let `loop_stop()` return. paho 1.x has no public way to do this."""
+    with client._out_message_mutex:
+        client._out_messages.pop(mid, None)
+        client._inflight_messages = len(client._out_messages)
+
+
 class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
     printer_type: ClassVar[str] = "bambu"
     SSDP_PORTS: ClassVar[tuple[int, ...]] = SSDP_PORTS      # discovery listens for announcements on these
@@ -311,9 +323,20 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         client.loop_start()
 
     def disconnect(self, timeout: int = 0) -> None:
-        if self._client:
-            self._client.loop_stop()
-            self._client.disconnect()
+        """Close the link without ever blocking the caller (often the event loop) for more than `_JOIN_TIMEOUT`.
+
+        paho's `loop_stop()` joins its thread with no timeout, and that thread can outlive the request: it waits for unacknowledged
+        QoS 1 messages, or for a TLS handshake the printer never finishes. So disconnect first (which ends the loop), and join on
+        a helper thread."""
+        client, self._client = self._client, None
+        if client:
+            client.on_connect = client.on_message = client.on_disconnect = None    # a late callback must not revive the state
+            client.disconnect()
+            stopper = threading.Thread(target=client.loop_stop, name=f"bambu-stop-{self._ip}", daemon=True)
+            stopper.start()
+            stopper.join(_JOIN_TIMEOUT)
+            if stopper.is_alive():
+                logger.warning("Bambu %s: the MQTT thread is still closing after %.0f s; leaving it to finish", self._ip, _JOIN_TIMEOUT)
         self.state.connected = False
 
     @property
@@ -604,14 +627,16 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         return True
 
     def _publish(self, payload: dict) -> bool:
-        if not self._client:
+        client = self._client
+        if not client:
             return False
-        self._client.publish(
+        info = client.publish(
             f"device/{self._serial_number}/request",
             json.dumps(payload),
             qos=1,
         )
-        return True
+        _forget_sent(client, info.mid)
+        return info.rc != mqtt.MQTT_ERR_NO_CONN
 
     def _on_connect(self, client: mqtt.Client, userdata: object, flags: dict[str, int], rc: int) -> None:
         if rc == 0:

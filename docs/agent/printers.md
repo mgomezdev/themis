@@ -281,6 +281,8 @@ skip empty). `on_filament_change` auto-syncs trays → DB `loaded_filaments`. `s
 (from the matched tray) + per-printer flags `use_ams/bed_leveling/flow_cali/timelapse`. Per-printer
 config = those flags. Status: `gcode_state` (IDLE/RUNNING/PAUSE/FINISH/FAILED), `stg_cur`, fans (0–15
 gears → %). Camera: X1 = RTSP `:322`; **P1/A1 differ** (chamber image `:6000`, not yet handled).
+Link: commands are QoS 1 but the printer may never PUBACK, so `_publish` forgets each one once sent (no replay after a reconnect);
+`disconnect()` is bounded (`_JOIN_TIMEOUT`). Tests: `tests/virtual_printers/fake_bambu_mqtt.py` (`VirtualBambuBroker`, a real socket).
 **Validation status**: built + unit-tested; live hardware validation (FTPS reachability, real AMS field
 names, test print with mapping) pending.
 
