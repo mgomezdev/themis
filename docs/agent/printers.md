@@ -280,7 +280,9 @@ into loaded-filament dicts (global tray id = unit*4+tray, external=254; color = 
 skip empty). `on_filament_change` auto-syncs trays → DB `loaded_filaments`. `start_print` sends `ams_mapping`
 (from the matched tray) + per-printer flags `use_ams/bed_leveling/flow_cali/timelapse`. Per-printer
 config = those flags. Status: `gcode_state` (IDLE/RUNNING/PAUSE/FINISH/FAILED), `stg_cur`, fans (0–15
-gears → %). Camera: X1 = RTSP `:322`; **P1/A1 differ** (chamber image `:6000`, not yet handled).
+gears → %). Camera (`plugins/bambu/camera.py`), chosen by the serial number's model code: X1/P2/H2
+= RTSP `:322` via ffmpeg; P1P/P1S/A1/A1 mini = JPEGs over TLS `:6000` (80-byte login, 16-byte frame headers, no ffmpeg; the first,
+buffered picture can be hours old and is dropped).
 Link: commands are QoS 1 but the printer may never PUBACK, so `_publish` forgets each one once sent (no replay after a reconnect);
 `disconnect()` is bounded (`_JOIN_TIMEOUT`). Tests: `tests/virtual_printers/fake_bambu_mqtt.py` (`VirtualBambuBroker`, a real socket).
 **Validation status**: built + unit-tested; live hardware validation (FTPS reachability, real AMS field

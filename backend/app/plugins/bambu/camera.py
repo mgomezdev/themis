@@ -1,14 +1,80 @@
-"""Bambu camera feed (X1 series: RTSP on :322). Core only fans out what the client produces; the ffmpeg RTSP -> MJPEG transcode
-lives here because only this vendor needs it (BIZ-251)."""
+"""Bambu camera feeds. Core only fans out what the client produces; both vendor protocols live here (BIZ-251, BIZ-451).
+
+* X1, P2 and H2 series: RTSP on :322, transcoded to MJPEG with ffmpeg.
+* P1 and A1 series: no RTSP. A TLS socket on :6000 takes an 80-byte login, then sends JPEGs, each behind a 16-byte header whose
+  first little-endian uint32 is the JPEG's length (https://github.com/Doridian/OpenBambuAPI/blob/main/video.md)."""
 from __future__ import annotations
 
 import asyncio
 import shutil
+import ssl
+import struct
 from collections.abc import AsyncGenerator
 
 from ...config import get_ffmpeg_executable
+from ...services.abstract_printer_client import CameraUnavailable
 
 CHUNK_SIZE = 8192
+JPEG_PORT = 6000
+CONNECT_TIMEOUT = 10.0
+FRAME_TIMEOUT = 15.0                   # a camera silent for this long is gone
+MAX_FRAME_BYTES = 2_000_000            # a longer "length" means we lost the framing
+_FRAME_HEADER = 16
+
+# A serial number starts with its model's code. These models serve JPEGs on :6000; every other one has RTSP.
+_JPEG_SERIAL_PREFIXES = ("01S", "01P", "030", "039")      # P1P, P1S, A1 mini, A1
+
+
+def uses_jpeg_port(serial_number: str) -> bool:
+    return serial_number.strip().upper().startswith(_JPEG_SERIAL_PREFIXES)
+
+
+def _tls() -> ssl.SSLContext | None:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE                       # the printer's certificate is self-signed, as for MQTT and FTPS
+    return ctx
+
+
+def _login(access_code: str) -> bytes:
+    return struct.pack("<4I32s32s", 0x40, 0x3000, 0, 0, b"bblp", access_code.encode())
+
+
+async def stream_jpeg_port(ip: str, access_code: str) -> AsyncGenerator[bytes, None]:
+    """Whole JPEG frames from a P1/A1 camera. The printer first repeats the last picture it had buffered, which can be hours old
+    (a finished part still on the bed), so that picture is never passed on."""
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(ip, JPEG_PORT, ssl=_tls()), CONNECT_TIMEOUT)
+    except (OSError, asyncio.TimeoutError) as exc:
+        raise CameraUnavailable(f"Could not reach the camera at {ip}:{JPEG_PORT}. Another app may be using it.") from exc
+    try:
+        writer.write(_login(access_code))
+        await writer.drain()
+        buffered: bytes | None = None
+        while True:
+            header = await asyncio.wait_for(reader.readexactly(_FRAME_HEADER), FRAME_TIMEOUT)
+            size = int.from_bytes(header[:4], "little")
+            if not 0 < size <= MAX_FRAME_BYTES:
+                raise CameraUnavailable("The camera sent data Themis does not understand")
+            jpeg = await asyncio.wait_for(reader.readexactly(size), FRAME_TIMEOUT)
+            if buffered is None:
+                buffered = jpeg
+            elif jpeg != buffered:
+                yield jpeg
+    except asyncio.TimeoutError as exc:
+        raise CameraUnavailable("The camera stopped sending pictures") from exc
+    except (OSError, asyncio.IncompleteReadError) as exc:
+        raise CameraUnavailable("The printer closed the camera connection. Check the access code.") from exc
+    finally:
+        writer.close()
+
+
+async def grab_jpeg_port(ip: str, access_code: str) -> bytes:
+    frames = stream_jpeg_port(ip, access_code)
+    try:
+        return await anext(frames)
+    finally:
+        await frames.aclose()
 
 
 def ffmpeg_available() -> bool:

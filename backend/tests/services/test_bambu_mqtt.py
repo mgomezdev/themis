@@ -209,7 +209,7 @@ def test_start_print_uses_gcode_path_when_set():
 
 
 def test_camera_rtsp_url_returns_rtsps_url():
-    client = _make_client()
+    client = BambuMQTTClient(ip_address="192.168.1.10", serial_number="00M00A123456789", access_code="12345678")
     assert client.camera_rtsp_url == "rtsps://bblp:12345678@192.168.1.10:322/streaming/live/1"
 
 
