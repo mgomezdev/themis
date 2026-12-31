@@ -7,7 +7,8 @@ claimed for a printer (sliced) or planned for one that still holds it (`planned_
 waits for `not_before` and for the printer's next available time (outside its schedule's window, or never while its queue
 is switched off by hand or paused by Themis); a print may run past the window's end, as on the printer. Length is the
 job's estimate, else PLACEHOLDER marked `estimated`; a running job's length is the printer's reported remaining time
-(else its whole estimate). A candidate must also fit the job: its bed holds the plate (`bed_requirement`) and its loaded
+(else its whole estimate). A print started outside Themis (the printer reports one and no Themis job is on it) is laid out
+the same way, with no job id. A candidate must also fit the job: its bed holds the plate (`bed_requirement`) and its loaded
 filament matches (`filament_matching`, inventory conflicts read once per printer). Inside a BIZ-402 priority timeblock, a
 printer about to start a short job starts instead the first later long job (in queue order) that it can take then, as the
 claim does; the short job is placed again after it."""
@@ -21,9 +22,9 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..enums import JobStatus
+from ..enums import JobStatus, PrinterState
 from ..models import AvailabilitySchedule, Job, JobPrinterConfig, Printer, Project, Timeblock, UploadedFile
-from . import bed_requirement, filament_matching, planned_printer, schedules, timeblocks
+from . import bed_requirement, filament_matching, planned_printer, printer_holds, schedules, timeblocks
 from .printer_identity import dormant_reason
 from .queue import preference
 
@@ -33,6 +34,8 @@ MAX_JOBS = 300
 _WAITING = (JobStatus.QUEUED, JobStatus.BLOCKED, JobStatus.SLICED)
 _MOVABLE = (JobStatus.QUEUED, JobStatus.BLOCKED)   # what PUT /jobs/{id}/planned-printer accepts
 _ACTIVE = (JobStatus.SLICING, JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED)   # holds its printer now
+_ON_PRINTER = (JobStatus.UPLOADING, JobStatus.PRINTING, JobStatus.PAUSED)   # a print the printer reports is this job's
+NEARLY_DONE = 95      # % progress from which no remaining time means "under a minute", not "unknown"
 
 
 @dataclass
@@ -53,6 +56,15 @@ class _Lane:
 
 def _iso(d: datetime) -> str:
     return d.isoformat()
+
+
+def _outside_item(state: dict[str, Any], now: datetime) -> tuple[dict[str, Any], datetime]:
+    """The lane item of a print Themis didn't start, and when it ends."""
+    minutes = state.get("remaining_time") or (1 if (state.get("progress") or 0) >= NEARLY_DONE else 0)
+    end = now + (timedelta(minutes=minutes) if minutes else PLACEHOLDER)
+    status = JobStatus.PAUSED if state.get("state") == PrinterState.PAUSE else JobStatus.PRINTING
+    return {"job_id": None, "name": state.get("current_print") or "Print outside the queue", "status": status,
+            "start": _iso(now), "end": _iso(end), "estimated": not minutes, "draggable": False, "planned": False}, end
 
 
 def _off_reason(p: Printer) -> str:
@@ -99,18 +111,28 @@ async def build(session: AsyncSession, now: datetime, live: Callable[[int], dict
     if file_ids:
         names.update((await session.execute(select(UploadedFile.id, UploadedFile.original_filename)
                                              .where(UploadedFile.id.in_(file_ids)))).all())
+    on_printer = {j.assigned_printer_id for j in printing if j.status in _ON_PRINTER}
+    outside: set[int] = set()
+    for lane in lanes.values():
+        state = live(lane.printer.id) or {}
+        if lane.printer.id not in on_printer and printer_holds.is_printing_state(state.get("state")):
+            item, lane.free_at = _outside_item(state, now)
+            lane.items.append(item)
+            outside.add(lane.printer.id)
     for j in printing:
         lane = lanes.get(j.assigned_printer_id) if j.assigned_printer_id is not None else None
         if lane is None:
             continue
-        state = live(lane.printer.id) or {}
-        minutes = state.get("remaining_time") or 0
+        # A job still slicing behind an outside print starts after it, and the live time is that print's, not the job's.
+        behind = lane.printer.id in outside
+        start = lane.free_at if behind else now
+        minutes = 0 if behind else (live(lane.printer.id) or {}).get("remaining_time") or 0
         estimated = not minutes and not j.estimate_seconds      # placeholder only when there's neither
         length = timedelta(minutes=minutes) if minutes else (
             timedelta(seconds=j.estimate_seconds) if j.estimate_seconds else PLACEHOLDER)
-        lane.free_at = max(lane.free_at, now + length)
-        lane.items.append({"job_id": j.id, "name": label(j), "status": j.status, "start": _iso(now),
-                           "end": _iso(now + length), "estimated": estimated, "draggable": False, "planned": False})
+        lane.free_at = max(lane.free_at, start + length)
+        lane.items.append({"job_id": j.id, "name": label(j), "status": j.status, "start": _iso(start),
+                           "end": _iso(start + length), "estimated": estimated, "draggable": False, "planned": False})
 
     configs: dict[int, list[JobPrinterConfig]] = {}
     if waiting:

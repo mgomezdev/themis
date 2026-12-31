@@ -50,6 +50,17 @@ describe('FleetTimeline (BIZ-397)', () => {
     expect(screen.getByText(/Not on the timeline: job12/)).toBeTruthy();
   });
 
+  it('shows a print started outside Themis, which has no job and cannot be moved', async () => {
+    const outside = { ...item(0, { name: 'benchy.gcode', status: 'printing', draggable: false }), job_id: null };
+    stubFetch({ 'GET /api/v1/fleet/forecast': { ...FORECAST, lanes: [FORECAST.lanes[0], { ...FORECAST.lanes[1], items: [outside] }] } });
+    render(<FleetTimeline printers={[]} />);
+    const bar = await screen.findByTestId('outside-2');
+    expect(bar.textContent).toBe('benchy.gcode');
+    expect(bar.style.width).toBe(`${HOUR_PX}px`);                                       // 07:00-08:00
+    expect(bar.title).toContain('printing, not a Themis job');
+    expect(bar.getAttribute('draggable')).toBe('false');
+  });
+
   it('shows each printer\'s picture in its lane, moving by the printer\'s live status, not its job\'s', async () => {
     stubFetch({ 'GET /api/v1/fleet/forecast': FORECAST });                              // Atlas (1) has a printing job, Boreas (2) none
     const { rerender } = render(<FleetTimeline printers={[fleetEntry(1, 'printing'), fleetEntry(2, 'idle')]} />);

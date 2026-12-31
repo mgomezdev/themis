@@ -237,3 +237,51 @@ async def test_the_block_is_read_on_the_themis_timezone(session_factory):
     items = _lane(await _build(session_factory), 1)["items"]
 
     assert [i["job_id"] for i in items] == [long_, short]
+
+
+def _outside(**over):
+    return lambda pid: {"state": "RUNNING", "remaining_time": 90, "progress": 40.0, "current_print": "benchy.gcode", **over}
+
+
+async def test_a_print_started_outside_themis_holds_its_lane_for_the_reported_time(session_factory):
+    (q,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Job, q, estimate_seconds=600)
+    outside, queued = _lane(await _build(session_factory, _outside()), 1)["items"]
+    assert outside == {"job_id": None, "name": "benchy.gcode", "status": "printing", "start": _t("07:00"), "end": _t("08:30"),
+                       "estimated": False, "draggable": False, "planned": False}
+    assert (queued["job_id"], queued["start"]) == (q, _t("08:30"))
+
+
+async def test_an_outside_print_shows_while_paused_and_with_the_queue_off(session_factory):
+    await seed(session_factory, {1: {}}, [])
+    await _edit(session_factory, Printer, 1, queue_on=False)
+    (item,) = _lane(await _build(session_factory, _outside(state="PAUSE", current_print=None)), 1)["items"]
+    assert (item["status"], item["name"], item["end"]) == ("paused", "Print outside the queue", _t("08:30"))
+
+
+async def test_an_outside_print_without_a_time_is_a_placeholder_unless_it_is_nearly_done(session_factory):
+    await seed(session_factory, {1: {}}, [])
+    (early,) = _lane(await _build(session_factory, _outside(remaining_time=0, progress=0.0)), 1)["items"]
+    (late,) = _lane(await _build(session_factory, _outside(remaining_time=0, progress=99.0)), 1)["items"]
+    assert (early["end"], early["estimated"]) == (_t("08:00"), True)
+    assert (late["end"], late["estimated"]) == (_t("07:01"), False)
+
+
+async def test_a_printer_that_is_not_printing_shows_no_outside_print(session_factory):
+    await seed(session_factory, {1: {}}, [])
+    for state in ("IDLE", "FINISH", "FAILED", "unknown"):      # a finished print's file name and time can linger
+        assert _lane(await _build(session_factory, _outside(state=state)), 1)["items"] == []
+
+
+async def test_a_themis_print_is_not_shown_twice(session_factory):
+    (p,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    for status in ("uploading", "printing", "paused"):
+        await _edit(session_factory, Job, p, status=status, assigned_printer_id=1, queue_position=None)
+        assert [i["job_id"] for i in _lane(await _build(session_factory, _outside()), 1)["items"]] == [p]
+
+
+async def test_a_job_slicing_behind_an_outside_print_starts_after_it_with_its_own_length(session_factory):
+    (j,) = await seed(session_factory, {1: {}}, [{"position": 1.0, "printers": [1]}])
+    await _edit(session_factory, Job, j, status="slicing", assigned_printer_id=1, queue_position=None, estimate_seconds=600)
+    items = _lane(await _build(session_factory, _outside()), 1)["items"]
+    assert [(i["job_id"], i["start"], i["end"]) for i in items] == [(None, _t("07:00"), _t("08:30")), (j, _t("08:30"), _t("08:40"))]

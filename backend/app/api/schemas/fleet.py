@@ -105,7 +105,7 @@ class ForecastBlockOut(ApiModel):
 
 
 class ForecastItemOut(ApiModel):
-    job_id: JobId
+    job_id: JobId | None           # null: a print with no Themis job (started outside Themis)
     name: str
     status: str
     start: str
