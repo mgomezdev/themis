@@ -31,6 +31,10 @@ class VirtualBambuBroker:
         self._conns.clear()
 
     def close(self) -> None:
+        try:
+            self._listener.shutdown(socket.SHUT_RDWR)      # a blocked accept() would keep the port open past close()
+        except OSError:
+            pass
         self._listener.close()
         self.drop()
 

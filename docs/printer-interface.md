@@ -387,8 +387,8 @@ _FILE_CATEGORY_EXCLUSIONS = {
 
 **Key implementation notes**:
 - All MQTT publishes use `qos=1` — the printer silently drops `qos=0` while broadcasting status.
-- The printer does not reliably acknowledge (PUBACK) them, so `_publish` drops each message from paho's outbox once it is sent: a command goes out
-  at most once. Otherwise paho re-sends an old stop or start after a reconnect, and stalls after 20 unacknowledged commands. With the link down it returns `False`.
+- The printer does not reliably acknowledge (PUBACK) them, so `_publish` drops each message from paho's outbox once it is queued on the live link: `True` means it goes
+  out at most once, and one sent just as the link drops can be lost. Otherwise paho re-sends an old stop or start after a reconnect, and stalls after 20 unacknowledged commands. With the link down it returns `False`.
 - `disconnect()` runs on the event loop: it disconnects first and waits at most `_JOIN_TIMEOUT` (2 s) for the MQTT thread.
 - `set_chamber_light(on)` publishes **twice** — one for `"chamber_light"` and one for `"chamber_light2"` LED nodes.
 - `home()` inherits the ABC default (G28 via `send_gcode`).

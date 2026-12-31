@@ -1,7 +1,9 @@
 """The Bambu client's MQTT link over a real socket, against a printer that never acknowledges a QoS 1 publish."""
 import asyncio
+import json
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -58,7 +60,31 @@ async def test_disconnect_is_bounded_when_the_mqtt_thread_cannot_stop(monkeypatc
     release.set()
 
 
-async def test_connection_test_of_a_reachable_printer_succeeds_without_blocking_the_app(broker):
+async def test_a_late_message_or_login_does_not_revive_a_closed_client(client):
+    paho = client._client
+    client.disconnect()
+    before = client.state
+    report = SimpleNamespace(payload=json.dumps({"print": {"gcode_state": "RUNNING"}}).encode(), topic="")
+    # What paho's thread does with a callback when a frame arrives after disconnect() gave up waiting for it.
+    if paho.on_connect:
+        paho.on_connect(paho, None, {}, 0)
+    if paho.on_message:
+        paho.on_message(paho, None, report)
+    assert client.connected is False
+    assert client.state is before and client.state.state != "RUNNING"
+
+
+async def test_disconnect_ends_a_login_the_printer_never_answers(broker):
+    broker.silent = True
+    c = BambuMQTTClient(**CFG)
+    c.connect()
+    await wait_until(lambda: broker._conns, what="the TCP connection")
+    thread = c._client._thread
+    await _within(5, c.disconnect)
+    await wait_until(lambda: not thread.is_alive(), what="the MQTT thread to end")
+
+
+async def test_connection_test_of_a_reachable_printer_finishes(broker):
     done = threading.Event()
     out: list = []
 
@@ -92,6 +118,7 @@ async def test_a_command_while_the_link_is_down_is_refused_not_queued(broker, cl
     broker.close()
     await wait_until(lambda: client._client._sock is None, what="the drop")
     assert client.stop_print() is False
+    assert client.set_chamber_light(True) is False
     assert not client._client._out_messages
 
 

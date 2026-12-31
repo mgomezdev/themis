@@ -211,7 +211,8 @@ def _is_tray_id(loc: tuple) -> bool:
 
 
 def _forget_sent(client: mqtt.Client, mid: int) -> None:
-    """Drop a QoS 1 message from paho's outbox once it is handed to the socket: each command is sent at most once.
+    """Drop a QoS 1 message from paho's outbox once it is queued on the live link: each command is sent at most once (one the link
+    drops under can be lost, but is never repeated).
 
     Commands need QoS 1 on the wire (the printer drops QoS 0), but the printer does not reliably send the PUBACK, and paho keeps an
     unacknowledged message for the life of the client. It would re-send a stale stop or start on the next reconnect, stop sending
@@ -622,9 +623,9 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
 
     def set_chamber_light(self, on: bool) -> bool:
         mode = "on" if on else "off"
-        self._publish({"system": {"command": "ledctrl", "led_node": "chamber_light", "led_mode": mode}})
-        self._publish({"system": {"command": "ledctrl", "led_node": "chamber_light2", "led_mode": mode}})
-        return True
+        sent = [self._publish({"system": {"command": "ledctrl", "led_node": node, "led_mode": mode}})
+                for node in ("chamber_light", "chamber_light2")]
+        return all(sent)
 
     def _publish(self, payload: dict) -> bool:
         client = self._client
