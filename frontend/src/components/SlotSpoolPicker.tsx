@@ -114,31 +114,22 @@ export function SlotSpoolPicker({
     setOpen(false);
   }
 
-  const sendBox = (
-    <>
-      {setOnPrinter && (
-        <div style={{ marginTop: 6 }}>
-          If this spool is in the slot, <button className="btn sm" disabled={sending} onClick={() => void sendToPrinter()}>
-            {sending ? 'Setting…' : 'Set it on the printer'}
-          </button>
-        </div>
-      )}
-      {sendProblem && <div role="alert" style={{ marginTop: 6 }}>{sendProblem}</div>}
-    </>
-  );
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {conflict && !isCustom && (
-        <div className="tone-err tint tone-text" data-testid="slot-conflict" style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
-          The bound spool differs from what the printer reports for this slot, so jobs skip it. Rebind the right spool, or unbind this one.
-          {sendBox}
-        </div>
-      )}
-      {undescribed && !conflict && !isCustom && setOnPrinter && (
-        <div className="tone-warn tint tone-text" data-testid="slot-undescribed" style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
-          The printer has no filament set for this slot.
-          {sendBox}
+      {(conflict || (undescribed && setOnPrinter)) && !isCustom && (
+        <div className={`${conflict ? 'tone-err' : 'tone-warn'} tint tone-text`} data-testid={conflict ? 'slot-conflict' : 'slot-undescribed'}
+          style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
+          {conflict
+            ? 'The bound spool differs from what the printer reports for this slot, so jobs skip it. Rebind the right spool, or unbind this one.'
+            : 'The printer has no filament set for this slot.'}
+          {setOnPrinter && (
+            <div style={{ marginTop: 6 }}>
+              If this spool is in the slot, <button className="btn sm" disabled={sending} onClick={() => void sendToPrinter()}>
+                {sending ? 'Setting…' : 'Set it on the printer'}
+              </button>
+            </div>
+          )}
+          {sendProblem && <div role="alert" style={{ marginTop: 6 }}>{sendProblem}</div>}
         </div>
       )}
       {isDegraded && (
