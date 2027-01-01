@@ -167,6 +167,17 @@ class PrinterProfilesOut(ApiModel):
 
 class SlotConflictsOut(ApiModel):
     conflicts: list[int]
+    writable: bool             # Themis can set this printer's slots to the bound spools (`POST .../slots/{index}/set-on-printer`)
+
+
+class SlotWriteOut(ApiModel):
+    """What came of setting one slot on the printer: `error` is null when the printer confirmed it."""
+    slot: int
+    error: str | None
+
+
+class PrinterUpdateOut(PrinterOut):
+    slot_writes: list[SlotWriteOut]     # the slots a newly bound spool was sent to (empty when none needed it)
 
 
 class WaiverOut(ApiModel):

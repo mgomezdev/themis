@@ -107,6 +107,7 @@ class InvMaterial:
     vendor: str | None = None
     density: float | None = None
     diameter: float | None = None
+    nozzle_temp_c: int | None = None         # the printing temperature the provider has on record
     profile_links: dict[str, list[str]] | None = None   # None = the provider has none / lacks PROFILE_LINKS_READ
     archived: bool = False
     raw: dict[str, Any] = field(default_factory=dict[str, Any], repr=False, compare=False)

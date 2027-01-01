@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from . import filament_color
@@ -269,7 +269,10 @@ def conflicting_slots(loaded: list[dict[str, Any]] | None, spools_by_ref: dict) 
             continue
         ref = inventory_refs.slot_spool_ref(slot)
         spool = spools_by_ref.get(ref) if ref is not None else None
-        if spool is not None and ft.conflicts(ft.slot_tuple(slot), spool_tuple(spool)):
+        reported = ft.slot_tuple(slot)
+        if slot.get("subtype_reported") is False:                # the printer can't tell PLA from PLA+: nothing to disagree with
+            reported = replace(reported, subtype=None)
+        if spool is not None and ft.conflicts(reported, spool_tuple(spool)):
             out.add(i)
     return out
 

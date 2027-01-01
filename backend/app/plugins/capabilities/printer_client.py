@@ -88,6 +88,8 @@ class PrinterProvider(Protocol):
 
     def set_chamber_light(self, on: bool) -> bool: ...
 
+    def set_slot_filament(self, position_id: str, filament: Any) -> None: ...
+
 
 DEFINITION = CapabilityDef(
     id="printer.client", version=1, label="Printer client", mode="routed", protocol=PrinterProvider,

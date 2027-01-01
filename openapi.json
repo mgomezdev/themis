@@ -1699,7 +1699,7 @@
           "printers"
         ],
         "summary": "Update printer",
-        "description": "Update one or more printer fields. Omitted fields are left unchanged.\n`machine_profile_override` and `nozzle_variant` support explicit null to clear them.",
+        "description": "Update one or more printer fields. Omitted fields are left unchanged.\nA spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it); the binding is\nsaved either way.\n`machine_profile_override` and `nozzle_variant` support explicit null to clear them.",
         "operationId": "update_printer_api_v1_printers__printer_id__patch",
         "parameters": [
           {
@@ -1729,7 +1729,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PrinterOut"
+                  "$ref": "#/components/schemas/PrinterUpdateOut"
                 }
               }
             }
@@ -1823,6 +1823,65 @@
           },
           "404": {
             "description": "Printer not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/printers/{printer_id}/slots/{index}/set-on-printer": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Set a slot on the printer to its bound spool",
+        "description": "Send the bound spool's type, colour and temperatures to the printer's slot (`index` = its place in `loaded_filaments`), then\nre-read the slots. A printer that didn't take it answers 200 with the reason in `error`.",
+        "operationId": "set_slot_on_printer_api_v1_printers__printer_id__slots__index__set_on_printer_post",
+        "parameters": [
+          {
+            "name": "printer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "x-id-kind": "printer",
+              "title": "Printer Id"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotWriteOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Printer or slot not found"
+          },
+          "409": {
+            "description": "No spool is bound to the slot, or this printer's slots can't be set from Themis"
           },
           "422": {
             "description": "Validation Error",
@@ -22478,6 +22537,17 @@
             ],
             "title": "Diameter"
           },
+          "nozzle_temp_c": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nozzle Temp C"
+          },
           "profile_links": {
             "anyOf": [
               {
@@ -34638,6 +34708,475 @@
         "type": "object",
         "title": "PrinterUpdate"
       },
+      "PrinterUpdateOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "x-id-kind": "printer"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "printer_type": {
+            "type": "string",
+            "title": "Printer Type"
+          },
+          "topology": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topology"
+          },
+          "topology_revision": {
+            "type": "integer",
+            "title": "Topology Revision"
+          },
+          "topology_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topology Error"
+          },
+          "plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plugin Id"
+          },
+          "manufacturer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer Id"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Uuid"
+          },
+          "connection_config": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Connection Config"
+          },
+          "awaiting_plate_clear": {
+            "type": "boolean",
+            "title": "Awaiting Plate Clear"
+          },
+          "orca_printer_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "array",
+            "title": "Orca Printer Profiles"
+          },
+          "machine_profile_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Profile Override"
+          },
+          "nozzle_variant": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nozzle Variant"
+          },
+          "machine_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Profile"
+          },
+          "machine_profile_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Profile Reason"
+          },
+          "model_slicer_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Slicer Plugin Id"
+          },
+          "brand_slicer_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Slicer Plugin Id"
+          },
+          "print_artifact_kind": {
+            "$ref": "#/components/schemas/ArtifactKind"
+          },
+          "slicer_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slicer Plugin Id"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "queue_on": {
+            "type": "boolean",
+            "title": "Queue On"
+          },
+          "queue_paused_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Paused Reason"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "config_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Error"
+          },
+          "loaded_filaments": {
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "array",
+            "title": "Loaded Filaments"
+          },
+          "build_plate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Plate Type"
+          },
+          "no_snapshots_while_idle": {
+            "type": "boolean",
+            "title": "No Snapshots While Idle"
+          },
+          "bed_x_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bed X Mm"
+          },
+          "bed_y_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bed Y Mm"
+          },
+          "bed_z_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bed Z Mm"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Id"
+          },
+          "schedule_paused": {
+            "type": "boolean",
+            "title": "Schedule Paused"
+          },
+          "machine_rate_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Rate Per Hour"
+          },
+          "preferred_slicer_plugin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Slicer Plugin Id"
+          },
+          "slice_overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Slice Overrides"
+          },
+          "default_process_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Process Profile"
+          },
+          "single_colour_only": {
+            "type": "boolean",
+            "title": "Single Colour Only"
+          },
+          "waiver_flag_at": {
+            "type": "integer",
+            "title": "Waiver Flag At"
+          },
+          "waiver_stop_at": {
+            "type": "integer",
+            "title": "Waiver Stop At"
+          },
+          "test_print_job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Print Job Id"
+          },
+          "heat_watts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Watts"
+          },
+          "power_circuit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Circuit"
+          },
+          "pinned_slicer_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned Slicer Version"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "slot_writes": {
+            "items": {
+              "$ref": "#/components/schemas/SlotWriteOut"
+            },
+            "type": "array",
+            "title": "Slot Writes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "printer_type",
+          "topology",
+          "topology_revision",
+          "topology_error",
+          "plugin_id",
+          "manufacturer_id",
+          "model_id",
+          "model_uuid",
+          "connection_config",
+          "awaiting_plate_clear",
+          "orca_printer_profiles",
+          "machine_profile_override",
+          "nozzle_variant",
+          "machine_profile",
+          "machine_profile_reason",
+          "model_slicer_plugin_id",
+          "brand_slicer_plugin_id",
+          "print_artifact_kind",
+          "slicer_plugin_id",
+          "model_label",
+          "enabled",
+          "queue_on",
+          "queue_paused_reason",
+          "configured",
+          "config_error",
+          "loaded_filaments",
+          "build_plate_type",
+          "no_snapshots_while_idle",
+          "bed_x_mm",
+          "bed_y_mm",
+          "bed_z_mm",
+          "schedule_id",
+          "schedule_paused",
+          "machine_rate_per_hour",
+          "preferred_slicer_plugin_id",
+          "slice_overrides",
+          "default_process_profile",
+          "single_colour_only",
+          "waiver_flag_at",
+          "waiver_stop_at",
+          "test_print_job_id",
+          "connected",
+          "slot_writes"
+        ],
+        "title": "PrinterUpdateOut"
+      },
       "PrinterUploadOut": {
         "properties": {
           "ok": {
@@ -39509,11 +40048,16 @@
             },
             "type": "array",
             "title": "Conflicts"
+          },
+          "writable": {
+            "type": "boolean",
+            "title": "Writable"
           }
         },
         "type": "object",
         "required": [
-          "conflicts"
+          "conflicts",
+          "writable"
         ],
         "title": "SlotConflictsOut"
       },
@@ -39534,6 +40078,32 @@
           "printer_slots"
         ],
         "title": "SlotWarningOut"
+      },
+      "SlotWriteOut": {
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "title": "Slot"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot",
+          "error"
+        ],
+        "title": "SlotWriteOut",
+        "description": "What came of setting one slot on the printer: `error` is null when the printer confirmed it."
       },
       "SnoozeIn": {
         "properties": {

@@ -24,6 +24,7 @@ class InvMaterialOut(OpenModel):
     vendor: str | None = None
     density: Number | None = None
     diameter: Number | None = None
+    nozzle_temp_c: int | None = None
     profile_links: dict[str, list[str]] | None = None
     archived: bool = False
 

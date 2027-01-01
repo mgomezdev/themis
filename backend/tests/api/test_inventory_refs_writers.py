@@ -10,6 +10,7 @@ from app.models import Printer
 from app.plugins.capabilities.filament_inventory import CAPABILITY, InvMaterial, InvSpool
 from app.plugins.host import plugin_host
 from app.services import filament_matching as fm, printer_topology
+from app.services.abstract_printer_client import PrinterCapabilities
 from app.services.printer_manager import printer_manager
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
@@ -163,7 +164,7 @@ async def rig(client, create_printer, session_factory, monkeypatch):
     await use_provider(out.inventory, plugin_id="spoolman")
     monkeypatch.setattr(printer_manager, "_on_state_broadcast", None)
     monkeypatch.setattr(printer_manager, "_session_factory", None)          # a PATCH must be right by itself, not after a re-read
-    monkeypatch.setitem(printer_manager._clients, out.pid, SimpleNamespace(connected=True, refresh_topology=lambda _config: {
+    monkeypatch.setitem(printer_manager._clients, out.pid, SimpleNamespace(connected=True, get_capabilities=PrinterCapabilities, refresh_topology=lambda _config: {
         "tools": [{"id": "T0", "nozzle_mm": 0.4}], "swapping": False, "positions": [{"id": "0", "filament": out.tray if out.tray["type"] else None, "reported": True}]}))
     await out.report()
     return out

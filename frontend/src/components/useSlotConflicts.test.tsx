@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { useSlotConflicts } from './useSlotConflicts';
+import { useSlotConflicts, useSlotReport } from './useSlotConflicts';
 import type { LoadedFilament } from '../api/printers';
 import { asPrinterId } from '../api/ids';
 
@@ -51,5 +51,15 @@ describe('useSlotConflicts', () => {
     await waitFor(() => expect(conflictsCalls()).toBe(1));
     rerender({ stored: [{ ...slot(0, '1'), reported: true }] });
     await waitFor(() => expect(conflictsCalls()).toBe(2));
+  });
+
+  it('says whether the slots can be set on the printer, and not when the server does not say', async () => {
+    const stored = [slot(0, '1')];
+    const first = renderHook(() => useSlotReport(asPrinterId(7), stored));
+    await waitFor(() => expect(first.result.current.conflicts).toEqual([0, 1]));
+    expect(first.result.current.writable).toBe(false);
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ conflicts: [0], writable: true }), { status: 200 })));
+    const second = renderHook(() => useSlotReport(asPrinterId(7), stored, stored));
+    await waitFor(() => expect(second.result.current).toEqual({ conflicts: [0], writable: true }));
   });
 });

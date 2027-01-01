@@ -672,6 +672,8 @@ export interface paths {
         /**
          * Update printer
          * @description Update one or more printer fields. Omitted fields are left unchanged.
+         *     A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it); the binding is
+         *     saved either way.
          *     `machine_profile_override` and `nozzle_variant` support explicit null to clear them.
          */
         patch: operations["update_printer_api_v1_printers__printer_id__patch"];
@@ -693,6 +695,27 @@ export interface paths {
         get: operations["slot_conflicts_api_v1_printers__printer_id__slot_conflicts_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printers/{printer_id}/slots/{index}/set-on-printer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a slot on the printer to its bound spool
+         * @description Send the bound spool's type, colour and temperatures to the printer's slot (`index` = its place in `loaded_filaments`), then
+         *     re-read the slots. A printer that didn't take it answers 200 with the reason in `error`.
+         */
+        post: operations["set_slot_on_printer_api_v1_printers__printer_id__slots__index__set_on_printer_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7580,6 +7603,8 @@ export interface components {
             density?: number | null;
             /** Diameter */
             diameter?: number | null;
+            /** Nozzle Temp C */
+            nozzle_temp_c?: number | null;
             /** Profile Links */
             profile_links?: {
                 [key: string]: string[];
@@ -10897,6 +10922,112 @@ export interface components {
             /** Pinned Slicer Version */
             pinned_slicer_version?: string | null;
         };
+        /** PrinterUpdateOut */
+        PrinterUpdateOut: {
+            /** Id */
+            id: PrinterId;
+            /** Name */
+            name: string;
+            /** Printer Type */
+            printer_type: string;
+            /** Topology */
+            topology: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Topology Revision */
+            topology_revision: number;
+            /** Topology Error */
+            topology_error: string | null;
+            /** Plugin Id */
+            plugin_id: string | null;
+            /** Manufacturer Id */
+            manufacturer_id: string | null;
+            /** Model Id */
+            model_id: string | null;
+            /** Model Uuid */
+            model_uuid: string | null;
+            /** Connection Config */
+            connection_config: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Awaiting Plate Clear */
+            awaiting_plate_clear: boolean;
+            /** Orca Printer Profiles */
+            orca_printer_profiles: components["schemas"]["JsonValue"][];
+            /** Machine Profile Override */
+            machine_profile_override: string | null;
+            /** Nozzle Variant */
+            nozzle_variant: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Machine Profile */
+            machine_profile: string | null;
+            /** Machine Profile Reason */
+            machine_profile_reason: string | null;
+            /** Model Slicer Plugin Id */
+            model_slicer_plugin_id: string | null;
+            /** Brand Slicer Plugin Id */
+            brand_slicer_plugin_id: string | null;
+            print_artifact_kind: components["schemas"]["ArtifactKind"];
+            /** Slicer Plugin Id */
+            slicer_plugin_id: string | null;
+            /** Model Label */
+            model_label: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Queue On */
+            queue_on: boolean;
+            /** Queue Paused Reason */
+            queue_paused_reason: string | null;
+            /** Configured */
+            configured: boolean;
+            /** Config Error */
+            config_error: string | null;
+            /** Loaded Filaments */
+            loaded_filaments: components["schemas"]["JsonValue"][];
+            /** Build Plate Type */
+            build_plate_type: string | null;
+            /** No Snapshots While Idle */
+            no_snapshots_while_idle: boolean;
+            /** Bed X Mm */
+            bed_x_mm: number;
+            /** Bed Y Mm */
+            bed_y_mm: number;
+            /** Bed Z Mm */
+            bed_z_mm: number | null;
+            /** Schedule Id */
+            schedule_id: number | null;
+            /** Schedule Paused */
+            schedule_paused: boolean;
+            /** Machine Rate Per Hour */
+            machine_rate_per_hour: number | null;
+            /** Preferred Slicer Plugin Id */
+            preferred_slicer_plugin_id: string | null;
+            /** Slice Overrides */
+            slice_overrides: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Default Process Profile */
+            default_process_profile: string | null;
+            /** Single Colour Only */
+            single_colour_only: boolean;
+            /** Waiver Flag At */
+            waiver_flag_at: number;
+            /** Waiver Stop At */
+            waiver_stop_at: number;
+            /** Test Print Job Id */
+            test_print_job_id: JobId | null;
+            /** Heat Watts */
+            heat_watts?: number | null;
+            /** Power Circuit */
+            power_circuit?: string | null;
+            /** Pinned Slicer Version */
+            pinned_slicer_version?: string | null;
+            /** Connected */
+            connected: boolean;
+            /** Slot Writes */
+            slot_writes: components["schemas"]["SlotWriteOut"][];
+        };
         /** PrinterUploadOut */
         PrinterUploadOut: {
             /** Ok */
@@ -12288,6 +12419,8 @@ export interface components {
         SlotConflictsOut: {
             /** Conflicts */
             conflicts: number[];
+            /** Writable */
+            writable: boolean;
         };
         /** SlotWarningOut */
         SlotWarningOut: {
@@ -12295,6 +12428,16 @@ export interface components {
             used_slots: number;
             /** Printer Slots */
             printer_slots: number;
+        };
+        /**
+         * SlotWriteOut
+         * @description What came of setting one slot on the printer: `error` is null when the printer confirmed it.
+         */
+        SlotWriteOut: {
+            /** Slot */
+            slot: number;
+            /** Error */
+            error: string | null;
         };
         /** SnoozeIn */
         SnoozeIn: {
@@ -14563,7 +14706,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PrinterOut"];
+                    "application/json": components["schemas"]["PrinterUpdateOut"];
                 };
             };
             /** @description Printer not found */
@@ -14606,6 +14749,52 @@ export interface operations {
             };
             /** @description Printer not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_slot_on_printer_api_v1_printers__printer_id__slots__index__set_on_printer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                printer_id: PrinterId;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotWriteOut"];
+                };
+            };
+            /** @description Printer or slot not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No spool is bound to the slot, or this printer's slots can't be set from Themis */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -129,7 +129,8 @@ trigger math, never reset except by construction (per-item resets live on `print
     and the reported hex is one of them, `color` is the spool's and `reported_color` the hex; `spool_color` = the spool's colors as last read (both server-owned): `refs.with_spool_color`, on
     topology refresh and slot PATCH. A *reported* slot whose bound spool's material differs in
     any part known on both sides is in **conflict** (`filament_matching.conflicting_slots`, `GET /printers/{id}/slot-conflicts`): skipped for
-    matching. A hand-entered slot (no `reported`) never conflicts. Matching reads only this tuple, never the bound spool's material.
+    matching. `subtype_reported: false` (server-owned, set by the plugin) = the printer can't name the variant, so
+    `subtype` is only a default and never conflicts. A hand-entered slot (no `reported`) never conflicts. Matching reads only this tuple, never the bound spool's material.
   - `filament_id` = Bambu AMS material code (e.g. `"GFL99"`) or `null`; **not** a Spoolman id.
   - `filament_profile` = OrcaSlicer filament preset used when slicing with this slot.
   - `spoolman_spool_id` = optional mapped Spoolman spool id (written by EditForm/FilamentPicker).

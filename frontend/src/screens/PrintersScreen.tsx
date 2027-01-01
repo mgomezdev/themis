@@ -11,6 +11,8 @@ import {
   deletePrinter,
   testConnection,
   printerSlicerPatch,
+  setSlotOnPrinter,
+  slotWriteProblem,
   type ApiPrinter,
   type PrinterSlicerDraft,
   type PrinterType,
@@ -26,7 +28,7 @@ import { getPrinterProfiles } from '../api/queue';
 import { CAP, useInventory, useSpools } from '../api/inventory';
 import { SlotSpoolPicker } from '../components/SlotSpoolPicker';
 import { SliceOverridesEditor } from '../components/SliceOverridesEditor';
-import { useSlotConflicts } from '../components/useSlotConflicts';
+import { useSlotReport } from '../components/useSlotConflicts';
 import { DiscoverPrinters } from '../components/DiscoverPrinters';
 import { stripBlank } from '../components/quickAdd';
 import { NEW_SLOT_COLOR } from '../data/helpers';
@@ -161,7 +163,8 @@ export function EditForm({
 
   const inventory = useInventory();
   const spools = useSpools(!!inventory.plugin);
-  const slotConflicts = useSlotConflicts(printer.id, printer.loaded_filaments, slots);
+  const [saved, setSaved] = useState<LoadedFilament[] | null>(null);       // saved, but kept open to show a slot the printer did not take
+  const slotReport = useSlotReport(printer.id, saved ?? printer.loaded_filaments, slots);
 
   useEffect(() => {
     setFilamentProfiles([]);
@@ -186,7 +189,7 @@ export function EditForm({
     setSaving(true);
     setError(null);
     try {
-      await updatePrinter(printer.id, {
+      const updated = await updatePrinter(printer.id, {
         name,
         connection_config: config,
         ...printerSlicerPatch(slicing, printer),
@@ -198,7 +201,11 @@ export function EditForm({
         bed_z_mm: Number(bedZ) > 0 ? Number(bedZ) : null,     // blank (or not a positive number) = the machine profile's height
         ...thresholds,
       });
-      onSave();
+      const problem = slotWriteProblem(updated);
+      if (!problem) { onSave(); return; }
+      setSlots(updated.loaded_filaments);
+      setSaved(updated.loaded_filaments);
+      setError(problem);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
@@ -313,7 +320,8 @@ export function EditForm({
                   spools={spools}
                   filamentProfiles={filamentProfiles}
                   onChange={patch => updateSlot(i, patch)}
-                  conflict={slotConflicts.includes(i)}
+                  conflict={slotReport.conflicts.includes(i)}
+                  setOnPrinter={slotReport.writable ? async () => { updateSlot(i, await setSlotOnPrinter(printer.id, i)); setError(null); } : undefined}
                   canScan={inventory.has(CAP.LABEL_SCAN)}
                 />
               </div>
@@ -324,9 +332,9 @@ export function EditForm({
           </div>
         </div>
 
-        {error && <div style={{ color: 'var(--err)', fontSize: 13 }}>{error}</div>}
+        {error && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>{error}</div>}
         <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
-          <button className="btn ghost sm" onClick={onCancel}>Cancel</button>
+          <button className="btn ghost sm" onClick={saved ? onSave : onCancel}>{saved ? 'Close' : 'Cancel'}</button>
           <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>

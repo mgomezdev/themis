@@ -145,6 +145,9 @@ def normalize_slot(slot: dict, previous: dict | None = None, colors: dict[str, s
     out.pop("reported", None)                       # hardware-owned: a client can neither claim nor clear it (only the telemetry merge sets it)
     if previous and previous.get("reported"):
         out["reported"] = True                      # a client edit must not turn a reported slot into a hand-entered one
+    out.pop("subtype_reported", None)               # likewise hardware-owned
+    if previous and previous.get("subtype_reported") is False:
+        out["subtype_reported"] = False
     prev_inv = slot_inventory(previous)
     prev_legacy = (previous or {}).get(LEGACY_SLOT_KEY)
     legacy = slot.get(LEGACY_SLOT_KEY)

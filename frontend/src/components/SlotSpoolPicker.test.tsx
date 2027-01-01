@@ -66,6 +66,23 @@ describe('SlotSpoolPicker', () => {
     expect(screen.getByText(/#2 ELEGOO Sky Blue PLA PLA/)).toBeTruthy();
   });
 
+  it('offers to set a conflicting slot on the printer, and shows why the printer did not take it', async () => {
+    const setOnPrinter = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new Error('The printer is printing.')).mockResolvedValueOnce();
+    render(picker(bound('2'), { conflict: true, setOnPrinter }));
+    await userEvent.click(screen.getByRole('button', { name: 'Set it on the printer' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The printer is printing.');
+    await userEvent.click(screen.getByRole('button', { name: 'Set it on the printer' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(setOnPrinter).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not offer it when the printer can not be set from Themis, or there is no conflict', () => {
+    const { rerender } = render(picker(bound('2'), { conflict: true }));
+    expect(screen.queryByRole('button', { name: 'Set it on the printer' })).toBeNull();
+    rerender(picker(bound('2'), { setOnPrinter: vi.fn() }));
+    expect(screen.queryByRole('button', { name: 'Set it on the printer' })).toBeNull();
+  });
+
   it('marks a weight the provider has not received yet', () => {
     render(picker(bound('2'), { spools: [{ ...spool2, unsynced: true }, spool5] }));
     expect(screen.getByText(/324g left · not yet synced/)).toBeTruthy();

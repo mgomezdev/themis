@@ -5,7 +5,7 @@ import { ScanTagButton } from './ScanTagButton';
 import {
   fetchSpools, resolveLabel, slotPatchForSpool, spoolColor, spoolDisplayName, useInventory, type InvSpool,
 } from '../api/inventory';
-import { fetchPrinter, fetchPrinters, updatePrinter, type ApiPrinter, type LoadedFilament } from '../api/printers';
+import { fetchPrinter, fetchPrinters, slotWriteProblem, updatePrinter, type ApiPrinter, type LoadedFilament } from '../api/printers';
 
 const NEW_SLOT = 'new';
 const NOT_A_CODE = 'That doesn’t look like a spool code of the active inventory.';
@@ -30,6 +30,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);       // loaded in Themis, but the printer did not take it
 
   useEffect(() => {
     let alive = true;
@@ -77,7 +78,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
         const next = slots.reduce((m, s) => Math.max(m, s.slot + 1), 0);
         slots.push({ slot: next, filament_id: null, name: '', manufacturer: null, type: '', subtype: null, color: '', ...patch });
       }
-      await updatePrinter(printer.id, { loaded_filaments: slots });
+      setProblem(slotWriteProblem(await updatePrinter(printer.id, { loaded_filaments: slots })));
       setDone(`Loaded ${spoolDisplayName(spool)} into ${printer.name}.`);
       onAssigned?.();
     } catch (e) {
@@ -98,6 +99,7 @@ export function ScanSpoolModal({ onClose, onAssigned }: { onClose: () => void; o
         {done ? (
           <div className="col gap-3">
             <div role="status" style={{ color: 'var(--ok)', fontSize: 13 }}>{done}</div>
+            {problem && <div role="alert" className="notice warn">{problem}</div>}
             <button className="btn primary" onClick={onClose}>Done</button>
           </div>
         ) : (

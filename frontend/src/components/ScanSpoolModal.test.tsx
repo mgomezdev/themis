@@ -76,6 +76,16 @@ describe('ScanSpoolModal', () => {
     expect(onAssigned).toHaveBeenCalledTimes(1);
   });
 
+  it('says so when the spool is loaded in Themis but the printer did not take it', async () => {
+    open({ 'PATCH /api/v1/printers/1': { ...PRINTER, slot_writes: [{ slot: 0, error: 'The printer is printing.' }] } });
+    await enterCode('12');
+    await userEvent.selectOptions(await screen.findByLabelText('Printer'), 'Forge');
+    await userEvent.selectOptions(screen.getByLabelText('Slot'), 'T0 — Old PETG');
+    await userEvent.click(screen.getByRole('button', { name: 'Load into printer' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Saved, but slot 1 was not set on the printer. The printer is printing.');
+    expect(screen.getByRole('status').textContent).toBe('Loaded ELEGOO Sky Blue PLA into Forge.');
+  });
+
   it('builds the update from the printer as it is when you press Load, not as it was when the dialog opened', async () => {
     const amsUpdate = { ...PRINTER, loaded_filaments: [PRINTER.loaded_filaments[0], { ...PRINTER.loaded_filaments[1], name: 'Changed by AMS' }] };
     const { api } = open({ 'GET /api/v1/printers/1': amsUpdate });
