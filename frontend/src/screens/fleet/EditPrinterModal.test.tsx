@@ -71,7 +71,7 @@ describe('EditPrinterModal default process profile', () => {
   it('clears the default with none', async () => {
     stored = '0.20 Standard';
     open();
-    const select = screen.getByLabelText('Default process profile');
+    const select = await screen.findByLabelText('Default process profile');
     await waitFor(() => expect(select).toHaveValue('0.20 Standard'));
     fireEvent.change(select, { target: { value: '' } });
     await save();
