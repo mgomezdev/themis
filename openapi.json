@@ -34519,6 +34519,11 @@
             ],
             "title": "Nozzle Variant"
           },
+          "fit_nozzle": {
+            "type": "boolean",
+            "title": "Fit Nozzle",
+            "default": false
+          },
           "enabled": {
             "anyOf": [
               {

@@ -10883,6 +10883,11 @@ export interface components {
             nozzle_variant?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Fit Nozzle
+             * @default false
+             */
+            fit_nozzle: boolean;
             /** Enabled */
             enabled?: boolean | null;
             /** Queue On */

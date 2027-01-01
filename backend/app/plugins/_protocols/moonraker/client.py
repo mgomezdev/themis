@@ -385,7 +385,8 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         settings = status['configfile']['settings']
         names = sorted((name for name in settings if name == 'extruder' or (name.startswith('extruder') and name[8:].isdigit())),
                        key=lambda name: 0 if name == 'extruder' else int(name[8:]))
-        sizes = configuration.get('nozzle_sizes_mm')
+        fitted = configuration.get('fitted_nozzle_mm')
+        sizes = configuration.get('nozzle_sizes_mm') or ([fitted] * len(names) if fitted else None)
         if sizes is not None and len(sizes) != len(names):
             raise ValueError('Provide one nozzle size per configured tool')
         tools = [{'id': name, 'nozzle_mm': sizes[i] if sizes is not None else settings[name]['nozzle_diameter']} for i, name in enumerate(names)]

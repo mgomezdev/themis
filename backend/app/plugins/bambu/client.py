@@ -580,7 +580,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             raise ValueError("No complete topology report received")
         with self._topology_lock:
             report = deepcopy(self._topology_report)
-        sizes = configuration.get('nozzle_sizes_mm') or [report.get('nozzle_diameter')]
+        sizes = configuration.get('nozzle_sizes_mm') or [configuration.get('fitted_nozzle_mm') or report.get('nozzle_diameter')]
         if len(sizes) != 1 or sizes[0] is None:
             raise ValueError("Supply the installed nozzle size for this printer")
         loaded = {str(f['slot']): f for f in self._parse_ams(report)}

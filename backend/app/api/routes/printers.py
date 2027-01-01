@@ -136,6 +136,7 @@ class PrinterUpdate(BaseModel):
     orca_printer_profiles: list[str] | None = None
     machine_profile_override: str | None = Field(default=None, validation_alias=AliasChoices("machine_profile_override", "current_orca_printer_profile"))   # explicit null clears
     nozzle_variant: dict | None = None             # explicit null = the model's default variant
+    fit_nozzle: bool = False                       # also record that nozzle's size as the fitted one when the nozzle itself is unchanged
     enabled: bool | None = None
     queue_on: bool | None = None
     loaded_filaments: list[dict] | None = None
@@ -824,16 +825,18 @@ async def update_printer(
     `printers:control`; the binding is saved either way.
     `machine_profile_override` and `nozzle_variant` support explicit null to clear them."""
     stored = await session.get(Printer, printer_id)
-    refits = stored is not None and "nozzle_variant" in body.model_fields_set and (
-        slicer_profiles.NozzleVariant.parse(body.nozzle_variant) != slicer_profiles.NozzleVariant.parse(stored.nozzle_variant))
+    refits = stored is not None and (body.fit_nozzle or "nozzle_variant" in body.model_fields_set and (
+        slicer_profiles.NozzleVariant.parse(body.nozzle_variant) != slicer_profiles.NozzleVariant.parse(stored.nozzle_variant)))
+    waits = refits or body.queue_on is not None
     # A topology refresh writes back the nozzle sizes it read at its start: one in flight must not undo the sizes saved here.
     # (topology lock before start lock, the order dispatch takes them in)
-    if refits:
+    if waits:
         await session.commit()                   # no read transaction stays open while waiting for the lock
     async with (topology_sync.lock_for(printer_id) if refits else nullcontext(),
                 print_start.lock_for(printer_id) if body.queue_on is not None else nullcontext()):
-        if refits:
-            await session.refresh(stored)
+        # Read again: whoever held the lock may have changed or deleted the printer, and a stale value equal to the new one saves nothing.
+        if waits and await session.get(Printer, printer_id, populate_existing=True) is None:
+            raise HTTPException(404, "Printer not found")
         bound = slot_filament.bindings(stored)
         printer, retest, topology_contents_changed = await _save_printer_edit(printer_id, body, session)
     await session.refresh(printer)
@@ -896,7 +899,8 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
     if body.name is not None:
         printer.name = body.name
     retest = False
-    refitted, nozzle_before = False, None
+    nozzle_before = await slicer_profiles.fitted_nozzle(session, printer) if body.fit_nozzle else None
+    refitted = body.fit_nozzle
     if body.connection_config is not None and printer_setup.connection_changed(printer.connection_config, body.connection_config):
         # only a real change to a field it connects with voids the confirmed setup; a per-print option is just stored (BIZ-369)
         retest = printer_setup.connection_changed(printer.connection_config, body.connection_config,
@@ -919,7 +923,7 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
         variant_before = slicer_profiles.NozzleVariant.parse(printer.nozzle_variant)
         nozzle_before = await slicer_profiles.fitted_nozzle(session, printer)
         printer.nozzle_variant = await _check_variant(session, printer.model_uuid, body.nozzle_variant)
-        refitted = slicer_profiles.NozzleVariant.parse(printer.nozzle_variant) != variant_before
+        refitted = refitted or slicer_profiles.NozzleVariant.parse(printer.nozzle_variant) != variant_before
     if body.enabled is not None:
         printer.enabled = body.enabled
     if body.queue_on is not None:
@@ -953,7 +957,7 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
             raise HTTPException(422, f"{wanted!r} is not a plugin that provides gcode.produce")
         printer.preferred_slicer_plugin_id = wanted
     if refitted:                                 # after the slicer choice: the model's default nozzle is per slicer
-        await topology_sync.fit_nozzle(session, printer, nozzle_before, await slicer_profiles.fitted_nozzle(session, printer))
+        topology_sync.fit_nozzle(printer, nozzle_before, await slicer_profiles.fitted_nozzle(session, printer))
     if "slice_overrides" in body.model_fields_set:
         printer.slice_overrides = slice_overrides.clean(body.slice_overrides)
     if "default_process_profile" in body.model_fields_set and (body.default_process_profile or None) != printer.default_process_profile:

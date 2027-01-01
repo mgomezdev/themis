@@ -54,6 +54,8 @@ export function PrinterSlicerSettings({ printer, value, onChange, defaultProcess
     .sort((a, b) => a.nozzle_diameter_mm - b.nozzle_diameter_mm || Number(a.flow === 'high_flow') - Number(b.flow === 'high_flow'));
   const defaultRow = mappings.find(row => row.is_default);
   const selectedRow = nozzle ? mappings.find(row => sameVariant(variantOf(row), nozzle)) : defaultRow;
+  // Stays "not mapped" until picked again, even when the slicer knows this size: only picking it adds its profile on save
+  const unmapped = !!nozzle && !selectedRow && !value.newMapping;
   const key = (v: NozzleVariant) => `${v.diameter_mm}|${v.flow}`;
   const unavailable = preferred && !slicers.some(s => s.id === preferred);
   const inheritedUnavailable = inherited && !slicers.some(s => s.id === inherited);
@@ -91,7 +93,8 @@ export function PrinterSlicerSettings({ printer, value, onChange, defaultProcess
   // The process profiles that fit what is chosen here, saved or not. A half-typed override asks for nothing.
   const typing = !!override.trim() && override.trim() !== printer.machine_profile
     && !(catalog?.provider === provider && catalog?.names.includes(override.trim()));
-  const draftProfile = profile && profile !== printer.machine_profile ? profile : null;
+  const otherSlicer = !!printer.slicer_plugin_id && !!provider && provider !== printer.slicer_plugin_id;   // may have a profile of the same name
+  const draftProfile = profile && (profile !== printer.machine_profile || otherSlicer) ? profile : null;
   const processKey = typing || (!profile && !savedSelection) ? null : JSON.stringify([printer.id, draftProfile, draftProfile && provider]);
   useEffect(() => {
     if (processKey === null) return;
@@ -136,14 +139,15 @@ export function PrinterSlicerSettings({ printer, value, onChange, defaultProcess
       ) : printer.model_uuid ? (
         <div className="col gap-1">
           <label className="label" htmlFor={`${id}-nozzle`}>Nozzle fitted</label>
-          <select id={`${id}-nozzle`} className="select" value={nozzle ? key(nozzle) : ''} onChange={e => {
+          <select id={`${id}-nozzle`} className="select" value={!nozzle ? '' : unmapped ? 'unmapped' : key(nozzle)} onChange={e => {
+            if (e.target.value === 'unmapped') return;
             const row = mappings.find(r => key(variantOf(r)) === e.target.value);
             const added = addable.find(r => key(variantOf(r)) === e.target.value) ?? null;
             const chosen = row ?? added;
-            onChange({ ...value, nozzle_variant: chosen ? variantOf(chosen) : null, newMapping: added });
+            onChange({ ...value, nozzle_variant: chosen ? variantOf(chosen) : null, newMapping: added, fit_nozzle: false });
           }}>
             <option value="">{defaultRow ? `Model default (${variantLabel(variantOf(defaultRow))})` : 'Model default'}</option>
-            {nozzle && !selectedRow && !addable.some(r => sameVariant(variantOf(r), nozzle)) && <option value={key(nozzle)}>{variantLabel(nozzle)} (not mapped)</option>}
+            {unmapped && <option value="unmapped">{variantLabel(nozzle)} (not mapped)</option>}
             {mappings.map(row => {
               const variant = variantOf(row);
               return <option key={row.id} value={key(variant)}>{variantLabel(variant)} · {row.machine_profile}</option>;
@@ -153,7 +157,12 @@ export function PrinterSlicerSettings({ printer, value, onChange, defaultProcess
           <div className="tiny muted">Changes this printer only. After swapping the hotend, choose the new size here, and choose the old one when you swap back.</div>
           {override.trim() && <div className="tiny muted">The machine profile override below is used whichever nozzle you choose.</div>}
           {recordedSize !== null && <div className="tiny" role="status" style={{ color: 'var(--warn)' }}>
-            This printer is recorded with a {recordedSize}mm nozzle. Choose the nozzle that is really fitted and save.
+            {value.fit_nozzle ? `Save to record a ${selectedRow!.nozzle_diameter_mm}mm nozzle.` : <>
+              This printer is recorded with a {recordedSize}mm nozzle, and that size is used for slicing. Choose the nozzle that is really fitted, or{' '}
+              <button type="button" className="btn ghost sm" onClick={() => onChange({ ...value, fit_nozzle: true })}>
+                Record {selectedRow!.nozzle_diameter_mm}mm
+              </button>
+            </>}
           </div>}
         </div>
       ) : <div className="tiny muted">This printer has no registered model, so it has no nozzle variants.</div>}
@@ -162,7 +171,7 @@ export function PrinterSlicerSettings({ printer, value, onChange, defaultProcess
         : profile ? <div className="tiny muted">Slices with <span className="mono">{profile}</span>.</div>
         : printer.model_uuid && rows !== null && !noProfileYet && <div className="tiny muted">
           {savedSelection && printer.machine_profile_reason ? printer.machine_profile_reason : 'No machine profile is mapped for this slicer and nozzle'}
-          {' '}— set one under Settings → Printer models.
+          {' '}— choose a listed nozzle that has one, or set one under Settings → Printer models.
         </div>}
       {loadError && <div className="tiny text-err">Some slicer settings could not be loaded.</div>}
       <details onToggle={e => setShowOverride(e.currentTarget.open)}>

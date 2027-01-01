@@ -6,7 +6,7 @@ import pytest
 
 from app.models import Printer
 from app.plugins.printer_topology import PrinterTopology
-from app.services import printer_topology
+from app.services import print_start, printer_topology
 from app.services.printer_manager import printer_manager
 from tests.catalog_helpers import catalog_from_dict
 from tests.fake_providers import FakeSlicingProvider, make_catalog
@@ -105,10 +105,10 @@ class SilentNozzle:
     connected = True
 
     def refresh_topology(self, configuration):
-        found = configuration.get("nozzle_sizes_mm")
+        found = configuration.get("fitted_nozzle_mm")
         if not found:
             raise ValueError("Supply the installed nozzle size")
-        return PrinterTopology.model_validate({"tools": [{"id": "T0", "nozzle_mm": found[0]}],
+        return PrinterTopology.model_validate({"tools": [{"id": "T0", "nozzle_mm": found}],
                                                "positions": [{"id": "spool"}], "swapping": False})
 
 
@@ -124,6 +124,84 @@ async def test_choosing_the_nozzle_sets_up_a_connected_printer_that_cannot_repor
 
     now = await row(session_factory, pid)
     assert sizes(now) == [0.4] and now.topology_error is None
+
+
+async def test_choosing_the_nozzle_of_an_offline_printer_waits_for_its_first_read(client, fleet, session_factory, monkeypatch):
+    pid, _ = fleet
+    async with session_factory() as s:
+        (await s.get(Printer, pid)).topology = None
+        await s.commit()
+    offline = SilentNozzle()
+    offline.connected = False
+    monkeypatch.setitem(printer_manager._clients, pid, offline)
+    monkeypatch.setattr(printer_manager, "_session_factory", session_factory)
+
+    await fit(client, pid, SMALL)
+
+    now = await row(session_factory, pid)
+    # the tool count is unknown, so no per-tool list is made up: a plugin refuses one of the wrong length
+    assert now.topology is None and now.topology_error is None and now.topology_config == {"fitted_nozzle_mm": 0.2}
+
+
+async def test_the_recorded_size_can_be_corrected_without_changing_the_nozzle(client, fleet, session_factory):
+    """A printer set to 0.2 before the sizes were kept in step: its profile says 0.2, its recorded size 0.4."""
+    pid, _ = fleet
+    async with session_factory() as s:
+        (await s.get(Printer, pid)).nozzle_variant = SMALL
+        await s.commit()
+    await fit(client, pid, SMALL)
+    before = await row(session_factory, pid)
+    assert sizes(before) == [0.4]
+
+    r = await client.patch(f"/api/v1/printers/{pid}", json={"nozzle_variant": SMALL, "fit_nozzle": True})
+
+    assert r.status_code == 200
+    now = await row(session_factory, pid)
+    assert sizes(now) == [0.2] and now.topology_revision == before.topology_revision + 1
+
+
+async def test_a_new_flow_type_of_the_same_size_also_stops_jobs_sliced_before(client, fleet, session_factory, model_uuid_of):
+    pid, _ = fleet
+    r = await client.post(f"/api/v1/printer-models/{await model_uuid_of(pid)}/slicer-profiles", json={
+        "provider_plugin_id": "laminus", "nozzle_diameter_mm": 0.4, "flow": "high_flow", "machine_profile": "P1S HF"})
+    assert r.status_code == 201, r.text
+    before = (await row(session_factory, pid)).topology_revision
+    await fit(client, pid, {"diameter_mm": 0.4, "flow": "high_flow"})
+    now = await row(session_factory, pid)
+    assert sizes(now) == [0.4] and now.topology_revision == before + 1
+
+
+@pytest.mark.parametrize("lock, body, lost", [
+    (print_start.lock_for, {"queue_on": False}, {"queue_on": True}),
+    (printer_topology.lock_for, {"nozzle_variant": SMALL, "enabled": False}, {"enabled": True}),
+    (printer_topology.lock_for, {"fit_nozzle": True, "enabled": False}, {"enabled": True}),
+])
+async def test_a_save_that_waited_overrides_what_changed_meanwhile(client, fleet, session_factory, lock, body, lost):
+    (pid, _), (field, meanwhile) = fleet, next(iter(lost.items()))
+    async with session_factory() as s:
+        setattr(await s.get(Printer, pid), field, not meanwhile)
+        await s.commit()
+    async with lock(pid):
+        saving = asyncio.create_task(client.patch(f"/api/v1/printers/{pid}", json=body))
+        done, _ = await asyncio.wait({saving}, timeout=0.3)
+        assert not done
+        async with session_factory() as s:
+            setattr(await s.get(Printer, pid), field, meanwhile)
+            await s.commit()
+    assert (await saving).status_code == 200
+    assert getattr(await row(session_factory, pid), field) is (not meanwhile)
+
+
+async def test_a_printer_deleted_while_its_save_waits_is_a_404(client, fleet, session_factory):
+    pid, _ = fleet
+    async with printer_topology.lock_for(pid):
+        saving = asyncio.create_task(client.patch(f"/api/v1/printers/{pid}", json={"nozzle_variant": SMALL}))
+        done, _ = await asyncio.wait({saving}, timeout=0.3)
+        assert not done
+        async with session_factory() as s:
+            await s.delete(await s.get(Printer, pid))
+            await s.commit()
+    assert (await saving).status_code == 404
 
 
 async def test_a_refresh_in_flight_does_not_undo_the_new_size(client, fleet, session_factory):

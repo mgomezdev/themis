@@ -42,6 +42,7 @@ def test_moonraker_refresh_reads_current_config_and_each_nozzle(cls, count, mock
     assert len(t.tools) == count and len(t.positions) == count
     assert list(c._extruders) == names
     assert t.tools[-1].nozzle_mm == .4 + (count - 1) * .1
+    assert [tool.nozzle_mm for tool in c.refresh_topology({'fitted_nozzle_mm': .8}).tools] == [.8] * count
 
 
 def test_generic_multi_position_requires_real_tool_selection_support(mocker):
@@ -64,3 +65,15 @@ def test_virtual_printer_honors_live_manual_nozzle_sizes():
     c = MockPrinterClient()
     t = c.refresh_topology({'nozzle_sizes_mm': [.6]})
     assert t.tools[0].nozzle_mm == .6
+
+
+def test_one_chosen_nozzle_size_is_enough_for_a_first_read():
+    """`fitted_nozzle_mm`: chosen before the number of tools was known (BIZ-456). Explicit per-tool sizes win over it."""
+    from app.plugins.mock.client import MockPrinterClient
+    bambu = BambuMQTTClient('x', 's', 'k')
+    bambu.request_status_update = Mock(side_effect=lambda: bambu._handle_message({'print': {'nozzle_diameter': '0.4', 'ams': {'ams': []}}}))
+    elegoo = ElegooCentauriClient('x')
+    elegoo.request_status_update = Mock()
+    for client in (bambu, elegoo, MockPrinterClient()):
+        assert [t.nozzle_mm for t in client.refresh_topology({'fitted_nozzle_mm': .2}).tools] == [.2]
+        assert [t.nozzle_mm for t in client.refresh_topology({'fitted_nozzle_mm': .2, 'nozzle_sizes_mm': [.6]}).tools] == [.6]

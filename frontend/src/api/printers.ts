@@ -124,7 +124,7 @@ export function updatePrinterModel(id: string, body: { enabled?: boolean; defaul
   return request(api.PATCH('/api/v1/printer-models/{model_uuid}', { params: { path: { model_uuid: id } }, body }));
 }
 
-export type PrinterSlicerDraft = Pick<UpdatePrinterBody, 'preferred_slicer_plugin_id' | 'nozzle_variant' | 'machine_profile_override'> & {
+export type PrinterSlicerDraft = Pick<UpdatePrinterBody, 'preferred_slicer_plugin_id' | 'nozzle_variant' | 'machine_profile_override' | 'fit_nozzle'> & {
   /** The chosen nozzle has no mapping on the model yet: add this one before saving the printer (`mapNewNozzle`). */
   newMapping?: { provider_plugin_id: string; nozzle_diameter_mm: number; flow: 'standard' | 'high_flow'; machine_profile: string } | null;
 };
@@ -133,6 +133,7 @@ export function printerSlicerPatch(draft: PrinterSlicerDraft, printer: ApiPrinte
   const override = draft.machine_profile_override?.trim() || null;
   return {
     nozzle_variant: draft.nozzle_variant ?? null,
+    ...(draft.fit_nozzle ? { fit_nozzle: true } : {}),
     ...(draft.preferred_slicer_plugin_id !== (printer.preferred_slicer_plugin_id ?? null)
       ? { preferred_slicer_plugin_id: draft.preferred_slicer_plugin_id } : {}),
     ...(override !== (printer.machine_profile_override || null) ? { machine_profile_override: override } : {}),
