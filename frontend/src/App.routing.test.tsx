@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { stubFetch } from './test/fetchStub';
+import { mkPlugin } from './test/inventoryFixtures';
+import { resetPluginStore } from './api/plugins';
 
 // The routed screens are replaced by markers: this file is about App.tsx itself (route table, redirects,
 // top-bar title/actions, role switch, nav badges, search shortcut), not the screens' own data fetching.
@@ -373,5 +375,20 @@ describe('App - service health', () => {
     await screenText();
 
     await waitFor(() => expect(dot()).toBe('var(--err)'));
+  });
+});
+
+describe('App - status strip (phones and tablets)', () => {
+  it('shows an enabled library source beside Laminus', async () => {
+    resetPluginStore();
+    boot('/queue', {
+      'GET /api/v1/plugins': { selections: {}, plugins: [mkPlugin({ id: 'any_source', provides: [{ capability: 'library.source', version: 1, features: [], selected: true, status: 'serving', waiting_on: [] }] })] },
+      'GET /api/v1/library/sources': { sources: [{ plugin_id: 'any_source', name: 'Any source', enabled: true, active: true, error: null, last_sync_at: '2026-01-01T00:00:00Z', syncing: false, file_count: 1 }] },
+    });
+    await shellReady();
+
+    const strip = document.querySelector('.statusbar') as HTMLElement;
+    expect((await within(strip).findByTestId('library-source-bubble')).textContent).toBe('Any source');
+    resetPluginStore();
   });
 });

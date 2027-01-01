@@ -8,7 +8,7 @@ test('generic sources sync metadata, show errors and retain catalog browsing whe
   await page.route('**/api/v1/library/**', route => {
     const path = new URL(route.request().url()).pathname;
     const ok = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path.endsWith('/sources')) return ok({ sources: [{ plugin_id: 'fixture_source', name: 'Fixture source', enabled: active, active, error: null, last_sync_at: null }] });
+    if (path.endsWith('/sources')) return ok({ sources: [{ plugin_id: 'fixture_source', name: 'Fixture source', enabled: active, active, error: null, last_sync_at: null, syncing: false, file_count: synced ? 1 : 0 }] });
     if (route.request().method() === 'POST') {
       posts.push(path); attempts++;
       if (attempts === 1) return ok({ detail: 'Source is temporarily unavailable' }, 502);
