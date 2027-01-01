@@ -28,4 +28,5 @@ skipped the slot. Now the pick also sets the slot on the printer.
 ## Verification
 
 - Unit, API and component tests against a virtual P1S on a real socket (`tests/virtual_printers/fake_bambu_mqtt.py`).
-- `backend/protocol_verification/test_bambu_ams.py` with `THEMIS_VERIFY_ALLOW_WRITE=1` changes one slot on a real printer and puts it back.
+- `backend/protocol_verification/test_bambu_ams.py` with `THEMIS_VERIFY_ALLOW_WRITE=1` changes one slot on a real printer and puts it back. Passed on a P1S with
+  firmware 01.07.00.00 on 2027-01-01.
