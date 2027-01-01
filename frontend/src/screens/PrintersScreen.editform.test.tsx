@@ -184,6 +184,111 @@ describe('EditForm nozzle variant (BIZ-294)', () => {
   });
 });
 
+describe('EditForm slicer profile and nozzle for one printer (BIZ-456)', () => {
+  const ON_LAMINUS = { ...PRINTER, slicer_plugin_id: 'laminus', model_slicer_plugin_id: 'laminus' };
+  const suggestion = (d: number) => ({ name: `Bambu Lab P1S ${d} nozzle`, nozzle_diameter_mm: d, flow: 'standard', ref: `m${d}` });
+  type Call = { url: string; method: string; body: Record<string, unknown> | null };
+
+  /** The API with a mapping table that POSTs really change, and process profiles per machine profile. */
+  function api(mapped: ReturnType<typeof row>[], postStatus = 201) {
+    const rows = [...mapped];
+    const calls: Call[] = [];
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method, body: init?.body ? jsonBodyOf(init) : null });
+      if (url === '/api/v1/plugins') return Response.json({
+        plugins: [{ id: 'laminus', name: 'Laminus', enabled: true, provides: [{ capability: 'gcode.produce' }] }], selections: { 'gcode.produce': 'laminus' },
+      });
+      if (url.includes('/slicer-profiles/suggestions')) return Response.json({ provider_plugin_id: 'laminus', available: true, error: null,
+        candidates: [0.4, 0.2].map(d => ({ ...suggestion(d), confidence: 1, match_reason: 'exact_model' })), variants: [0.2, 0.4, 0.8].map(suggestion) });
+      if (url.endsWith('/slicer-profiles') && method === 'POST') {
+        if (postStatus !== 201) return Response.json({ detail: 'nope' }, { status: postStatus });
+        const body = jsonBodyOf<{ nozzle_diameter_mm: number; flow: string; machine_profile: string; is_default: boolean }>(init);
+        rows.push(row(rows.length + 1, body.nozzle_diameter_mm, body.flow, body.machine_profile, body.is_default));
+        return Response.json(rows[rows.length - 1], { status: 201 });
+      }
+      if (url.endsWith('/slicer-profiles')) return Response.json(rows);
+      if (url.includes('/printers/7/profiles')) {
+        const machine = new URL(url, 'http://x').searchParams.get('machine_profile') ?? 'saved';
+        return Response.json({ print_profiles: [`Process for ${machine}`], filament_profiles: [] });
+      }
+      return base(url, init);
+    }));
+    return { calls, writes: () => calls.filter(c => c.method !== 'GET').map(c => `${c.method} ${c.url}`) };
+  }
+  const options = (label: string) => [...screen.getByLabelText<HTMLSelectElement>(label).options].map(o => o.textContent);
+
+  it('lets the model get its first slicer profile in the form, which fills the nozzle and process lists', async () => {
+    const { calls } = api([]);
+    render(<EditForm printer={{ ...ON_LAMINUS, machine_profile: null }} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
+    fireEvent.click(await screen.findByRole('radio', { name: /Bambu Lab P1S 0.4 nozzle/ }));
+    expect(screen.queryByLabelText('Nozzle fitted')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm profile' }));
+
+    await screen.findByLabelText('Nozzle fitted');
+    expect(calls.find(c => c.method === 'POST')!.body).toMatchObject({ machine_profile: 'Bambu Lab P1S 0.4 nozzle', nozzle_diameter_mm: 0.4, is_default: true });
+    await waitFor(() => expect(options('Nozzle fitted')).toContain('Model default (0.4mm)'));
+    await waitFor(() => expect(options('Default process profile')).toEqual(['— none —', 'Process for Bambu Lab P1S 0.4 nozzle']));
+  });
+
+  it('offers a nozzle the model has no profile for, and adds it (never as the default) before saving the printer', async () => {
+    const { calls, writes } = api(ROWS);
+    render(<EditForm printer={ON_LAMINUS} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
+    await waitFor(() => expect(options('Nozzle fitted')).toEqual(['Model default (0.4mm)', '0.4mm · Bambu Lab P1S 0.4 nozzle', '0.6mm · Bambu Lab P1S 0.6 nozzle',
+      '0.2mm · Bambu Lab P1S 0.2 nozzle', '0.8mm · Bambu Lab P1S 0.8 nozzle']));
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.2|standard' } });
+    await waitFor(() => expect(options('Default process profile')).toContain('Process for Bambu Lab P1S 0.2 nozzle'));
+    expect(writes()).toEqual([]);                                  // choosing alone changes nothing
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(writes()).toEqual(['POST /api/v1/printer-models/model-p1s/slicer-profiles', 'PATCH /api/v1/printers/7']));
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ provider_plugin_id: 'laminus', nozzle_diameter_mm: 0.2, flow: 'standard',
+      machine_profile: 'Bambu Lab P1S 0.2 nozzle', is_default: false });
+    expect(patchBody().nozzle_variant).toEqual({ diameter_mm: 0.2, flow: 'standard' });
+    expect(patchBody()).not.toHaveProperty('newMapping');
+  });
+
+  it('adds nothing when the choice goes back to a nozzle the model already has', async () => {
+    const { writes } = api(ROWS);
+    render(<EditForm printer={ON_LAMINUS} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
+    await waitFor(() => expect(options('Nozzle fitted')).toHaveLength(5));
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.2|standard' } });
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.6|standard' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(writes()).toEqual(['PATCH /api/v1/printers/7']));
+  });
+
+  it('does not save the printer when the nozzle could not be added', async () => {
+    const { writes } = api(ROWS, 500);
+    render(<EditForm printer={ON_LAMINUS} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
+    await waitFor(() => expect(options('Nozzle fitted')).toHaveLength(5));
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.2|standard' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    expect(await screen.findByText('nope')).toBeTruthy();
+    expect(writes()).toEqual(['POST /api/v1/printer-models/model-p1s/slicer-profiles']);
+  });
+
+  it('warns when the default process profile does not fit the chosen nozzle', async () => {
+    api(ROWS);
+    render(<EditForm printer={{ ...ON_LAMINUS, default_process_profile: 'Process for saved' }} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
+    await waitFor(() => expect(options('Nozzle fitted')).toHaveLength(5));
+    expect(screen.queryByText(/This profile doesn’t fit/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.6|standard' } });
+    expect((await screen.findByText(/This profile doesn’t fit/)).textContent).toContain('Bambu Lab P1S 0.6 nozzle');
+    expect(screen.getByLabelText<HTMLSelectElement>('Default process profile').value).toBe('Process for saved');
+  });
+
+  it('says so when the recorded nozzle size is not the one chosen, until another is chosen', async () => {
+    api(ROWS);
+    const topology = { tools: [{ id: 'T0', nozzle_mm: 0.6 }], positions: [{ id: '0', filament: null }], swapping: false };
+    render(<EditForm printer={{ ...ON_LAMINUS, topology }} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
+    expect(await screen.findByText(/recorded with a 0.6mm nozzle/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.6|standard' } });
+    expect(screen.queryByText(/recorded with a/)).toBeNull();
+  });
+});
+
 describe('EditForm slicing defaults (BIZ-358)', () => {
   it('saves a default process profile from the printer’s compatible presets and the single-colour flag', async () => {
     render(<EditForm printer={PRINTER} types={TYPES} onSave={() => {}} onCancel={() => {}} />);

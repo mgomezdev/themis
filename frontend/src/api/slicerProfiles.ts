@@ -1,7 +1,7 @@
 // Model -> slicer machine profile mapping (BIZ-294): the machine profile is set once per printer model (per slicing provider and
 // nozzle variant), not per printer. Suggestions come from the slicing provider when it can offer them; manual entry never needs it.
 import { api, makeRequest, type ErrorInfo } from './client';
-import type { NozzleVariant } from './printers';
+import { sameVariant, type NozzleVariant, type PrinterSlicerDraft } from './printers';
 import type { Refine, Schemas } from './schemaTypes';
 
 export type ModelSlicerProfile = Schemas['SlicerMappingOut'];
@@ -37,6 +37,15 @@ export function createModelSlicerProfile(modelUuid: string, body: {
   provider_plugin_id: string; nozzle_diameter_mm: number; flow?: 'standard' | 'high_flow'; machine_profile: string; is_default?: boolean;
 }): Promise<ModelSlicerProfile> {
   return request(api.POST('/api/v1/printer-models/{model_uuid}/slicer-profiles', { params: { path: { model_uuid: modelUuid } }, body }));
+}
+
+/** Before saving a printer: give its model the profile of a newly chosen nozzle, unless it has one by now (a retried save). Never the
+ *  model's default, so the model's other printers keep the nozzle they have. */
+export async function mapNewNozzle(modelUuid: string | null | undefined, { newMapping }: PrinterSlicerDraft): Promise<void> {
+  if (!modelUuid || !newMapping) return;
+  const rows = await fetchModelSlicerProfiles(modelUuid);
+  if (rows.some(r => r.provider_plugin_id === newMapping.provider_plugin_id && sameVariant(variantOf(r), variantOf(newMapping)))) return;
+  await createModelSlicerProfile(modelUuid, { ...newMapping, is_default: false });
 }
 
 export function updateModelSlicerProfile(modelUuid: string, id: number, body: { machine_profile?: string; is_default?: boolean }): Promise<ModelSlicerProfile> {

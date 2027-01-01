@@ -3,7 +3,8 @@ import asyncio
 from weakref import WeakValueDictionary
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from ..models import Printer, JobPrinterConfig, Job
+from ..models import Printer, JobPrinterConfig, Job, PrinterModelRecord
+from .slicer_profiles import NozzleVariant
 from ..enums import JobStatus
 from ..ids import PrinterId
 from typing import Any
@@ -53,6 +54,26 @@ async def check_assignment(session: AsyncSession, job_id: int, printer_id: int) 
         raise ValueError('Print assignment was cancelled or changed')
     return printer
 
+
+
+async def fit_nozzle(session: AsyncSession, printer: Printer, before: NozzleVariant | None, after: NozzleVariant | None) -> None:
+    """A person changed the printer's fitted nozzle: make the sizes slicing uses (`topology.tools`) say the same, or a swapped
+    hotend would slice with the new machine profile and the old nozzle size. The size is also kept as the declared one, so later
+    refreshes agree and a printer that can't report its nozzle needs no second entry. Caller holds `lock_for` and commits.
+    A multi-tool printer whose size didn't change keeps its per-tool sizes: they may differ on purpose."""
+    if after is None:
+        return
+    tools = list((printer.topology or {}).get('tools', []))
+    count = len(tools)
+    if not count:
+        model = await session.get(PrinterModelRecord, printer.model_uuid) if printer.model_uuid else None
+        count = model.toolheads if model else 1
+    elif count > 1 and before is not None and before.diameter_mm == after.diameter_mm:
+        return
+    printer.topology_config = {**(printer.topology_config or {}), 'nozzle_sizes_mm': [after.diameter_mm] * count}
+    if tools and any(t['nozzle_mm'] != after.diameter_mm for t in tools):
+        printer.topology = {**(printer.topology or {}), 'tools': [{**t, 'nozzle_mm': after.diameter_mm} for t in tools]}
+        printer.topology_revision += 1          # a job already sliced for the old nozzle must not start
 
 
 class TopologyRefreshError(ValueError):
