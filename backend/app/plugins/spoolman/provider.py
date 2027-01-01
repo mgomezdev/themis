@@ -61,7 +61,7 @@ def to_material(raw: dict) -> InvMaterial:
         ref=str(raw["id"]), name=raw.get("name") or "",
         material=base, subtype=subtype, color_hex=_color(raw),
         vendor=vendor.get("name") if isinstance(vendor, dict) else None,
-        density=raw.get("density"), diameter=raw.get("diameter"),
+        density=raw.get("density"), diameter=raw.get("diameter"), nozzle_temp_c=raw.get("settings_extruder_temp"),
         profile_links=decode_links((raw.get("extra") or {}).get("orca_profiles")), raw=raw,
     )
 

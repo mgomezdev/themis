@@ -75,7 +75,7 @@ and **Local inventory**: DTO shape and string refs, claimed flag ⇒ the gated c
 its key in an exception — the **host is the redaction boundary**, the provider is not). `tests/test_no_provider_in_core.py` (textual scan, both plugin
 ids) proves core names neither plugin; `tests/test_provider_boundary.py` proves core reaches past the Spoolman adapter package nowhere.
 
-DTOs: `InvMaterial(ref, name, material, color_hex "#RRGGBB", vendor, density, diameter, profile_links, raw)`,
+DTOs: `InvMaterial(ref, name, material, color_hex "#RRGGBB", vendor, density, diameter, nozzle_temp_c, profile_links, raw)`,
 `InvSpool(ref, material_ref, material, remaining_g, location, label, archived, raw)`. `InvMaterial.material` is the **base type** only and
 `InvMaterial.subtype` the variant (`standard` for plain, `plus`, `silk`, `cf`…; `None` only when the type is `None`): each provider
 splits and joins its own strings (Spoolman: `split_type` on its single `material` text; Local: two columns). `MaterialDraft`/`MATERIAL_FIELDS`
@@ -250,7 +250,7 @@ suites. Those remain the owners of behaviour; the shared suite only checks what 
 | Capability | Mode | Required operations (a provider without one is rejected) | Optional: feature flags (each gates specific operations; claim only what works) |
 |---|---|---|---|
 | `inventory.filament` | exclusive | `get_spool`, `list_materials`, `list_spools`, `test_connection` | `LABEL_SCAN`, `MANAGE_MATERIALS`, `MANAGE_SPOOLS`, `PROFILE_LINKS_READ`, `PROFILE_LINKS_WRITE`, `REMOTE`, `TAG_LINKS`, `TRACKS_WEIGHT`, `WRITE_WEIGHT` |
-| `printer.client` | routed | `connect`, `connected`, `connection_problem`, `delete_file`, `delete_recording`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `list_recordings`, `open_recording`, `open_recording_thumbnail`, `pause_print`, `print_tracking`, `print_usage`, `refresh_topology`, `request_status_update`, `resume_print`, `resume_print_tracking`, `select_tool`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `start_print`, `stop_print`, `upload_file` | none defined |
+| `printer.client` | routed | `connect`, `connected`, `connection_problem`, `delete_file`, `delete_recording`, `disconnect`, `download_file`, `get_alarms`, `get_capabilities`, `home`, `home_axes`, `is_idle`, `is_printing`, `jog`, `jog_z`, `list_files`, `list_recordings`, `open_recording`, `open_recording_thumbnail`, `pause_print`, `print_tracking`, `print_usage`, `refresh_topology`, `request_status_update`, `resume_print`, `resume_print_tracking`, `select_tool`, `send_gcode`, `set_bed_temp`, `set_chamber_light`, `set_chamber_temp`, `set_fan_speeds`, `set_nozzle_temp`, `set_slot_filament`, `start_print`, `stop_print`, `upload_file` | none defined |
 | `notify.channel` | fan_out | `deliver`, `test_connection` | none defined |
 | `gcode.produce` | choose_one | `gcode_producer` | none defined |
 | `3mf.construct` | exclusive | `project_constructor` | none defined |

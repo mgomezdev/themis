@@ -44,6 +44,25 @@ def test_bambu_verification_checks_pass_against_the_virtual_printer(monkeypatch)
     assert len(ran) == 6 and not storage.files.keys() & {SACRIFICIAL}         # the write round trip cleaned up after itself
 
 
+def test_bambu_slot_write_check_passes_against_the_virtual_printer_and_puts_the_slot_back(monkeypatch):
+    from app.plugins.bambu.client import BambuMQTTClient
+    from protocol_verification import test_bambu_ams
+    from tests.virtual_printers.fake_bambu_mqtt import VirtualBambuBroker, ams_report, install
+
+    broker = VirtualBambuBroker(report=ams_report())
+    install(monkeypatch, broker)
+    client = BambuMQTTClient("127.0.0.1", "01P00A000000000", "12345678")
+    client.connect()
+    try:
+        test_bambu_ams._until(lambda: client.connected and client._topology_report.get("ams"), "no report", 5)
+        ran = _run_all("protocol_verification.test_bambu_ams", live_trays=ams_report(), slot_printer=client)
+    finally:
+        client.disconnect()
+        broker.close()
+    assert len(ran) == 4
+    assert broker.report == ams_report()
+
+
 def test_bambu_camera_check_passes_against_the_virtual_camera(monkeypatch):
     import asyncio
     import threading

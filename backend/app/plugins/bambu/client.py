@@ -15,13 +15,14 @@ from typing import Callable, ClassVar, Any
 
 import paho.mqtt.client as mqtt
 
-from . import camera, rfid
+from . import camera, rfid, slot_filament
 from .status import BambuPrint, BambuReport
 from .._protocols.payload import PayloadWarnings, decode_payload, present
 from ...enums import PrinterState as NormState
 from ...services.filament_tuple import split_type
 
 from ...services.abstract_printer_client import (
+    SlotFilament, SlotFilamentError,
     AbstractPrinterClient,
     ConnectionField,
     Alarm,
@@ -40,6 +41,7 @@ from ..printer_topology import PrinterTopology
 logger = logging.getLogger(__name__)
 
 MQTT_PORT = 8883
+SLOT_REPLY_TIMEOUT_S = 8.0   # the P1S answers a slot write within about a second
 _JOIN_TIMEOUT = 2.0          # how long disconnect() waits for the MQTT thread; callers run it on the event loop
 FTPS_PORT = 990  # Bambu LAN file transfer is implicit FTPS
 
@@ -283,6 +285,11 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         self._topology_report = {}
         self._topology_received = threading.Event()
         self._topology_lock = threading.Lock()
+        self._slot_write_lock = threading.Lock()            # one slot write at a time: a reply is matched by its sequence id
+        self._slot_write_seq = 0
+        self._slot_write_id: str | None = None
+        self._slot_reply: dict | None = None
+        self._slot_replied = threading.Event()
         self.state = PrinterState()
         self._client: mqtt.Client | None = None
         self._loop = None
@@ -456,6 +463,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             file_browser=True,
             file_delete=True,
             file_download=True,
+            slot_filament_write=True,
             # TODO(recordings): Bambu timelapses are not served yet (`recordings` stays False until it can be tested on
             # hardware). Expected shape: FTPS (same session as list_files) `/timelapse/*.mp4` (older firmware: `.avi`), previews
             # in `/timelapse/thumbnail/<stem>.jpg`; implement list_recordings / open_recording (RETR with REST for a byte range)
@@ -527,10 +535,8 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
                 return  # empty slot
             color8 = (tray.get("tray_color") or "").strip()
             color = f"#{color8[:6]}" if len(color8) >= 6 else "#888888"
-            base, subtype = split_type(ttype)
-            sb_base, sb_subtype = split_type(tray.get("tray_sub_brands"))   # "PLA Silk" names the variant the type alone may not
-            if sb_base and sb_base.casefold() == (base or "").casefold():
-                subtype = sb_subtype
+            base, _ = split_type(ttype)
+            subtype, known = slot_filament.reported_subtype(tray)
             out.append({
                 "slot": global_id,
                 "ams_tray_id": global_id,
@@ -542,6 +548,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
                 "type": base,
                 "subtype": subtype,
                 "color": color,
+                **({} if known else {"named_subtypes": slot_filament.named_subtypes(base)}),
             })
 
         ams = p.get("ams") or {}
@@ -586,6 +593,49 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             positions = [{'id': '254', 'filament': loaded.get('254'), 'reported': True}]
         return PrinterTopology.model_validate({'tools': [{'id': 'T0', 'nozzle_mm': sizes[0]}],
                                               'positions': positions, 'swapping': len(positions) > 1})
+
+    def set_slot_filament(self, position_id: str, filament: SlotFilament) -> None:
+        """Send `ams_filament_setting` and wait for the printer's own answer to it: a message that was merely sent proves nothing."""
+        with self._slot_write_lock:
+            if not self.connected:
+                raise SlotFilamentError("The printer is offline.", unreachable=True)
+            if self.is_printing:
+                raise SlotFilamentError("The printer is printing. Try again when the print is done.")
+            if self.state.state == NormState.UNKNOWN:               # also PREPARE and SLICING: a print that is about to run
+                raise SlotFilamentError("The printer is busy. Try again when it is idle.")
+            try:
+                tray_id = int(position_id)
+            except ValueError:
+                raise SlotFilamentError("The printer does not report this AMS slot.") from None
+            with self._topology_lock:
+                report = deepcopy(self._topology_report)
+            tray = slot_filament.check_slot(report, tray_id)
+            self._slot_write_seq += 1
+            sent = slot_filament.message(tray_id, filament, f"slot-{self._slot_write_seq}")
+            self._slot_reply = None
+            self._slot_replied.clear()
+            self._slot_write_id = sent["sequence_id"]
+            try:
+                if not self._publish({"print": sent}):
+                    raise SlotFilamentError("The printer is offline.", unreachable=True)
+                if not self._slot_replied.wait(SLOT_REPLY_TIMEOUT_S):
+                    raise SlotFilamentError("The printer did not confirm the change.", unreachable=True)
+            finally:
+                self._slot_write_id = None
+            reply = self._slot_reply or {}
+            if str(reply.get("result") or "").casefold() != "success":
+                raise SlotFilamentError(f"The printer refused the change: {reply.get('reason') or 'no reason given'}.")
+            if tray.get("cali_idx") not in (None, -1, "-1"):
+                # The slot still points at the previous filament's flow calibration: back to the default, as Bambu Studio does.
+                self._publish({"print": {
+                    "sequence_id": "0", "command": "extrusion_cali_sel", "cali_idx": -1, "filament_id": sent["tray_info_idx"],
+                    "ams_id": sent["ams_id"], "slot_id": sent["slot_id"], "tray_id": tray_id,
+                    "nozzle_diameter": str(report.get("nozzle_diameter") or "0.4")}})
+
+    def _take_slot_reply(self, p: dict) -> None:
+        if p.get("command") == "ams_filament_setting" and "result" in p and str(p.get("sequence_id")) == self._slot_write_id:
+            self._slot_reply = p
+            self._slot_replied.set()
 
     def start_print(self, file_name: str, options: StartPrintOptions | None = None) -> bool:
         opts = options or StartPrintOptions()
@@ -682,6 +732,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             return
         pm: BambuPrint = report.print
         p = data["print"]                                 # the cleaned dict: the fields that failed are gone
+        self._take_slot_reply(p)
         with self._topology_lock:
             before = deepcopy(self._topology_report)
             for key in ('nozzle_diameter', 'vt_tray'):

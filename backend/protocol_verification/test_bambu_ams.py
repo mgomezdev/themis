@@ -1,8 +1,12 @@
-"""Bambu AMS RFID assumptions behind `app/plugins/bambu/rfid.py`: which tray fields carry the tag and the maker's material code."""
+"""Bambu AMS RFID assumptions behind `app/plugins/bambu/rfid.py`: which tray fields carry the tag and the maker's material code.
+And those behind `app/plugins/bambu/slot_filament.py` (writes one slot, then puts it back; opt-in)."""
+import time
+
 import pytest
 
 from app.plugins.bambu import rfid
 from app.plugins.bambu.client import BambuMQTTClient
+from app.services.abstract_printer_client import SlotFilament
 
 
 @pytest.fixture
@@ -72,3 +76,61 @@ def test_tray_ids_are_unit_times_four_plus_tray_and_empty_trays_are_left_out(liv
     vt = live_trays.get("vt_tray")
     if isinstance(vt, dict) and (vt.get("tray_type") or "").strip():
         assert any(s["ams_tray_id"] == 254 for s in BambuMQTTClient._parse_ams(live_trays))
+
+
+@pytest.fixture
+def slot_printer(bambu_cfg, require_write):
+    """A connected client for the printer whose AMS slot may be changed."""
+    serial = pytest.importorskip("os").environ.get("THEMIS_VERIFY_BAMBU_SERIAL")
+    if not serial:
+        pytest.skip("set THEMIS_VERIFY_BAMBU_SERIAL (the printer's serial number)")
+    client = BambuMQTTClient(bambu_cfg["host"], serial, bambu_cfg["access_code"])
+    client.connect()
+    try:
+        _until(lambda: client.connected and client._topology_report.get("ams"), "no AMS report")
+        yield client
+    finally:
+        client.disconnect()
+
+
+def _until(ready, what, timeout=30.0):
+    deadline = time.monotonic() + timeout
+    while not ready():
+        assert time.monotonic() < deadline, what
+        time.sleep(0.05)
+
+
+WRITTEN = ("tray_info_idx", "tray_type", "tray_color", "nozzle_temp_min", "nozzle_temp_max")
+
+
+def _trays(client):
+    client.refresh_topology({"nozzle_sizes_mm": [0.4]})
+    return {int(u["id"]) * 4 + int(t["id"]): {k: str(t.get(k)) for k in (*WRITTEN, "tag_uid", "cali_idx")}
+            for u in client._topology_report["ams"]["ams"] for t in u["tray"]}
+
+
+def test_a_slot_takes_a_new_filament_answers_for_it_and_can_be_put_back(slot_printer):
+    """Writes the first loaded, untagged slot: PETG in an odd colour, then exactly what it held before."""
+    client = slot_printer
+    before = _trays(client)
+    raw = {int(u["id"]) * 4 + int(t["id"]): t for u in client._topology_report["ams"]["ams"] for t in u["tray"]}
+    slot = next((i for i, t in raw.items() if t.get("tray_type") and not rfid.has_tag(t)), None)
+    if slot is None:
+        pytest.skip("no loaded spool without a tag")
+    print(f"slot {slot} before:", before[slot])
+    try:
+        client.set_slot_filament(str(slot), SlotFilament("PETG", "standard", "#12AB34", 235))       # raises unless the printer confirms it
+        _until(lambda: _trays(client)[slot]["tray_color"] == "12AB34FF", "the printer confirmed the change but never reported it")
+        changed = _trays(client)
+        print(f"slot {slot} changed:", changed[slot])
+        assert {k: changed[slot][k] for k in WRITTEN} == {
+            "tray_info_idx": "GFG99", "tray_type": "PETG", "tray_color": "12AB34FF", "nozzle_temp_min": "220", "nozzle_temp_max": "270"}
+        assert {i: t for i, t in changed.items() if i != slot} == {i: t for i, t in before.items() if i != slot}
+    finally:
+        was = before[slot]
+        client._publish({"print": {
+            "sequence_id": "restore", "command": "ams_filament_setting", "ams_id": slot // 4, "slot_id": slot % 4, "tray_id": slot % 4,
+            **{k: was[k] for k in WRITTEN[:3]}, "nozzle_temp_min": int(was["nozzle_temp_min"]), "nozzle_temp_max": int(was["nozzle_temp_max"])}})
+        _until(lambda: _trays(client)[slot] == was, f"PUT SLOT {slot} BACK BY HAND: {was}")
+    print(f"slot {slot} after:", _trays(client)[slot])
+    assert _trays(client) == before

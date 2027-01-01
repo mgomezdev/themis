@@ -154,7 +154,30 @@ export function createPrinter(body: CreatePrinterBody): Promise<ApiPrinter> {
   return request(api.POST('/api/v1/printers', { body }));
 }
 
-export function updatePrinter(id: PrinterId, body: UpdatePrinterBody): Promise<ApiPrinter> {
+/** A saved printer, and what came of setting newly bound spools on the printer itself (only for printers whose slots can be set). */
+export type UpdatedPrinter = ApiPrinter & { slot_writes?: Schemas['SlotWriteOut'][] };
+
+export type SlotWrite = Schemas['SlotWriteOut'];
+
+/** The slots that were saved in Themis but not set on the printer. */
+export const failedWrites = (saved: UpdatedPrinter): SlotWrite[] => (saved.slot_writes ?? []).filter(w => w.error);
+
+/** Those slots and why, as one text; null when there is nothing to say. */
+export function slotWriteProblem(failed: readonly SlotWrite[]): string | null {
+  return failed.length ? failed.map(w => `Saved, but slot ${w.slot + 1} was not set on the printer. ${w.error}`).join(' ') : null;
+}
+
+/** Set a slot on the printer to its bound spool. Gives the slot as the printer reports it afterwards; throws the printer's reason. */
+export async function setSlotOnPrinter(id: PrinterId, index: number): Promise<LoadedFilament> {
+  const { error }: Schemas['SlotWriteOut'] = await request(
+    api.POST('/api/v1/printers/{printer_id}/slots/{index}/set-on-printer', { params: { path: { printer_id: id, index } } }));
+  if (error) throw new Error(error);
+  const slot = (await fetchPrinter(id)).loaded_filaments[index];
+  if (!slot) throw new Error('The slot is no longer there.');
+  return slot;
+}
+
+export function updatePrinter(id: PrinterId, body: UpdatePrinterBody): Promise<UpdatedPrinter> {
   return request(api.PATCH('/api/v1/printers/{printer_id}', { params: { path: { printer_id: id } }, body }));
 }
 

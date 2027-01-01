@@ -87,6 +87,32 @@ describe('EditForm slot conflicts (filament matching)', () => {
     expect(flags[0]!.closest('.card')?.textContent).toMatch(/Slot 2/);              // slot index 1 = "Slot 2"
   });
 
+  it('stays open after a save the printer did not take, and sets the slot on the printer on request', async () => {
+    const onSave = vi.fn(); const onCancel = vi.fn();
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    const blue = { ...bound, loaded_filaments: [{ ...bound.loaded_filaments[0], color: '#27B2D0' }, bound.loaded_filaments[1]] };
+    let onPrinter = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (url === '/api/v1/printers/7/slot-conflicts') return json({ conflicts: onPrinter ? [] : [0], writable: true });
+      if (url === '/api/v1/printers/7/slots/0/set-on-printer') { onPrinter = true; return json({ slot: 0, error: null }); }
+      if (url === '/api/v1/printers/7' && init?.method === 'PATCH') return json({ ...bound, slot_writes: [{ slot: 0, error: 'The printer is printing.' }] });
+      if (url === '/api/v1/printers/7') return json(blue);
+      return base(url, init);
+    }));
+    render(<EditForm printer={bound} types={TYPES} onSave={onSave} onCancel={onCancel} />);
+    await screen.findByTestId('slot-conflict');
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    expect((await screen.findByText(/was not set on the printer/)).textContent).toBe('Saved, but slot 1 was not set on the printer. The printer is printing.');
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set it on the printer' }));
+    await waitFor(() => expect(screen.queryByTestId('slot-conflict')).toBeNull());
+    expect(screen.queryByText(/was not set on the printer/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));                  // it was saved: the list must reload
+    expect([onSave.mock.calls.length, onCancel.mock.calls.length]).toEqual([1, 0]);
+  });
+
   it('shows no flag when the server reports no conflicts', async () => {
     render(<EditForm printer={bound} types={TYPES} onSave={() => {}} onCancel={() => {}} />);
     await screen.findByLabelText('Filament profile for slot 1');

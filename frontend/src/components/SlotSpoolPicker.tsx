@@ -21,17 +21,23 @@ export interface SlotSpoolPickerProps {
   onChange: (patch: Partial<LoadedFilament>) => void;
   /** The bound spool's material differs from what the printer reports for this slot: the queue skips the slot until it is fixed. */
   conflict?: boolean;
+  /** The printer has no filament set for this slot, though a spool is bound to it. */
+  undescribed?: boolean;
+  /** Set the slot on the printer to the bound spool (only for a printer that can take it). Rejects with the printer's reason. */
+  setOnPrinter?: () => Promise<void>;
   /** The provider can decode labels: a spool can also be picked by its link or label code, pasted or scanned. */
   canScan?: boolean;
 }
 
 export function SlotSpoolPicker({
-  slot, printerPreset, provider, spools, filamentProfiles, onChange, conflict = false, canScan = false,
+  slot, printerPreset, provider, spools, filamentProfiles, onChange, conflict = false, undescribed = false, setOnPrinter, canScan = false,
 }: SlotSpoolPickerProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [scanProblem, setScanProblem] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendProblem, setSendProblem] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const scan = useRef(0);
   // A scan's answer is for this slot as it was. Rows are matched by position, so after a change or a removed row it could land
@@ -93,6 +99,13 @@ export function SlotSpoolPicker({
     finally { if (scan.current === mine) setScanning(false); }
   }
 
+  async function sendToPrinter() {
+    setSending(true); setSendProblem('');
+    try { await setOnPrinter!(); }
+    catch (e) { setSendProblem(e instanceof Error ? e.message : 'Setting the slot failed.'); }
+    finally { setSending(false); }
+  }
+
   function clearSpool() {
     onChange({ inventory: null, filament_profile: null });
     dropScan();
@@ -103,9 +116,20 @@ export function SlotSpoolPicker({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {conflict && !isCustom && (
-        <div className="tone-err tint tone-text" data-testid="slot-conflict" style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
-          The bound spool differs from what the printer reports for this slot, so jobs skip it. Rebind the right spool, or unbind this one.
+      {(conflict || (undescribed && setOnPrinter)) && !isCustom && (
+        <div className={`${conflict ? 'tone-err' : 'tone-warn'} tint tone-text`} data-testid={conflict ? 'slot-conflict' : 'slot-undescribed'}
+          style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
+          {conflict
+            ? 'The bound spool differs from what the printer reports for this slot, so jobs skip it. Rebind the right spool, or unbind this one.'
+            : 'The printer has no filament set for this slot.'}
+          {setOnPrinter && (
+            <div style={{ marginTop: 6 }}>
+              If this spool is in the slot, <button className="btn sm" disabled={sending} onClick={() => void sendToPrinter()}>
+                {sending ? 'Setting…' : 'Set it on the printer'}
+              </button>
+            </div>
+          )}
+          {sendProblem && <div role="alert" style={{ marginTop: 6 }}>{sendProblem}</div>}
         </div>
       )}
       {isDegraded && (

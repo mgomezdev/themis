@@ -200,6 +200,7 @@ class PrinterCapabilities:
     gcode: bool = False
     pause_resume: bool = False
     skip_objects: bool = False
+    slot_filament_write: bool = False
     multi_nozzle: bool = False
     file_models: bool = False
     file_history: bool = False
@@ -321,6 +322,17 @@ Every concrete subclass declares this as a class variable. The factory and statu
 
 **`_validate_file_id(file_id)`** is a protected helper on the ABC. It rejects null bytes, newlines, path traversal (`..`), absolute paths, tilde prefixes, Windows drive letters (`C:`), and double-encoded traversals (iteratively URL-decodes until stable). Any method that accepts a `file_id` from external input must call this first.
 
+### Set a slot's filament (capability `slot_filament_write`, BIZ-453)
+
+| Method | Default | Notes |
+|--------|---------|-------|
+| `set_slot_filament(position_id, SlotFilament)` | raises `SlotFilamentError` | Set what the printer believes is in a topology position. Returns only once the printer **confirmed** it; every refusal (offline, printing, empty slot, tagged spool, a material it has no profile for, no answer) is a `SlotFilamentError` whose text is shown to the user. Blocking |
+
+`SlotFilament(type, subtype, color, nozzle_temp_c)` is the bound spool in neutral terms; the plugin maps it to its own codes. Core
+(`services/slot_filament.py`) calls it when a spool is newly bound to a reported slot that shows something else, then refreshes the
+topology: what is stored is always the printer's own report. A plugin whose printer can't name a variant (PLA+ is just "PLA" to an AMS)
+adds `named_subtypes` to that slot: the variants it would have named. A bound spool of any other variant does not conflict with it. Only Bambu implements it.
+
 ### Skip objects (capability `skip_objects`, BIZ-396)
 
 | Method | Default | Notes |
@@ -390,6 +402,8 @@ _FILE_CATEGORY_EXCLUSIONS = {
 - The printer does not reliably acknowledge (PUBACK) them, so `_publish` drops each message from paho's outbox once it is queued on the live link: `True` means it goes
   out at most once, and one sent just as the link drops can be lost. Otherwise paho re-sends an old stop or start after a reconnect, and stalls after 20 unacknowledged commands. With the link down it returns `False`.
 - `disconnect()` runs on the event loop: it disconnects first and waits at most `_JOIN_TIMEOUT` (2 s) for the MQTT thread.
+- `set_slot_filament` sends `print.ams_filament_setting` with a generic material code (`plugins/bambu/slot_filament.py`) and waits up to 8 s for the
+  reply with the same `sequence_id`. Not a documented API; firmware with authorization control (P1: 01.08.02.00 and later) refuses it unless the printer is in LAN-only Developer Mode.
 - `set_chamber_light(on)` publishes **twice** — one for `"chamber_light"` and one for `"chamber_light2"` LED nodes.
 - `home()` inherits the ABC default (G28 via `send_gcode`).
 - Staleness detection: if no message received for `STALE_TIMEOUT = 60s`, `check_staleness()` force-closes the socket to trigger reconnect, with a `STALE_RECONNECT_COOLDOWN = 30s` guard to prevent rapid cycling.

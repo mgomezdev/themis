@@ -18,10 +18,10 @@ from ...auth import require_scope
 from ..schemas.closeout import ObjectMark
 from ..schemas.printers import (
     AllPrinterFilesOut, DiscoverOut, OrcaMachineOut, PrinterOut, PrinterProfilesOut, PrinterTypeOut, RescanOut, SavedPrinterTestOut,
-    SlotConflictsOut, TestConnectionOut,
+    PrinterUpdateOut, SlotConflictsOut, SlotWriteOut, TestConnectionOut,
 )
 from ...database import get_session
-from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
+from ...models import ApiKey, GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
 from ...plugins import providers_of
 from ...services import catalog_service
 from ...services.print_artifacts import required_output
@@ -36,7 +36,7 @@ from ...services.printer_client_factory import (
 from ...services import printer_model_registry as registry
 from ...services.printer_identity import IdentityError, declared_model, dormant_reason, printer_model_catalog, resolve_legacy
 from ...services import printer_ownership
-from ...services import filament_matching, print_start, printer_setup, slice_overrides, slicer_profiles
+from ...services import filament_matching, print_start, printer_setup, slice_overrides, slicer_profiles, slot_filament
 from ...services.printer_manager import printer_manager
 from ...services.printer_client_factory import create_client
 from ...services.queue_engine import queue_engine
@@ -759,26 +759,62 @@ async def slot_conflicts(
     sides). A conflicting slot is skipped by the queue's filament matching; the UI flags it so the operator can rebind, correct or
     unbind the spool. Empty when no slot is bound or the inventory cannot be read."""
     printer = await _get_or_404(printer_id, session)
-    return {"conflicts": sorted(await filament_matching.conflicts_for(printer.loaded_filaments or []))}
+    return {"conflicts": sorted(await filament_matching.conflicts_for(printer.loaded_filaments or [])),
+            "undescribed": slot_filament.undescribed(printer), "writable": slot_filament.writable(printer)}
+
+
+@router.post(
+    "/{printer_id}/slots/{index}/set-on-printer",
+    summary="Set a slot on the printer to its bound spool",
+    response_model=SlotWriteOut,
+    responses={
+        404: {"description": "Printer or slot not found"},
+        409: {"description": "No spool is bound to the slot, or this printer's slots can't be set from Themis"},
+    },
+    dependencies=[Depends(require_scope("printers:control"))],
+)
+async def set_slot_on_printer(
+    printer_id: PrinterId,
+    index: int,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Send the bound spool's type, colour and temperatures to the printer's slot (`index` = its place in `loaded_filaments`), then
+    re-read the slots. A printer that didn't take it answers 200 with the reason in `error`."""
+    printer = await _get_or_404(printer_id, session)
+    slots = printer.loaded_filaments or []
+    if not 0 <= index < len(slots):
+        raise HTTPException(404, "Slot not found")
+    if not slot_filament.writable(printer):
+        raise HTTPException(409, "This printer's filament slots can't be set from Themis")
+    if inventory_refs.slot_spool_ref(slots[index]) is None:
+        raise HTTPException(409, "No spool of the active inventory is bound to this slot")
+    write = (await slot_filament.send(printer, [index], force=True))[0]
+    if write.error is None:
+        await printer_manager.on_topology_change(printer_id)
+        queue_engine.wake()
+    return {"slot": write.slot, "error": write.error}
 
 
 @router.patch(
     "/{printer_id}",
     summary="Update printer",
-    response_model=PrinterOut,
+    response_model=PrinterUpdateOut,
     responses={
         404: {"description": "Printer not found"},
     },
-    dependencies=[Depends(require_scope("printers:write"))],
 )
 async def update_printer(
     printer_id: PrinterId,
     body: PrinterUpdate,
+    key: ApiKey | None = Depends(require_scope("printers:write")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Update one or more printer fields. Omitted fields are left unchanged.
+    A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has
+    `printers:control`; the binding is saved either way.
     `machine_profile_override` and `nozzle_variant` support explicit null to clear them."""
     async with print_start.lock_for(printer_id) if body.queue_on is not None else nullcontext():
+        bound = slot_filament.bindings(await session.get(Printer, printer_id))
         printer, retest, topology_contents_changed = await _save_printer_edit(printer_id, body, session)
     await session.refresh(printer)
     if retest:
@@ -787,11 +823,15 @@ async def update_printer(
         printer_setup.schedule(printer.id, _factory_of(session))
     elif body.connection_config is not None and (live := printer_manager._clients.get(printer.id)) is not None:
         live.apply_options(printer.connection_config or {})      # per-print options take effect on the next print
-    if topology_contents_changed and not retest:
+    writes: list[slot_filament.SlotWrite] = []
+    if body.loaded_filaments is not None and not retest and "printers:control" in (getattr(key, "scopes", None) or []):
+        writes = await slot_filament.send(printer, slot_filament.newly_bound(printer, bound))
+    if (topology_contents_changed or any(w.error is None for w in writes)) and not retest:
         await printer_manager.on_topology_change(printer.id)
         await session.refresh(printer)
     queue_engine.wake()                      # enabled, queue on or loaded filament changed: what the queue can match may have too
-    return _to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer))
+    return {**_to_dict(printer, await slicer_profiles.resolve_for_printer(session, printer)),
+            "slot_writes": [{"slot": w.slot, "error": w.error} for w in writes]}
 
 
 async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session: AsyncSession) -> tuple[Printer, bool, bool]:

@@ -55,6 +55,7 @@ async def test_patch_changes_only_the_field_it_was_given(client, printer, field,
 
     assert resp.status_code == 200
     body = resp.json()
+    assert body.pop("slot_writes") == []          # only the answer to an edit has it
     assert set(body) == _PRINTER_KEYS
     expected = {**before, field: value}
     if field == "machine_profile_override":

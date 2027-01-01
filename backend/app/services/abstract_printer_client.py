@@ -49,6 +49,8 @@ class PrinterCapabilities:
     # own business (list_recordings / open_recording); core only proxies the stream.
     recordings: bool = False
     recording_delete: bool = False
+    # A filament slot's material can be set on the printer itself (set_slot_filament).
+    slot_filament_write: bool = False
 
 
 PrintObjectState = Literal["printing", "skipped", "done"]
@@ -56,6 +58,24 @@ PrintObjectState = Literal["printing", "skipped", "done"]
 
 class SkipObjectsUnsupported(Exception):
     """The printer plugin does not implement skipping objects (capability `skip_objects` is False)."""
+
+
+@dataclass(frozen=True)
+class SlotFilament:
+    """The filament core wants a printer slot to be set to. The plugin maps it to its own material codes."""
+    type: str
+    subtype: str | None = None
+    color: str | None = None                # as in `services/filament_color.py`: may hold several hexes
+    nozzle_temp_c: int | None = None        # the spool's own printing temperature, when the inventory has one
+
+
+class SlotFilamentError(Exception):
+    """The printer's slot was not set. The message is a whole sentence, shown to the user. `unreachable` = the printer doesn't answer,
+    so trying its other slots now is pointless."""
+
+    def __init__(self, message: str, *, unreachable: bool = False) -> None:
+        super().__init__(message)
+        self.unreachable = unreachable
 
 
 @dataclass
@@ -504,6 +524,11 @@ class AbstractPrinterClient(ABC):
 
     def get_loaded_filaments(self) -> list:
         return []
+
+    def set_slot_filament(self, position_id: str, filament: SlotFilament) -> None:
+        """Set what the printer believes is in a topology position (capability `slot_filament_write`). Blocking; returns only once the
+        printer confirmed it, else raises SlotFilamentError. Core refreshes the topology afterwards."""
+        raise SlotFilamentError("This printer's filament slots can't be set from Themis.")
 
     # --- Skip objects on the active print (capability `skip_objects`, BIZ-396) ---
     # Labels are the neutral object labels the slice emitted (`jobs.plate_objects`); core never sees a vendor id. Each plugin

@@ -25,7 +25,7 @@ def test_a_spool_with_only_its_required_field_stays_that_sparse():
 
 def test_a_fully_populated_spool_keeps_every_key_and_null():
     full = {"ref": "1", "material_ref": "2", "material": {"ref": "2", "name": "n", "material": None, "subtype": None, "color_hex": "#FFFFFF",
-                                                           "vendor": None, "density": 1.24, "diameter": 1, "profile_links": {"p": ["f"]},
+                                                           "vendor": None, "density": 1.24, "diameter": 1, "nozzle_temp_c": 215, "profile_links": {"p": ["f"]},
                                                            "archived": True},
             "remaining_g": 0, "initial_g": 1000.0, "location": None, "label": "l", "archived": False, "url": None}
     assert _round_trip(InvSpoolOut, full) == full
@@ -85,7 +85,7 @@ async def test_the_routes_serve_a_provider_that_reports_nothing_but_a_ref(client
     (m,) = (await client.get("/api/v1/inventory/materials")).json()["items"]
     (s,) = (await client.get("/api/v1/inventory/spools")).json()["items"]
     assert m == {"ref": "1", "name": "", "material": None, "subtype": None, "color_hex": None, "vendor": None, "density": None,
-                 "diameter": None, "profile_links": None, "archived": False}
+                 "diameter": None, "nozzle_temp_c": None, "profile_links": None, "archived": False}
     assert s == {"ref": "9", "material_ref": "1", "material": None, "remaining_g": None, "initial_g": None, "location": None, "label": "",
                  "archived": False, "lot": None, "url": None, "unsynced": False}
 
