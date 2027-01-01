@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Icons } from './icons';
 import { LaminusStatusChip } from './LaminusStatusChip';
 import { InventoryStatusChip } from './InventoryStatusChip';
+import { LibrarySourceChips } from './LibrarySourceChips';
 import { navigablePlugins, usePlugins } from '../api/plugins';
 import { CAP, useInventory } from '../api/inventory';
 import { useBuildInfo, shortSha } from '../api/version';
@@ -160,6 +161,7 @@ export function Sidebar({ queueCounts, operatorName, printerCount, alarmCount = 
           )}
           <LaminusStatusChip />
           <InventoryStatusChip />
+          <LibrarySourceChips />
         </div>
       </div>
 

@@ -40167,6 +40167,14 @@
               }
             ],
             "title": "Last Sync At"
+          },
+          "syncing": {
+            "type": "boolean",
+            "title": "Syncing"
+          },
+          "file_count": {
+            "type": "integer",
+            "title": "File Count"
           }
         },
         "type": "object",
@@ -40176,7 +40184,9 @@
           "enabled",
           "active",
           "error",
-          "last_sync_at"
+          "last_sync_at",
+          "syncing",
+          "file_count"
         ],
         "title": "SourceOut"
       },

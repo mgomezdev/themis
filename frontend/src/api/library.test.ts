@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { apiFetch } from './client';
 import { fetchCatalog, fetchFileOrigin, materializeEntry, syncSource } from './library';
-vi.mock('./client', () => ({ apiFetch: vi.fn() }));
+vi.mock('./client', async importOriginal => ({ ...await importOriginal<typeof import('./client')>(), apiFetch: vi.fn() }));
 const fetch = vi.mocked(apiFetch);
 beforeEach(() => { vi.resetAllMocks(); });
 it('uses concrete encoded paths and preserves request methods', async () => {

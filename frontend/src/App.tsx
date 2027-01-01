@@ -48,6 +48,7 @@ const CustomersScreen = lazyScreen(() => import('./screens/CustomersScreen'), 'C
 const CustomerDetailScreen = lazyScreen(() => import('./screens/CustomerDetailScreen'), 'CustomerDetailScreen');
 
 import { useAlarmSummary }      from './api/alarms';
+import { LibrarySourceBubbles } from './components/LibrarySourceChips';
 
 function ScreenLoading() {
   return <div className="muted small list-loading" role="status">Loading…</div>;
@@ -302,9 +303,10 @@ function AppShell() {
           </Suspense>
           </TopbarOverrideContext.Provider>
         </div>
-        {/* Below the sidebar breakpoint the sidebar (and its Laminus chip) is gone; this strip says it instead. */}
+        {/* Below the sidebar breakpoint the sidebar (and its status chips) is gone; this strip says it instead. */}
         <div className="statusbar">
           <ServiceBubble name="Laminus" status={laminusStatus} />
+          <LibrarySourceBubbles />
         </div>
       </div>
       <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} jobs={jobs} printers={printers} />

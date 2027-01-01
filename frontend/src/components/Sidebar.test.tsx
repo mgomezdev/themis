@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { LibrarySourceBubbles } from './LibrarySourceChips';
 import { resetPluginStore } from '../api/plugins';
 import { mkPlugin, mkStatus } from '../test/inventoryFixtures';
 
@@ -379,5 +380,71 @@ describe('Filament library nav entry', () => {
     renderOnFleet(0, 0, 0);
     await screen.findByText('Settings');
     expect(screen.queryByRole('link', { name: 'Filament library' })).toBeNull();
+  });
+});
+
+
+describe('Library source chips in the sidebar', () => {
+  const plugin = (over: Partial<ReturnType<typeof mkPlugin>> = {}) => mkPlugin({
+    id: 'any_source', name: 'Any source',
+    provides: [{ capability: 'library.source', version: 1, features: [], selected: true, status: 'serving', waiting_on: [] }], ...over,
+  });
+  const row = (over: Record<string, unknown> = {}) => ({
+    plugin_id: 'any_source', name: 'Any source', enabled: true, active: true, error: null,
+    last_sync_at: '2026-01-01T00:00:00Z', syncing: false, file_count: 3752, ...over,
+  });
+  const show = (source: Record<string, unknown>) => {
+    withPlugins([plugin()], { '/api/v1/library/sources': { sources: [row(source)] } });
+    renderOnFleet(0, 0, 0);
+    return screen.findByTestId('library-source-chip');
+  };
+
+  it.each([
+    ['success', 'synced', {}],
+    ['syncing', 'syncing…', { syncing: true, error: 'last run failed' }],
+    ['fail', 'sync failing', { error: 'unreachable' }],
+    ['setup', 'needs setup', { active: false, error: 'Set the URL' }],
+    ['never', 'not synced', { last_sync_at: null }],
+  ])('%s reads "%s"', async (tone, label, over) => {
+    const chip = await show(over);
+    expect(chip.getAttribute('data-tone')).toBe(tone);
+    expect(chip.textContent).toBe(`Any source${label}`);
+  });
+
+  it('opens to the file count and the error', async () => {
+    const chip = await show({ error: 'unreachable' });
+    fireEvent.click(within(chip).getByRole('button'));
+    expect(chip.textContent).toContain('3,752 files');
+    expect(chip.textContent).toContain('unreachable');
+  });
+
+  it('shows nothing, and never asks for sources, while the source plugin is disabled', async () => {
+    withPlugins([plugin({ enabled: false, active: false })], { '/api/v1/library/sources': { sources: [row({ enabled: false })] } });
+    renderOnFleet(0, 0, 0);
+    await act(async () => {});
+    expect(screen.queryByTestId('library-source-chip')).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/v1/library/sources')).toBe(false);
+  });
+
+  it('hides a disabled source that is listed beside an enabled one', async () => {
+    withPlugins([plugin()], { '/api/v1/library/sources': { sources: [row(), row({ plugin_id: 'off_source', name: 'Off', enabled: false })] } });
+    renderOnFleet(0, 0, 0);
+    expect(await screen.findAllByTestId('library-source-chip')).toHaveLength(1);
+  });
+
+  it('asks again within seconds while a sync runs, so "synced" shows up soon after it ends', async () => {
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+    const delays = () => timeout.mock.calls.map(c => c[1]);
+    await show({ syncing: true });
+    await act(async () => {});
+    expect(delays()).toContain(5_000);
+    expect(delays()).not.toContain(30_000);
+    timeout.mockRestore();
+  });
+
+  it('the phone strip names the source, and its status only when something needs saying', async () => {
+    withPlugins([plugin()], { '/api/v1/library/sources': { sources: [row(), row({ plugin_id: 'bad_source', name: 'Bad', error: 'unreachable' })] } });
+    render(<LibrarySourceBubbles />);
+    expect((await screen.findAllByTestId('library-source-bubble')).map(b => b.textContent)).toEqual(['Any source', 'Bad sync failing']);
   });
 });
