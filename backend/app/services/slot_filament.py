@@ -39,19 +39,28 @@ def writable(printer: Printer) -> bool:
 
 
 def _position(printer: Printer, slot: dict[str, Any]) -> dict[str, Any] | None:
-    """The slot's position in the last topology the printer gave, which a client's edit never touches."""
-    key = str(slot.get("position_id", slot.get("slot")))
+    """The slot's position in the last topology the printer gave, which a client's edit never touches. None for a row the printer
+    doesn't have (one added by hand carries no position id)."""
+    key = slot.get("position_id")
     return next((p for p in (printer.topology or {}).get("positions", []) if p["id"] == key), None)
 
 
 def bindings(printer: Printer | None) -> dict[str, str | None]:
     """`{position id: bound spool ref}`, to tell later which slots an edit bound anew."""
-    return {str(s.get("position_id", s.get("slot"))): refs.slot_spool_ref(s) for s in (printer.loaded_filaments if printer else None) or []}
+    return {s["position_id"]: refs.slot_spool_ref(s) for s in (printer.loaded_filaments if printer else None) or [] if s.get("position_id")}
 
 
 def newly_bound(printer: Printer, before: dict[str, str | None]) -> list[int]:
-    now = bindings(printer)
-    return [i for i, key in enumerate(now) if now[key] is not None and now[key] != before.get(key)]
+    return [i for i, s in enumerate(printer.loaded_filaments or [])
+            if s.get("position_id") and (ref := refs.slot_spool_ref(s)) is not None and ref != before.get(s["position_id"])]
+
+
+def undescribed(printer: Printer) -> list[int]:
+    """Bound slots the printer has no filament set for: nothing conflicts there, yet the printer still has to be told."""
+    if not writable(printer):
+        return []
+    return [i for i, s in enumerate(printer.loaded_filaments or []) if refs.slot_spool_ref(s) is not None
+            and (p := _position(printer, s)) is not None and p.get("reported") and not p.get("filament")]
 
 
 def _differs(position: dict[str, Any], slot: dict[str, Any], spool: InvSpool) -> bool:
@@ -87,22 +96,29 @@ async def send(printer: Printer, indexes: list[int], *, force: bool = False) -> 
         return out
     lock = print_start.lock_for(printer.id)
     if lock.locked():
-        return out + [SlotWrite(i, "Themis is starting a print on this printer. Try again when it is done.") for i, _, _ in todo]
+        return out + [SlotWrite(i, "Themis is busy with this printer. Try again in a moment.") for i, _, _ in todo]
     async with lock:
+        unreachable: str | None = None
         for i, position_id, spool in todo:
-            out.append(SlotWrite(i, await _set(client, printer.id, position_id, spool)))
+            if unreachable is None:
+                try:
+                    await _set(client, position_id, spool)
+                except SlotFilamentError as e:
+                    out.append(SlotWrite(i, str(e)))
+                    unreachable = str(e) if e.unreachable else None
+                except Exception:
+                    logger.exception("Could not set slot %s of printer %s", position_id, printer.id)
+                    out.append(SlotWrite(i, "Setting the slot failed. The Themis log has the details."))
+                else:
+                    out.append(SlotWrite(i))
+            else:
+                out.append(SlotWrite(i, unreachable))
     return sorted(out, key=lambda w: w.slot)
 
 
-async def _set(client: AbstractPrinterClient, printer_id: PrinterId, position_id: str, spool: InvSpool) -> str | None:
+async def _set(client: AbstractPrinterClient, position_id: str, spool: InvSpool) -> None:
     m = spool.material
     if m is None or not m.material:
-        return "This spool has no filament type in the inventory."
-    try:
-        await asyncio.to_thread(client.set_slot_filament, position_id, SlotFilament(m.material, m.subtype, m.color_hex, m.nozzle_temp_c))
-    except SlotFilamentError as e:
-        return str(e)
-    except Exception:
-        logger.exception("Could not set slot %s of printer %s", position_id, printer_id)
-        return "Setting the slot failed. The Themis log has the details."
-    return None
+        raise SlotFilamentError("This spool has no filament type in the inventory.")
+    await print_start.until_done(asyncio.get_running_loop().run_in_executor(
+        None, client.set_slot_filament, position_id, SlotFilament(m.material, m.subtype, m.color_hex, m.nozzle_temp_c)))

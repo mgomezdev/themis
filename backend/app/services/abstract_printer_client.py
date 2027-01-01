@@ -70,7 +70,12 @@ class SlotFilament:
 
 
 class SlotFilamentError(Exception):
-    """The printer's slot was not set. The message is a whole sentence, shown to the user."""
+    """The printer's slot was not set. The message is a whole sentence, shown to the user. `unreachable` = the printer doesn't answer,
+    so trying its other slots now is pointless."""
+
+    def __init__(self, message: str, *, unreachable: bool = False) -> None:
+        super().__init__(message)
+        self.unreachable = unreachable
 
 
 @dataclass

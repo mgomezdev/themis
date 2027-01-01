@@ -11,10 +11,13 @@ const slotKey = (s: LoadedFilament | undefined): string =>
 
 export interface SlotReport {
   conflicts: number[];
+  /** Bound slots the printer has no filament set for. */
+  undescribed: number[];
   /** Themis can set this printer's slots to the spools bound to them. */
   writable: boolean;
 }
-const NOTHING: SlotReport = { conflicts: [], writable: false };
+const list = (v: number[] | undefined): number[] => (Array.isArray(v) ? v : []);
+const NOTHING: SlotReport = { conflicts: [], undescribed: [], writable: false };
 
 /** The slot indexes of a printer whose bound spool differs from what the printer reports (none while unknown or unreachable).
  *  `stored` = the slots as the server has them: they are re-read whenever those change (a save, a telemetry refresh). `edited` = the
@@ -26,12 +29,13 @@ export function useSlotReport(printerId: PrinterId, stored?: Slots, edited?: Slo
     if (!enabled || !Number.isFinite(printerId)) { setReport(NOTHING); return; }
     let alive = true;
     fetchSlotConflicts(printerId)
-      .then(r => { if (alive) setReport({ conflicts: Array.isArray(r?.conflicts) ? r.conflicts : [], writable: r?.writable === true }); })
+      .then(r => { if (alive) setReport({ conflicts: list(r?.conflicts), undescribed: list(r?.undescribed), writable: r?.writable === true }); })
       .catch(() => { if (alive) setReport(NOTHING); });
     return () => { alive = false; };
   }, [printerId, storedKey, enabled]);
   if (!edited || !stored) return report;
-  return { ...report, conflicts: report.conflicts.filter(i => slotKey(edited[i]) === slotKey(stored[i])) };
+  const untouched = (i: number) => slotKey(edited[i]) === slotKey(stored[i]);
+  return { ...report, conflicts: report.conflicts.filter(untouched), undescribed: report.undescribed.filter(untouched) };
 }
 
 export const useSlotConflicts = (...args: Parameters<typeof useSlotReport>): number[] => useSlotReport(...args).conflicts;

@@ -21,7 +21,7 @@ from ..schemas.printers import (
     PrinterUpdateOut, SlotConflictsOut, SlotWriteOut, TestConnectionOut,
 )
 from ...database import get_session
-from ...models import GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
+from ...models import ApiKey, GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
 from ...plugins import providers_of
 from ...services import catalog_service
 from ...services.print_artifacts import required_output
@@ -760,7 +760,7 @@ async def slot_conflicts(
     unbind the spool. Empty when no slot is bound or the inventory cannot be read."""
     printer = await _get_or_404(printer_id, session)
     return {"conflicts": sorted(await filament_matching.conflicts_for(printer.loaded_filaments or [])),
-            "writable": slot_filament.writable(printer)}
+            "undescribed": slot_filament.undescribed(printer), "writable": slot_filament.writable(printer)}
 
 
 @router.post(
@@ -802,16 +802,16 @@ async def set_slot_on_printer(
     responses={
         404: {"description": "Printer not found"},
     },
-    dependencies=[Depends(require_scope("printers:write"))],
 )
 async def update_printer(
     printer_id: PrinterId,
     body: PrinterUpdate,
+    key: ApiKey | None = Depends(require_scope("printers:write")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Update one or more printer fields. Omitted fields are left unchanged.
-    A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it); the binding is
-    saved either way.
+    A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has
+    `printers:control`; the binding is saved either way.
     `machine_profile_override` and `nozzle_variant` support explicit null to clear them."""
     async with print_start.lock_for(printer_id) if body.queue_on is not None else nullcontext():
         bound = slot_filament.bindings(await session.get(Printer, printer_id))
@@ -824,7 +824,7 @@ async def update_printer(
     elif body.connection_config is not None and (live := printer_manager._clients.get(printer.id)) is not None:
         live.apply_options(printer.connection_config or {})      # per-print options take effect on the next print
     writes: list[slot_filament.SlotWrite] = []
-    if body.loaded_filaments is not None and not retest:
+    if body.loaded_filaments is not None and not retest and "printers:control" in (getattr(key, "scopes", None) or []):
         writes = await slot_filament.send(printer, slot_filament.newly_bound(printer, bound))
     if (topology_contents_changed or any(w.error is None for w in writes)) and not retest:
         await printer_manager.on_topology_change(printer.id)

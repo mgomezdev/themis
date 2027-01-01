@@ -76,6 +76,14 @@ describe('SlotSpoolPicker', () => {
     expect(setOnPrinter).toHaveBeenCalledTimes(2);
   });
 
+  it('offers it for a bound slot the printer has no filament for', async () => {
+    const setOnPrinter = vi.fn(() => Promise.resolve());
+    render(picker(bound('2'), { undescribed: true, setOnPrinter }));
+    expect(screen.getByTestId('slot-undescribed').textContent).toMatch(/no filament set for this slot/);
+    await userEvent.click(screen.getByRole('button', { name: 'Set it on the printer' }));
+    expect(setOnPrinter).toHaveBeenCalledTimes(1);
+  });
+
   it('does not offer it when the printer can not be set from Themis, or there is no conflict', () => {
     const { rerender } = render(picker(bound('2'), { conflict: true }));
     expect(screen.queryByRole('button', { name: 'Set it on the printer' })).toBeNull();

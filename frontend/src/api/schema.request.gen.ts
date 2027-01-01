@@ -672,8 +672,8 @@ export interface paths {
         /**
          * Update printer
          * @description Update one or more printer fields. Omitted fields are left unchanged.
-         *     A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it); the binding is
-         *     saved either way.
+         *     A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has
+         *     `printers:control`; the binding is saved either way.
          *     `machine_profile_override` and `nozzle_variant` support explicit null to clear them.
          */
         patch: operations["update_printer_api_v1_printers__printer_id__patch"];
@@ -12419,6 +12419,8 @@ export interface components {
         SlotConflictsOut: {
             /** Conflicts */
             conflicts: number[];
+            /** Undescribed */
+            undescribed: number[];
             /** Writable */
             writable: boolean;
         };

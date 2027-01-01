@@ -5,9 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models import Printer
+from app.plugins.bambu import client as bambu
 from app.plugins.bambu.client import BambuMQTTClient
 from app.plugins.capabilities.filament_inventory import InvMaterial, InvSpool
-from app.services import print_start
+from app.services import print_start, slot_filament
 from app.services.printer_manager import printer_manager
 from tests.fake_providers import FakeInventoryProvider
 from tests.inventory_helpers import use_provider
@@ -26,7 +28,8 @@ async def farm(client, create_printer, monkeypatch):
     install(monkeypatch, broker)
     await use_provider(FakeInventoryProvider(spools=[
         _spool("2", "#27B2D0", temp=245), _spool("5", "#FFFFFF"), _spool("20", "#FFFFFF", subtype="plus"),
-        _spool("30", "#000000", material="Wood")]), plugin_id="spoolman")
+        _spool("30", "#000000", material="Wood"), _spool("31", "#FFFFFF", subtype="cf"), _spool("32", "#FFFFFF", subtype="gf"),
+        _spool("33", "#FFFFFF", subtype="silk")]), plugin_id="spoolman")
     pid = await create_printer(loaded_filaments=[])
     printer = BambuMQTTClient("127.0.0.1", "01P00A000000000", "12345678")
     printer_manager.register_client(pid, printer)
@@ -65,7 +68,7 @@ async def test_binding_a_spool_sets_the_slot_and_the_printers_answer_is_what_is_
     slot = saved["loaded_filaments"][0]
     assert (slot["type"], slot["color"], slot["reported"], slot["inventory"]["spool_ref"]) == ("PLA", "#27B2D0", True, "2")
     assert (await farm.slots()) == saved["loaded_filaments"]
-    assert (await farm.conflicts()).json() == {"conflicts": [], "writable": True}
+    assert (await farm.conflicts()).json() == {"conflicts": [], "undescribed": [], "writable": True}
 
 
 async def test_saving_again_sends_nothing_and_neither_does_a_spool_the_slot_already_shows(farm):
@@ -84,13 +87,73 @@ async def test_typed_values_are_never_sent(farm):
 
 async def test_a_pla_plus_spool_does_not_conflict_with_an_ams_that_only_knows_pla(farm):
     assert (await farm.bind(0, "20"))["slot_writes"] == []
-    assert (await farm.slots())[0]["subtype_reported"] is False
+    assert (await farm.slots())[0]["named_subtypes"] == ["cf", "gf", "silk"]
     assert (await farm.conflicts()).json()["conflicts"] == []
 
 
+@pytest.mark.parametrize(("ref", "tray_type", "code"), [("31", "PLA-CF", "GFL98"), ("33", "PLA", "GFL96")])
+async def test_a_variant_the_ams_can_name_is_sent_although_type_and_color_already_match(farm, ref, tray_type, code):
+    assert (await farm.bind(0, ref))["slot_writes"] == [{"slot": 0, "error": None}]
+    tray = farm.broker.report["ams"]["ams"][0]["tray"][0]
+    assert (tray["tray_type"], tray["tray_info_idx"]) == (tray_type, code)
+    assert (await farm.conflicts()).json()["conflicts"] == []
+
+
+async def test_a_glass_filled_spool_on_a_plain_slot_conflicts_since_the_ams_can_not_be_told(farm):
+    (write,) = (await farm.bind(0, "32"))["slot_writes"]
+    assert "PLA-GF" in write["error"]
+    assert (await farm.conflicts()).json()["conflicts"] == [0]
+
+
+async def test_a_new_spools_slot_can_be_sent_again_after_a_failure(farm):
+    farm.broker.slot_writes = "refuse"
+    assert (await farm.bind(1, "2"))["slot_writes"][0]["error"]
+    assert (await farm.conflicts()).json() == {"conflicts": [], "undescribed": [1], "writable": True}
+    farm.broker.slot_writes = "accept"
+    assert (await farm.api.post(f"{farm.url}/slots/1/set-on-printer")).json() == {"slot": 1, "error": None}
+    assert (await farm.conflicts()).json() == {"conflicts": [], "undescribed": [], "writable": True}
+
+
+async def test_a_row_added_by_hand_is_not_taken_for_one_of_the_printers_slots(farm):
+    slots = await farm.slots()
+    added = {"slot": 3, "type": "PLA", "color": "#FFFFFF", "inventory": {"provider": "spoolman", "spool_ref": "2"}}
+    resp = await farm.api.patch(farm.url, json={"loaded_filaments": [*slots[1:], added]})
+    assert resp.status_code == 200 and resp.json()["slot_writes"] == []
+    assert farm.writes() == []
+
+
+async def test_a_printer_that_stops_answering_is_not_asked_for_every_slot(farm, monkeypatch):
+    monkeypatch.setattr(bambu, "SLOT_REPLY_TIMEOUT_S", 0.2)
+    farm.broker.slot_writes = "ignore"
+    slots = await farm.slots()
+    for i in (0, 1):
+        slots[i] = {**slots[i], "inventory": {"provider": "spoolman", "spool_ref": "2"}}
+    writes = (await farm.api.patch(farm.url, json={"loaded_filaments": slots})).json()["slot_writes"]
+    assert [(w["slot"], "did not confirm" in w["error"]) for w in writes] == [(0, True), (1, True)]
+    assert farm.writes() == [0]
+
+
+async def test_a_cancelled_write_keeps_the_start_lock_until_the_printer_is_done_with_it(farm, session_factory, monkeypatch):
+    monkeypatch.setattr(bambu, "SLOT_REPLY_TIMEOUT_S", 0.5)
+    farm.broker.slot_writes = "ignore"
+    async with session_factory() as s:
+        printer = await s.get(Printer, farm.pid)
+    printer.loaded_filaments = [{**printer.loaded_filaments[0], "inventory": {"provider": "spoolman", "spool_ref": "2"}}]
+    lock = print_start.lock_for(farm.pid)
+    writing = asyncio.create_task(slot_filament.send(printer, [0]))
+    await wait_until(farm.writes, what="the write")
+    assert lock.locked()
+    writing.cancel()
+    await asyncio.sleep(0)
+    assert lock.locked() and farm.printer._slot_write_lock.locked()
+    with pytest.raises(asyncio.CancelledError):
+        await writing
+    assert not lock.locked() and not farm.printer._slot_write_lock.locked()
+
+
 async def test_a_client_can_not_claim_what_the_printer_reports(farm):
-    await farm.bind(0, "20", subtype_reported=True)
-    assert (await farm.slots())[0]["subtype_reported"] is False
+    await farm.bind(0, "20", named_subtypes=[])
+    assert (await farm.slots())[0]["named_subtypes"] == ["cf", "gf", "silk"]
 
 
 async def test_a_refused_write_keeps_the_binding_says_why_and_can_be_sent_again(farm):
@@ -99,7 +162,7 @@ async def test_a_refused_write_keeps_the_binding_says_why_and_can_be_sent_again(
     (write,) = saved["slot_writes"]
     assert write["slot"] == 0 and "not allowed" in write["error"]
     assert saved["loaded_filaments"][0]["inventory"]["spool_ref"] == "2"
-    assert (await farm.conflicts()).json() == {"conflicts": [0], "writable": True}
+    assert (await farm.conflicts()).json() == {"conflicts": [0], "undescribed": [], "writable": True}
 
     retry = f"{farm.url}/slots/0/set-on-printer"
     again = await farm.api.post(retry)
@@ -122,7 +185,7 @@ async def test_a_filament_the_ams_can_not_hold_is_reported_on_its_own_slot_only(
 async def test_nothing_is_sent_while_themis_starts_a_print_there(farm):
     async with print_start.lock_for(farm.pid):
         (write,) = (await farm.bind(0, "2"))["slot_writes"]
-    assert "starting a print" in write["error"]
+    assert "busy with this printer" in write["error"]
     assert farm.writes() == []
 
 
@@ -138,6 +201,11 @@ async def test_set_on_printer_is_a_printer_control(farm, client):
     key = (await client.post("/api/v1/api-keys", json={"name": "k", "scopes": ["printers:read", "printers:write"]})).json()
     resp = await client.post(f"{farm.url}/slots/0/set-on-printer", headers={"X-API-Key": key["key"]})
     assert resp.status_code == 403
+    slots = await farm.slots()
+    slots[0]["inventory"] = {"provider": "spoolman", "spool_ref": "2"}
+    saved = await client.patch(farm.url, json={"loaded_filaments": slots}, headers={"X-API-Key": key["key"]})
+    assert saved.status_code == 200 and saved.json()["slot_writes"] == []            # the binding is saved, the printer left alone
+    assert saved.json()["loaded_filaments"][0]["inventory"]["spool_ref"] == "2" and farm.writes() == []
 
 
 async def test_a_printer_that_can_not_be_set_from_themis_keeps_working_as_before(client, create_printer):

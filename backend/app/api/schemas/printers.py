@@ -167,6 +167,7 @@ class PrinterProfilesOut(ApiModel):
 
 class SlotConflictsOut(ApiModel):
     conflicts: list[int]
+    undescribed: list[int]     # bound slots the printer has no filament set for (only when `writable`)
     writable: bool             # Themis can set this printer's slots to the bound spools (`POST .../slots/{index}/set-on-printer`)
 
 

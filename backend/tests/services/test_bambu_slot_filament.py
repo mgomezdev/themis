@@ -165,4 +165,10 @@ def test_the_ams_gets_one_opaque_color(color, expected):
 def test_the_variant_is_only_claimed_when_the_printer_said_it(tray, subtype, known):
     (slot,) = BambuMQTTClient._parse_ams({"ams": {"ams": [{"id": "0", "tray": [{"id": "0", **tray}]}]}})
     assert slot["subtype"] == subtype
-    assert slot.get("subtype_reported", True) is known
+    assert ("named_subtypes" not in slot) is known
+
+
+@pytest.mark.parametrize(("base", "named"), [("PLA", ["cf", "gf", "silk"]), ("PETG", ["cf", "gf", "hf"]), ("Wood", ["cf", "gf"])])
+def test_a_plain_report_still_rules_out_the_variants_the_ams_can_name(base, named):
+    (slot,) = BambuMQTTClient._parse_ams({"ams": {"ams": [{"id": "0", "tray": [{"id": "0", "tray_type": base}]}]}})
+    assert slot["named_subtypes"] == named

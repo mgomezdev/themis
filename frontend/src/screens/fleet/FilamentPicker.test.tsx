@@ -59,4 +59,27 @@ describe('FilamentPicker and the printer’s own slots', () => {
     expect(await screen.findByText('The printer is offline.')).toBeTruthy();
     expect(screen.getByTestId('slot-conflict')).toBeTruthy();
   });
+
+  it('keeps the other slot’s reason when one of two is set, and a row edited while the printer is asked', async () => {
+    const two = [BOUND, { ...BOUND, slot: 1, position_id: '1' }];
+    let answer!: (v: unknown) => void;
+    stubFetch({
+      ...inventoryRoutes({ spools: [mkSpool('2', { material: { material: 'PLA', color_hex: '#27B2D0' } })] }),
+      'GET /api/v1/printers/7': { ...printer(BOUND), loaded_filaments: two.map(s => ({ ...s, color: '#27B2D0' })) },
+      'GET /api/v1/printers/7/profiles': { print_profiles: [], filament_profiles: ['Generic PLA'] },
+      'GET /api/v1/printers/7/slot-conflicts': { conflicts: [0, 1], undescribed: [], writable: true },
+      'PATCH /api/v1/printers/7': { ...printer(BOUND), loaded_filaments: two, slot_writes: [{ slot: 0, error: 'Reason A.' }, { slot: 1, error: 'Reason B.' }] },
+      'POST /api/v1/printers/7/slots/0/set-on-printer': () => new Promise(r => { answer = r; }),
+    });
+    render(<FilamentPicker printerId={asPrinterId(7)} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await save();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Reason A.*Reason B/);
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Set it on the printer' }))[0]!);
+    const profile = (await screen.findAllByLabelText<HTMLSelectElement>('Filament profile for slot 1'))[0]!;
+    await userEvent.selectOptions(profile, 'Generic PLA');
+    answer({ slot: 0, error: null });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).not.toMatch(/Reason A/));
+    expect(screen.getByRole('alert').textContent).toMatch(/Reason B/);
+    expect(profile.value).toBe('Generic PLA');
+  });
 });

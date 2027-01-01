@@ -270,9 +270,12 @@ def conflicting_slots(loaded: list[dict[str, Any]] | None, spools_by_ref: dict) 
         ref = inventory_refs.slot_spool_ref(slot)
         spool = spools_by_ref.get(ref) if ref is not None else None
         reported = ft.slot_tuple(slot)
-        if slot.get("subtype_reported") is False:                # the printer can't tell PLA from PLA+: nothing to disagree with
+        if spool is None:
+            continue
+        bound, named = spool_tuple(spool), slot.get("named_subtypes")
+        if isinstance(named, list) and bound.subtype not in named:    # the printer can't tell PLA+ from PLA, but it would say PLA-CF
             reported = replace(reported, subtype=None)
-        if spool is not None and ft.conflicts(reported, spool_tuple(spool)):
+        if ft.conflicts(reported, bound):
             out.add(i)
     return out
 

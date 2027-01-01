@@ -186,13 +186,13 @@ async def test_a_conflicting_slot_is_named_in_the_reasons_and_listed_by_the_prin
     slots = [{"slot": 0, "type": "PLA", "subtype": "standard", "color": "#FF0000",
               "inventory": {"provider": "spoolman", "spool_ref": "9"}}]
     pid = await create_printer(loaded_filaments=slots)
-    assert (await client.get(f"/api/v1/printers/{pid}/slot-conflicts")).json() == {"conflicts": [], "writable": False}     # hand-entered: never in conflict
+    assert (await client.get(f"/api/v1/printers/{pid}/slot-conflicts")).json() == {"conflicts": [], "undescribed": [], "writable": False}     # hand-entered: never in conflict
     await _mark_reported(session_factory, pid)
     job_id = await create_job(printer_id=pid, filament_type="PLA", filament_subtype="any")
     (cfg,) = (await client.get(f"/api/v1/jobs/{job_id}/details")).json()["printer_configs"]
     assert cfg["filament_match"]["eligible"] is False
     assert cfg["filament_match"]["reasons"] == ["T0: bound spool conflicts with what the printer reports"]
-    assert (await client.get(f"/api/v1/printers/{pid}/slot-conflicts")).json() == {"conflicts": [0], "writable": False}
+    assert (await client.get(f"/api/v1/printers/{pid}/slot-conflicts")).json() == {"conflicts": [0], "undescribed": [], "writable": False}
     assert (await client.get("/api/v1/printers/999/slot-conflicts")).status_code == 404
 
 

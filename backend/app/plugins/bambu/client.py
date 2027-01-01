@@ -548,7 +548,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
                 "type": base,
                 "subtype": subtype,
                 "color": color,
-                **({} if known else {"subtype_reported": False}),
+                **({} if known else {"named_subtypes": slot_filament.named_subtypes(base)}),
             })
 
         ams = p.get("ams") or {}
@@ -598,7 +598,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         """Send `ams_filament_setting` and wait for the printer's own answer to it: a message that was merely sent proves nothing."""
         with self._slot_write_lock:
             if not self.connected:
-                raise SlotFilamentError("The printer is offline.")
+                raise SlotFilamentError("The printer is offline.", unreachable=True)
             if self.is_printing:
                 raise SlotFilamentError("The printer is printing. Try again when the print is done.")
             if self.state.state == NormState.UNKNOWN:               # also PREPARE and SLICING: a print that is about to run
@@ -617,9 +617,9 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             self._slot_write_id = sent["sequence_id"]
             try:
                 if not self._publish({"print": sent}):
-                    raise SlotFilamentError("The printer is offline.")
+                    raise SlotFilamentError("The printer is offline.", unreachable=True)
                 if not self._slot_replied.wait(SLOT_REPLY_TIMEOUT_S):
-                    raise SlotFilamentError("The printer did not confirm the change.")
+                    raise SlotFilamentError("The printer did not confirm the change.", unreachable=True)
             finally:
                 self._slot_write_id = None
             reply = self._slot_reply or {}

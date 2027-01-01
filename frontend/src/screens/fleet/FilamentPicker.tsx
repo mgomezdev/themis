@@ -1,7 +1,7 @@
 // Fleet: pick the spool / filament loaded in a printer's slots.
 import { useState, useEffect } from 'react';
 import { Icons } from '../../components/icons';
-import { fetchPrinter, setSlotOnPrinter, slotWriteProblem, updatePrinter, type LoadedFilament } from '../../api/printers';
+import { failedWrites, fetchPrinter, setSlotOnPrinter, slotWriteProblem, updatePrinter, type LoadedFilament, type SlotWrite } from '../../api/printers';
 import { CAP, useInventory, useSpools } from '../../api/inventory';
 import { getPrinterProfiles } from '../../api/queue';
 import { SlotSpoolPicker } from '../../components/SlotSpoolPicker';
@@ -27,6 +27,7 @@ export function FilamentPicker({ printerId, onClose, onSaved }: {
   const [savedOnce, setSavedOnce] = useState(false);               // saved, but kept open to show a slot the printer did not take
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<SlotWrite[]>([]);           // slots the printer did not take at the last save
 
   useEffect(() => {
     let alive = true;
@@ -52,19 +53,26 @@ export function FilamentPicker({ printerId, onClose, onSaved }: {
   const updateSlot = (i: number, patch: Partial<LoadedFilament>) =>
     setSlots(s => s.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
 
+  async function sendSlot(slot: LoadedFilament, i: number) {
+    const fresh = await setSlotOnPrinter(printerId, i);
+    setSlots(s => s.map(x => (x === slot ? fresh : x)));          // a row edited or moved meanwhile keeps what the user did
+    setFailed(f => f.filter(w => w.slot !== i));
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
+    setFailed([]);
     try {
       const saved = await updatePrinter(printerId, {
         loaded_filaments: slots.map((s, idx) => ({ ...s, slot: idx })),
       });
-      const problem = slotWriteProblem(saved);
-      if (!problem) { onSaved(); return; }
+      const notSet = failedWrites(saved);
+      if (!notSet.length) { onSaved(); return; }
       setSlots(saved.loaded_filaments);
       setStored(saved.loaded_filaments);
       setSavedOnce(true);
-      setError(problem);
+      setFailed(notSet);
       setSaving(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
@@ -98,7 +106,8 @@ export function FilamentPicker({ printerId, onClose, onSaved }: {
               filamentProfiles={filamentProfiles}
               onChange={patch => updateSlot(i, patch)}
               conflict={slotReport.conflicts.includes(i)}
-              setOnPrinter={slotReport.writable ? async () => { updateSlot(i, await setSlotOnPrinter(printerId, i)); setError(null); } : undefined}
+              undescribed={slotReport.undescribed.includes(i)}
+              setOnPrinter={slotReport.writable ? () => sendSlot(s, i) : undefined}
               canScan={inventory.has(CAP.LABEL_SCAN)}
             />
           </div>
@@ -107,7 +116,7 @@ export function FilamentPicker({ printerId, onClose, onSaved }: {
           {Icons.plus} Add slot
         </button>
       </div>
-      {error && <div role="alert" className="tiny" style={{ color: 'var(--err)', marginTop: 8 }}>{error}</div>}
+      {(error ?? slotWriteProblem(failed)) && <div role="alert" className="tiny" style={{ color: 'var(--err)', marginTop: 8 }}>{error ?? slotWriteProblem(failed)}</div>}
       <div className="row between" style={{ marginTop: 12, alignItems: 'center' }}>
         <span className="tiny muted">
           {slots.length === 0

@@ -13,6 +13,8 @@ import {
   printerSlicerPatch,
   setSlotOnPrinter,
   slotWriteProblem,
+  failedWrites,
+  type SlotWrite,
   type ApiPrinter,
   type PrinterSlicerDraft,
   type PrinterType,
@@ -160,6 +162,7 @@ export function EditForm({
   const [thresholds, setThresholds] = useState({ waiver_flag_at: printer.waiver_flag_at ?? 0, waiver_stop_at: printer.waiver_stop_at ?? 0 });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<SlotWrite[]>([]);                  // slots the printer did not take at the last save
 
   const inventory = useInventory();
   const spools = useSpools(!!inventory.plugin);
@@ -185,9 +188,15 @@ export function EditForm({
   function updateSlot(i: number, patch: Partial<LoadedFilament>) {
     setSlots(s => s.map((x, idx) => idx === i ? { ...x, ...patch } : x));
   }
+  async function sendSlot(slot: LoadedFilament, i: number) {
+    const fresh = await setSlotOnPrinter(printer.id, i);
+    setSlots(s => s.map(x => (x === slot ? fresh : x)));          // a row edited or moved meanwhile keeps what the user did
+    setFailed(f => f.filter(w => w.slot !== i));
+  }
   async function handleSave() {
     setSaving(true);
     setError(null);
+    setFailed([]);
     try {
       const updated = await updatePrinter(printer.id, {
         name,
@@ -201,11 +210,11 @@ export function EditForm({
         bed_z_mm: Number(bedZ) > 0 ? Number(bedZ) : null,     // blank (or not a positive number) = the machine profile's height
         ...thresholds,
       });
-      const problem = slotWriteProblem(updated);
-      if (!problem) { onSave(); return; }
+      const notSet = failedWrites(updated);
+      if (!notSet.length) { onSave(); return; }
       setSlots(updated.loaded_filaments);
       setSaved(updated.loaded_filaments);
-      setError(problem);
+      setFailed(notSet);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
@@ -321,7 +330,8 @@ export function EditForm({
                   filamentProfiles={filamentProfiles}
                   onChange={patch => updateSlot(i, patch)}
                   conflict={slotReport.conflicts.includes(i)}
-                  setOnPrinter={slotReport.writable ? async () => { updateSlot(i, await setSlotOnPrinter(printer.id, i)); setError(null); } : undefined}
+                  undescribed={slotReport.undescribed.includes(i)}
+                  setOnPrinter={slotReport.writable ? () => sendSlot(s, i) : undefined}
                   canScan={inventory.has(CAP.LABEL_SCAN)}
                 />
               </div>
@@ -332,7 +342,7 @@ export function EditForm({
           </div>
         </div>
 
-        {error && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>{error}</div>}
+        {(error ?? slotWriteProblem(failed)) && <div role="alert" style={{ color: 'var(--err)', fontSize: 13 }}>{error ?? slotWriteProblem(failed)}</div>}
         <div className="row gap-2" style={{ justifyContent: 'flex-end' }}>
           <button className="btn ghost sm" onClick={saved ? onSave : onCancel}>{saved ? 'Close' : 'Cancel'}</button>
           <button className="btn primary sm" onClick={() => void handleSave()} disabled={saving}>

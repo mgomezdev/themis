@@ -1699,7 +1699,7 @@
           "printers"
         ],
         "summary": "Update printer",
-        "description": "Update one or more printer fields. Omitted fields are left unchanged.\nA spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it); the binding is\nsaved either way.\n`machine_profile_override` and `nozzle_variant` support explicit null to clear them.",
+        "description": "Update one or more printer fields. Omitted fields are left unchanged.\nA spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has\n`printers:control`; the binding is saved either way.\n`machine_profile_override` and `nozzle_variant` support explicit null to clear them.",
         "operationId": "update_printer_api_v1_printers__printer_id__patch",
         "parameters": [
           {
@@ -40049,6 +40049,13 @@
             "type": "array",
             "title": "Conflicts"
           },
+          "undescribed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Undescribed"
+          },
           "writable": {
             "type": "boolean",
             "title": "Writable"
@@ -40057,6 +40064,7 @@
         "type": "object",
         "required": [
           "conflicts",
+          "undescribed",
           "writable"
         ],
         "title": "SlotConflictsOut"

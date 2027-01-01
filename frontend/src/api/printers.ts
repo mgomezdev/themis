@@ -157,9 +157,13 @@ export function createPrinter(body: CreatePrinterBody): Promise<ApiPrinter> {
 /** A saved printer, and what came of setting newly bound spools on the printer itself (only for printers whose slots can be set). */
 export type UpdatedPrinter = ApiPrinter & { slot_writes?: Schemas['SlotWriteOut'][] };
 
-/** Which slots were saved in Themis but not set on the printer, and why; null when there is nothing to say. */
-export function slotWriteProblem(saved: UpdatedPrinter): string | null {
-  const failed = (saved.slot_writes ?? []).filter(w => w.error);
+export type SlotWrite = Schemas['SlotWriteOut'];
+
+/** The slots that were saved in Themis but not set on the printer. */
+export const failedWrites = (saved: UpdatedPrinter): SlotWrite[] => (saved.slot_writes ?? []).filter(w => w.error);
+
+/** Those slots and why, as one text; null when there is nothing to say. */
+export function slotWriteProblem(failed: readonly SlotWrite[]): string | null {
   return failed.length ? failed.map(w => `Saved, but slot ${w.slot + 1} was not set on the printer. ${w.error}`).join(' ') : null;
 }
 

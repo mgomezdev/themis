@@ -63,6 +63,11 @@ def reported_subtype(tray: dict) -> tuple[str | None, bool]:
     return (named, True) if named else (subtype, rfid.has_tag(tray))
 
 
+def named_subtypes(base: str | None) -> list[str]:
+    """The variants of this material a slot would have been reported as, so a plain report does rule them out. Not PLA+ or matte."""
+    return sorted({*_FIBRES, *(subtype for (b, subtype) in GENERICS if b == norm_name(base) and subtype != STANDARD)})
+
+
 def generic_for(filament: SlotFilament) -> Generic:
     base = norm_name(filament.type) or ""
     subtype = subtype_key(filament.subtype) or STANDARD

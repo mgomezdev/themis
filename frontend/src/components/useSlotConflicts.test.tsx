@@ -58,8 +58,8 @@ describe('useSlotConflicts', () => {
     const first = renderHook(() => useSlotReport(asPrinterId(7), stored));
     await waitFor(() => expect(first.result.current.conflicts).toEqual([0, 1]));
     expect(first.result.current.writable).toBe(false);
-    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ conflicts: [0], writable: true }), { status: 200 })));
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ conflicts: [], undescribed: [0], writable: true }), { status: 200 })));
     const second = renderHook(() => useSlotReport(asPrinterId(7), stored, stored));
-    await waitFor(() => expect(second.result.current).toEqual({ conflicts: [0], writable: true }));
+    await waitFor(() => expect(second.result.current).toEqual({ conflicts: [], undescribed: [0], writable: true }));
   });
 });

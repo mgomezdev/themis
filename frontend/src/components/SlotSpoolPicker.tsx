@@ -21,6 +21,8 @@ export interface SlotSpoolPickerProps {
   onChange: (patch: Partial<LoadedFilament>) => void;
   /** The bound spool's material differs from what the printer reports for this slot: the queue skips the slot until it is fixed. */
   conflict?: boolean;
+  /** The printer has no filament set for this slot, though a spool is bound to it. */
+  undescribed?: boolean;
   /** Set the slot on the printer to the bound spool (only for a printer that can take it). Rejects with the printer's reason. */
   setOnPrinter?: () => Promise<void>;
   /** The provider can decode labels: a spool can also be picked by its link or label code, pasted or scanned. */
@@ -28,7 +30,7 @@ export interface SlotSpoolPickerProps {
 }
 
 export function SlotSpoolPicker({
-  slot, printerPreset, provider, spools, filamentProfiles, onChange, conflict = false, setOnPrinter, canScan = false,
+  slot, printerPreset, provider, spools, filamentProfiles, onChange, conflict = false, undescribed = false, setOnPrinter, canScan = false,
 }: SlotSpoolPickerProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -112,19 +114,31 @@ export function SlotSpoolPicker({
     setOpen(false);
   }
 
+  const sendBox = (
+    <>
+      {setOnPrinter && (
+        <div style={{ marginTop: 6 }}>
+          If this spool is in the slot, <button className="btn sm" disabled={sending} onClick={() => void sendToPrinter()}>
+            {sending ? 'Setting…' : 'Set it on the printer'}
+          </button>
+        </div>
+      )}
+      {sendProblem && <div role="alert" style={{ marginTop: 6 }}>{sendProblem}</div>}
+    </>
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {conflict && !isCustom && (
         <div className="tone-err tint tone-text" data-testid="slot-conflict" style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
           The bound spool differs from what the printer reports for this slot, so jobs skip it. Rebind the right spool, or unbind this one.
-          {setOnPrinter && (
-            <div style={{ marginTop: 6 }}>
-              If this spool is in the slot, <button className="btn sm" disabled={sending} onClick={() => void sendToPrinter()}>
-                {sending ? 'Setting…' : 'Set it on the printer'}
-              </button>
-            </div>
-          )}
-          {sendProblem && <div role="alert" style={{ marginTop: 6 }}>{sendProblem}</div>}
+          {sendBox}
+        </div>
+      )}
+      {undescribed && !conflict && !isCustom && setOnPrinter && (
+        <div className="tone-warn tint tone-text" data-testid="slot-undescribed" style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6 }}>
+          The printer has no filament set for this slot.
+          {sendBox}
         </div>
       )}
       {isDegraded && (

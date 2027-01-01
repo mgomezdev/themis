@@ -331,7 +331,7 @@ Every concrete subclass declares this as a class variable. The factory and statu
 `SlotFilament(type, subtype, color, nozzle_temp_c)` is the bound spool in neutral terms; the plugin maps it to its own codes. Core
 (`services/slot_filament.py`) calls it when a spool is newly bound to a reported slot that shows something else, then refreshes the
 topology: what is stored is always the printer's own report. A plugin whose printer can't name a variant (PLA+ is just "PLA" to an AMS)
-adds `subtype_reported: false` to that slot, and the variant is then left out of conflict checks. Only Bambu implements it.
+adds `named_subtypes` to that slot: the variants it would have named. A bound spool of any other variant does not conflict with it. Only Bambu implements it.
 
 ### Skip objects (capability `skip_objects`, BIZ-396)
 

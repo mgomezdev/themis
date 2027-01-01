@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import Executor
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 from weakref import WeakValueDictionary
 
 from sqlalchemy import update
@@ -17,6 +17,8 @@ from ..ids import PrinterId
 if TYPE_CHECKING:
     from .abstract_printer_client import AbstractPrinterClient, StartPrintOptions
     from .printer_manager import PrinterManager
+
+T = TypeVar("T")
 
 _locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int], asyncio.Lock] = WeakValueDictionary()
 
@@ -50,7 +52,11 @@ async def release_plate(session: AsyncSession, manager: PrinterManager, printer_
 
 async def send(client: AbstractPrinterClient, filename: str, options: StartPrintOptions | None, *, executor: Executor | None = None) -> bool:
     """Keep the caller's start lock held until the submitted command returns, even on cancellation."""
-    pending = asyncio.get_running_loop().run_in_executor(executor, client.start_print, filename, options)
+    return await until_done(asyncio.get_running_loop().run_in_executor(executor, client.start_print, filename, options))
+
+
+async def until_done(pending: asyncio.Future[T]) -> T:
+    """A command already handed to the printer can't be taken back: a cancelled caller, who holds the start lock, still waits for it."""
     try:
         return await asyncio.shield(pending)
     except asyncio.CancelledError:
