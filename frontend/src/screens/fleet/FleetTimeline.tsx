@@ -18,8 +18,9 @@ function clock(iso: string): string {
 }
 
 function itemTitle(i: ForecastItem): string {
+  const fixed = i.job_id === null ? `${i.status}, not a Themis job: can't be moved` : `${i.status}: can't be moved`;
   return `${i.name}\n${clock(i.start)}–${clock(i.end)}${i.estimated ? ' (no estimate: 1 h placeholder)' : ''}`
-    + (i.draggable ? '\nDrag to another printer to plan it there' : `\n${i.status}: can't be moved`);
+    + (i.draggable ? '\nDrag to another printer to plan it there' : `\n${fixed}`);
 }
 
 /** `printers`: the live fleet. A lane has no printer state, and its job stays "printing" while the printer is paused. */
@@ -120,10 +121,11 @@ export function FleetTimeline({ printers }: { printers: Printer[] }) {
                 })}
                 {l.items.map(i => {
                   const s = span(origin, hours, i.start, i.end);
+                  const jobId = i.job_id;                // null: a print with no Themis job (at most one per lane)
                   return s && (
-                    <div key={i.job_id} data-testid={`item-${i.job_id}`} title={itemTitle(i)}
+                    <div key={jobId ?? 'outside'} data-testid={jobId === null ? `outside-${l.printer_id}` : `item-${jobId}`} title={itemTitle(i)}
                          draggable={i.draggable}
-                         onDragStart={e => { if (!i.draggable) { e.preventDefault(); return; } e.dataTransfer.setData('text/plain', String(i.job_id)); setDragJob(i.job_id); }}
+                         onDragStart={e => { if (!i.draggable || jobId === null) { e.preventDefault(); return; } e.dataTransfer.setData('text/plain', String(jobId)); setDragJob(jobId); }}
                          onDragEnd={() => setDragJob(null)}
                          style={{ position: 'absolute', left: s[0], width: s[1], top: 6, bottom: 6, borderRadius: 4, overflow: 'hidden',
                                   padding: '2px 6px', fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis',
@@ -131,10 +133,10 @@ export function FleetTimeline({ printers }: { printers: Printer[] }) {
                                   // the tint is translucent: the solid layer under it keeps the time lines from showing through
                                   background: i.draggable ? 'linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-1)' : 'var(--accent-lo)',
                                   border: `1px ${i.estimated ? 'dashed' : 'solid'} var(--border-2)` }}>
-                      {i.planned && (i.draggable
+                      {i.planned && (i.draggable && jobId !== null
                         ? <button type="button" draggable={false} aria-label={`Clear the plan for ${i.name}`}
                                   title="Planned here — click to let the queue choose the printer again"
-                                  onClick={e => { e.stopPropagation(); void plan(i.job_id, null); }}
+                                  onClick={e => { e.stopPropagation(); void plan(jobId, null); }}
                                   style={{ border: 'none', background: 'none', padding: 0, marginRight: 4, cursor: 'pointer', fontSize: 11 }}>📌</button>
                         : '📌 ')}{i.name}{i.estimated && ' ~'}
                     </div>

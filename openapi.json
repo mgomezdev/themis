@@ -20998,9 +20998,16 @@
       "ForecastItemOut": {
         "properties": {
           "job_id": {
-            "type": "integer",
-            "title": "Job Id",
-            "x-id-kind": "job"
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           },
           "name": {
             "type": "string",

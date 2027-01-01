@@ -7131,7 +7131,7 @@ export interface components {
         /** ForecastItemOut */
         ForecastItemOut: {
             /** Job Id */
-            job_id: JobId;
+            job_id: JobId | null;
             /** Name */
             name: string;
             /** Status */
