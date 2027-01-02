@@ -21,7 +21,7 @@ const P1S = printerType({
     { ...IP_FIELD, name: 'use_ams', label: 'Use AMS', required: false }],
 });
 const STORED = { id: 4, plugin_id: 'bambu', manufacturer_id: 'bambu', model_id: 'p1s', configured: false, config_error: 'Missing Access Code',
-  connection_config: { ip_address: '10.0.0.4', serial_number: 'S4', use_ams: 1 } };
+  connection_config: { ip_address: '10.0.0.4', serial_number: 'S4', use_ams: 1 }, secrets_set: [] as string[] };
 
 afterEach(() => vi.unstubAllGlobals());
 

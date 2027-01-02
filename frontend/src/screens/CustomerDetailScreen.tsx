@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { useTopbarOverride } from '../components/topbarOverride';
@@ -275,6 +275,8 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [password, setPassword] = useState<string | null>(null);     // null = its box is closed
+  const [showPassword, setShowPassword] = useState(false);
   const saved = toFields(customer);
   const dirty = (Object.keys(form) as (keyof CustomerFields)[]).some(k => form[k] !== saved[k]);
   const savedKey = JSON.stringify(saved);
@@ -284,12 +286,13 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
   // which would otherwise wipe unsaved edits.
   useEffect(() => { setForm(JSON.parse(savedKey) as CustomerFields); }, [savedKey]);
 
-  async function run(fn: () => Promise<unknown>, ok: string) {
+  /** True once it worked. */
+  async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
     setSaving(true);
     setError(null);
     setNotice(null);
-    try { await fn(); setNotice(ok); onSaved(); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { await fn(); setNotice(ok); onSaved(); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
     finally { setSaving(false); }
   }
 
@@ -299,12 +302,14 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
     void run(() => updateCustomer(customer.id, form), 'Saved');
   }
 
-  function resetPassword() {
-    if (!customer.email) return;
-    const pw = window.prompt(customer.has_password
-      ? `New portal password for ${customer.email} (signs them out everywhere):`
-      : `Portal password for ${customer.email} (lets them sign in):`);
-    if (pw) void run(() => updateCustomer(customer.id, { password: pw }), 'Password updated');
+  async function savePassword() {
+    if (!password || saving) return;
+    if (await run(() => updateCustomer(customer.id, { password }), 'Password updated')) closePassword();
+  }
+
+  function closePassword() {
+    setPassword(null);
+    setShowPassword(false);
   }
 
   async function remove() {
@@ -330,7 +335,8 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>Details</div>
         <span className={`pill ${status.tone}`} style={{ fontSize: 10 }}>{status.label}</span>
         <div className="grow" />
-        <button type="button" className="btn ghost sm" disabled={saving || !customer.email} onClick={resetPassword}
+        <button type="button" className="btn ghost sm" disabled={saving || !customer.email} aria-expanded={password !== null}
+                onClick={() => (password === null ? setPassword('') : closePassword())}
                 title={customer.email ? undefined : 'Add an email first: the portal signs in by email'}>
           {customer.has_password ? 'Reset password' : 'Set password'}
         </button>
@@ -344,6 +350,30 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
           {Icons.trash} Delete
         </button>
       </div>
+      {password !== null && (
+        <div className="col gap-1" role="group" aria-label="Portal password">
+          <label className="label" htmlFor="portal-password">
+            {customer.has_password ? 'New portal password' : 'Portal password'} for {customer.email}
+          </label>
+          <div className="row gap-2 wrap">
+            {/* Inside the details form: Enter saves the password, not the details. */}
+            <input id="portal-password" className="input grow min-0" type={showPassword ? 'text' : 'password'} autoComplete="new-password"
+                   value={password} autoFocus
+                   onChange={e => setPassword(e.target.value)}
+                   onKeyDown={e => {
+                     if (e.key === 'Enter') { e.preventDefault(); void savePassword(); }
+                     if (e.key === 'Escape') closePassword();
+                   }} />
+            <button type="button" className="btn ghost sm" aria-pressed={showPassword}
+                    onClick={() => setShowPassword(v => !v)}>{showPassword ? 'Hide' : 'Show'}</button>
+            <button type="button" className="btn primary sm" disabled={!password || saving} onClick={() => void savePassword()}>Save password</button>
+            <button type="button" className="btn ghost sm" onClick={closePassword}>Cancel</button>
+          </div>
+          <div className="tiny muted">
+            {customer.has_password ? 'Saving signs them out everywhere.' : 'Lets them sign in to the portal.'}
+          </div>
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
         <label className="col gap-1"><span className="label">Name</span>
           <input className="input" {...field('name')} /></label>
@@ -377,19 +407,20 @@ export function CustomerDetailScreen() {
   const { id } = useParams<{ id: string }>();
   const customerId = asCustomerId(id ? parseInt(id) : NaN);
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
+  const reads = useRef(0);       // a slow older answer never replaces a newer one
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     if (Number.isNaN(customerId)) return;
+    const mine = ++reads.current;
     getCustomer(customerId)
-      .then(c => { setCustomer(c); setError(null); })
-      .catch(e => setError(e instanceof Error ? e.message : String(e)));
+      .then(c => { if (mine !== reads.current) return; setCustomer(c); setError(null); })
+      .catch(e => { if (mine === reads.current) setError(e instanceof Error ? e.message : String(e)); });
   }, [customerId]);
 
   useEffect(() => { reload(); }, [reload]);
 
-  const current = customer?.id === customerId ? customer : null;
-  useTopbarOverride(current ? customerName(current) : undefined, current ? ['Workshop', { label: 'Customers', to: '/customers' }] : undefined);
+  useTopbarOverride(customer ? customerName(customer) : undefined, customer ? ['Workshop', { label: 'Customers', to: '/customers' }] : undefined);
 
   if (error && !customer) {
     return <div style={{ padding: 24, color: 'var(--err)' }}>{error}</div>;

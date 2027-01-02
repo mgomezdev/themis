@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { coalesced } from '../api/client';
 import { getQueuePools, type QueuePool } from '../api/queue';
 
 /**
@@ -8,14 +9,18 @@ import { getQueuePools, type QueuePool } from '../api/queue';
  */
 export function QueuePools({ refreshKey, onPools }: { refreshKey: unknown; onPools?: (pools: QueuePool[]) => void }) {
   const [pools, setPools] = useState<QueuePool[]>([]);
-  useEffect(() => {
-    let alive = true;
+  const reads = useRef(0);
+  const load = useRef(() => {});
+  load.current = () => {
+    const mine = ++reads.current;
     getQueuePools()
-      .then(ps => { if (!alive) return; const list = Array.isArray(ps) ? ps : []; setPools(list); onPools?.(list); })
+      .then(ps => { if (mine !== reads.current) return; const list = Array.isArray(ps) ? ps : []; setPools(list); onPools?.(list); })
       .catch(() => { /* the queue still works without its pool rows */ });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey]);
+  };
+  const [soon] = useState(() => coalesced(() => load.current(), 500));
+  useEffect(() => () => { reads.current++; soon.cancel(); }, [soon]);
+  // The first read is straight away; after that a burst of queue changes is one read at its end.
+  useEffect(() => { if (reads.current === 0) load.current(); else soon.call(); }, [refreshKey, soon]);
   if (pools.length === 0) return null;
   return (
     <div className="card" style={{ padding: 14, marginBottom: 14 }} data-testid="queue-pools">

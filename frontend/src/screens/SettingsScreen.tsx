@@ -18,6 +18,7 @@ import { WebhookPage } from './settings/WebhookPage';
 import { MaintenancePage } from './settings/MaintenancePage';
 import { ApiKeysPage } from './settings/ApiKeysPage';
 import { AdminAccountPage } from './settings/AdminAccountPage';
+import { SETTINGS_NAV, SETTINGS_PAGES, type SettingsPageId } from '../components/settingsNav';
 import { SettingsIcons } from './settings/icons';
 import { useMediaQuery } from '../components/useMediaQuery';
 
@@ -34,79 +35,29 @@ function PrinterModelsPage() {
   );
 }
 
-type PageId = 'tags' | 'print' | 'schedules' | 'timeblocks' | 'costs' | 'printer-models' | 'maintenance' | 'inventory' | 'plugins' | 'capabilities' | 'webhook' | 'fleet-backup' | 'api-keys' | 'admin-account' | 'about';
+const PAGE_ICONS: Record<SettingsPageId, React.ReactElement> = {
+  tags: SettingsIcons.tag, print: Icons.printer, schedules: Icons.printer, timeblocks: Icons.printer, costs: Icons.layers,
+  'printer-models': Icons.printer, maintenance: SettingsIcons.maintenance, inventory: SettingsIcons.inventory, plugins: Icons.layers,
+  capabilities: Icons.layers, webhook: SettingsIcons.webhook, 'fleet-backup': SettingsIcons.backup, 'api-keys': SettingsIcons.apikey,
+  'admin-account': SettingsIcons.apikey, about: SettingsIcons.info,
+};
 
-interface NavItem {
-  id: PageId;
-  label: string;
-  icon: React.ReactElement;
-  sub: string;
-}
-
-interface NavSection {
-  label: string;
-  items: NavItem[];
-}
-
-const PAGE_IDS: PageId[] = ['tags', 'print', 'schedules', 'timeblocks', 'costs', 'printer-models', 'maintenance', 'inventory', 'plugins', 'capabilities', 'webhook', 'fleet-backup', 'api-keys', 'admin-account', 'about'];
-
-function pageFromPath(pathname: string): PageId {
+function pageFromPath(pathname: string): SettingsPageId {
   const seg = pathname.replace(/^\/settings\/?/, '').split('/')[0]!;
-  return (PAGE_IDS as string[]).includes(seg) ? (seg as PageId) : 'tags';
+  return SETTINGS_PAGES.find(p => p.id === seg)?.id ?? 'tags';
 }
 
 export function SettingsScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   const activePage = pageFromPath(location.pathname);
-  const setActivePage = (id: PageId) => navigate(`/settings/${id}`);
+  const setActivePage = (id: SettingsPageId) => navigate(`/settings/${id}`);
   const { plugins } = usePlugins();
   const phone = useMediaQuery('(max-width: 600px)');
   // A plugin that asks for its own page gets a sidebar entry only while it is installed, running and enabled.
   const pluginPages = navigablePlugins(plugins).filter(p => p.ui.nav_placement === 'settings');
 
-  const sections: NavSection[] = [
-    {
-      label: 'Workshop',
-      items: [
-        { id: 'tags',          label: 'Tags',           icon: SettingsIcons.tag,     sub: 'Manage labels across files & jobs' },
-        { id: 'print',         label: 'Print defaults', icon: Icons.printer,         sub: 'Queue interval & profile rescan' },
-        { id: 'schedules',     label: 'Availability schedules', icon: Icons.printer, sub: 'When printers take queue work' },
-        { id: 'timeblocks',    label: 'Priority timeblocks', icon: Icons.printer,     sub: 'Long jobs first when nobody is around' },
-        { id: 'costs',         label: 'Costs',          icon: Icons.layers,          sub: 'Machine & labour rates' },
-        { id: 'printer-models', label: 'Printer models', icon: Icons.printer,       sub: 'Which models appear when adding a printer' },
-        { id: 'maintenance',   label: 'Maintenance',    icon: SettingsIcons.maintenance, sub: 'Recurring printer upkeep & schedules' },
-      ],
-    },
-    {
-      label: 'Integrations',
-      items: [
-        { id: 'inventory', label: 'Filament inventory', icon: SettingsIcons.inventory, sub: 'Provider, deduction & low-stock alerts' },
-        { id: 'plugins',   label: 'Plugins',            icon: Icons.layers,           sub: 'Installed plugins & their settings' },
-        { id: 'capabilities', label: 'Capabilities',    icon: Icons.layers,           sub: 'Which plugin serves each capability' },
-        { id: 'webhook', label: 'Webhooks',          icon: SettingsIcons.webhook,  sub: 'Job state notifications' },
-      ],
-    },
-    {
-      label: 'Data',
-      items: [
-        { id: 'fleet-backup',  label: 'Fleet backup',   icon: SettingsIcons.backup,  sub: 'Export & import printer configs' },
-      ],
-    },
-    {
-      label: 'Security',
-      items: [
-        { id: 'api-keys',      label: 'API Keys',       icon: SettingsIcons.apikey,  sub: 'Manage app access & scopes' },
-        { id: 'admin-account', label: 'Admin account',  icon: SettingsIcons.apikey,  sub: 'Password, local sign-in, recovery' },
-      ],
-    },
-    {
-      label: 'System',
-      items: [
-        { id: 'about',         label: 'About',          icon: SettingsIcons.info,    sub: 'Version' },
-      ],
-    },
-  ];
+  const sections = SETTINGS_NAV.map(s => ({ ...s, items: s.items.map(i => ({ ...i, icon: PAGE_ICONS[i.id] })) }));
 
   return (
     <div>

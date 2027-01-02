@@ -87,3 +87,24 @@ describe('useResource', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useResource: a live patch made while a request is in flight', () => {
+  it('is applied over the answer, which the server may have read before the change', async () => {
+    const d = deferred<{ id: number; status: string; name?: string }[]>();
+    const { result } = renderHook(() => useResource(() => d.promise, [] as { id: number; status: string; name?: string }[]));
+    act(() => result.current.setData(prev => prev.map(r => (r.id === 1 ? { ...r, status: 'printing' } : r))));
+
+    await act(async () => { d.resolve([{ id: 1, status: 'queued', name: 'A' }]); await d.promise; });
+
+    expect(result.current.data).toEqual([{ id: 1, status: 'printing', name: 'A' }]);
+  });
+
+  it('is not carried into a request that starts after it', async () => {
+    const load = vi.fn<() => Promise<number[]>>().mockResolvedValueOnce([1]).mockResolvedValueOnce([5]);
+    const { result } = renderHook(() => useResource(load, [] as number[]));
+    await waitFor(() => expect(result.current.data).toEqual([1]));
+    act(() => result.current.setData(prev => [...prev, 2]));
+    act(() => result.current.refetch());
+    await waitFor(() => expect(result.current.data).toEqual([5]));
+  });
+});

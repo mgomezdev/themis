@@ -22,6 +22,7 @@ import {
   type LoadedFilament,
   type DiscoveredPrinter,
 } from '../api/printers';
+import { ConnectionFields } from '../components/ConnectionFields';
 import { PrinterTopologyPanel } from '../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../components/PrinterSlicerSettings';
 import { ModelSlicerProfiles } from '../components/ModelSlicerProfiles';
@@ -229,18 +230,7 @@ export function EditForm({
           <input className="input" value={name} onChange={e => setName(e.target.value)} />
         </div>
 
-        {ptype?.connection_fields.map((f: ConnectionField) => (
-          <div key={f.name}>
-            <label className="label">{f.label}</label>
-            <input
-              className="input"
-              type={f.field_type === 'password' ? 'password' : 'text'}
-              placeholder={f.placeholder}
-              value={config[f.name] ?? ''}
-              onChange={e => setConfig({ ...config, [f.name]: e.target.value })}
-            />
-          </div>
-        ))}
+        {ptype && <ConnectionFields fields={ptype.connection_fields} value={config} secretsSet={printer.secrets_set} onChange={setConfig} />}
 
         <PrinterTopologyPanel printerId={printer.id} initial={printer.topology} onRefreshed={() => { void fetchPrinter(printer.id).then(p => setSlots(p.loaded_filaments)); }} />
         <PrinterSlicerSettings printer={printer} value={slicing} onChange={setSlicing}

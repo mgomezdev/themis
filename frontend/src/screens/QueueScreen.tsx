@@ -13,7 +13,7 @@ import { useFleetData } from '../api/fleet';
 import { useProjects } from '../api/projects';
 import { QueuePools } from '../components/QueuePools';
 import { ActiveTimeblockBanner } from './queue/ActiveTimeblockBanner';
-import { apiFetch } from '../api/client';
+import { useLaminusStatus } from '../api/orca';
 import { DisplayJob, needsPlateClear, printersToClear, sortJobs, SORT_LABELS, type SortKey } from './queue/model';
 import { ReadyForWorkButton } from './fleet/PrinterTile';
 import { FilterChip, SummaryStat } from './queue/widgets';
@@ -34,7 +34,8 @@ const NO_FINISHED: ApiHistoryJob[] = [];
 export function QueueScreen() {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
-  const [laminusDown, setLaminusDown] = useState(false);
+  const laminus = useLaminusStatus();
+  const laminusDown = laminus.failed || laminus.data?.laminus === null;
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [sortKey, setSortKey] = useState<SortKey>('queue');
@@ -45,19 +46,6 @@ export function QueueScreen() {
   React.useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
-  }, []);
-
-  React.useEffect(() => {
-    let alive = true;
-    function poll() {
-      apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
-        .then((d: { laminus: unknown }) => { if (alive) setLaminusDown(d.laminus === null); })
-        .catch(() => { if (alive) setLaminusDown(true); });
-    }
-    poll();
-    const id = setInterval(poll, 30000);
-    return () => { alive = false; clearInterval(id); };
   }, []);
 
   // Collect unique file IDs to load plate metadata
@@ -144,11 +132,8 @@ export function QueueScreen() {
       };
     });
     // The rank is the job's place in the real queue, whatever display order is picked.
-    const queueable = sortJobs(mapped, 'queue').filter(j => isWaiting(j.status));
-    return sortJobs(mapped, sortKey).map(job => {
-      const rank = queueable.findIndex(j => j.id === job.id);
-      return { ...job, ordinalRank: rank >= 0 ? rank + 1 : 0 };
-    });
+    const ranks = new Map(sortJobs(mapped, 'queue').filter(j => isWaiting(j.status)).map((j, i) => [j.id, i + 1]));
+    return sortJobs(mapped, sortKey).map(job => ({ ...job, ordinalRank: ranks.get(job.id) ?? 0 }));
   }, [rawJobs, getPlate, getFileName, printers, poolNames, now, sortKey, projectNames]);
 
   const toClear = useMemo(() => printersToClear(printers, rawJobs), [printers, rawJobs]);
@@ -375,6 +360,7 @@ export function QueueScreen() {
 
       {selectedJob && (
         <JobDetailPanel
+          key={selectedJob.rawId}
           job={selectedJob}
           onClose={() => setSelectedJobId(null)}
           onCancel={id => void handleCancel(id)}

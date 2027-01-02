@@ -1,7 +1,7 @@
 // BIZ-397: one lane per printer with its current job and the queued jobs where they are expected to run; drag a queued job
 // to another lane to plan it for that printer (the server refuses an ineligible printer and says why).
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { openLiveSocket } from '../../api/client';
+import { useCallback, useEffect, useState } from 'react';
+import { coalesced, openLiveSocket } from '../../api/client';
 import { PrinterThumb } from '../../components/ui';
 import { getForecast, setPlannedPrinter, type Forecast, type ForecastItem } from '../../api/forecast';
 import { parseWsMessage } from '../../api/wsMessages';
@@ -29,7 +29,6 @@ export function FleetTimeline({ printers }: { printers: Printer[] }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragJob, setDragJob] = useState<number | null>(null);
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(() => {
     getForecast().then(f => { setData(f); setError(null); }).catch(e => setError(e instanceof Error ? e.message : String(e)));
@@ -38,17 +37,14 @@ export function FleetTimeline({ printers }: { printers: Printer[] }) {
   useEffect(() => {
     load();
     const timer = setInterval(load, REFRESH_MS);
-    const soon = () => {                       // coalesce a burst of updates into one refetch
-      if (pending.current) return;
-      pending.current = setTimeout(() => { pending.current = null; load(); }, 500);
-    };
+    const soon = coalesced(load, 500);
     const close = openLiveSocket((e) => {
       const msg = parseWsMessage(e);
-      if (msg && (msg.type === 'queue_update' || msg.type === 'job_update')) soon();
+      if (msg && (msg.type === 'queue_update' || msg.type === 'job_update')) soon.call();
     }, load);
     return () => {
       clearInterval(timer);
-      if (pending.current) clearTimeout(pending.current);
+      soon.cancel();
       close();
     };
   }, [load]);

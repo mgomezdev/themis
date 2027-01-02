@@ -14,6 +14,7 @@ import {
   type ApiPrinter,
   type PrinterSlicerDraft,
 } from '../../api/printers';
+import { ConnectionFields } from '../../components/ConnectionFields';
 import { PrinterTopologyPanel } from '../../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
 import { scalarText } from '../../lib/scalarText';
@@ -90,7 +91,8 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
     setTesting(true);
     setTestResult(null);
     try {
-      const result = await testConnection({ printer_type: p.pluginId ?? p.model, connection_config: draftConn });
+      const result = await testConnection({ printer_type: p.pluginId ?? p.model, connection_config: draftConn,
+        printer_id: asPrinterId(Number(p.id)) });
       setTestResult(result);
     } catch (e) {
       setTestResult({ ok: false, error: e instanceof Error ? e.message : 'Test failed' });
@@ -184,22 +186,8 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
               <div className="tiny muted">Loading connection settings…</div>
             ) : printerType ? (
               <>
-                {printerType.connection_fields.map(field => (
-                  <div key={field.name} className="col gap-1">
-                    <label className="label">{field.label}{field.required ? ' *' : ''}</label>
-                    <input
-                      className="input mono"
-                      type={field.field_type === 'password' ? 'password' : 'text'}
-                      value={draftConn[field.name] ?? ''}
-                      onChange={e => {
-                        setDraftConn(prev => ({ ...prev, [field.name]: e.target.value }));
-                        setTestResult(null);
-                      }}
-                      placeholder={field.placeholder || String(field.default ?? '')}
-                    />
-                    {field.help_text && <div className="tiny muted">{field.help_text}</div>}
-                  </div>
-                ))}
+                <ConnectionFields fields={printerType.connection_fields} value={draftConn} secretsSet={apiPrinter?.secrets_set ?? []}
+                                  onChange={next => { setDraftConn(next); setTestResult(null); }} />
                 <div className="row gap-3" style={{ alignItems: 'center', paddingTop: 4 }}>
                   <button
                     className="btn sm"

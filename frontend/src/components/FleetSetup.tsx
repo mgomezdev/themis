@@ -74,7 +74,7 @@ export function SetupIncompleteCard({ printer: p, refetchFleet }: { printer: Pri
               {f.label}
               <input className="input" style={{ width: 150 }} aria-label={`${f.label} for ${p.nickname}`} autoComplete="off"
                      type={f.field_type === 'password' ? 'password' : 'text'}
-                     placeholder={f.field_type === 'password' && form.printer.connection_config[f.name] ? 'unchanged' : f.placeholder}
+                     placeholder={form.printer.secrets_set.includes(f.name) ? 'unchanged' : f.placeholder}
                      value={values[f.name] ?? ''} onChange={e => setValues(v => ({ ...v, [f.name]: e.target.value }))} />
             </label>
           ))}
@@ -84,6 +84,7 @@ export function SetupIncompleteCard({ printer: p, refetchFleet }: { printer: Pri
         {form ? (
           <button className="btn primary sm" disabled={busy} onClick={() => void run(async () => {
             const stored = form.printer.connection_config;
+            // a blank credential is left out, which keeps the saved one
             const merged = { ...stored, ...stripBlank(values) };
             if (JSON.stringify(stripBlank(stored)) === JSON.stringify(stripBlank(merged))) {
               const out = await testSavedPrinter(id);          // nothing changed (e.g. it was asleep): just try again

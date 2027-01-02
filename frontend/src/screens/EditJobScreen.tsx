@@ -105,16 +105,13 @@ export function EditJobScreen() {
   }, [jobId, setVerifyPrinterId]);
 
   function togglePrinter(sid: string) {
-    setSelectedPrinters(prev => {
-      if (prev.includes(sid)) {
-        const next = { ...perPrinter };
-        delete next[sid];
-        setPerPrinter(next);
-        return prev.filter(id => id !== sid);
-      }
-      setPerPrinter(p => ({ ...p, [sid]: defaultPerPrinterCfg() }));
-      return [...prev, sid];
-    });
+    if (selectedPrinters.includes(sid)) {
+      setSelectedPrinters(prev => prev.filter(id => id !== sid));
+      setPerPrinter(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== sid)));
+    } else {
+      setSelectedPrinters(prev => [...prev, sid]);
+      setPerPrinter(prev => ({ ...prev, [sid]: defaultPerPrinterCfg() }));
+    }
   }
 
   function patchPerPrinter(sid: string, patch: Partial<PerPrinterCfg>) {

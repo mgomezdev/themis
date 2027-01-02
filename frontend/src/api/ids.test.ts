@@ -3,7 +3,7 @@
 // brand stops distinguishing the ID kinds (e.g. the generator stops emitting them, or a field falls back to `number`).
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './schemaTypes';
-import { asGroupId, asJobId, asPrinterId, asProjectItemId, asTagId, type GroupId, type JobId, type PrinterId, type ProjectItemId } from './ids';
+import { asGroupId, asJobId, asPrinterId, asProjectItemId, asTagId, type GroupId, type JobId, parsePositiveId, type PrinterId, type ProjectItemId } from './ids';
 import { cancelJob } from './queue';
 
 describe('branded ids', () => {
@@ -41,4 +41,9 @@ describe('branded ids', () => {
     const wrongTag = (out: Schemas['TagOut']): GroupId => out.id;
     expect([rawGroup, wrongItem, itemIdOf, wrongTag, asProjectItemId(2), asTagId(3)]).toHaveLength(6);
   });
+});
+
+describe('parsePositiveId', () => {
+  it.each([['7', 7], ['0', null], ['-1', null], ['12abc', null], ['1.5', null], ['', null], [undefined, null], ['99999999999999999999', null]])(
+    '%s reads as %s', (text, id) => { expect(parsePositiveId(text)).toBe(id); });
 });

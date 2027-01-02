@@ -38110,7 +38110,7 @@
           "low_stock_warning"
         ],
         "title": "QueueJobOut",
-        "description": "An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."
+        "description": "An active job (`queue._active_jobs_enriched`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."
       },
       "QueuePoolOut": {
         "properties": {

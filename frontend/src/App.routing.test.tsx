@@ -10,6 +10,7 @@ import { resetPluginStore } from './api/plugins';
 // top-bar title/actions, role switch, nav badges, search shortcut), not the screens' own data fetching.
 vi.mock('./screens/QueueScreen',          async () => ({ QueueScreen:          (await import('./test/markers')).marker('Queue screen') }));
 vi.mock('./screens/FleetScreen',          async () => ({ FleetScreen:          (await import('./test/markers')).marker('Fleet screen') }));
+vi.mock('./screens/PrinterConsoleScreen', async () => ({ PrinterConsoleScreen: (await import('./test/markers')).marker('Printer console') }));
 vi.mock('./screens/OrdersScreen',         async () => ({ OrdersScreen:         (await import('./test/markers')).marker('Orders screen') }));
 vi.mock('./screens/NewJobScreen',         async () => ({ NewJobScreen:         (await import('./test/markers')).marker('New job screen') }));
 vi.mock('./screens/NewOrderScreen',       async () => ({ NewOrderScreen:       (await import('./test/markers')).marker('Order form') }));
@@ -101,6 +102,7 @@ describe('App - top bar', () => {
     ['/queue', 'Job queue', ['Workshop']],
     ['/queue/new', 'New job', ['Workshop', 'Job queue']],
     ['/fleet', 'Fleet', ['Workshop']],
+    ['/fleet/3/console', 'Printer', ['Workshop', 'Fleet']],
     ['/orders', 'Orders', ['Workshop']],
     ['/orders/new', 'New order', ['Workshop', 'Orders']],
     ['/orders/5/edit', 'Edit order', ['Workshop', 'Orders']],
@@ -390,5 +392,30 @@ describe('App - status strip (phones and tablets)', () => {
     const strip = document.querySelector('.statusbar') as HTMLElement;
     expect((await within(strip).findByTestId('library-source-bubble')).textContent).toBe('Any source');
     resetPluginStore();
+  });
+});
+
+describe('App - screens about one row', () => {
+  it.each(['/jobs/12abc', '/projects/abc', '/customers/0', '/orders/x/edit', '/projects/1.5/edit'])('%s says there is nothing there', async path => {
+    const api = boot(path);
+    expect(await screen.findByText('Nothing here')).toBeTruthy();
+    expect(screen.queryByTestId('screen')).toBeNull();
+    expect(api.calls.some(c => /\/(jobs|projects|customers|orders)\//.test(c.url))).toBe(false);
+  });
+
+  it('another row is a fresh screen: nothing of the last one carries over', async () => {
+    boot('/projects/8');
+    const first = await screen.findByTestId('screen');
+    act(() => { window.history.pushState({}, '', '/projects/9'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(screen.getByTestId('screen').textContent).toContain('id=9'));
+    expect(first.isConnected).toBe(false);
+  });
+
+  it('the Builder keeps its state when a new project moves to its own address', async () => {
+    boot('/projects/new');
+    const first = await screen.findByTestId('screen');
+    act(() => { window.history.pushState({}, '', '/projects/9/edit'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(screen.getByTestId('screen').textContent).toContain('id=9'));
+    expect(first.isConnected).toBe(true);
   });
 });

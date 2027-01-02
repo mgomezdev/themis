@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { SETTINGS_PAGES } from './settingsNav';
 import { LibrarySourceBubbles } from './LibrarySourceChips';
 import { invalidatePlugins, resetPluginStore } from '../api/plugins';
 import { syncSource } from '../api/library';
@@ -506,5 +507,15 @@ describe('Library source chips in the sidebar', () => {
     withPlugins([plugin()], { '/api/v1/library/sources': { sources: [row(), row({ plugin_id: 'bad_source', name: 'Bad', error: 'unreachable' })] } });
     render(<LibrarySourceBubbles />);
     expect((await screen.findAllByTestId('library-source-bubble')).map(b => b.textContent)).toEqual(['Any source', 'Bad sync failing']);
+  });
+});
+
+describe('Settings sub-nav', () => {
+  it('lists every page of the Settings screen, printer models included', () => {
+    renderOnSettings(false);
+    for (const page of SETTINGS_PAGES) {
+      expect(screen.getByRole('link', { name: page.label })).toHaveAttribute('href', `/settings/${page.id}`);
+    }
+    expect(screen.getByRole('link', { name: 'Printer models' })).toBeTruthy();
   });
 });

@@ -219,3 +219,30 @@ describe('CustomerDetailScreen', () => {
     });
   });
 });
+
+describe('CustomerDetailScreen portal password', () => {
+  const patches = () => fetchMock.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => jsonBodyOf(i));
+
+  it('is typed into a hidden box, never window.prompt, and Enter saves it alone', async () => {
+    const prompt = vi.spyOn(window, 'prompt');
+    renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Set password' }));
+    const box = screen.getByLabelText(/^Portal password for/);
+    expect(box).toHaveAttribute('type', 'password');
+    await userEvent.type(box, 'hunter22{Enter}');
+
+    await waitFor(() => expect(patches()).toEqual([{ password: 'hunter22' }]));
+    await waitFor(() => expect(screen.queryByLabelText(/^Portal password for/)).toBeNull());
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('keeps the box open with what was typed when the save fails', async () => {
+    renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Set password' }));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{"detail":"Too short"}', { status: 422 })));
+    await userEvent.type(screen.getByLabelText(/^Portal password for/), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Save password' }));
+    await waitFor(() => expect(screen.getByText(/Too short|422/)).toBeTruthy());
+    expect(screen.getByLabelText(/^Portal password for/)).toHaveValue('x');
+  });
+});

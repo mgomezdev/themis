@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   createPrinter, discoverPrinters, fetchPrinter, fetchPrinterTypes, testConnection, testSavedPrinter, updatePrinter,
   type ApiPrinter, type DiscoveredPrinter, type DiscoveryResult, type PrinterType,
@@ -71,6 +71,12 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [busy, setBusy] = useState(false);
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const patch = (key: string, p: Partial<Row>) => setRows(prev => ({ ...prev, [key]: { ...prev[key]!, ...p } }));
   const optionsFor = (p: DiscoveredPrinter) =>
     types.filter(t => t.plugin_id === p.plugin_id && t.plugin_enabled && t.model_enabled);
@@ -127,7 +133,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
 
   /** Follow the background connection test of a saved printer until it decides (or POLL runs out). */
   async function follow(key: string, printerId: PrinterId) {
-    for (let i = 0; i < POLL.tries; i++) {
+    for (let i = 0; i < POLL.tries && mounted.current; i++) {
       let p: ApiPrinter;
       try { p = await fetchPrinter(printerId); } catch { break; }
       if (p.configured) { patch(key, { status: 'added_configured', detail: undefined }); return; }
@@ -183,7 +189,7 @@ export function DiscoverPrinters({ pluginId, types: givenTypes, onMoreSettings, 
     }
   }
 
-  /** Save the row's fields onto a saved printer (merged over what is stored, blanks keep the stored value) and follow the re-test
+  /** Save the row's fields onto a saved printer (merged over what is stored; blanks keep the stored value, saved credentials included) and follow the re-test
    *  the change triggers; with nothing changed, test it as it is (e.g. it was asleep). `own` = the printer is this row's (added
    *  here or already in the fleet); an IP-conflict save moves *another* printer, so the row only notes it. */
   async function save(p: DiscoveredPrinter, printerId: PrinterId, changes: Record<string, unknown>, own = true) {

@@ -192,6 +192,8 @@ export function deletePrinter(id: PrinterId): Promise<void> {
 export function testConnection(body: {
   printer_type: string;
   connection_config: Record<string, unknown>;
+  /** A saved printer being edited: its saved credentials fill in the ones `connection_config` leaves out. */
+  printer_id?: PrinterId;
 }): Promise<Schemas['TestConnectionOut']> {
   return request(api.POST('/api/v1/printers/test-connection', { body }));
 }

@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-import type { OrcaCatalogStatus } from '../api/orca';
-import { apiFetch } from '../api/client';
+import { useLaminusStatus } from '../api/orca';
 import { StatusChip } from './StatusChip';
 
 const DOT_COLORS: Record<string, string> = {
@@ -19,20 +17,7 @@ function relativeTime(ts: number | null): string {
 }
 
 export function LaminusStatusChip() {
-  const [data, setData] = useState<OrcaCatalogStatus | null>(null);
-
-  const load = () => {
-    apiFetch('/api/v1/laminus/catalog/status')
-      .then(r => r.json())
-      .then(setData)
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    load();
-    const interval = setInterval(load, 60_000);
-    return () => clearInterval(interval);
-  }, []);
+  const { data } = useLaminusStatus();
 
   if (!data || !data.laminus_configured) return null;
 

@@ -1,6 +1,7 @@
 import type React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Icons } from './icons';
+import { SETTINGS_PAGES } from './settingsNav';
 import { LaminusStatusChip } from './LaminusStatusChip';
 import { InventoryStatusChip } from './InventoryStatusChip';
 import { LibrarySourceChips } from './LibrarySourceChips';
@@ -80,23 +81,12 @@ export function Sidebar({ queueCounts, operatorName, printerCount, alarmCount = 
   const isSettingsRoute = location.pathname.startsWith('/settings') || location.pathname.startsWith('/plugins');
   const build = useBuildInfo();
 
-  const settingsSubItems = [
-    { to: '/settings/tags',             label: 'Tags' },
-    { to: '/settings/print',            label: 'Print defaults' },
-    { to: '/settings/schedules',        label: 'Availability schedules' },
-    { to: '/settings/timeblocks',       label: 'Priority timeblocks' },
-    { to: '/settings/costs',            label: 'Costs' },
-    { to: '/settings/maintenance',       label: 'Maintenance' },
-    { to: '/settings/inventory',        label: 'Filament inventory' },
-    { to: '/settings/plugins',          label: 'Plugins' },
-    { to: '/settings/capabilities',     label: 'Capabilities' },
-    ...pluginPages.filter(p => p.ui.nav_placement === 'settings').map(p => ({ to: `/plugins/${p.id}`, label: p.ui.nav_label })),
-    { to: '/settings/webhook',          label: 'Webhooks' },
-    { to: '/settings/fleet-backup',     label: 'Fleet backup' },
-    { to: '/settings/api-keys',         label: 'API Keys' },
-    { to: '/settings/admin-account',    label: 'Admin account' },
-    { to: '/settings/about',            label: 'About' },
-  ];
+  const settingsSubItems = SETTINGS_PAGES.flatMap(page => [
+    { to: `/settings/${page.id}`, label: page.label },
+    // plugin pages follow the pages that manage plugins
+    ...(page.id === 'capabilities'
+      ? pluginPages.filter(p => p.ui.nav_placement === 'settings').map(p => ({ to: `/plugins/${p.id}`, label: p.ui.nav_label })) : []),
+  ]);
 
   return (
     <aside className="sidebar">

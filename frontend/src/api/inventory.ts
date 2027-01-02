@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, makeRequest } from './client';
+import { sharedPoll } from './sharedPoll';
 import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 import { featuresOf, useCapabilityProvider, type PluginSummary } from './plugins';
 import { slotBinding, type LoadedFilament } from './printers';
@@ -239,19 +240,10 @@ export function useSpoolReading(enabled: boolean) {
 export const useMaterials = (enabled: boolean): InvMaterial[] => useMaterialReading(enabled).items;
 export const useSpools = (enabled: boolean): InvSpool[] => useSpoolReading(enabled).items;
 
-const SYNC_STATUS_POLL_MS = 30000;
+/** One poll for the banner, the sidebar chip and the provider's own panel. */
+const syncPoll = sharedPoll(() => getSyncStatus(), 30_000);
 
 export function useSyncStatus(enabled = true): { status: SyncStatus | null; refetch: () => void } {
-  const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [tick, setTick] = useState(0);
-  const refetch = useCallback(() => setTick(t => t + 1), []);
-  useEffect(() => {
-    if (!enabled) { setStatus(null); return; }
-    let alive = true;
-    const poll = () => { getSyncStatus().then(s => { if (alive) setStatus(s); }).catch(() => { /* keep the last-known status */ }); };
-    poll();
-    const id = setInterval(poll, SYNC_STATUS_POLL_MS);
-    return () => { alive = false; clearInterval(id); };
-  }, [tick, enabled]);
-  return { status, refetch };
+  const { data: status } = syncPoll.usePoll(enabled);      // a failed poll keeps the last-known status
+  return { status, refetch: syncPoll.refresh };
 }
