@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import Counter
 from datetime import datetime, timezone
 
 from sqlalchemy import update
@@ -22,6 +23,13 @@ from ..plugins.host import PluginHost
 POLL_SECONDS = 60
 DEFAULT_INTERVAL_MINUTES = 60
 logger = logging.getLogger("app")
+# Syncs running in this process. Not read from the DB lease: a file download holds the same lease, and a count (not a set)
+# keeps a second, refused request from clearing the first one's mark.
+_running: Counter[str] = Counter()
+
+
+def is_syncing(provider: str) -> bool:
+    return _running[provider] > 0
 
 
 def interval_seconds(host: PluginHost, provider: str) -> int:
@@ -51,6 +59,14 @@ async def _defer(factory: async_sessionmaker[AsyncSession], provider: str, due: 
 
 async def synchronize(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str) -> dict[str, Any]:
     """One health-recording path for manual and scheduled sync; no source writes."""
+    _running[provider] += 1
+    try:
+        return await _synchronize(factory, host, provider)
+    finally:
+        _running[provider] -= 1
+
+
+async def _synchronize(factory: async_sessionmaker[AsyncSession], host: PluginHost, provider: str) -> dict[str, Any]:
     try:
         result = await sync_catalog(factory, host, provider)
     except CatalogSyncBusy:

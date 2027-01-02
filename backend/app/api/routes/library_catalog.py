@@ -13,7 +13,7 @@ from ...plugins.capabilities.library_source import CAPABILITY
 from ...plugins.host import plugin_host
 from ...services.library_catalog import CatalogSyncBusy, CatalogSyncError
 
-from ...services.library_sync import synchronize
+from ...services.library_sync import is_syncing, synchronize
 from ...ids import FileId
 from typing import Any
 
@@ -43,6 +43,8 @@ class SourceOut(BaseModel):
     active: bool
     error: str | None
     last_sync_at: str | None
+    syncing: bool
+    file_count: int     # cached catalog entries still present at the source
 
 
 class SourcesOut(BaseModel):
@@ -72,7 +74,13 @@ def _entry(row: LibraryCatalogEntry) -> CatalogEntryOut:
     response_model=SourcesOut,
     dependencies=[Depends(require_scope("files:read"))],
 )
-async def sources() -> SourcesOut:
+async def sources(session: AsyncSession = Depends(get_session)) -> SourcesOut:
+    counted = await session.execute(
+        select(LibraryCatalogEntry.provider_plugin_id, func.count())
+        .where(LibraryCatalogEntry.missing.is_(False))
+        .group_by(LibraryCatalogEntry.provider_plugin_id)
+    )
+    counts = {row[0]: row[1] for row in counted}
     return SourcesOut(
         sources=[
             SourceOut(
@@ -83,6 +91,8 @@ async def sources() -> SourcesOut:
                 error=plugin_host.build_error(m.id)
                 or plugin_host.state(m.id).get("catalog_error"),
                 last_sync_at=plugin_host.state(m.id).get("catalog_synced_at"),
+                syncing=is_syncing(m.id),
+                file_count=counts.get(m.id, 0),
             )
             for m in providers_of(CAPABILITY)
         ]

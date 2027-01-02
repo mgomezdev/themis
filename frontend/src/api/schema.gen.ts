@@ -12467,6 +12467,10 @@ export interface components {
             error: string | null;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Syncing */
+            syncing: boolean;
+            /** File Count */
+            file_count: number;
         };
         /** SourcesOut */
         SourcesOut: {

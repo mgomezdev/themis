@@ -6,7 +6,7 @@ import { fetchCatalog, fetchSources, materializeEntry, syncSource, type CatalogE
 import { asFileId } from '../../api/ids';
 
 vi.mock('../../api/library', () => ({ fetchCatalog: vi.fn(), fetchSources: vi.fn(), materializeEntry: vi.fn(), syncSource: vi.fn() }));
-const source: LibrarySource = { plugin_id: 'fixture', name: 'Fixture source', enabled: true, active: true, error: null, last_sync_at: null };
+const source: LibrarySource = { plugin_id: 'fixture', name: 'Fixture source', enabled: true, active: true, error: null, last_sync_at: null, syncing: false, file_count: 0 };
 const entry = (id: string): CatalogEntry => ({ id, name: `Part ${id}.stl`, provider_plugin_id: 'fixture', source_file_id: id,
   source_url: `https://source.test/${id}`, missing: false, cached_file_id: null, metadata: {} });
 const catalog = vi.mocked(fetchCatalog), sources = vi.mocked(fetchSources), prepare = vi.mocked(materializeEntry), sync = vi.mocked(syncSource);

@@ -242,3 +242,75 @@ async def test_busy_operations_are_conflicts_and_invalid_streams_are_upstream_er
     assert (await client.get(f"/api/v1/library/entries/{entry['id']}")).json()[
         "cached_file_id"
     ] is None
+
+
+async def test_sources_report_a_running_sync_and_the_file_count(client):
+    import asyncio
+
+    started, release = asyncio.Event(), asyncio.Event()
+
+    class Slow(Source):
+        async def list_catalog(self, cursor=None, changed_since=None):
+            started.set()
+            await release.wait()
+            return await super().list_catalog()
+
+    plugins.register_plugin(
+        PluginManifest(
+            id="slow_source",
+            name="Slow source",
+            version="1.0.0",
+            host_api=HOST_API,
+            settings_model=DummySettings,
+            factory=Slow,
+            provides={CAPABILITY: Provide()},
+        )
+    )
+    await client.put("/api/v1/plugins/slow_source", json={"enabled": True})
+
+    async def state():
+        rows = (await client.get("/api/v1/library/sources")).json()["sources"]
+        row = next(s for s in rows if s["plugin_id"] == "slow_source")
+        return row["syncing"], row["file_count"]
+
+    assert await state() == (False, 0)
+    sync = asyncio.create_task(client.post("/api/v1/library/sources/slow_source/sync"))
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        assert await state() == (True, 0)
+        # A refused second sync must not clear the first one's mark.
+        refused = await client.post("/api/v1/library/sources/slow_source/sync")
+        assert refused.status_code == 409
+        assert await state() == (True, 0)
+    finally:
+        release.set()
+    assert (await sync).status_code == 200
+    assert await state() == (False, 1)
+
+
+async def test_a_file_download_is_not_reported_as_a_sync_and_missing_files_are_not_counted(client, session_factory):
+    from sqlalchemy import update
+
+    from app.models import LibraryCatalogEntry
+    from app.services.library_catalog import _lease
+
+    plugins.register_plugin(
+        PluginManifest(
+            id="leased_source",
+            name="Leased source",
+            version="1.0.0",
+            host_api=HOST_API,
+            settings_model=DummySettings,
+            factory=Source,
+            provides={CAPABILITY: Provide()},
+        )
+    )
+    await client.put("/api/v1/plugins/leased_source", json={"enabled": True})
+    await client.post("/api/v1/library/sources/leased_source/sync")
+    async with session_factory() as session:
+        await session.execute(update(LibraryCatalogEntry).values(missing=True))
+        await session.commit()
+    async with _lease(session_factory, "leased_source", "a-download"):
+        rows = (await client.get("/api/v1/library/sources")).json()["sources"]
+    row = next(s for s in rows if s["plugin_id"] == "leased_source")
+    assert row["syncing"] is False and row["file_count"] == 0
