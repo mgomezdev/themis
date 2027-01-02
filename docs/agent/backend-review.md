@@ -40,8 +40,7 @@ a model there and an `EVENT_SCOPE_MAP` entry (`tests/test_ws_messages.py` fails 
 If a change adds or renames a response field the frontend consumes, grep the frontend for where it's
 read and confirm the key matches byte-for-byte — don't trust a plan, a negotiated contract, or "I
 already checked this." Same in reverse for a new required frontend-side field. If you touch
-`app/auth.py`'s `SCOPES` or add a Settings sub-page, check the two known hand-mirrored spots
-(`api/apiKeys.ts`, `Sidebar.tsx`'s `settingsSubItems`) for drift.
+`app/auth.py`'s `SCOPES`, check its hand-mirrored copy (`api/apiKeys.ts`) for drift.
 
 ## 3. Async / queue-loop safety
 
