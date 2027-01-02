@@ -193,3 +193,11 @@ async def test_import_refuses_a_plain_api_key(session_factory):
     finally:
         app.dependency_overrides.pop(get_session, None)
     assert resp.status_code == 403
+
+
+async def test_an_import_too_large_to_be_a_fleet_backup_is_refused_unread(client, monkeypatch):
+    from app.api.routes import settings as routes
+    monkeypatch.setattr(routes, "_MAX_FLEET_IMPORT_BYTES", 1024)
+    for size, status in ((1025, 413), (1024, 400)):                # at the limit it is read, and is no JSON
+        r = await client.post("/api/v1/settings/fleet-import", files={"file": ("backup.json", b"x" * size, "application/json")})
+        assert r.status_code == status, r.text

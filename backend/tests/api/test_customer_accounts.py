@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.auth import is_local
@@ -213,3 +214,20 @@ async def test_customer_upload_refuses_sliced_gcode(client: AsyncClient, tmp_pat
                           files={"file": ("part.gcode.3mf", b"PK", "application/octet-stream")})
     assert r.status_code == 422
     assert (await client.get(f"/api/v1/customer/projects/{d['id']}", headers=h)).json()["items"] == []
+
+
+@pytest.mark.parametrize("how", ["create", "edit"])
+async def test_an_email_taken_between_the_check_and_the_save_is_a_conflict(client, monkeypatch, how):
+    """Two requests at once: both pass the check, the unique index refuses the second. In any case of the letters."""
+    from app.api.routes import customers
+    await _customer(client, "a@example.com")
+    other = await _customer(client, "b@example.com")
+
+    async def not_taken(*a, **k):
+        return False
+    monkeypatch.setattr(customers, "_email_taken", not_taken)
+    if how == "create":
+        r = await client.post("/api/v1/customers", json={"name": "B", "email": "A@Example.com", "password": "pw"})
+    else:
+        r = await client.patch(f"/api/v1/customers/{other['id']}", json={"email": "A@Example.com"})
+    assert (r.status_code, r.json()["detail"]) == (409, "Email already in use")

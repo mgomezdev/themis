@@ -6,7 +6,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..config import get_data_dir
+from ..config import get_app_data_dir
 from .artifact_store import ArtifactError, ArtifactNotFound
 from .library_store import get_library_store
 from .print_artifacts import SUFFIXES, model_input
@@ -159,7 +159,7 @@ def _settings_of(req: SliceRequest) -> SliceSettings:
 
 class SlicerService:
     def __init__(self, data_dir: str | None = None) -> None:
-        self._data_dir = Path(data_dir) if data_dir else get_data_dir()
+        self._data_dir = Path(data_dir) if data_dir else get_app_data_dir()
 
     # ── public API ────────────────────────────────────────────────────────────
     def slice(self, req: SliceRequest, output_dir: "Path | None" = None, cancel: "CancelToken | None" = None) -> str:

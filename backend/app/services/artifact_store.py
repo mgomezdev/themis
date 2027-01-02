@@ -14,8 +14,8 @@ import contextlib
 import errno
 import hashlib
 import os
+import secrets
 import shutil
-import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -234,15 +234,12 @@ class LocalDiskArtifactStore(ArtifactStore):
             raise ArtifactExists(f"{key!r} is a directory-like prefix")
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{self._temp_stem(dest.name)}.", suffix=PART_SUFFIX)
+            # Not mkstemp (always 0600): created as a plain open() would, so the kernel applies the umask. Reading the umask to
+            # chmod afterwards means setting it, and it is process-wide: a file another thread creates meanwhile would be open to all.
+            tmp = dest.parent / f".{self._temp_stem(dest.name)}.{secrets.token_hex(8)}{PART_SUFFIX}"
+            fd = os.open(tmp, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
         except OSError as exc:
             raise ArtifactStoreError(f"cannot write {key!r}: {exc}") from exc
-        tmp = Path(tmp_name)
-        # mkstemp is 0600; restore the umask-governed mode a plain open() would give (matches slice_saver's copies).
-        umask = os.umask(0)
-        os.umask(umask)
-        with contextlib.suppress(OSError):
-            os.chmod(tmp, 0o666 & ~umask)
         in_body = False
         try:
             with os.fdopen(fd, "wb") as sink:

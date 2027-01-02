@@ -27,7 +27,7 @@ _MAX_RESTORE_BYTES = 64 * 1024 * 1024 * 1024
 
 
 def data_dir() -> Path:
-    return app_config._resolve_data_dir()          # pyright: ignore[reportPrivateUsage]
+    return app_config.get_app_data_dir()
 
 
 def library_dir() -> Path:
@@ -142,13 +142,13 @@ async def stage_restore(file: UploadFile = File(...), _key: ApiKey | None = _adm
                 size += len(chunk)
                 if size > _MAX_RESTORE_BYTES:
                     raise HTTPException(413, "Backup too large")
-                out.write(chunk)
+                await asyncio.to_thread(out.write, chunk)
         try:
             manifest = await asyncio.to_thread(full_backup.stage_restore, upload, data_dir())
         except full_backup.BackupError as exc:
             raise HTTPException(422, str(exc)) from exc
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, tmp, ignore_errors=True)
     return {"manifest": full_backup.to_dict(manifest), "restart_required": True}
 
 

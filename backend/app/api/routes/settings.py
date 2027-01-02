@@ -454,12 +454,16 @@ class FleetImportReport(BaseModel):
     warnings: list[str]
 
 
+_MAX_FLEET_IMPORT_BYTES = 5 * 1024 * 1024     # a fleet backup is a few KB of JSON per printer
+
+
 @router.post(
     "/fleet-import",
     response_model=FleetImportReport,
     summary="Import fleet backup",
     responses={
         400: {"description": "Invalid or unsupported backup file"},
+        413: {"description": "The file is too large to be a fleet backup"},
     },
     dependencies=[Depends(require_admin_session("settings:write"))],
 )
@@ -475,7 +479,9 @@ async def fleet_import(
 
     Returns a report with counts of imported and skipped printers plus any warnings
     about unrecognised OrcaSlicer profile names."""
-    raw = await file.read()
+    raw = await file.read(_MAX_FLEET_IMPORT_BYTES + 1)
+    if len(raw) > _MAX_FLEET_IMPORT_BYTES:
+        raise HTTPException(413, f"The file is over {_MAX_FLEET_IMPORT_BYTES // (1024 * 1024)} MB: that is not a fleet backup")
     try:
         data = json.loads(raw)
     except Exception as exc:

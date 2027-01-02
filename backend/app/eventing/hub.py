@@ -43,6 +43,7 @@ DORMANT_RECHECK_S = 60.0            # durable: a delivery whose subscriber is no
 DORMANT_DEAD_AFTER = timedelta(days=7)
 RETENTION = timedelta(days=7)       # outbox rows whose deliveries all succeeded are purged after this
 DEAD_RETENTION = timedelta(days=30)  # rows with a dead delivery are kept this long so an operator can retry them
+PURGE_BATCH = 500                   # outbox rows deleted per transaction
 PER_SUBSCRIBER_BATCH = 200          # durable: due deliveries picked per subscriber per cycle
 PUBLISHED_MEMORY = 10_000           # best_effort: logical events remembered for publish-level deduplication
 BACKLOG_WARN = 10_000               # durable: pending deliveries per subscriber that earn a warning
@@ -151,7 +152,11 @@ class EventHub:
         return sub
 
     def unsubscribe(self, name: str) -> None:
-        self._core.pop(f"core:{name}", None)
+        key = f"core:{name}"
+        self._core.pop(key, None)
+        lane = self._lanes.pop(key, None)
+        if lane is not None and not lane.loop.is_closed():
+            lane.loop.call_soon_threadsafe(lane.task.cancel)          # its worker waits for events that will never come
 
     def has_subscriber(self, name: str) -> bool:
         return f"core:{name}" in self._core
@@ -524,9 +529,10 @@ class EventHub:
                 EventOutbox.id.not_in(unfinished),
                 (EventOutbox.created_at < _iso(now - DEAD_RETENTION))
                 | ((EventOutbox.created_at < _iso(now - RETENTION)) & EventOutbox.id.not_in(troubled))))).all()]
-            if ids:
-                await session.execute(delete(EventDelivery).where(EventDelivery.outbox_id.in_(ids)))
-                await session.execute(delete(EventOutbox).where(EventOutbox.id.in_(ids)))
+            for start in range(0, len(ids), PURGE_BATCH):         # SQLite caps the variables of one statement, and a commit per
+                batch = ids[start:start + PURGE_BATCH]            # batch keeps the write lock short after a long time off
+                await session.execute(delete(EventDelivery).where(EventDelivery.outbox_id.in_(batch)))
+                await session.execute(delete(EventOutbox).where(EventOutbox.id.in_(batch)))
                 await session.commit()
 
     # --- observability --------------------------------------------------------------------------------------------
@@ -537,7 +543,7 @@ class EventHub:
         plugin_host = self.host
         for m in registered_plugins():                      # list running plugins' subscriptions before their first event
             for sub in m.subscribes:
-                if any(pid == m.id for pid, _ in plugin_host.event_subscriptions(sub.event)):
+                if plugin_host.is_subscribed(m.id, sub):
                     self._stats_for(Subscriber(f"plugin:{m.id}:{sub.handler}", sub.event, sub.timeout, sub.queue_size,
                                                plugin_id=m.id, handler_attr=sub.handler))
         out: list[dict[str, Any]] = []

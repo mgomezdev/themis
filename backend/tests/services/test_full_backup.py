@@ -347,3 +347,36 @@ def test_an_older_archive_with_credentials_is_flagged(tmp_path):
     assert not full_backup.holds_credentials(archive("new.zip", False))
     (tmp_path / "junk.zip").write_bytes(b"not a zip")
     assert not full_backup.holds_credentials(tmp_path / "junk.zip")
+
+
+# --- an archive that would not fit is refused before it is unpacked (third-party review, Jan 2027) ----------------------
+
+def _good(**more: bytes) -> dict[str, bytes]:
+    return {"manifest.json": _manifest(), "db/themis.db": b"x" * 1000, **more}
+
+
+@pytest.mark.parametrize("limit, message", [("files", "more than 1 files"), ("disk", "free space"), ("manifest", "manifest is too large")])
+def test_an_archive_over_a_limit_is_refused_before_anything_is_written(tmp_path, monkeypatch, limit, message):
+    archive = _zip(tmp_path / "big.zip", _good())
+    if limit == "files":
+        monkeypatch.setattr(full_backup, "MAX_FILES", 1)
+    elif limit == "manifest":
+        monkeypatch.setattr(full_backup, "MAX_MANIFEST_BYTES", 10)
+    else:
+        free = full_backup.DISK_MARGIN_BYTES + 500
+        monkeypatch.setattr(full_backup.shutil, "disk_usage", lambda _: type("Usage", (), {"free": free})())
+    data = tmp_path / "data"
+    data.mkdir()
+    written = []
+    monkeypatch.setattr(full_backup.shutil, "copyfileobj", lambda *a, **k: written.append(a))
+    with pytest.raises(full_backup.BackupError, match=message):
+        full_backup.stage_restore(archive, data)
+    assert written == [] and full_backup.pending_restore(data) is None
+
+
+def test_an_archive_with_one_path_twice_is_refused(tmp_path):
+    archive = _zip(tmp_path / "twice.zip", _good())
+    with zipfile.ZipFile(archive, "a") as z, pytest.warns(UserWarning, match="Duplicate"):
+        z.writestr("db/themis.db", b"another")
+    with pytest.raises(full_backup.BackupError, match="same path twice"):
+        full_backup.stage_restore(archive, tmp_path)

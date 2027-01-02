@@ -271,3 +271,15 @@ async def test_a_disabled_plugin_cannot_publish(hub):
     register(definer_manifest("pub_one"))
     with pytest.raises(EventError, match="not enabled"):
         await hub.publish(EventEnvelope(name="pub_one.ready", source="pub_one", payload={"item": "x"}), as_plugin="pub_one")
+
+
+async def test_unsubscribing_ends_the_subscribers_worker(hub):
+    async def handler(e):
+        pass
+    hub.subscribe("job.blocked", handler, name="t.gone")
+    await hub.publish(blocked(1))
+    await hub.drain()
+    worker = hub._lanes["core:t.gone"].task
+    hub.unsubscribe("t.gone")
+    await wait_until(worker.done, what="the worker to end")
+    assert "core:t.gone" not in hub._lanes
