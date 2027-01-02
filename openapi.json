@@ -1591,7 +1591,7 @@
           "printers"
         ],
         "summary": "Get printer profiles",
-        "description": "Profiles for the selected converter and printer. A model file selects the applicable format rule.",
+        "description": "Profiles for the selected converter and printer. A model file selects the applicable format rule.\n`machine_profile` (with the `provider_plugin_id` it belongs to) asks about a profile the printer isn't saved with yet, so an\neditor can offer the process profiles of a nozzle before it is saved.",
         "operationId": "get_profiles_api_v1_printers__printer_id__profiles_get",
         "parameters": [
           {
@@ -1619,6 +1619,38 @@
                 }
               ],
               "title": "File Id"
+            }
+          },
+          {
+            "name": "machine_profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machine Profile"
+            }
+          },
+          {
+            "name": "provider_plugin_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Plugin Id"
             }
           }
         ],
@@ -34486,6 +34518,11 @@
               }
             ],
             "title": "Nozzle Variant"
+          },
+          "fit_nozzle": {
+            "type": "boolean",
+            "title": "Fit Nozzle",
+            "default": false
           },
           "enabled": {
             "anyOf": [

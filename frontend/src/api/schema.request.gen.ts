@@ -644,6 +644,8 @@ export interface paths {
         /**
          * Get printer profiles
          * @description Profiles for the selected converter and printer. A model file selects the applicable format rule.
+         *     `machine_profile` (with the `provider_plugin_id` it belongs to) asks about a profile the printer isn't saved with yet, so an
+         *     editor can offer the process profiles of a nozzle before it is saved.
          */
         get: operations["get_profiles_api_v1_printers__printer_id__profiles_get"];
         put?: never;
@@ -10881,6 +10883,11 @@ export interface components {
             nozzle_variant?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Fit Nozzle
+             * @default false
+             */
+            fit_nozzle?: boolean;
             /** Enabled */
             enabled?: boolean | null;
             /** Queue On */
@@ -14570,6 +14577,8 @@ export interface operations {
         parameters: {
             query?: {
                 file_id?: FileId | null;
+                machine_profile?: string | null;
+                provider_plugin_id?: string | null;
             };
             header?: never;
             path: {

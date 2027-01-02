@@ -439,8 +439,8 @@ class ElegooCentauriClient(AbstractPrinterClient):
 
     def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ..printer_topology import PrinterTopology
-        sizes = configuration.get('nozzle_sizes_mm')
-        if not sizes or len(sizes) != 1:
+        sizes = configuration.get('nozzle_sizes_mm') or [configuration.get('fitted_nozzle_mm')]
+        if len(sizes) != 1 or not sizes[0]:
             raise ValueError('Supply the installed nozzle size; this device does not report it')
         positions = configuration.get('positions') or [{'id': 'spool', 'filament': None}]
         if len(positions) != 1:

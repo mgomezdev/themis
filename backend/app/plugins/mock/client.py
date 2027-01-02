@@ -48,7 +48,8 @@ class MockPrinterClient(GcodeControls, AbstractPrinterClient):
         declared: dict[str, Any] = configuration.get('topology') or {
             'tools': [{'id': 'T0', 'nozzle_mm': .4}],
             'positions': [{'id': 'S0', 'filament': {'type': 'PLA'}}], 'swapping': False}
-        sizes = configuration.get('nozzle_sizes_mm')
+        fitted = configuration.get('fitted_nozzle_mm')
+        sizes = configuration.get('nozzle_sizes_mm') or ([fitted] * len(declared['tools']) if fitted else None)
         if sizes is not None:
             if len(sizes) != len(declared['tools']):
                 raise ValueError('Provide one size per virtual tool')
