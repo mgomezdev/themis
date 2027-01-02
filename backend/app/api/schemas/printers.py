@@ -20,7 +20,8 @@ class PrinterOut(ApiModel):
     manufacturer_id: str | None
     model_id: str | None
     model_uuid: str | None
-    connection_config: JsonObject
+    connection_config: JsonObject              # without credentials
+    secrets_set: list[str]                     # names of the `connection_config` credentials that are saved
     awaiting_plate_clear: bool
     orca_printer_profiles: list[JsonValue]
     machine_profile_override: str | None

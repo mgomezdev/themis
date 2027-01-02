@@ -63,14 +63,14 @@ async def test_a_user_stated_bed_must_be_positive_on_create_and_edit(client, bad
     assert (await client.get(f"/api/v1/printers/{ok['id']}")).json()["bed_x_mm"] == 300
 
 
-async def test_the_stored_toolhead_count_reaches_the_client_the_factory_builds(client):
+async def test_the_stored_toolhead_count_reaches_the_client_the_factory_builds(client, session_factory):
     from app.models import Printer
     from app.services.printer_client_factory import create_client
     custom = (await models(client))[("generic", "custom_klipper")]["id"]
     created = (await add(client, custom, connection_config={"ip_address": "192.168.1.70", "toolheads": "3", "api_key": "k"})).json()
 
-    built = create_client(Printer(plugin_id=created["plugin_id"], printer_type=created["printer_type"],
-                                  connection_config=created["connection_config"]))
+    async with session_factory() as s:      # the stored row: the API never returns the key
+        built = create_client(await s.get(Printer, created["id"]))
 
     assert [e for e in built._extruders] == ["extruder", "extruder1", "extruder2"] and built._api_key == "k"
 

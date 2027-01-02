@@ -304,7 +304,7 @@ the caller commits (a failed commit can leave a stale file; the flag on the job 
   `create_all` + `migrations/runner.py` (Flyway-style versioned files, `v00N_*.py`, tracked in
   `schema_migrations`). New tables ride on `create_all`; a column added to an *existing* table needs
   its own migration file — see `data-model.md` § Migrations for the exact steps.
-- `config.py`: `get_data_dir`, `get_ffmpeg_executable`.
+- `config.py`: `get_app_data_dir`, `get_ffmpeg_executable`.
   Env vars `THEMIS_DATA_DIR`/`FFMPEG_EXECUTABLE` override.
 
 ## Upgrading the pinned FastAPI
