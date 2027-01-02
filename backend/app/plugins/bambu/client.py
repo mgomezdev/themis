@@ -291,6 +291,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         self._slot_reply: dict | None = None
         self._slot_replied = threading.Event()
         self.state = PrinterState()
+        self._state_reported = False                        # the printer has told this client its gcode_state at least once
         self._client: mqtt.Client | None = None
         self._loop = None
 
@@ -744,8 +745,9 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             changed = before != self._topology_report
         if changed:
             self.notify_topology_changed()
-        prev_state = self.state.state
+        prev_state, first_state = self.state.state, not self._state_reported
         if present(pm, "gcode_state"):
+            self._state_reported = True
             self.state.state = {
                 "IDLE": NormState.IDLE,
                 "RUNNING": NormState.RUNNING,
@@ -809,7 +811,10 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             asyncio.run_coroutine_threadsafe(
                 self._on_state_change(self.state), self._loop
             )
-        if self._on_print_complete and self._loop and self.state.state == NormState.FINISH and prev_state != NormState.FINISH:
+        # A printer rests in FINISH after a print, so a first report of FINISH is an old print, not one that just ended. One that Themis
+        # started and that ended while it was away is caught by the queue's reconcile, and its plate gate was set before the start.
+        just_finished = self.state.state == NormState.FINISH and prev_state != NormState.FINISH and not first_state
+        if self._on_print_complete and self._loop and just_finished:
             import asyncio
             asyncio.run_coroutine_threadsafe(
                 self._on_print_complete(self.state), self._loop

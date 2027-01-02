@@ -489,7 +489,7 @@ Live topology notifications use the same validated publication service as the re
 | Callback | Signature | Trigger |
 |----------|-----------|---------|
 | `on_state_change` | `(printer_id, state)` | Normalized printer status |
-| `on_print_complete` | `(printer_id, state)` | Print completion |
+| `on_print_complete` | `(printer_id, state)` | A print ended while the client was watching. Never for a "finished" state in the first status a new client reads: that is an old print |
 | `on_filament_change` | `(printer_id, slots)` | Legacy material reports before a full topology exists |
 | `on_topology_change` | `(printer_id)` | Query and publish the current complete topology |
 
