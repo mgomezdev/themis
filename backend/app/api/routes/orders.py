@@ -1,10 +1,9 @@
 from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,25 +14,14 @@ from ...database import get_session
 from ...models import Job, Order, Project
 from ...enums import JobStatus
 from ...ids import OrderId
-from ..schemas.literals import OrderType
+from ..schemas.literals import OrderType, PaymentStatus
 from ..schemas.orders import OrderOut
 
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
-PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
-
 # Customer sales and payments are recorded as projects (they feed customer pages and the financial summary);
 # orders are an internal grouping of jobs. Existing customer orders were converted by migration v032.
 CUSTOMER_WORK_MESSAGE = "Customer work is recorded as a project, not an order — create a project for this customer"
-
-
-_PaymentStatus = TypeVar("_PaymentStatus", bound="str | None")
-
-
-def _validate_payment_status(v: _PaymentStatus) -> _PaymentStatus:
-    if v is not None and v not in PAYMENT_STATUSES:
-        raise ValueError(f"payment_status must be one of {sorted(PAYMENT_STATUSES)}")
-    return v
 
 
 def _no_new_customer_orders(order_type: str | None) -> None:
@@ -57,12 +45,7 @@ class OrderCreate(BaseModel):
     notes: str | None = None
     parts: list[OrderPartIn] = []
     amount_paid: float | None = None
-    payment_status: str = "unpaid"
-
-    @field_validator("payment_status")
-    @classmethod
-    def _valid_payment_status(cls, v: str) -> str:
-        return _validate_payment_status(v)
+    payment_status: PaymentStatus = "unpaid"
 
 
 class OrderPatch(BaseModel):
@@ -74,12 +57,7 @@ class OrderPatch(BaseModel):
     on_hold: bool | None = None
     parts: list[OrderPartIn] | None = None
     amount_paid: float | None = None
-    payment_status: str | None = None
-
-    @field_validator("payment_status")
-    @classmethod
-    def _valid_payment_status(cls, v: str | None) -> str | None:
-        return _validate_payment_status(v)
+    payment_status: PaymentStatus | None = None
 
 
 def _normalize_parts(parts: list[OrderPartIn]) -> list[dict]:

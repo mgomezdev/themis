@@ -227,6 +227,10 @@ class PartComponent(Base):
 
 class UploadedFile(Base):
     __tablename__ = "uploaded_files"
+    __table_args__ = (
+        Index("ix_uploaded_files_folder", "folder"),
+        Index("ix_uploaded_files_content_hash", "content_hash"),
+    )
 
     id: Mapped[FileId] = mapped_column(primary_key=True)
     original_filename: Mapped[str] = mapped_column(String(512))
@@ -319,6 +323,9 @@ class Tag(Base):
 
 class FileTag(Base):
     __tablename__ = "file_tags"
+    __table_args__ = (
+        Index("ix_file_tags_tag_id", "tag_id"),
+    )
 
     file_id: Mapped[FileId] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="CASCADE"), primary_key=True
@@ -356,7 +363,14 @@ class Job(Base):
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     # Never reuse an id: events, webhooks and logs name a job by it (v054).
-    __table_args__ = {"sqlite_autoincrement": True}
+    __table_args__ = (
+        Index("ix_jobs_status_queue_position", "status", "queue_position"),
+        Index("ix_jobs_project_id", "project_id"),
+        Index("ix_jobs_order_id", "order_id"),
+        Index("ix_jobs_uploaded_file_id", "uploaded_file_id"),
+        Index("ix_jobs_assigned_printer_id", "assigned_printer_id"),
+        {"sqlite_autoincrement": True},
+    )
 
     id: Mapped[JobId] = mapped_column(primary_key=True)
     uploaded_file_id: Mapped[FileId] = mapped_column(ForeignKey("uploaded_files.id"))
@@ -481,6 +495,7 @@ class JobPrinterConfig(Base):
 
     # One config per (job, printer); created by v031 for existing DBs, declared here for fresh ones.
     __table_args__ = (
+        Index("ix_job_printer_configs_printer_id", "printer_id"),
         Index("ux_job_printer_configs_job_printer", "job_id", "printer_id", unique=True),
         Index("ux_job_printer_configs_target_printer", "model_target_id", "printer_id", unique=True,
               sqlite_where=text("model_target_id IS NOT NULL")),
@@ -516,6 +531,9 @@ class JobModelTarget(Base):
 
 class GcodeFile(Base):
     __tablename__ = "gcode_files"
+    __table_args__ = (
+        Index("ix_gcode_files_job_printer", "job_id", "printer_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id"))
@@ -617,6 +635,8 @@ class SpoolmanConfig(Base):
 
 class Customer(Base):
     __tablename__ = "customers"
+    # Sign-in and the duplicate check compare without case (v109 makes it non-unique on an install that already has such a pair).
+    __table_args__ = (Index("ux_customers_email_lower", text("lower(email)"), unique=True),)
 
     id: Mapped[CustomerId] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -683,6 +703,7 @@ class Project(Base):
     converted_from_order_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
+        Index("ix_projects_customer_id", "customer_id"),
         UniqueConstraint("share_token", name="uq_projects_share_token"),
         Index("ux_projects_source_external_ref", "source_app", "external_ref", unique=True,
               sqlite_where=text("external_ref IS NOT NULL")),
@@ -691,6 +712,10 @@ class Project(Base):
 
 class ProjectItem(Base):
     __tablename__ = "project_items"
+    __table_args__ = (
+        Index("ix_project_items_project_id", "project_id"),
+        Index("ix_project_items_file_id", "file_id"),
+    )
     min_bed_mm: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     source_app: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     send_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
@@ -844,6 +869,9 @@ class NotificationConfig(Base):
 
 class ProjectLink(Base):
     __tablename__ = "project_links"
+    __table_args__ = (
+        Index("ix_project_links_project_id", "project_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
@@ -886,6 +914,9 @@ class ProjectPart(Base):
     """A non-3D-printed part (bought/off-the-shelf hardware) needed to complete a project's
     assembly, e.g. "3mm magnet" x5. `allocated` is a manual yes/no flag set by the user."""
     __tablename__ = "project_parts"
+    __table_args__ = (
+        Index("ix_project_parts_project_id", "project_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[ProjectId] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
@@ -902,6 +933,10 @@ class ProjectPart(Base):
 
 class JobItemFailure(Base):
     __tablename__ = "job_item_failures"
+    __table_args__ = (
+        Index("ix_job_item_failures_job_id", "job_id"),
+        Index("ix_job_item_failures_project_item_id", "project_item_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[JobId] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
@@ -983,7 +1018,9 @@ class MaintenanceHistory(Base):
 
 class ApiKey(Base):
     __tablename__ = "api_keys"
-    __table_args__ = (UniqueConstraint("key_prefix", name="uq_api_keys_prefix"),)
+    __table_args__ = (
+        Index("ix_api_keys_customer_id", "customer_id"),
+        UniqueConstraint("key_prefix", name="uq_api_keys_prefix"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -1155,7 +1192,9 @@ class InventoryPendingWrite(Base):
     attempt_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)       # the print attempt it settles (BIZ-366 v2)
     conflict_current_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # the provider's weight when a conflict was found
 
-    __table_args__ = (Index("ix_inventory_pending_writes_spool", "provider", "spool_ref", "status"),)
+    __table_args__ = (
+        Index("ix_inventory_pending_writes_job", "status", "job_id"),
+        Index("ix_inventory_pending_writes_spool", "provider", "spool_ref", "status"),)
 
 
 class InventorySpoolStatus(Base):

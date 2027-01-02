@@ -312,10 +312,48 @@ async def test_upload_stores_the_thumbnail_as_a_filecache_key_and_serves_it(clie
     assert listed[0]["thumbnail_url"] == f"/api/v1/files/{file_id}/thumbnails/plate_1.png"
 
 
-def test_gcode_estimate_of_a_missing_file_is_no_estimate(tmp_path):
+async def test_gcode_estimate_of_a_missing_file_is_no_estimate(tmp_path):
     from types import SimpleNamespace
-    from app.api.routes.jobs import _apply_gcode_estimate
+    from app.api.routes.jobs import _read_gcode_estimate, _store_gcode_estimate
     job = SimpleNamespace(plate_number=1, estimate_status="stale")
     with patch("app.config.get_library_dir", return_value=tmp_path):
-        _apply_gcode_estimate(job, SimpleNamespace(relative_path="gone.gcode"))
+        est = await _read_gcode_estimate(SimpleNamespace(relative_path="gone.gcode", original_filename="gone.gcode"), 1)
+    assert est is not None
+    _store_gcode_estimate(job, est)
     assert job.estimate_status is None
+
+
+# ---- no write lock while a file is read (third-party review, Jan 2027) --------------------------------------------------
+
+async def test_other_writers_get_in_while_a_scan_or_an_upload_parses_a_file(client, tmp_path, session_factory, monkeypatch):
+    """Parsing a big library takes minutes; an open write transaction would block every other save in Themis meanwhile."""
+    import sqlite3
+    monkeypatch.setenv("THEMIS_LIBRARY_DIR", str(tmp_path / "library"))
+    monkeypatch.setenv("THEMIS_DATA_DIR", str(tmp_path / "data"))
+    db, blocked, real = session_factory.kw["bind"].url.database, [], LibraryScanner._parse_local
+
+    def parse(path, thumbs):
+        con = sqlite3.connect(db, timeout=0.05)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.rollback()
+            blocked.append(False)
+        except sqlite3.OperationalError:
+            blocked.append(True)
+        finally:
+            con.close()
+        return real(path, thumbs)
+    monkeypatch.setattr(LibraryScanner, "_parse_local", staticmethod(parse))
+
+    library = tmp_path / "library"
+    library.mkdir()
+    for n in range(3):
+        (library / f"{n}.3mf").write_bytes(_3mf(PNG + bytes([n])))
+    async with session_factory() as s:
+        assert (await LibraryScanner(s, library, tmp_path / "data" / "filecache").scan())["added"] == 3
+    (library / "1.3mf").write_bytes(_3mf(PNG + b"edited"))
+    async with session_factory() as s:
+        await LibraryScanner(s, library, tmp_path / "data" / "filecache").scan()
+    r = await client.post("/api/v1/files/upload", files={"file": ("new.3mf", _3mf(PNG + b"new"), "application/octet-stream")})
+    assert r.status_code in (200, 201), r.text
+    assert blocked == [False] * 5

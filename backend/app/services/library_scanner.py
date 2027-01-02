@@ -8,6 +8,7 @@ import tempfile
 import unicodedata
 
 import hashlib
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
@@ -207,6 +208,16 @@ def saved_view(row: UploadedFile) -> str | None:
     return row.plates[0].get("thumbnail_path") if row.plates and file_kind(row.original_filename) == "stl" else None
 
 
+@dataclass
+class ParsedPlates:
+    """What the parsers read from one artifact, its thumbnails still in a scratch dir: `publish_plates` stores them. Close it."""
+    plates: list[PlateInfo]
+    scratch: tempfile.TemporaryDirectory[str]
+
+    def close(self) -> None:
+        self.scratch.cleanup()
+
+
 class LibraryScanner:
     """Indexes the library into `uploaded_files`. Reads bytes only through the library `ArtifactStore` (list/stat/sha256) and
     its parsers through `materialize`; thumbnails are published to the filecache store (BIZ-286). By default the stores are
@@ -235,10 +246,24 @@ class LibraryScanner:
         extract land in a scratch dir and are published to the filecache as `<file_id>/thumbnails/<name>`, and each plate's
         `thumbnail_path` is that filecache **key** (None when the plate has no PNG). `prefix` goes before the names, for thumbnails
         that must not replace the ones there yet. Blocking: call from a worker thread."""
-        with tempfile.TemporaryDirectory(prefix="themis-thumbs-") as scratch, self.library_store.materialize(key) as local:
-            plates_raw = self._parse_local(Path(local), Path(scratch))
+        return self.publish_plates(self.read_plates(key), file_id, prefix)
+
+    def read_plates(self, key: str) -> ParsedPlates:
+        """The slow half of `parse_plates`, which needs no row: run it before the first database write, so that no other writer
+        waits for a big model to be parsed. Blocking."""
+        scratch = tempfile.TemporaryDirectory(prefix="themis-thumbs-")
+        try:
+            with self.library_store.materialize(key) as local:
+                return ParsedPlates(self._parse_local(Path(local), Path(scratch.name)), scratch)
+        except BaseException:
+            scratch.cleanup()
+            raise
+
+    def publish_plates(self, parsed: ParsedPlates, file_id: int, prefix: str = "") -> list[dict]:
+        """The quick half: store the thumbnails under the row's id, and close `parsed`. Blocking."""
+        try:
             plates = []
-            for p in plates_raw:
+            for p in parsed.plates:
                 thumb = None
                 if p.thumbnail_path:
                     thumb = f"{file_id}/thumbnails/{prefix}{Path(p.thumbnail_path).name}"
@@ -246,6 +271,8 @@ class LibraryScanner:
                 plates.append({"plate_number": p.plate_number, "thumbnail_path": thumb,
                                "estimated_time": p.estimated_time, "filament_g": p.filament_g})
             return plates
+        finally:
+            parsed.close()
 
     @staticmethod
     def _parse_local(abs_path: Path, thumb_dir: Path) -> list[PlateInfo]:
@@ -303,10 +330,12 @@ class LibraryScanner:
         row.relative_path, row.folder, row.original_filename = key, folder_of(key), Path(key).name
         row.size_bytes, row.mtime, row.missing, row.removed = size, mtime, False, False
 
-    async def refresh(self, row: UploadedFile, content_hash: str, size: int, mtime: float) -> None:
+    async def refresh(self, row: UploadedFile, content_hash: str, size: int, mtime: float, parsed: ParsedPlates | None = None) -> None:
         """The file at `row`'s path is there, with these bytes: the row, and all that is linked to it, now stands for them. A file
-        that can't be read raises (`ArtifactError`) and leaves the row as it was."""
-        plates = await asyncio.to_thread(self.parse_plates, row.relative_path, row.id)
+        that can't be read raises (`ArtifactError`) and leaves the row as it was. `parsed`: its plates, when the caller has read
+        them already."""
+        plates = (await asyncio.to_thread(self.parse_plates, row.relative_path, row.id) if parsed is None
+                  else await asyncio.to_thread(self.publish_plates, parsed, row.id))
         if row.content_hash and content_hash != row.content_hash:
             await self.detach_edited_version(row, content_hash)
         elif row.content_hash and (view := saved_view(row)):     # the same model: the picture a person took of it stays
@@ -396,10 +425,11 @@ class LibraryScanner:
                 missing=False,
                 uploaded_at=datetime.now(timezone.utc).isoformat(),
             )
+            parsed = await asyncio.to_thread(self.read_plates, rel)     # before the write: a file that can't be read adds no entry
             self.session.add(record)
             await self.session.flush()  # assign id for thumbnail dir
             try:
-                record.plates = await asyncio.to_thread(self.parse_plates, rel, record.id)
+                record.plates = await asyncio.to_thread(self.publish_plates, parsed, record.id)
             except ArtifactError:
                 await self.session.delete(record)                # not half an entry: the next scan tries again
                 raise
@@ -416,6 +446,9 @@ class LibraryScanner:
                 except ArtifactError:                            # one file that can't be read (rights, a bad disk) must not stop the scan
                     logger.exception("library scan: %r can't be read, left as it is", info.key)
                     unreadable.add(info.key)
+                # Each file is a step of its own: what it changed is saved before the next one is read, because hashing and parsing a
+                # big library takes minutes and nothing else in Themis can write while this session holds unsaved changes.
+                await self.session.commit()
 
         for row in rows:
             if not await has_file(row):

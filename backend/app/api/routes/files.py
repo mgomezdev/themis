@@ -188,12 +188,20 @@ def _thumb_url(f: UploadedFile) -> str | None:
     return urls[0]["thumbnail_url"] if urls else None
 
 
-def _tree_insert(root: dict, folder: str) -> None:
+def _tree_insert(root: dict, folder: str, files: int) -> None:
     node, path = root, ""
     for part in (p for p in folder.split("/") if p):
         path += "/" + part
         node = node["children"].setdefault(part, {"name": part, "path": path, "count": 0, "others": 0, "children": {}})
-        node["count"] += 1
+        node["count"] += files
+
+
+async def _count_files(session: AsyncSession, root: dict) -> None:
+    """Lay the index's file counts over the tree: one row per folder, never the files themselves."""
+    for folder, files in (await session.execute(
+            select(UploadedFile.folder, func.count()).where(UploadedFile.in_library()).group_by(UploadedFile.folder))).all():
+        root["count"] += files
+        _tree_insert(root, folder, files)
 
 
 # ---------- list / tree ----------
@@ -214,8 +222,10 @@ async def list_files(
     `tags` (all supplied tags must be present), `search` (substring of the filename or a part name),
     `kind` (`models` = sliceable .3mf/.stl, `sliced` = pre-sliced .gcode/.gcode.3mf, `all` default).
     `sort` accepts `updated` (default), `name`, or `size`."""
-    rows = list((await session.execute(select(UploadedFile).where(
-        ~UploadedFile.in_history() if include_removed else UploadedFile.in_library()))).scalars().all())
+    query = select(UploadedFile).where(~UploadedFile.in_history() if include_removed else UploadedFile.in_library())
+    if folder:      # narrowed in SQL, so a folder's page never loads the whole library; the exact (case-sensitive) match is below
+        query = query.where((UploadedFile.folder == folder) | UploadedFile.folder.startswith(folder.rstrip("/") + "/", autoescape=True))
+    rows = list((await session.execute(query)).scalars().all())
     if kind != "all":
         want_sliced = kind == "sliced"
         rows = [r for r in rows if is_presliced_name(r.original_filename) == want_sliced]
@@ -249,11 +259,8 @@ async def folder_tree(session: AsyncSession = Depends(get_session)) -> dict:
     """Hierarchical folder tree derived from the file index. Each node has
     `name`, `path`, `count` (files in this folder and below), and `children`.
     Empty folders are not included — use `/dirs` for those."""
-    rows = (await session.execute(select(UploadedFile).where(UploadedFile.in_library()))).scalars().all()
     root: dict = {"name": "All files", "path": "", "count": 0, "others": 0, "children": {}}
-    for r in rows:
-        root["count"] += 1
-        _tree_insert(root, r.folder)
+    await _count_files(session, root)
     return root
 
 
@@ -286,10 +293,7 @@ async def folder_dirs(session: AsyncSession = Depends(get_session)) -> dict:
         await asyncio.to_thread(_walk)
 
     # 2) overlay recursive file counts from the index
-    rows = (await session.execute(select(UploadedFile).where(UploadedFile.in_library()))).scalars().all()
-    for r in rows:
-        root["count"] += 1
-        _tree_insert(root, r.folder)
+    await _count_files(session, root)
     return root
 
 
@@ -380,6 +384,7 @@ async def upload_file(
     key = placed.key
     scanner = LibraryScanner(session, library, config.get_filecache_dir(),
                              library_store=store, filecache_store=get_filecache_store())
+    parsed = await asyncio.to_thread(scanner.read_plates, key)      # the slow part, before the first write
     # The file that was here is gone, but a project, a job or a part name kept its row: this is its next version, exactly as a
     # rescan would see it. A second row for the same path would let one delete the other's file.
     record = (await session.execute(select(UploadedFile).where(UploadedFile.relative_path == key)
@@ -403,7 +408,7 @@ async def upload_file(
         record.eligibility_known = False
         await session.execute(update(Job).where(Job.uploaded_file_id == record.id, Job.status.in_(ACTIVE_JOB_STATUSES))
                               .values(eligibility_confirmed=False))
-    await scanner.refresh(record, incoming_hash, placed.size, placed.mtime)
+    await scanner.refresh(record, incoming_hash, placed.size, placed.mtime, parsed)
     if eligible_model_uuids and is_presliced_name(record.original_filename):
         try:
             await _apply_eligibility(session, record, eligible_model_uuids)
@@ -670,7 +675,13 @@ async def update_file(file_id: FileId, body: FilePatch,
                 except ArtifactError:
                     logger.exception("Couldn't put %s back at %s after a failed version move", dest_key, src_key)
             raise
-    await session.commit()
+    try:
+        await session.commit()
+    except BaseException:
+        if on_disk and dest_key != src_key:                      # the row still says the old place: the file goes back to it
+            with contextlib.suppress(ArtifactError):
+                await asyncio.to_thread(store.move, dest_key, src_key)
+        raise
     tag_map = await _tags_for(session, [f.id])
     return _to_dict(f, tag_map.get(f.id, []), await _cache_for(session, [f.id]))
 
