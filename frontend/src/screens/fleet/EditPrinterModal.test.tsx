@@ -105,4 +105,12 @@ describe('EditPrinterModal type', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled());
     expect(shown()).toBe('bambu');
   });
+
+  it('still shows the stored type when the printer cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+    render(<EditPrinterModal printer={{ ...CARD, model: 'bambu', pluginId: 'bambu' }} printerTypes={types}
+      onSaved={() => {}} onDeleted={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(shown()).toBe('bambu'));
+  });
 });

@@ -56,11 +56,13 @@ def test_idle_and_printing_follow_the_state(state, idle, printing):
     assert (client.is_idle, client.is_printing) == (idle, printing)
 
 
-def test_is_idle_when_finish_and_stg_255():
+@pytest.mark.parametrize("stage,idle", [(255, True), (-1, True), (0, False), (None, False)])     # P1/A1, X1, a stage runs, not reported
+def test_a_finished_printer_is_idle_once_it_reports_no_stage(stage, idle):
     client = _make_client()
     client.state.state = "FINISH"
-    client.state.stg_cur = 255
-    assert client.is_idle is True
+    if stage is not None:
+        client.state.stg_cur = stage
+    assert client.is_idle is idle
 
 
 def test_get_capabilities():

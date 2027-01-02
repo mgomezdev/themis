@@ -413,7 +413,7 @@ _FILE_CATEGORY_EXCLUSIONS = {
 
 **`PrinterState` highlights**:
 - `state: str` — `"IDLE"`, `"RUNNING"`, `"PAUSE"`, `"FINISH"`, `"FAILED"`, `"unknown"`
-- `stg_cur: int` — calibration stage index; -1 = idle (X1), 255 = idle (A1/P1)
+- `stg_cur: int | None` — calibration stage index; -1 = idle (X1), 255 = idle (A1/P1), `None` = not reported yet. `FINISH` counts as idle only with an idle stage
 - `temperatures: dict` — `{"nozzle": float, "bed": float, "chamber": float, …}`
 - `raw_data: dict` — the MQTT push_status payload after decode (fields that failed validation are removed; see `docs/agent/printers.md` § Status payload decode)
 - `hms_errors: list[HMSError]` — active health management errors

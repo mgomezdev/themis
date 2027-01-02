@@ -167,7 +167,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
             <input className="input" value={draftName} onChange={e => setDraftName(e.target.value)} />
             <div className="row gap-4" style={{ marginTop: 4 }}>
               {[
-                { label: 'Type', value: apiPrinter ? apiPrinter.model_label ?? p.model : '…' },
+                { label: 'Type', value: loading ? '…' : apiPrinter?.model_label ?? p.model },
                 { label: 'Printer ID', value: p.id },
               ].map(kv => (
                 <div key={kv.label} className="col">

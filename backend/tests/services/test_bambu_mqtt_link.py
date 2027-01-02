@@ -154,7 +154,7 @@ async def completions(monkeypatch):
 
 
 async def _report(link, gcode_state):
-    """The printer pushes its state; returns once the client has dispatched what it makes of it."""
+    """The printer pushes its state; returns once the client has reported it."""
     before = len(link.seen)
     link.broker.report["gcode_state"] = gcode_state
     link.client.request_status_update()
