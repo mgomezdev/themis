@@ -30,7 +30,7 @@ export function LibrarySourceChips() {
           <>
             <div>{source.file_count.toLocaleString()} {source.file_count === 1 ? 'file' : 'files'}</div>
             <div>Last successful sync: {lastSync}</div>
-            {source.error && <div style={{ color: 'var(--err)', marginTop: 4 }}>{source.error}</div>}
+            {source.error && <div className="text-err">{source.error}</div>}
           </>
         } />
     );
