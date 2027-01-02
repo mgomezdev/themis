@@ -19,7 +19,7 @@ import { PrinterSlicerSettings } from '../../components/PrinterSlicerSettings';
 import { scalarText } from '../../lib/scalarText';
 import { getSlicerVersions, installedVersions } from '../../api/slicerVersions';
 import { asPrinterId } from '../../api/ids';
-import { getPrinterProfiles } from '../../api/queue';
+import { mapNewNozzle } from '../../api/slicerProfiles';
 
 export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted, onClose }: {
   printer: Printer;
@@ -33,7 +33,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   const [slicing, setSlicing] = useState<PrinterSlicerDraft>({});
   const [apiPrinter, setApiPrinter] = useState<ApiPrinter | null>(null);
   const [defaultProcess, setDefaultProcess] = useState('');  // '' = none
-  const [processProfiles, setProcessProfiles] = useState<string[]>([]);
   const [noSnapshotsWhileIdle, setNoSnapshotsWhileIdle] = useState(false);
   const [machineRate, setMachineRate] = useState('');   // '' = use the shop rate
   const [heatWatts, setHeatWatts] = useState('');       // BIZ-412: '' = the default estimate
@@ -78,14 +77,6 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
   }, [p.id]);
 
   useEffect(() => {
-    let alive = true;
-    getPrinterProfiles(asPrinterId(Number(p.id)))
-      .then(r => { if (alive) setProcessProfiles(r.print_profiles ?? []); })
-      .catch(() => { /* catalog unavailable: the stored default still shows */ });
-    return () => { alive = false; };
-  }, [p.id]);
-
-  useEffect(() => {
     getSlicerVersions()
       .then(v => {
         setVersions(installedVersions(v));
@@ -113,6 +104,7 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
     setSaving(true);
     setError(null);
     try {
+      await mapNewNozzle(apiPrinter.model_uuid, slicing);
       await updatePrinter(asPrinterId(Number(p.id)), {
         name: draftName,
         connection_config: draftConn,
@@ -230,19 +222,9 @@ export function EditPrinterModal({ printer: p, printerTypes, onSaved, onDeleted,
           </div>
 
           {loaded && apiPrinter && (
-            <PrinterSlicerSettings printer={apiPrinter} value={slicing} onChange={setSlicing} />
+            <PrinterSlicerSettings printer={apiPrinter} value={slicing} onChange={setSlicing}
+                                   defaultProcess={defaultProcess} onDefaultProcess={setDefaultProcess} />
           )}
-
-          <div className="col gap-2">
-            <label className="tag-key" htmlFor="default-process">Default process profile</label>
-            <select id="default-process" className="select" disabled={!loaded} value={defaultProcess}
-                    onChange={e => setDefaultProcess(e.target.value)}>
-              <option value="">— none —</option>
-              {defaultProcess && !processProfiles.includes(defaultProcess) && <option value={defaultProcess}>{defaultProcess}</option>}
-              {processProfiles.map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-            <div className="tiny muted">Used by any job or print group set to “Printer default”.</div>
-          </div>
 
           <div className="col gap-2">
             <div className="tag-key">Machine cost</div>

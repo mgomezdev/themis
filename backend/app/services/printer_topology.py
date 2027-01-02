@@ -4,6 +4,7 @@ from weakref import WeakValueDictionary
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import Printer, JobPrinterConfig, Job
+from .slicer_profiles import NozzleVariant
 from ..enums import JobStatus
 from ..ids import PrinterId
 from typing import Any
@@ -53,6 +54,29 @@ async def check_assignment(session: AsyncSession, job_id: int, printer_id: int) 
         raise ValueError('Print assignment was cancelled or changed')
     return printer
 
+
+
+def fit_nozzle(printer: Printer, before: NozzleVariant | None, after: NozzleVariant | None) -> None:
+    """A person changed the printer's fitted nozzle: make the sizes slicing uses (`topology.tools`) say the same, or a swapped
+    hotend would slice with the new machine profile and the old nozzle size. The size is also kept as the declared one, so later
+    refreshes agree and a printer that can't report its nozzle needs no second entry. Caller holds `lock_for` and commits.
+    A multi-tool printer whose size didn't change keeps its per-tool sizes: they may differ on purpose.
+    Before the first topology read the number of tools is unknown, so the plugin gets the one size (`fitted_nozzle_mm`)."""
+    if after is None:
+        return
+    tools = list((printer.topology or {}).get('tools', []))
+    config = {k: v for k, v in (printer.topology_config or {}).items() if k not in {'nozzle_sizes_mm', 'fitted_nozzle_mm'}}
+    if not tools:
+        printer.topology_config = {**config, 'fitted_nozzle_mm': after.diameter_mm}
+        return
+    resized = False
+    if len(tools) == 1 or before is None or before.diameter_mm != after.diameter_mm:
+        printer.topology_config = {**config, 'nozzle_sizes_mm': [after.diameter_mm] * len(tools)}
+        resized = any(t['nozzle_mm'] != after.diameter_mm for t in tools)
+        if resized:
+            printer.topology = {**(printer.topology or {}), 'tools': [{**t, 'nozzle_mm': after.diameter_mm} for t in tools]}
+    if resized or before != after:               # a new flow type is another machine profile too
+        printer.topology_revision += 1          # a job already sliced for the old nozzle must not start
 
 
 class TopologyRefreshError(ValueError):

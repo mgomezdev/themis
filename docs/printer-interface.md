@@ -118,6 +118,8 @@ Implemented boundary changes:
 rescan with saved configuration, or `{"configuration": {"nozzle_sizes_mm": [0.4,
 0.6]}}` to explicitly supply sizes the hardware cannot report accurately. There
 is one size per tool in the plugin's reported order. No nozzle size is guessed.
+When a person chose a nozzle before the first read, the configuration has `fitted_nozzle_mm` (one size) instead: use it for every tool,
+unless `nozzle_sizes_mm` is there.
 The printer edit screens provide a Refresh topology action and nozzle-size input. Fleet backup/import preserves this saved configuration; restore acquires fresh topology instead of trusting an exported snapshot or revision.
 
 Slot contents can change without changing capacity. Manual filament edits use

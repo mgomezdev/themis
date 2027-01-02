@@ -115,6 +115,9 @@ trigger math, never reset except by construction (per-item resets live on `print
   validated live tools (`id`, `nozzle_mm`) and configured positions (`id`, nullable `filament`, `reported`), plus swapping capability.
   Capacity includes empty positions and is at least the tool count. Snapshot/configuration are published atomically by
   `services/printer_topology.refresh_device` without reconnecting. Failure retains the old snapshot, records an error and blocks starts.
+  Changing `nozzle_variant` also rewrites the tool sizes here and in `topology_config.nozzle_sizes_mm`
+  (`printer_topology.fit_nozzle`, BIZ-456), since slicing sends both the machine profile and these sizes. With no topology yet it
+  stores `topology_config.fitted_nozzle_mm` for the first read. `PATCH {fit_nozzle: true}` does the same for an unchanged nozzle.
   `job_printer_configs.topology_revision` pins the claim's revision; dispatch checks it before upload and start.
 - `connection_config`: vendor creds **+ per-printer print options** (these are `connection_fields()`
   keys passed to the client ctor). Blank values are never stored (`printer_setup.strip_blank`); `ip_address` is required on create

@@ -1012,12 +1012,13 @@ describe('FleetScreen — edit printer nozzle variant', () => {
   const MAPPED = [row(1, 0.4, 'standard', 'ECC 0.4', true), row(2, 0.6, 'standard', 'ECC 0.6'), row(3, 0.4, 'high_flow', 'ECC 0.4 HF')];
   const SLICING = { machine_profile: 'ECC 0.4', machine_profile_reason: null, model_uuid: MODEL, model_label: 'Elegoo Centauri Carbon', nozzle_variant: null };
 
-  async function openEdit(apiPrinter: object, mappings: object[] = MAPPED) {
+  async function openEdit(apiPrinter: object, mappings: object[] = MAPPED, suggestions: object = {}) {
     const calls: Array<[string, RequestInit | undefined]> = [];
     vi.stubGlobal('WebSocket', MockWS);
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       calls.push([url, init]);
       if (url === '/api/v1/fleet') return Promise.resolve(jsonResponse([SPOOL_INTEGRATION]));
+      if (url.startsWith(`/api/v1/printer-models/${MODEL}/slicer-profiles/suggestions`)) return Promise.resolve(jsonResponse(suggestions));
       if (url === `/api/v1/printer-models/${MODEL}/slicer-profiles`) return Promise.resolve(jsonResponse(mappings));
       if (/\/api\/v1\/printers\/\d+$/.test(url) && !init?.method) return Promise.resolve(jsonResponse(apiPrinter));
       return Promise.resolve(jsonResponse(url.includes('types') || url.includes('catalog') ? [] : {}));
@@ -1069,6 +1070,17 @@ describe('FleetScreen — edit printer nozzle variant', () => {
 
     await waitFor(() => expect(calls.some(([, i]) => i?.method === 'PATCH')).toBe(true));
     expect(patchBody(calls).nozzle_variant).toBeNull();
+  });
+
+  it('adds a nozzle the model has no profile for, then saves the printer with it', async () => {
+    const calls = await openEdit({ ...MOCK_API_PRINTER, ...SLICING, slicer_plugin_id: 'laminus', model_slicer_plugin_id: 'laminus' }, undefined,
+      { provider_plugin_id: 'laminus', available: true, error: null, candidates: [], variants: [{ name: 'ECC 0.2', nozzle_diameter_mm: 0.2, flow: 'standard', ref: 'r' }] });
+    await screen.findByRole('option', { name: '0.2mm · ECC 0.2' });
+    fireEvent.change(screen.getByLabelText('Nozzle fitted'), { target: { value: '0.2|standard' } });
+    await save();
+    await waitFor(() => expect(calls.filter(([, i]) => i?.method && i.method !== 'GET').map(([u, i]) => `${i!.method} ${u}`)).toEqual([
+      `POST /api/v1/printer-models/${MODEL}/slicer-profiles`, expect.stringMatching(/^PATCH .*printers/)]));
+    expect(patchBody(calls).nozzle_variant).toEqual({ diameter_mm: 0.2, flow: 'standard' });
   });
 
   it('sends the stored variant back unchanged when it is not touched', async () => {

@@ -165,6 +165,12 @@ export async function getPrinterProfiles(printerId: PrinterId, fileId?: FileId |
   return request(api.GET('/api/v1/printers/{printer_id}/profiles', { params: { path: { printer_id: printerId }, query: fileId == null ? {} : { file_id: fileId } } }));
 }
 
+/** The presets that fit a machine profile the printer isn't saved with yet (a nozzle being chosen in its editor). */
+export async function getDraftPrinterProfiles(printerId: PrinterId, machineProfile: string, providerId: string | null): Promise<PrinterProfiles> {
+  return request(api.GET('/api/v1/printers/{printer_id}/profiles', { params: { path: { printer_id: printerId },
+    query: { machine_profile: machineProfile, ...(providerId ? { provider_plugin_id: providerId } : {}) } } }));
+}
+
 export async function createJob(body: {
   name?: string;
   uploaded_file_id: FileId;

@@ -138,6 +138,16 @@ async def resolve_for_printer(session: AsyncSession, printer: Printer, provider_
     return _resolve_printer(printer, rec, rows, provider_id, brand=brand, route=route)
 
 
+async def fitted_nozzle(session: AsyncSession, printer: Printer) -> NozzleVariant | None:
+    """The nozzle `printer` is set up with: its own variant, else its model's default under its slicer (None = nothing mapped)."""
+    own = NozzleVariant.parse(printer.nozzle_variant)
+    if own is not None or not printer.model_uuid:
+        return own
+    provider_id = (await resolve_for_printer(session, printer)).provider_id
+    return next((variant_of(r) for r in await mapping_rows(session, printer.model_uuid)
+                 if r.provider_plugin_id == provider_id and r.is_default), None)
+
+
 def _resolve_printer(printer: Printer, model: PrinterModelRecord | None, rows: Sequence[PrinterModelSlicerProfile], provider_id: str | None | EllipsisType = ..., *, brand: BrandConversionPreference | None = None, route: PrintConversionDefault | None = None) -> MachineProfileResolution:
     model_provider_id = model.default_slicer_plugin_id if model else None
     brand_provider_id = brand.provider_plugin_id if brand else None

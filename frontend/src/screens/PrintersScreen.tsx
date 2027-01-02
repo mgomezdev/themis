@@ -25,7 +25,7 @@ import {
 import { PrinterTopologyPanel } from '../components/PrinterTopologyPanel';
 import { PrinterSlicerSettings } from '../components/PrinterSlicerSettings';
 import { ModelSlicerProfiles } from '../components/ModelSlicerProfiles';
-import type { ModelSlicerProfile } from '../api/slicerProfiles';
+import { mapNewNozzle, type ModelSlicerProfile } from '../api/slicerProfiles';
 import { getPrinterProfiles } from '../api/queue';
 import { CAP, useInventory, useSpools } from '../api/inventory';
 import { SlotSpoolPicker } from '../components/SlotSpoolPicker';
@@ -155,7 +155,6 @@ export function EditForm({
   const [buildPlate, setBuildPlate] = useState<string>(printer.build_plate_type ?? '');
   const [sliceOverrides, setSliceOverrides] = useState<Record<string, string>>(printer.slice_overrides ?? {});
   const [filamentProfiles, setFilamentProfiles] = useState<string[]>([]);
-  const [processProfiles, setProcessProfiles] = useState<string[]>([]);
   const [defaultProcess, setDefaultProcess] = useState<string>(printer.default_process_profile ?? '');
   const [singleColourOnly, setSingleColourOnly] = useState<boolean>(printer.single_colour_only);
   const [bedZ, setBedZ] = useState<string>(printer.bed_z_mm != null ? String(printer.bed_z_mm) : '');
@@ -171,11 +170,10 @@ export function EditForm({
 
   useEffect(() => {
     setFilamentProfiles([]);
-    setProcessProfiles([]);
     let alive = true;
     getPrinterProfiles(printer.id)
-      .then(p => { if (alive) { setFilamentProfiles(p.filament_profiles); setProcessProfiles(p.print_profiles ?? []); } })
-      .catch(() => { if (alive) { setFilamentProfiles([]); setProcessProfiles([]); } });
+      .then(p => { if (alive) setFilamentProfiles(p.filament_profiles); })
+      .catch(() => { if (alive) setFilamentProfiles([]); });
     return () => { alive = false; };
   }, [printer.id, printer.machine_profile]);
 
@@ -198,6 +196,7 @@ export function EditForm({
     setError(null);
     setFailed([]);
     try {
+      await mapNewNozzle(printer.model_uuid, slicing);
       const updated = await updatePrinter(printer.id, {
         name,
         connection_config: config,
@@ -244,23 +243,9 @@ export function EditForm({
         ))}
 
         <PrinterTopologyPanel printerId={printer.id} initial={printer.topology} onRefreshed={() => { void fetchPrinter(printer.id).then(p => setSlots(p.loaded_filaments)); }} />
-        <PrinterSlicerSettings printer={printer} value={slicing} onChange={setSlicing} />
+        <PrinterSlicerSettings printer={printer} value={slicing} onChange={setSlicing}
+                               defaultProcess={defaultProcess} onDefaultProcess={setDefaultProcess} />
 
-        <div>
-          <label className="label" htmlFor={`default-process-${printer.id}`}>Default process profile</label>
-          <select
-            id={`default-process-${printer.id}`}
-            className="input"
-            value={defaultProcess}
-            onChange={e => setDefaultProcess(e.target.value)}
-          >
-            <option value="">— none —</option>
-            {/* a stored default the catalog no longer lists stays visible rather than silently dropping */}
-            {defaultProcess && !processProfiles.includes(defaultProcess) && <option value={defaultProcess}>{defaultProcess}</option>}
-            {processProfiles.map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <div className="tiny muted" style={{ marginTop: 4 }}>Used by any job set to “Printer default”.</div>
-        </div>
 
         <div>
           <label className="label" htmlFor={`bed-z-${printer.id}`}>Build height (mm)</label>
