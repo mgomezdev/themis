@@ -29,7 +29,7 @@ def _load_messages(path: Path | None = None) -> dict[str, str]:
         return _messages
     if path is None:
         from ... import config
-        path = config.get_data_dir() / "hms_messages.json"
+        path = config.get_app_data_dir() / "hms_messages.json"
     try:
         loaded = json.loads(Path(path).read_text(encoding="utf-8"))
         result = {str(k).upper(): str(v) for k, v in loaded.items()} if isinstance(loaded, dict) else {}

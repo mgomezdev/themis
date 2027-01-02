@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import time
@@ -28,6 +29,35 @@ def _detail(r: httpx.Response, limit: int = 300) -> str:
         return f"{err['code']}: {err['message']}"[:limit]
     except (ValueError, KeyError, TypeError):
         return r.text[:limit]
+
+
+def _error_code(r: httpx.Response) -> str | None:
+    try:
+        return r.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _selection(items: list[ConstructInput]) -> tuple[list[tuple[str, Path]], list[dict]]:
+    """(uploads, selection) for the pack routes that take a selection: each source file is uploaded once under a unique name, and
+    the selection is in `items` order."""
+    names: dict[str, str] = {}
+    uploads: list[tuple[str, Path]] = []
+    selection: list[dict] = []
+    for it in items:
+        key = str(it.path)
+        if key not in names:
+            names[key] = _UNSAFE_UPLOAD_CHARS.sub("_", f"{len(names)}_{it.path.name}")
+            uploads.append((names[key], it.path))
+        entry: dict = {"file": names[key], "qty": it.quantity}
+        if it.object_id is not None:
+            entry["id"] = int(it.object_id) if str(it.object_id).isdigit() else it.object_id
+        if it.plate is not None:
+            entry["plate"] = it.plate
+        if it.rule != "split":
+            entry["rule"] = it.rule
+        selection.append(entry)
+    return uploads, selection
 
 
 class SidecarError(Exception):
@@ -66,6 +96,15 @@ class LaminusSidecarClient:
             base_url=base_url.rstrip("/"),
             timeout=timeout,
         )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> LaminusSidecarClient:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
     def health(self) -> dict:
         """GET /api/v1/health — raises SidecarError on non-200."""
@@ -169,7 +208,6 @@ class LaminusSidecarClient:
         prepared_3mf: Path,
         plate: int,
         export_3mf: bool = False,
-        geometry_only_retry: bool = False,
         slicer_version: "str | None" = None,
     ) -> str:
         """POST /api/v1/slice/prepared → job_id string."""
@@ -264,6 +302,7 @@ class LaminusSidecarClient:
         {"machine": [...], "process": [...], "filament": [...]}."""
         catalog: dict[str, list] = {"machine": [], "process": [], "filament": []}
         cursor: str | None = None
+        seen: set[str] = set()
         while True:
             params: dict[str, str | int] = {"limit": PROFILES_PAGE_SIZE}
             if cursor:
@@ -280,6 +319,9 @@ class LaminusSidecarClient:
             cursor = body["page"]["next_cursor"]
             if not cursor:
                 return catalog
+            if cursor in seen:
+                raise SidecarError("profiles paging repeats itself: the sidecar returned a cursor it had already given")
+            seen.add(cursor)
 
     def _post_json(self, path: str, payload: dict, what: str, timeout: float = 15) -> dict:
         try:
@@ -345,65 +387,17 @@ class LaminusSidecarClient:
     def pack_mixed(self, items: list[ConstructInput], bed_x: float, bed_y: float, bed_z: float = 250.0) -> bytes:
         """POST /api/v1/pack/mixed by bed size (BIZ-356): STLs, 3MF objects and 3MF plate bundles with split/together/solo rules
         -> one multi-plate 3MF with the plate manifest. Each source file is uploaded once; the selection is in `items` order."""
-        uploads: dict[str, tuple[str, ConstructInput]] = {}      # one upload per source file, named uniquely
-        selection = []
-        for it in items:
-            key = str(it.path)
-            if key not in uploads:
-                uploads[key] = (_UNSAFE_UPLOAD_CHARS.sub("_", f"{len(uploads)}_{it.path.name}"), it)
-            entry: dict = {"file": uploads[key][0], "qty": it.quantity}
-            if it.object_id is not None:
-                entry["id"] = int(it.object_id) if str(it.object_id).isdigit() else it.object_id
-            if it.plate is not None:
-                entry["plate"] = it.plate
-            if it.rule != "split":
-                entry["rule"] = it.rule
-            selection.append(entry)
+        uploads, selection = _selection(items)
         data = {"bed_x": str(bed_x), "bed_y": str(bed_y), "bed_z": str(bed_z), "selection": json.dumps(selection)}
-        return self._post_files("/api/v1/pack/mixed", [(n, it.path) for n, it in uploads.values()], data, "pack/mixed")
+        return self._post_files("/api/v1/pack/mixed", uploads, data, "pack/mixed").content
 
     def pack_next(self, items: list[ConstructInput], machine_uuid: str, max_parts: int | None = None) -> tuple[bytes, list[int]]:
         """POST /api/v1/pack/next (BIZ-362): the fullest single plate for one machine -> (3MF bytes, consumed per selection entry).
         422 `nothing_fits` raises SidecarNothingFits."""
-        uploads: dict[str, tuple[str, ConstructInput]] = {}
-        selection = []
-        for it in items:
-            key = str(it.path)
-            if key not in uploads:
-                uploads[key] = (_UNSAFE_UPLOAD_CHARS.sub("_", f"{len(uploads)}_{it.path.name}"), it)
-            entry: dict = {"file": uploads[key][0], "qty": it.quantity}
-            if it.object_id is not None:
-                entry["id"] = int(it.object_id) if str(it.object_id).isdigit() else it.object_id
-            if it.plate is not None:
-                entry["plate"] = it.plate
-            if it.rule != "split":
-                entry["rule"] = it.rule
-            selection.append(entry)
+        uploads, selection = _selection(items)
         data = {"machine_uuid": machine_uuid, "selection": json.dumps(selection),
                 **({"max_parts": str(max_parts)} if max_parts else {})}
-        handles = [open(it.path, "rb") for _, it in uploads.values()]
-        try:
-            files = [("files", (n, fh, "application/octet-stream")) for (n, _), fh in zip(uploads.values(), handles)]
-            try:
-                r = self._client.post("/api/v1/pack/next", files=files, data=data)
-            except httpx.TimeoutException as e:
-                raise SidecarTimeout(f"pack/next timed out: {e}") from e
-            except httpx.HTTPError as e:
-                raise SidecarUnreachable(f"pack/next request failed: {e}") from e
-        finally:
-            for fh in handles:
-                fh.close()
-        if r.status_code == 422:
-            try:
-                code = r.json().get("error", {}).get("code")
-            except ValueError:
-                code = None
-            if code == "nothing_fits":
-                raise SidecarNothingFits(_detail(r))
-        if r.status_code == 503:
-            raise SidecarNotReady(f"pack/next returned 503: {_detail(r)}")
-        if r.status_code != 200:
-            raise SidecarError(f"pack/next returned {r.status_code}: {_detail(r)}")
+        r = self._post_files("/api/v1/pack/next", uploads, data, "pack/next")
         consumed = json.loads(r.headers.get("X-Consumed") or "[]")
         return r.content, [int(n) for n in consumed]
 
@@ -441,49 +435,30 @@ class LaminusSidecarClient:
             raise SidecarError(f"inspect returned {r.status_code}: {_detail(r)}")
         return list(r.json().get("objects", []))
 
-    def _post_files(self, url: str, named_paths: list, data: dict[str, str], what: str) -> bytes:
-        handles = [open(p, "rb") for _, p in named_paths]
-        try:
-            files = [("files", (n, fh, "application/octet-stream")) for (n, _), fh in zip(named_paths, handles)]
+    def _post_files(self, url: str, named_paths: list[tuple[str, Path]], data: dict[str, str], what: str) -> httpx.Response:
+        """POST the files under their upload names; the 200 response, or the error its failure means (408 = the sidecar ran out of
+        time, 422 `nothing_fits`, 503 = still starting)."""
+        with contextlib.ExitStack() as opened:                # closes what was opened, also when a later open() fails
+            files = [("files", (n, opened.enter_context(open(p, "rb")), "application/octet-stream")) for n, p in named_paths]
             try:
                 r = self._client.post(url, files=files, data=data)
             except httpx.TimeoutException as e:
                 raise SidecarTimeout(f"{what} timed out: {e}") from e
             except httpx.HTTPError as e:
                 raise SidecarUnreachable(f"{what} request failed: {e}") from e
-        finally:
-            for fh in handles:
-                fh.close()
         if r.status_code == 408:
             raise SidecarTimeout(f"{what} timed out on the sidecar")
+        if r.status_code == 422 and _error_code(r) == "nothing_fits":
+            raise SidecarNothingFits(_detail(r))
         if r.status_code == 503:
             raise SidecarNotReady(f"{what} returned 503: {_detail(r)}")
         if r.status_code != 200:
             raise SidecarError(f"{what} returned {r.status_code}: {_detail(r)}")
-        return r.content
+        return r
 
     def _pack(self, items: list[ConstructInput], data: dict[str, str]) -> bytes:
         """Upload each item's STL once and ask for `quantity` copies via `items`. The sidecar keys quantities by upload
         filename and needs them unique, so the item's `ref` prefixes the name (same-named models stay distinct)."""
         names = [_UNSAFE_UPLOAD_CHARS.sub("_", f"{it.ref}_{it.path.name}") for it in items]
         data = {**data, "items": json.dumps([{"file": n, "quantity": it.quantity} for n, it in zip(names, items)])}
-        handles = [open(it.path, "rb") for it in items]
-        try:
-            files = [("files", (n, fh, "application/octet-stream")) for n, fh in zip(names, handles)]
-            try:
-                r = self._client.post("/api/v1/pack", files=files, data=data)
-            except httpx.TimeoutException as e:
-                raise SidecarTimeout(f"pack timed out: {e}") from e
-            except httpx.HTTPError as e:
-                raise SidecarUnreachable(f"pack request failed: {e}") from e
-        finally:
-            for fh in handles:
-                fh.close()
-
-        if r.status_code == 408:
-            raise SidecarTimeout("pack timed out on the sidecar")
-        if r.status_code == 503:
-            raise SidecarNotReady(f"pack returned 503: {_detail(r)}")
-        if r.status_code != 200:
-            raise SidecarError(f"pack returned {r.status_code}: {_detail(r)}")
-        return r.content
+        return self._post_files("/api/v1/pack", [(n, it.path) for n, it in zip(names, items)], data, "pack").content

@@ -36,7 +36,8 @@ class LaminusProjectConstructor(ProjectConstructor):
 
     def status(self, timeout: float | None = DEFAULT_HEALTH_TIMEOUT_S) -> ProviderStatus:
         try:
-            LaminusSidecarClient(self._url, timeout=DEFAULT_HEALTH_TIMEOUT_S if timeout is None else timeout).health()
+            with LaminusSidecarClient(self._url, timeout=DEFAULT_HEALTH_TIMEOUT_S if timeout is None else timeout) as client:
+                client.health()
         except SidecarNotReady as e:
             return ProviderStatus(Readiness.NOT_READY, self.identity, str(e))
         except SidecarError as e:
@@ -54,9 +55,9 @@ class LaminusProjectConstructor(ProjectConstructor):
         # Plain split STLs keep /pack; anything else (3MF objects/plates, together/solo rules) needs /pack/mixed (BIZ-356).
         mixed = any(i.path.suffix.lower() != ".stl" or i.rule != "split" or i.object_id or i.plate for i in request.inputs)
         try:
-            client = LaminusSidecarClient(self._url, timeout=min(timeout, self._request_timeout_s))
-            packed = (client.pack_mixed(list(request.inputs), *request.target.bed_mm) if mixed
-                      else client.pack_stls(list(request.inputs), *request.target.bed_mm))
+            with LaminusSidecarClient(self._url, timeout=min(timeout, self._request_timeout_s)) as client:
+                packed = (client.pack_mixed(list(request.inputs), *request.target.bed_mm) if mixed
+                          else client.pack_stls(list(request.inputs), *request.target.bed_mm))
         except SidecarTimeout as e:
             raise ProviderError(ErrorCode.TIMEOUT, str(e)) from e
         except SidecarUnreachable as e:
@@ -100,8 +101,8 @@ class LaminusProjectConstructor(ProjectConstructor):
         if not uuid:
             raise ProviderError(ErrorCode.UNSUPPORTED_TARGET, f"no machine profile uuid for {machine!r}")
         try:
-            packed, consumed = LaminusSidecarClient(self._url, timeout=min(timeout, self._request_timeout_s)).pack_next(
-                list(request.inputs), uuid, max_parts)
+            with LaminusSidecarClient(self._url, timeout=min(timeout, self._request_timeout_s)) as client:
+                packed, consumed = client.pack_next(list(request.inputs), uuid, max_parts)
         except SidecarNothingFits as e:
             raise NothingFits(str(e)) from e
         except SidecarTimeout as e:
@@ -129,17 +130,17 @@ class LaminusProjectConstructor(ProjectConstructor):
             elif s.get("plate") is not None:
                 picked.append((i, {"plate": int(s["plate"])}))
         whole = [i for i in range(len(selection)) if i not in {j for j, _ in picked}]
-        client = LaminusSidecarClient(self._url, timeout=self._request_timeout_s)
         sizes: list = [None] * len(selection)
         try:
-            if picked:
-                got = client.measure(path, [e for _, e in picked])
-                for (i, _), v in zip(picked, got):
-                    sizes[i] = v
-            if whole:
-                (v,) = (client.measure(path, None) or [None])[:1]
-                for i in whole:
-                    sizes[i] = v
+            with LaminusSidecarClient(self._url, timeout=self._request_timeout_s) as client:
+                if picked:
+                    got = client.measure(path, [e for _, e in picked])
+                    for (i, _), v in zip(picked, got):
+                        sizes[i] = v
+                if whole:
+                    (v,) = (client.measure(path, None) or [None])[:1]
+                    for i in whole:
+                        sizes[i] = v
         except SidecarTimeout as e:
             raise ProviderError(ErrorCode.TIMEOUT, str(e)) from e
         except SidecarUnreachable as e:
@@ -152,7 +153,8 @@ class LaminusProjectConstructor(ProjectConstructor):
 
     def list_objects(self, model_3mf: Path) -> list[ModelObject]:
         try:
-            raw = LaminusSidecarClient(self._url, timeout=self._request_timeout_s).inspect_objects(model_3mf)
+            with LaminusSidecarClient(self._url, timeout=self._request_timeout_s) as client:
+                raw = client.inspect_objects(model_3mf)
         except SidecarError as e:
             code = (ErrorCode.UNREACHABLE if isinstance(e, SidecarUnreachable) else
                     ErrorCode.NOT_READY if isinstance(e, SidecarNotReady) else ErrorCode.FAILED)

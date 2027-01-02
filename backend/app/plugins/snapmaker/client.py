@@ -5,7 +5,7 @@ from .._protocols.slot_tools import SlotTools
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import httpx  # noqa: F401  (the transport lives in plugins/_protocols/moonraker; tests patch `<this module>.httpx.*`)
 
@@ -16,6 +16,7 @@ from typing import Any
 from .._protocols.moonraker.client import DEFAULT_PORT, MoonrakerClientBase, MoonrakerState, serialize_moonraker
 from .._protocols.moonraker.status import MoonrakerStatus
 from .alarms import exception_alarms
+from .._protocols.config_values import as_bool
 from .._protocols.payload import PayloadModel
 from ...services.discovery_net import Network
 from collections.abc import Callable, Iterable
@@ -89,11 +90,6 @@ _USED_G_LINE = re.compile(rb"^; filament used \[g\] =([^\r\n]*)", re.MULTILINE)
 _GCODE_TAIL_BYTES = 200_000
 
 
-def _as_bool(v: object) -> bool:
-    """A per-print option as stored: the printer form saves strings."""
-    return v if isinstance(v, bool) else str(v).strip().lower() in ("1", "true", "yes", "on")
-
-
 def _used_tools(gcode_tail: bytes) -> list[int]:
     """Tool indices the sliced file extrudes with; empty when the file does not say."""
     lines = _USED_G_LINE.findall(gcode_tail)
@@ -164,8 +160,8 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
         ]
 
     def apply_options(self, connection_config: dict) -> None:
-        self.bed_leveling = _as_bool(connection_config.get("bed_leveling", True))
-        self.flow_cali = _as_bool(connection_config.get("flow_cali", True))
+        self.bed_leveling = as_bool(connection_config.get("bed_leveling", True))
+        self.flow_cali = as_bool(connection_config.get("flow_cali", True))
 
     def upload_file(self, data: bytes, filename: str) -> bool:
         if not self.bed_leveling:
@@ -261,7 +257,7 @@ class SnapmakerExtendedClient(SlotTools, MoonrakerClientBase):
         return found if is_u1(None, objects if isinstance(objects, list) else None) else None
 
     def serialize_state(self, printer_id: int) -> dict:
-        return serialize_snapmaker(self.state, printer_id)
+        return serialize_snapmaker(cast(SnapmakerState, self._snapshot()), printer_id)
 
     def _topology_positions(self, status: dict[str, Any], configuration: dict[str, Any], names: Iterable[str]) -> list[dict[str, Any]]:
         cfg = status.get('print_task_config')

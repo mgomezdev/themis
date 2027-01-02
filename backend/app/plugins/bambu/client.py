@@ -10,13 +10,14 @@ import logging
 import ssl
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, ClassVar, Any
 
 import paho.mqtt.client as mqtt
 
 from . import camera, rfid, slot_filament
 from .status import BambuPrint, BambuReport
+from .._protocols.config_values import as_bool
 from .._protocols.payload import PayloadWarnings, decode_payload, present
 from ...enums import PrinterState as NormState
 from ...services.filament_tuple import split_type
@@ -134,13 +135,6 @@ def parse_unix_list_line(line: str) -> tuple[str, int, bool, str | None] | None:
         except ValueError:
             pass
     return name, size, parts[0][0] == "d", modified
-
-
-def _as_bool(v: object) -> bool:
-    """Coerce a config value (arrives as a string from the frontend) to bool."""
-    if isinstance(v, bool):
-        return v
-    return str(v).strip().lower() in ("1", "true", "yes", "on")
 
 
 class _ImplicitFTP_TLS(ftplib.FTP_TLS):
@@ -280,20 +274,22 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         self._on_filament_change = on_filament_change
         self._on_layer_change = on_layer_change
         # Per-printer print defaults (start_print uses them unless StartPrintOptions overrides).
-        self._bed_leveling = _as_bool(bed_leveling)
-        self._flow_cali = _as_bool(flow_cali)
-        self._timelapse = _as_bool(timelapse)
-        self._use_ams = _as_bool(use_ams)
+        self._bed_leveling = as_bool(bed_leveling)
+        self._flow_cali = as_bool(flow_cali)
+        self._timelapse = as_bool(timelapse)
+        self._use_ams = as_bool(use_ams)
         self._payload_warnings = PayloadWarnings(logger)    # throttled "dropped malformed field" warnings
         self._topology_report = {}
         self._topology_received = threading.Event()
+        self._closed = False                                # disconnect() was called: wakes a waiting topology read empty-handed
         self._topology_lock = threading.Lock()
         self._slot_write_lock = threading.Lock()            # one slot write at a time: a reply is matched by its sequence id
         self._slot_write_seq = 0
         self._slot_write_id: str | None = None
         self._slot_reply: dict | None = None
         self._slot_replied = threading.Event()
-        self.state = PrinterState()
+        self.state = PrinterState()                         # replaced, never changed in place: see `_handle_message`
+        self._state_lock = threading.Lock()                 # held while `state` is read, copied and replaced
         self._state_reported = False                        # the printer has told this client its gcode_state at least once
         self._client: mqtt.Client | None = None
         self._loop = None
@@ -321,6 +317,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
 
     def connect(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
         self._loop = loop
+        self._closed = False
         client = mqtt.Client()
         client.username_pw_set("bblp", self._access_code)
         client.tls_set(cert_reqs=False)
@@ -349,7 +346,9 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             stopper.join(_JOIN_TIMEOUT)
             if stopper.is_alive():
                 logger.warning("Bambu %s: the MQTT thread is still closing after %.0f s; leaving it to finish", self._ip, _JOIN_TIMEOUT)
-        self.state.connected = False
+        self._set_connected(False)
+        self._closed = True
+        self._topology_received.set()                       # nothing more will come: let a waiting topology read end now
 
     @property
     def file_upload_supported(self) -> bool:
@@ -580,7 +579,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         from ..printer_topology import PrinterTopology
         self._topology_received.clear()
         self.request_status_update()
-        if not self._topology_received.wait(5):
+        if not self._topology_received.wait(5) or self._closed:
             raise ValueError("No complete topology report received")
         with self._topology_lock:
             report = deepcopy(self._topology_report)
@@ -695,14 +694,18 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
         _forget_sent(client, info.mid)
         return info.rc != mqtt.MQTT_ERR_NO_CONN
 
+    def _set_connected(self, connected: bool) -> None:
+        with self._state_lock:
+            self.state = replace(self.state, connected=connected)
+
     def _on_connect(self, client: mqtt.Client, userdata: object, flags: dict[str, int], rc: int) -> None:
         if rc == 0:
-            self.state.connected = True
+            self._set_connected(True)
             logger.info("Bambu %s: MQTT connected", self._ip)
             client.subscribe(f"device/{self._serial_number}/report", qos=1)
             self.request_status_update()
         else:
-            self.state.connected = False
+            self._set_connected(False)
             try:
                 reason = mqtt.connack_string(rc)
             except Exception:
@@ -714,7 +717,7 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             )
 
     def _on_disconnect(self, client: mqtt.Client, userdata: object, rc: int) -> None:
-        self.state.connected = False
+        self._set_connected(False)
         if rc != 0:
             logger.warning("Bambu %s: MQTT disconnected unexpectedly (rc=%s)", self._ip, rc)
 
@@ -748,78 +751,83 @@ class BambuMQTTClient(GcodeControls, AbstractPrinterClient):
             changed = before != self._topology_report
         if changed:
             self.notify_topology_changed()
-        prev_state, first_state = self.state.state, not self._state_reported
-        if present(pm, "gcode_state"):
-            self._state_reported = True
-            self.state.state = {
-                "IDLE": NormState.IDLE,
-                "RUNNING": NormState.RUNNING,
-                "PAUSE": NormState.PAUSE,
-                "FINISH": NormState.FINISH,
-                "FAILED": NormState.FAILED,
-            }.get(pm.gcode_state, NormState.UNKNOWN)
-        if pm.hms is not None:
-            self.state.hms_errors = pm.hms            # present = the full current list (empty list = all cleared)
-        if present(pm, "stg_cur"):
-            self.state.stg_cur = pm.stg_cur
-        if present(pm, "subtask_name"):
-            self.state.current_print = pm.subtask_name
-        if present(pm, "mc_percent"):
-            self.state.progress = pm.mc_percent
-        if present(pm, "mc_remaining_time"):
-            self.state.remaining_time = pm.mc_remaining_time
-        if present(pm, "layer_num"):
-            self.state.layer_num = pm.layer_num
-        if present(pm, "total_layer_num"):
-            self.state.total_layers = pm.total_layer_num
-        temps: dict = {}
-        if present(pm, "nozzle_temper"):
-            temps["nozzle"] = pm.nozzle_temper
-        if present(pm, "bed_temper"):
-            temps["bed"] = pm.bed_temper
-        if present(pm, "chamber_temper"):
-            temps["chamber"] = pm.chamber_temper
-        if temps:
-            self.state.temperatures = temps
-        # Fans report as 0–15 gears; scale to a 0–100 percentage.
-        if present(pm, "cooling_fan_speed"):
-            self.state.fan_model = round(pm.cooling_fan_speed / 15 * 100)
-        if present(pm, "big_fan1_speed"):
-            self.state.fan_aux = round(pm.big_fan1_speed / 15 * 100)
-        if present(pm, "big_fan2_speed"):
-            self.state.fan_box = round(pm.big_fan2_speed / 15 * 100)
+        # The message is applied to a copy that then replaces `self.state`: other threads (API reads, the callbacks scheduled below)
+        # hold a whole snapshot, never one that changes under them.
+        with self._state_lock:
+            prev_state, first_state = self.state.state, not self._state_reported
+            state = replace(self.state)
+            if present(pm, "gcode_state"):
+                self._state_reported = True
+                state.state = {
+                    "IDLE": NormState.IDLE,
+                    "RUNNING": NormState.RUNNING,
+                    "PAUSE": NormState.PAUSE,
+                    "FINISH": NormState.FINISH,
+                    "FAILED": NormState.FAILED,
+                }.get(pm.gcode_state, NormState.UNKNOWN)
+            if pm.hms is not None:
+                state.hms_errors = pm.hms            # present = the full current list (empty list = all cleared)
+            if present(pm, "stg_cur"):
+                state.stg_cur = pm.stg_cur
+            if present(pm, "subtask_name"):
+                state.current_print = pm.subtask_name
+            if present(pm, "mc_percent"):
+                state.progress = pm.mc_percent
+            if present(pm, "mc_remaining_time"):
+                state.remaining_time = pm.mc_remaining_time
+            if present(pm, "layer_num"):
+                state.layer_num = pm.layer_num
+            if present(pm, "total_layer_num"):
+                state.total_layers = pm.total_layer_num
+            temps: dict = {}
+            if present(pm, "nozzle_temper"):
+                temps["nozzle"] = pm.nozzle_temper
+            if present(pm, "bed_temper"):
+                temps["bed"] = pm.bed_temper
+            if present(pm, "chamber_temper"):
+                temps["chamber"] = pm.chamber_temper
+            if temps:
+                state.temperatures = {**state.temperatures, **temps}      # a partial report keeps the other heaters' last readings
+            # Fans report as 0–15 gears; scale to a 0–100 percentage.
+            if present(pm, "cooling_fan_speed"):
+                state.fan_model = round(pm.cooling_fan_speed / 15 * 100)
+            if present(pm, "big_fan1_speed"):
+                state.fan_aux = round(pm.big_fan1_speed / 15 * 100)
+            if present(pm, "big_fan2_speed"):
+                state.fan_box = round(pm.big_fan2_speed / 15 * 100)
 
-        # AMS: parse trays into loaded-filament dicts and notify on change.
-        ams_changed = False
-        if "ams" in p or "vt_tray" in p:
-            new_trays = self._parse_ams(p)
-            if new_trays != self.state.ams_trays:
-                self.state.ams_trays = new_trays
-                ams_changed = True
-            tray_now = pm.ams.tray_now if pm.ams else None
-            if tray_now not in (None, "", "255"):
-                try:
-                    self.state.ams_tray_now = int(tray_now)
-                except (TypeError, ValueError):
-                    pass
+            # AMS: parse trays into loaded-filament dicts and notify on change.
+            ams_changed = False
+            if "ams" in p or "vt_tray" in p:
+                new_trays = self._parse_ams(p)
+                if new_trays != state.ams_trays:
+                    state.ams_trays = new_trays
+                    ams_changed = True
+                tray_now = pm.ams.tray_now if pm.ams else None
+                if tray_now not in (None, "", "255"):
+                    try:
+                        state.ams_tray_now = int(tray_now)
+                    except (TypeError, ValueError):
+                        pass
 
-        self.state.raw_data = data                      # the cleaned message
+            state.raw_data = data                      # the cleaned message
+            self.state = state
         if ams_changed and self._on_filament_change and self._loop:
             import asyncio
             asyncio.run_coroutine_threadsafe(
-                self._on_filament_change(self.state.ams_trays), self._loop
+                self._on_filament_change(state.ams_trays), self._loop
             )
         if self._on_state_change and self._loop:
             import asyncio
             asyncio.run_coroutine_threadsafe(
-                self._on_state_change(self.state), self._loop
+                self._on_state_change(state), self._loop
             )
         # A printer rests in FINISH after a print, so a first report of FINISH is an old print, not one that just ended. One that Themis
         # started and that ended while it was away is caught by the queue's reconcile, and its plate gate was set before the start.
         # A print started elsewhere that both began and ended unseen looks the same as an old one, so it sets no gate.
-        just_finished = self.state.state == NormState.FINISH and prev_state != NormState.FINISH and not first_state
+        just_finished = state.state == NormState.FINISH and prev_state != NormState.FINISH and not first_state
         if self._on_print_complete and self._loop and just_finished:
             import asyncio
             asyncio.run_coroutine_threadsafe(
-                self._on_print_complete(self.state), self._loop
+                self._on_print_complete(state), self._loop
             )

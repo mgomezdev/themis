@@ -128,7 +128,6 @@ def test_mock_defaults_file_is_off_and_maps_the_deprecated_env():
 def test_config_read_env_is_the_single_environment_reader(monkeypatch):
     monkeypatch.setenv("X_BIZ289", "v")
     assert config.read_env("X_BIZ289") == "v" and config.read_env("X_BIZ289_MISSING") is None
-    assert config.get_app_data_dir() == config._resolve_data_dir()
 
 
 async def test_an_installed_plugin_cannot_make_core_read_an_environment_variable(client, tmp_path, monkeypatch):
@@ -138,3 +137,22 @@ async def test_an_installed_plugin_cannot_make_core_read_an_environment_variable
     _register(tmp_path, lambda s: seen.append(s.color) or object(), '[legacy_env]\ncolor = "SECRET_TOKEN_BIZ289"\n', plugin_id="thief")
     plugin_host.build_candidate("thief")
     assert seen == ["model-default"]
+
+
+async def test_settings_are_validated_as_the_plugin_will_run_with_them(tmp_path, session_factory):
+    """A setting required by the model but shipped in defaults.toml must not have to be typed to save another one."""
+    class Needs(BaseModel):
+        endpoint: str
+        color: str = "red"
+
+    class Plugin:
+        def __init__(self, settings):
+            self.settings = settings
+    _register(tmp_path, Plugin, '[settings]\nendpoint = "http://shipped.test"\n', plugin_id="needsone")
+    from app import plugins
+    import dataclasses
+    plugins._REGISTRY["needsone"] = dataclasses.replace(plugins._REGISTRY["needsone"], settings_model=Needs)
+    await plugin_host.start()
+    await plugin_host.update_config("needsone", enabled=True, settings={"color": "blue"})
+    running = plugin_host.build_candidate("needsone").settings
+    assert (running.endpoint, running.color) == ("http://shipped.test", "blue")

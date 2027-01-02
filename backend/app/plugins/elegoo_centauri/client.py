@@ -18,6 +18,7 @@ import httpx
 import websocket
 
 from ...enums import PrinterState
+from .._protocols.config_values import as_bool
 from .._protocols.payload import PayloadWarnings, decode_payload, present
 from .._protocols.backoff import RECONNECT_MAX as _RECONNECT_MAX, RECONNECT_MIN as _RECONNECT_MIN, reconnect_delay  # noqa: F401  (tests read the bounds here)
 from .status import AttributesMessage, Envelope, FanSpeedBlock, LightBlock, PrintInfoBlock, StatusMessage
@@ -41,13 +42,6 @@ from ...services.discovery_net import Network
 from ..printer_topology import PrinterTopology
 
 logger = logging.getLogger(__name__)
-
-
-def _as_bool(v: object) -> bool:
-    """Coerce a config value (which arrives as a string from the frontend) to bool."""
-    if isinstance(v, bool):
-        return v
-    return str(v).strip().lower() in ("1", "true", "yes", "on")
 
 
 DEFAULT_PORT = 3030
@@ -345,8 +339,8 @@ class ElegooCentauriClient(AbstractPrinterClient):
         self._port = int(port)  # coerce — frontend sends strings
         # Per-printer print defaults sent with every start_print (see start_print).
         self._bed_type = int(bed_type)
-        self._bed_leveling = _as_bool(bed_leveling)
-        self._timelapse = _as_bool(timelapse)
+        self._bed_leveling = as_bool(bed_leveling)
+        self._timelapse = as_bool(timelapse)
         self._on_state_change = on_state_change
         self._on_print_complete = on_print_complete
 

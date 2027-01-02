@@ -139,7 +139,7 @@ async def receive_upload(chunks: AsyncIterator[bytes], dest: Path) -> str:
             if size > MAX_ARCHIVE_BYTES:
                 raise InstallError(f"archive is larger than {MAX_ARCHIVE_BYTES // (1024 * 1024)} MB")
             h.update(chunk)
-            f.write(chunk)
+            await asyncio.to_thread(f.write, chunk)
     if size == 0:
         raise InstallError("the archive is empty")
     return h.hexdigest()
@@ -377,15 +377,19 @@ def validate_package(root: Path) -> PluginToml:
     return t
 
 
+def _keep_package(archive: Path, extracted: Path, pkg: Path, subdir: str | None) -> None:
+    """The package folder of the unpacked archive becomes `pkg`; everything else goes. Blocking."""
+    shutil.move(str(locate_root(extracted, subdir)), str(pkg))
+    shutil.rmtree(extracted, ignore_errors=True)
+    archive.unlink(missing_ok=True)
+
+
 async def _stage(archive: Path, token: str, sha256: str, **source: Any) -> Staged:
     tdir = staging_dir() / token
     try:
         extracted = tdir / "extracted"
         await asyncio.to_thread(extract_archive, archive, extracted)
-        root = locate_root(extracted, source.get("subdir"))
-        shutil.move(str(root), str(tdir / "pkg"))
-        shutil.rmtree(extracted, ignore_errors=True)
-        archive.unlink(missing_ok=True)
+        await asyncio.to_thread(_keep_package, archive, extracted, tdir / "pkg", source.get("subdir"))
         t = await asyncio.to_thread(validate_package, tdir / "pkg")
         staged = Staged(token=token, toml=t, archive_sha256=sha256, **source)
         _save_meta(staged)
@@ -419,11 +423,11 @@ def new_token_dir() -> tuple[str, Path]:
 
 
 async def stage_upload(chunks: AsyncIterator[bytes], filename: str) -> Staged:
-    token, d = new_token_dir()
+    token, d = await asyncio.to_thread(new_token_dir)
     try:
         sha = await receive_upload(chunks, d / "archive")
     except BaseException:
-        shutil.rmtree(d, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, d, ignore_errors=True)
         raise
     return await _stage(d / "archive", token, sha, source="upload", source_url=(filename or "upload")[:200])
 
@@ -499,11 +503,11 @@ async def stage_github(repo_url: str, ref: str | None = None, subdir: str | None
     if subdir:
         _rel(subdir.strip("/"))
     used_ref, sha = await resolve_ref(owner, repo, ref)
-    token, d = new_token_dir()
+    token, d = await asyncio.to_thread(new_token_dir)
     try:
         digest = await _download(owner, repo, sha, d / "archive")      # the resolved commit, never the moving ref
     except BaseException:
-        shutil.rmtree(d, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, d, ignore_errors=True)
         raise
     return await _stage(d / "archive", token, digest, source="github", source_url=f"https://github.com/{owner}/{repo}",
                         ref=used_ref, subdir=subdir or None, commit_sha=sha)
@@ -568,7 +572,7 @@ async def commit(session: AsyncSession, token: str, *, actor: str, expect_id: st
                 raise InstallError(f"version {t.version} of {t.id!r} does not ship migration(s) {ahead} that the database already "
                                    f"has (a downgrade across a migration is refused); install a version that ships them")
         except BaseException:
-            shutil.rmtree(staging_dir() / token, ignore_errors=True)            # a refused package is not kept
+            await asyncio.to_thread(shutil.rmtree, staging_dir() / token, ignore_errors=True)            # a refused package is not kept
             raise
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -604,7 +608,7 @@ async def commit(session: AsyncSession, token: str, *, actor: str, expect_id: st
             await session.commit()
         except BaseException as e:
             await session.rollback()
-            shutil.rmtree(target, ignore_errors=True)                           # nothing half-installed stays behind
+            await asyncio.to_thread(shutil.rmtree, target, ignore_errors=True)                           # nothing half-installed stays behind
             try:
                 target.parent.rmdir()                                           # the id's folder too, unless it holds a live version
             except OSError:
@@ -613,8 +617,8 @@ async def commit(session: AsyncSession, token: str, *, actor: str, expect_id: st
                 raise InstallError(f"could not install the package: {e}") from e
             raise
         finally:
-            shutil.rmtree(staging_dir() / token, ignore_errors=True)
-        _prune(t.id, {t.version} | ({previous} if previous else set()))
+            await asyncio.to_thread(shutil.rmtree, staging_dir() / token, ignore_errors=True)
+        await asyncio.to_thread(_prune, t.id, {t.version} | ({previous} if previous else set()))
         return row
 
 

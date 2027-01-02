@@ -33,7 +33,7 @@ def test_hms_modules(module, name):
 
 def test_hms_text_comes_from_the_optional_messages_file(tmp_path, monkeypatch):
     (tmp_path / "hms_messages.json").write_text(json.dumps({"0700_0100_0002_0001": "AMS filament has run out"}))
-    monkeypatch.setattr("app.config.get_data_dir", lambda: tmp_path)
+    monkeypatch.setattr("app.config.get_app_data_dir", lambda: tmp_path)
     alarm_codes.reset_hms_messages_cache()
     try:
         assert decode_hms(0x07000100, 0x00020001).message == "AMS: AMS filament has run out"
@@ -43,7 +43,7 @@ def test_hms_text_comes_from_the_optional_messages_file(tmp_path, monkeypatch):
 
 
 def test_a_missing_or_corrupt_messages_file_degrades_to_raw_codes(tmp_path, monkeypatch):
-    monkeypatch.setattr("app.config.get_data_dir", lambda: tmp_path)
+    monkeypatch.setattr("app.config.get_app_data_dir", lambda: tmp_path)
     alarm_codes.reset_hms_messages_cache()
     assert "reported HMS" in decode_hms(0x05000000, 0x00030001).message
     (tmp_path / "hms_messages.json").write_text("{not json")

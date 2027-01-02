@@ -374,7 +374,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         return cls.base_connection_fields()
 
     def serialize_state(self, printer_id: int) -> dict:
-        return serialize_moonraker(self.state, printer_id, self.printer_type)
+        return serialize_moonraker(self._snapshot(), printer_id, self.printer_type)
 
     def refresh_topology(self, configuration: dict) -> PrinterTopology:
         from ...printer_topology import PrinterTopology
@@ -806,8 +806,12 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
             return
         observed = {k: status[k] for k in ('configfile', 'print_task_config') if k in status}
         if observed and any(self._topology_observed.get(k) != value for k, value in observed.items()):
-            self._topology_observed.update(observed)
+            self._topology_observed = {**self._topology_observed, **observed}      # replaced, not changed: other threads read it
             self.notify_topology_changed()
+        # Validated before the lock is taken, so that an API read never waits for it.
+        names = [n for n in (*self._extruders, *self._optional_objects) if status.get(n) and not n.startswith(_SENSOR_PREFIXES)]
+        heaters = {n: decode_payload(Heater, status[n], printer=who, warnings=self._payload_warnings, field=n, prefix=f"{n}.")[0]
+                   for n in names if isinstance(status[n], dict)}
         with self._lock:
             self.state.raw = status
             wh = decoded.webhooks
@@ -854,9 +858,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                 if present(hb, "target"):
                     self.state.bed_target = hb.target
             for i, name in enumerate(self._extruders):
-                if not status.get(name):
-                    continue
-                ex, _ = decode_payload(Heater, status[name], printer=who, warnings=self._payload_warnings, field=name, prefix=f"{name}.")
+                ex = heaters.get(name)
                 if ex and i < len(self.state.extruder_temps):
                     if present(ex, "temperature"):
                         self.state.extruder_temps[i] = ex.temperature
@@ -885,7 +887,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
                             raw[k] = obj[k]
                     self.state.sensors[key] = raw["filament_detected"] if raw["enabled"] else None
                 else:
-                    ch, _ = decode_payload(Heater, obj, printer=who, warnings=self._payload_warnings, field=name, prefix=f"{name}.")
+                    ch = heaters.get(name)
                     if ch and present(ch, "temperature"):
                         self.state.chamber_temp = ch.temperature
                     if ch and present(ch, "target"):
@@ -936,7 +938,7 @@ class MoonrakerClientBase(GcodeControls, AbstractPrinterClient):
         threading.Thread(target=look, name=f"{self.label.lower()}-cover-{self._ip}", daemon=True).start()
 
     def _snapshot(self) -> MoonrakerState:
-        """A copy of the state for a callback on another thread: its lists and dicts are not shared with the live state."""
+        """A copy of the state for another thread (a callback, an API read): its lists and dicts are not shared with the live state."""
         with self._lock:
             snap = copy.copy(self.state)
             for f in fields(snap):

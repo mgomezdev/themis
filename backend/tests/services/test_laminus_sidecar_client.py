@@ -328,3 +328,49 @@ def test_slicer_versions_on_an_older_sidecar_reports_its_one_install():
 
     c = _client(httpx.MockTransport(handler))
     assert c.slicer_versions() == {"default": "2.4.0", "versions": ["2.4.0"]}
+
+
+# ── connections, files and shared error mapping (third-party review, Jan 2027) ──────────────────────────────────────────────
+
+def test_a_client_used_as_a_context_manager_closes_its_connections():
+    c = _client(httpx.MockTransport(lambda req: httpx.Response(200, json={"status": "ok"})))
+    with c as inside:
+        assert inside.health()["status"] == "ok" and not c._client.is_closed
+    assert c._client.is_closed
+
+
+def test_a_model_that_cannot_be_opened_does_not_leave_the_others_open(tmp_path, monkeypatch):
+    import builtins
+    (tmp_path / "a.stl").write_bytes(b"solid")
+    opened, real = [], builtins.open
+
+    def spy(path, *a, **k):
+        fh = real(path, *a, **k)
+        opened.append(fh)
+        return fh
+    monkeypatch.setattr(builtins, "open", spy)
+    c = _client(httpx.MockTransport(lambda req: httpx.Response(200, content=b"PK")))
+    with pytest.raises(FileNotFoundError):
+        c.pack_stls([ConstructInput(tmp_path / "a.stl", 1, "a"), ConstructInput(tmp_path / "gone.stl", 1, "b")], 200, 200)
+    assert len(opened) == 1 and opened[0].closed
+
+
+@pytest.mark.parametrize("call", ["pack_stls", "pack_mixed", "pack_next"])
+def test_every_pack_route_reports_a_sidecar_timeout_as_one(tmp_path, call):
+    (tmp_path / "a.stl").write_bytes(b"solid")
+    c = _client(httpx.MockTransport(lambda req: httpx.Response(408, json={"detail": "too slow"})))
+    args = ("machine-uuid", None) if call == "pack_next" else (200, 200)
+    with pytest.raises(SidecarTimeout):
+        getattr(c, call)([ConstructInput(tmp_path / "a.stl", 1, "a")], *args)
+
+
+def test_a_catalog_whose_paging_goes_round_in_circles_is_an_error():
+    calls = []
+
+    def handler(req):
+        calls.append(req)
+        assert len(calls) < 10, "still paging"
+        return httpx.Response(200, json={"data": [], "page": {"next_cursor": "same"}})
+    c = _client(httpx.MockTransport(handler))
+    with pytest.raises(SidecarError, match="cursor"):
+        c.get_catalog()
