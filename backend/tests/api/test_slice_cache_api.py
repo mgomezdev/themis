@@ -9,6 +9,7 @@ import pytest
 
 from app.services.artifact_store import ArtifactStoreError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import GcodeFile, Job, JobPrinterConfig, SlicedVersion, UploadedFile
 from app.services import slice_cache
@@ -554,7 +555,8 @@ async def test_the_legacy_cleanup_never_deletes_a_reusable_pack(client, tmp_path
     assert pack is not None and on_disk(tmp_path, pack.relative_path).exists()
 
 
-async def test_the_legacy_cleanup_removes_an_unneeded_old_result_pack_through_the_store(client, tmp_path, session_factory):
+@pytest.mark.parametrize("saved", [True, False], ids=["saved", "the save fails"])
+async def test_the_legacy_cleanup_removes_an_unneeded_old_result_pack_through_the_store(client, tmp_path, session_factory, monkeypatch, saved):
     from app.models import Project
     from tests.project_files import _setup_project_with_stl
     project_id, stl_id = await _setup_project_with_stl(client, tmp_path)
@@ -571,6 +573,20 @@ async def test_the_legacy_cleanup_removes_an_unneeded_old_result_pack_through_th
         await s.commit()
     assert on_disk(tmp_path, old_key).exists()
 
+    if not saved:                                    # the file goes only after its row: a failed save must leave both
+        real = AsyncSession.commit
+
+        async def refuse(self):
+            if any(isinstance(o, UploadedFile) for o in self.deleted):
+                raise RuntimeError("disk full")
+            await real(self)
+        monkeypatch.setattr(AsyncSession, "commit", refuse)
+        with pytest.raises(RuntimeError, match="disk full"):
+            await _generate(client, tmp_path, project_id, {})
+        async with session_factory() as s:
+            assert await s.get(UploadedFile, pack_id) is not None
+        assert on_disk(tmp_path, old_key).exists()
+        return
     await _generate(client, tmp_path, project_id, {})
 
     async with session_factory() as s:

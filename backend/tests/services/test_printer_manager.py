@@ -148,7 +148,7 @@ async def test_load_awaiting_plate_clear_from_db_without_session_factory_is_a_no
 
 
 async def test_on_print_complete_sets_gate_in_manager_and_db_then_notifies():
-    from app.models import Printer
+    from app.models import Job, Printer, UploadedFile
 
     factory, engine = await _session_factory_with_printers([False])
     mgr = PrinterManager()
@@ -156,8 +156,16 @@ async def test_on_print_complete_sets_gate_in_manager_and_db_then_notifies():
     mgr._clients[1] = _make_mock_client()
     calls: list = []
 
-    async def on_job_complete(printer_id):
-        calls.append(("job_complete", printer_id))
+    async with factory() as s:
+        f = UploadedFile(original_filename="a.3mf", stored_path="a.3mf", plates=[], uploaded_at="t")
+        s.add(f)
+        await s.flush()
+        s.add(Job(id=5, uploaded_file_id=f.id, plate_number=1, queue_position=1.0, status="printing", assigned_printer_id=1,
+                  created_at="t", updated_at="t"))
+        await s.commit()
+
+    async def on_job_complete(printer_id, job_id):
+        calls.append(("job_complete", (printer_id, job_id)))
 
     async def broadcast(event, payload):
         calls.append((event, payload))
@@ -171,7 +179,7 @@ async def test_on_print_complete_sets_gate_in_manager_and_db_then_notifies():
     async with factory() as s:
         assert (await s.get(Printer, 1)).awaiting_plate_clear is True
     assert [c[0] for c in calls] == ["job_complete", "plate_clear_required", "printer_state"]
-    assert calls[0] == ("job_complete", 1)
+    assert calls[0] == ("job_complete", (1, 5))
     assert calls[1] == ("plate_clear_required", {"printer_id": 1})
     assert calls[2][1]["awaiting_plate_clear"] is True
     await engine.dispose()
@@ -195,3 +203,33 @@ async def test_a_plate_clear_and_a_finished_print_never_leave_memory_and_databas
     async with session_factory() as s:
         assert (await s.get(Printer, printer_id)).awaiting_plate_clear is True
     assert mgr.is_awaiting_plate_clear(printer_id)
+
+
+@pytest.mark.parametrize("finished_first", [True, False])
+async def test_a_late_completion_never_finishes_the_next_job(session_factory, create_printer, create_job, finished_first):
+    """The signal of a finished print waits for the start lock. By the time it gets it, the printer is on another job: that one
+    must keep printing, whether the first job was still `printing` when the signal came or already settled."""
+    import asyncio
+    from app.models import Job
+    from app.services import print_start
+    from app.services.queue_engine import QueueEngine
+    printer_id = await create_printer()
+    first, second = await create_job(printer_id=printer_id), await create_job(printer_id=printer_id)
+
+    async def put(job_id, status):
+        async with session_factory() as s:
+            job = await s.get(Job, job_id)
+            job.status, job.assigned_printer_id = status, printer_id
+            await s.commit()
+    await put(first, "complete" if finished_first else "printing")
+    mgr = PrinterManager()
+    mgr.set_session_factory(session_factory)
+    mgr.set_job_complete_callback(QueueEngine(session_factory, mgr, MagicMock()).handle_print_complete)
+    async with print_start.lock_for(printer_id):
+        done = asyncio.create_task(mgr.on_print_complete(printer_id, vendor_state=None))
+        await asyncio.sleep(0.05)
+        await put(first, "complete")
+        await put(second, "printing")
+    await done
+    async with session_factory() as s:
+        assert (await s.get(Job, second)).status == "printing"

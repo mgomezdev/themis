@@ -665,9 +665,10 @@ async def update_file(file_id: FileId, body: FilePatch,
     f.original_filename = key_name(dest_key)
     f.relative_path = dest_key
     f.folder = folder_of(dest_key)
+    versions: list[tuple[str, str]] = []
     if moved_folder:   # its cached versions live "next to the model": they follow a move (not a rename)
         try:
-            await _move_versions_with(session, store, f.id, dest_folder)
+            versions = await _move_versions_with(session, store, f.id, dest_folder)
         except HTTPException:
             if on_disk and await asyncio.to_thread(store.exists, dest_key) and not await asyncio.to_thread(store.exists, src_key):
                 try:
@@ -678,15 +679,24 @@ async def update_file(file_id: FileId, body: FilePatch,
     try:
         await session.commit()
     except BaseException:
-        if on_disk and dest_key != src_key:                      # the row still says the old place: the file goes back to it
-            with contextlib.suppress(ArtifactError):
-                await asyncio.to_thread(store.move, dest_key, src_key)
+        # The rows still say the old places: the files go back to them.
+        await _move_back(store, [*([(dest_key, src_key)] if on_disk and dest_key != src_key else []), *versions])
         raise
     tag_map = await _tags_for(session, [f.id])
     return _to_dict(f, tag_map.get(f.id, []), await _cache_for(session, [f.id]))
 
 
-async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model_id: int, dest_folder: str) -> None:
+async def _move_back(store: ArtifactStore, moved: list[tuple[str, str]]) -> None:
+    """Undo moves, each (where it is now, where it came from). One that can't go back doesn't stop the others."""
+    for now, before in reversed(moved):
+        try:
+            await asyncio.to_thread(store.move, now, before)
+        except ArtifactError:
+            logger.exception("Couldn't put %s back at %s", now, before)
+
+
+async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model_id: int, dest_folder: str) -> list[tuple[str, str]]:
+    """Move the model's cached versions to its new folder. Returns what moved, for `_move_back` if the save fails."""
     rows = (await session.execute(
         select(UploadedFile).join(SlicedVersion, SlicedVersion.file_id == UploadedFile.id)
         .where(SlicedVersion.source_file_id == model_id)
@@ -704,10 +714,9 @@ async def _move_versions_with(session: AsyncSession, store: ArtifactStore, model
             done.append((vdest, vsrc))
             vf.original_filename, vf.relative_path, vf.folder = key_name(vdest), vdest, folder_of(vdest)
     except ArtifactError as exc:
-        for moved_to, came_from in reversed(done):   # put the files back where the (uncommitted) rows say they are
-            with contextlib.suppress(ArtifactError):
-                await asyncio.to_thread(store.move, moved_to, came_from)
+        await _move_back(store, done)
         raise HTTPException(500, f"Couldn't move the model's sliced versions: {exc}") from exc
+    return done
 
 
 # ---------- delete ----------

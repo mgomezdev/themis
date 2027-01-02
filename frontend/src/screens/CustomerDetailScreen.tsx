@@ -357,7 +357,7 @@ function DetailsCard({ customer, onSaved }: { customer: CustomerDetail; onSaved:
           </label>
           <div className="row gap-2 wrap">
             {/* Inside the details form: Enter saves the password, not the details. */}
-            <input id="portal-password" className="input grow min-0" type={showPassword ? 'text' : 'password'} autoComplete="new-password"
+            <input id="portal-password" className="input grow-wide" type={showPassword ? 'text' : 'password'} autoComplete="new-password"
                    value={password} autoFocus
                    onChange={e => setPassword(e.target.value)}
                    onKeyDown={e => {

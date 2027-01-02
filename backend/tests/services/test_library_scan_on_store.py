@@ -357,3 +357,43 @@ async def test_other_writers_get_in_while_a_scan_or_an_upload_parses_a_file(clie
     r = await client.post("/api/v1/files/upload", files={"file": ("new.3mf", _3mf(PNG + b"new"), "application/octet-stream")})
     assert r.status_code in (200, 201), r.text
     assert blocked == [False] * 5
+
+
+# ---- scans and uploads at the same time (third-party review, Jan 2027) ------------------------------------------------
+
+async def _paths(session_factory) -> list[str]:
+    async with session_factory() as s:
+        return sorted((await s.execute(select(UploadedFile.relative_path))).scalars())
+
+
+async def test_two_scans_at_once_add_each_file_once(session_factory, tmp_path):
+    import asyncio
+    lib, cache = InMemoryArtifactStore(), InMemoryArtifactStore()
+    for i in range(3):
+        lib.put(f"m{i}.3mf", io.BytesIO(_3mf(PNG + str(i).encode())))
+
+    async def one() -> dict:
+        async with session_factory() as s:
+            return await _scanner(s, lib, cache, tmp_path).scan()
+    added = sorted(r["added"] for r in await asyncio.gather(one(), one()))
+    assert await _paths(session_factory) == ["m0.3mf", "m1.3mf", "m2.3mf"] and added == [0, 3]
+
+
+async def test_a_file_an_upload_adds_during_the_scan_is_not_added_again(session_factory, tmp_path):
+    import sqlite3
+    lib, cache = InMemoryArtifactStore(), InMemoryArtifactStore()
+    lib.put("new.3mf", io.BytesIO(_3mf()))
+    async with session_factory() as s:
+        scanner = _scanner(s, lib, cache, tmp_path)
+        read = scanner.read_plates
+
+        def upload_meanwhile(key):
+            con = sqlite3.connect(session_factory.kw["bind"].url.database)
+            con.execute("INSERT INTO uploaded_files (original_filename, stored_path, relative_path, folder, size_bytes, content_hash, mtime, missing, "
+                        "removed, plates, uploaded_at) VALUES ('new.3mf', '', 'new.3mf', '/', 1, 'h', 1.0, 0, 0, '[]', 't')")
+            con.commit()
+            con.close()
+            return read(key)
+        with patch.object(scanner, "read_plates", upload_meanwhile):
+            assert (await scanner.scan())["added"] == 0
+    assert await _paths(session_factory) == ["new.3mf"]

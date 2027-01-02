@@ -75,6 +75,18 @@ async def test_reordering_the_queue(client, create_job, session_factory):
     assert [j["id"] for j in (await client.get("/api/v1/queue")).json()] == ids[::-1]          # all or nothing
 
 
+async def test_a_reorder_reads_its_jobs_in_one_go(client, create_job, session_factory):
+    ids = [await create_job() for _ in range(6)]
+    counts = []
+    for some in (ids[:1], ids):
+        with _queries(session_factory) as seen:
+            r = await client.patch("/api/v1/queue/reorder", json={"positions": [{"job_id": i, "queue_position": float(n)} for n, i in enumerate(some)]})
+        assert r.status_code == 200
+        counts.append(len(seen))
+        reads = [q for q in seen if "FROM jobs" in q and "jobs.id IN" in q]
+    assert counts[0] == counts[1] and len(reads) >= 1
+
+
 async def test_the_history_limit_is_bounded(client):
     for limit, status in ((0, 422), (-1, 422), (1001, 422), (1, 200), (1000, 200)):
         assert (await client.get("/api/v1/jobs/history", params={"limit": limit})).status_code == status

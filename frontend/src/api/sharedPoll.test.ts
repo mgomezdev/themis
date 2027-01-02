@@ -29,6 +29,16 @@ describe('sharedPoll', () => {
     expect(result.current.data).toBe('up');
   });
 
+  it('ignores a slow old answer that arrives after a newer one', async () => {
+    const answers: ((v: string) => void)[] = [];
+    const { usePoll, refresh } = sharedPoll(() => new Promise<string>(r => answers.push(r)), 60_000);
+    const { result } = renderHook(() => usePoll());
+    act(refresh);
+    await act(() => { answers[1]!('new'); return Promise.resolve(); });
+    await act(() => { answers[0]!('old'); return Promise.resolve(); });
+    expect(result.current.data).toBe('new');
+  });
+
   it('neither asks nor reports while disabled', () => {
     const load = vi.fn(() => Promise.resolve('up'));
     const { usePoll } = sharedPoll(load, 60_000);

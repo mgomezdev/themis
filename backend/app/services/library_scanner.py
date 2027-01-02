@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,8 @@ from .three_mf_parser import parse_sliced_archive, parse_three_mf, PlateInfo
 from ..enums import JobStatus
 
 logger = logging.getLogger(__name__)
+
+_scan_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
 
 MODEL_EXTS = {".3mf", ".stl", ".gcode"}
 SLICED_ARCHIVE_SUFFIX = ".gcode.3mf"   # Bambu's sliced archive: ends in .3mf but is NOT a sliceable model (BIZ-190)
@@ -345,6 +348,11 @@ class LibraryScanner:
 
     # ---- the scan ----
     async def scan(self) -> dict:
+        """One scan at a time: two over the same files would each add a new file, as two entries."""
+        async with _scan_locks.setdefault(asyncio.get_running_loop(), asyncio.Lock()):
+            return await self._scan()
+
+    async def _scan(self) -> dict:
         """Bring the index up to date with the disk. Never deletes an entry: one whose file is nowhere is flagged `missing`, with all
         that hangs on it, and is matched again by checksum when its file turns up, in this scan or a later one."""
         summary = {"added": 0, "moved": 0, "missing": 0}
@@ -426,6 +434,8 @@ class LibraryScanner:
                 uploaded_at=datetime.now(timezone.utc).isoformat(),
             )
             parsed = await asyncio.to_thread(self.read_plates, rel)     # before the write: a file that can't be read adds no entry
+            if (await self.session.execute(select(UploadedFile.id).where(UploadedFile.relative_path == rel).limit(1))).first():
+                return                                          # an upload added it while this scan was on its way here
             self.session.add(record)
             await self.session.flush()  # assign id for thumbnail dir
             try:

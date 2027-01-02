@@ -380,3 +380,31 @@ def test_an_archive_with_one_path_twice_is_refused(tmp_path):
         z.writestr("db/themis.db", b"another")
     with pytest.raises(full_backup.BackupError, match="same path twice"):
         full_backup.stage_restore(archive, tmp_path)
+
+
+async def test_a_backup_that_leaves_out_a_great_many_files_can_still_be_restored(tmp_path, session_factory, install, monkeypatch):
+    """Its manifest names every file that was left out, which used to grow past what a restore accepts."""
+    data, library = install
+    names = [library / f"{'n' * 200}{i}.stl" for i in range(6000)]
+    real = full_backup._walk
+    monkeypatch.setattr(full_backup, "_walk", lambda root: [*real(root), *(names if root == library else [])])
+    stat = Path.stat
+
+    def big(self, **kw):
+        return stat(library / "big.stl") if self.name.startswith("nnn") else stat(self, **kw)
+    monkeypatch.setattr(Path, "stat", big)
+    archive = tmp_path / "a.zip"
+    full_backup.create_archive(archive, full_backup.BackupOptions(max_file_mb=1), db_path=_db_of(session_factory), data_dir=data,
+                               library_dir=library)
+    assert zipfile.ZipFile(archive).getinfo("manifest.json").file_size > 1024 * 1024
+    assert len(full_backup.read_manifest(archive).skipped) == 6001
+
+
+def test_a_path_that_lands_outside_the_staging_folder_is_refused(tmp_path, monkeypatch):
+    """The last check, for a name the first one doesn't see through (a separator only the other system knows): the real target."""
+    from pathlib import PurePosixPath
+    archive = _zip(tmp_path / "bad.zip", _good(**{"data/evil": b"x"}))
+    monkeypatch.setattr(full_backup, "_safe_member", lambda n: PurePosixPath("../evil" if n == "data/evil" else n))
+    with pytest.raises(full_backup.BackupError, match="unsafe path: 'data/evil'"):
+        full_backup.stage_restore(archive, tmp_path)
+    assert not (tmp_path / "evil").exists() and full_backup.pending_restore(tmp_path) is None

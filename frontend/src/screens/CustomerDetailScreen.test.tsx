@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { jsonBodyOf } from '../test/requestBody';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
@@ -244,5 +244,25 @@ describe('CustomerDetailScreen portal password', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save password' }));
     await waitFor(() => expect(screen.getByText(/Too short|422/)).toBeTruthy());
     expect(screen.getByLabelText(/^Portal password for/)).toHaveValue('x');
+  });
+});
+
+describe('CustomerDetailScreen reloads', () => {
+  it('ignores a slow old answer that arrives after a newer one', async () => {
+    renderScreen();
+    await screen.findByRole('button', { name: 'Disable' });
+    const answers: ((c: object) => void)[] = [];
+    const usual = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url, init) => (!init?.method || init.method === 'GET') && url.endsWith('/customers/7')
+      ? new Promise<Response>(r => answers.push(c => r(new Response(JSON.stringify({ ...CUSTOMER, ...c }), { status: 200 }))))
+      : usual(url, init));
+    await userEvent.click(screen.getByRole('button', { name: 'Disable' }));          // each save reloads the customer
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(() => { answers[1]!({ enabled: false }); return Promise.resolve(); });
+    expect(await screen.findByRole('button', { name: 'Enable' })).toBeTruthy();
+    await act(() => { answers[0]!({ enabled: true }); return Promise.resolve(); });
+    expect(screen.getByRole('button', { name: 'Enable' })).toBeTruthy();
   });
 });

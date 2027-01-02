@@ -4,7 +4,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import GcodeFile, Job, QueueConfig
+from app.api.routes import files
+from app.models import GcodeFile, Job, QueueConfig, SlicedVersion
+from tests.conftest import make_3mf_bytes
 
 GCODE = b"; filament used [g] = 12.5\n; estimated printing time (normal mode) = 1h 2m 3s\nG28\n"
 
@@ -113,3 +115,18 @@ async def test_a_moved_file_goes_back_when_the_move_cannot_be_saved(client, libr
     with pytest.raises(RuntimeError, match="disk full"):
         await client.patch(f"/api/v1/files/{file_id}", json={"folder": "elsewhere"})
     assert list(library.rglob("*.3mf")) == [before]
+
+
+async def test_cached_versions_go_back_too_when_the_move_cannot_be_saved(client, library, upload_3mf, session_factory, commit_fails):
+    model, version = await upload_3mf("cube.3mf"), await upload_3mf("cube-sliced.3mf", make_3mf_bytes() + b"2")
+    async with session_factory() as s:
+        s.add(SlicedVersion(file_id=version, source_file_id=model, plate_number=1, machine_preset="m", process_preset="p",
+                            filament_presets=[], artifact_kind="gcode_3mf", cache_key="k", created_at="t"))
+        await s.commit()
+    before = sorted(library.rglob("*.3mf"))
+    assert len(before) == 2
+    commit_fails()
+    with patch("app.api.routes.files._move_versions_with", wraps=files._move_versions_with) as moved, pytest.raises(RuntimeError, match="disk full"):
+        await client.patch(f"/api/v1/files/{model}", json={"folder": "elsewhere"})
+    moved.assert_awaited_once()
+    assert sorted(library.rglob("*.3mf")) == before

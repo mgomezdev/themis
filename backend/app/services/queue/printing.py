@@ -364,12 +364,13 @@ class PrintingMixin(EngineContract):
             pass                                  # no client for it (dormant, removed): nothing to save
         return True
 
-    async def handle_print_complete(self, printer_id: PrinterId) -> None:
-        """Called by PrinterManager when the printer's vendor client signals print done: the printer's plugin reporting `complete`."""
+    async def handle_print_complete(self, printer_id: PrinterId, job_id: JobId | None = None) -> None:
+        """Called by PrinterManager when the printer's vendor client signals print done: the printer's plugin reporting `complete`.
+        `job_id`: the job that was printing when the signal came in; any other one is a newer print and stays as it is."""
         async with self._factory() as session:
             job = (await session.execute(select(Job).where(Job.status == JobStatus.PRINTING, Job.assigned_printer_id == printer_id))
                    ).scalar_one_or_none()
-            if job is None:
+            if job is None or job_id not in (None, job.id):
                 return
             job_id, origin = job.id, await self._origin_of(session, printer_id)
         await self.complete_job(job_id, printer_id, origin=origin)
