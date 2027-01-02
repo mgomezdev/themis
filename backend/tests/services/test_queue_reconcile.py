@@ -2,10 +2,12 @@
 (MQTT reconnect, restart, network blip). Real QueueEngine + real PrinterManager + in-memory DB; only the
 vendor client is faked."""
 from tests.fake_topology import declared_topology
+import json
 import os
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from app.plugins.bambu.client import serialize_bambu
+from app.plugins.bambu.client import BambuMQTTClient, serialize_bambu
 
 import pytest
 from sqlalchemy import select
@@ -194,3 +196,21 @@ async def test_a_failed_print_keeps_its_printer_but_does_not_reserve_it(engine, 
     async with session_factory() as s:
         busy = await s.execute(_select(Job.id).where(Job.assigned_printer_id == 1, Job.status.in_(_BUSY_JOB_STATUSES)))
         assert busy.first() is None
+
+
+@pytest.mark.parametrize("stage", [255, -1])        # how a P1/A1 and an X1 say that no stage is running
+async def test_a_bambu_print_that_ended_while_themis_was_down_completes_from_the_first_status(
+        engine, mgr, session_factory, tmp_path, stage):
+    """The new client reports no completion for a FINISH it finds on connecting, so the job depends on this pass."""
+    job_id, _ = await _seed_printing_job(session_factory, tmp_path)
+    client = BambuMQTTClient(ip_address="127.0.0.1", serial_number="01P00A000000000", access_code="12345678")
+    client.state.connected = True
+    report = {"print": {"gcode_state": "FINISH", "stg_cur": stage}}
+    client._on_message(None, None, SimpleNamespace(payload=json.dumps(report).encode(), topic=""))
+    mgr._clients[1] = client
+
+    await engine._reconcile_printing_jobs()
+
+    assert (await _job(session_factory, job_id)).status == "complete"
+    async with session_factory() as s:
+        assert (await s.get(Printer, 1)).awaiting_plate_clear is True        # set before the start, still waiting for the operator

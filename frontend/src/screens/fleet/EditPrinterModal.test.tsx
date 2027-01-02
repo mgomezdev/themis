@@ -5,6 +5,7 @@ import { EditPrinterModal } from './EditPrinterModal';
 import { apiPrinter } from '../../test/apiFixtures';
 import { jsonBodyOf } from '../../test/requestBody';
 import { asPrinterId } from '../../api/ids';
+import type { PrinterType } from '../../api/printers';
 import type { Printer } from '../../data/types';
 
 const CARD = { id: '7', name: 'lava', model: 'u1', pluginId: 'snapmaker', badge: 'U1', accent: '#fff' } as unknown as Printer;
@@ -76,5 +77,40 @@ describe('EditPrinterModal default process profile', () => {
     fireEvent.change(select, { target: { value: '' } });
     await save();
     expect((await patched()).default_process_profile).toBeNull();
+  });
+});
+
+describe('EditPrinterModal type', () => {
+  // Every Bambu model comes from one plugin, so the plugin's first model says nothing about this printer.
+  const types = [{ plugin_id: 'bambu', model_id: 'a1', display_name: 'A1', connection_fields: [] }] as unknown as PrinterType[];
+  const openBambu = (model_label: string | null) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
+      /\/printers\/7$/.test(url) ? apiPrinter({ id: asPrinterId(7), name: 'Ventus', connection_config: {}, model_label })
+        : url === '/api/v1/plugins' ? { plugins: [], selections: {} }
+          : url.includes('slicer-versions') ? { providers: [] }
+            : /\/profiles$/.test(url) ? { print_profiles: [], filament_profiles: [] } : []), { status: 200 }))));
+    render(<EditPrinterModal printer={{ ...CARD, model: 'bambu', pluginId: 'bambu' }} printerTypes={types}
+      onSaved={() => {}} onDeleted={() => {}} onClose={() => {}} />);
+  };
+  const shown = () => screen.getByText('Type').nextElementSibling!.textContent;
+
+  it("shows the printer's own model, not the first model of its plugin", async () => {
+    openBambu('Bambu Lab P1S');
+    await waitFor(() => expect(shown()).toBe('Bambu Lab P1S'));
+    expect(screen.queryByText('A1')).toBeNull();
+  });
+
+  it('falls back to the stored type for a printer without a known model', async () => {
+    openBambu(null);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled());
+    expect(shown()).toBe('bambu');
+  });
+
+  it('still shows the stored type when the printer cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+    render(<EditPrinterModal printer={{ ...CARD, model: 'bambu', pluginId: 'bambu' }} printerTypes={types}
+      onSaved={() => {}} onDeleted={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(shown()).toBe('bambu'));
   });
 });

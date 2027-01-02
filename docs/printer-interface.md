@@ -413,7 +413,7 @@ _FILE_CATEGORY_EXCLUSIONS = {
 
 **`PrinterState` highlights**:
 - `state: str` — `"IDLE"`, `"RUNNING"`, `"PAUSE"`, `"FINISH"`, `"FAILED"`, `"unknown"`
-- `stg_cur: int` — calibration stage index; -1 = idle (X1), 255 = idle (A1/P1)
+- `stg_cur: int | None` — calibration stage index; -1 = idle (X1), 255 = idle (A1/P1), `None` = not reported yet. `FINISH` counts as idle only with an idle stage
 - `temperatures: dict` — `{"nozzle": float, "bed": float, "chamber": float, …}`
 - `raw_data: dict` — the MQTT push_status payload after decode (fields that failed validation are removed; see `docs/agent/printers.md` § Status payload decode)
 - `hms_errors: list[HMSError]` — active health management errors
@@ -489,7 +489,7 @@ Live topology notifications use the same validated publication service as the re
 | Callback | Signature | Trigger |
 |----------|-----------|---------|
 | `on_state_change` | `(printer_id, state)` | Normalized printer status |
-| `on_print_complete` | `(printer_id, state)` | Print completion |
+| `on_print_complete` | `(printer_id, state)` | A print ended while the client was watching. Never for a "finished" state in the first status a new client reads: that is an old print |
 | `on_filament_change` | `(printer_id, slots)` | Legacy material reports before a full topology exists |
 | `on_topology_change` | `(printer_id)` | Query and publish the current complete topology |
 
