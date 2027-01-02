@@ -125,3 +125,40 @@ async def test_a_slice_failure_after_the_job_was_cancelled_leaves_it_cancelled(s
         assert (job.status, job.block_reason) == ("cancelled", None)
         cfg = (await s.execute(select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id))).scalar_one()
         assert not cfg.slice_failed and cfg.slice_error is None
+
+
+async def test_a_job_cancelled_while_it_waits_to_be_sliced_ends_quietly(session_factory, tmp_path):
+    """It used to end the dispatch with a CancelledError, as if the server were shutting down."""
+    engine, job_id, started, _ = await _engine_with_a_blocking_slice(session_factory, tmp_path)
+    waiting = []
+
+    async def hold(entry):
+        waiting.append(entry[2])
+    engine._slice_queue.put = hold
+    with patch.object(engine, "_do_upload_and_print", new_callable=AsyncMock) as upload:
+        run = asyncio.create_task(engine._run_slice_and_print(job_id, 1, 1))
+        for _ in range(500):
+            if waiting:
+                break
+            await asyncio.sleep(0.01)
+        await _cancel_job_row(session_factory, job_id)
+        await waiting[0]
+        assert await asyncio.wait_for(run, 10) is None                  # returned: not raised, not cancelled
+    upload.assert_not_called()
+    assert not started.is_set() and engine._slice_cancels == {}
+    async with session_factory() as s:
+        cfg = (await s.execute(select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id))).scalar_one()
+        assert not cfg.slice_failed
+
+
+async def test_stopping_the_queue_closes_the_slices_nobody_will_run(session_factory, tmp_path):
+    import inspect
+    engine, *_ = await _engine_with_a_blocking_slice(session_factory, tmp_path)
+    del engine._slice_queue.put
+
+    async def never_run():
+        raise AssertionError("ran after the stop")
+    left = never_run()
+    await engine._slice_queue.put((0, 1, left))
+    await engine.stop()
+    assert inspect.getcoroutinestate(left) == inspect.CORO_CLOSED and engine._slice_queue.empty()

@@ -22,6 +22,7 @@ from ...services import completion_events, job_details, print_snapshot, print_st
 from ...eventing.hub import hub as event_hub
 from ...services.bed_requirement import MinBed
 from ...services.library_scanner import is_presliced_file
+from ...services.local_files import remove_files
 from ...services.slicer_intent import PrinterPreference
 from ...services import filament_matching, model_targets, planned_printer, slicer_profiles
 from ...services.queue_engine import _slice_params, build_slice_request
@@ -35,7 +36,8 @@ from .jobs import (  # noqa: I001
     PrinterConfigInput,
     _CANCELLABLE_STATUSES,
     _add_targets,
-    _apply_gcode_estimate,
+    _read_gcode_estimate,
+    _store_gcode_estimate,
     _cached_version_of,
     _check_gcode_printers,
     _check_machine_eligibility,
@@ -89,16 +91,14 @@ async def cancel_job(
         job.assigned_printer_id
         if job.status in (JobStatus.SLICING, JobStatus.UPLOADING) else None
     )
-    # "sliced" jobs have a parked gcode file on disk; clean it up.
+    # "sliced" jobs have a parked gcode file on disk; clean it up (the file only once the row is gone for good).
+    parked_gcode: str | None = None
     if job.status == JobStatus.SLICED:
         gcode_row = (await session.execute(
             select(GcodeFile).where(GcodeFile.job_id == job_id)
         )).scalar_one_or_none()
         if gcode_row is not None:
-            try:
-                os.remove(gcode_row.path)
-            except OSError:
-                pass
+            parked_gcode = gcode_row.path
             await session.delete(gcode_row)
 
     if getattr(job, "estimate_status", None) == EstimateStatus.PENDING:
@@ -115,6 +115,8 @@ async def cancel_job(
     job.queue_position = None
     job.updated_at = datetime.now(timezone.utc).isoformat()
     await session.commit()
+    if parked_gcode is not None:
+        await remove_files([parked_gcode])
     event_hub.wake()                             # deliver a `job.attempt_ended` written above
     _jobs.queue_engine.cancel_slice(job_id=job_id)     # a slice in flight stops at its next poll (BIZ-295)
     if claimed_printer_id is not None:
@@ -189,6 +191,7 @@ async def update_job_configs(
     await _check_version_printers(
         session, await _cached_version_of(session, edited_file), body.printer_configs, body.model_targets)
 
+    gcode_estimate = await _read_gcode_estimate(edited_file, job.plate_number)     # file I/O, before the first write
     # Configs first (they reference the targets), then the targets themselves.
     await session.execute(delete(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id))
     await session.execute(delete(JobModelTarget).where(JobModelTarget.job_id == job_id))
@@ -226,21 +229,18 @@ async def update_job_configs(
     gcode_job = is_presliced_file(uploaded_file)
     job.overrides = None if gcode_job else _clean_overrides(body.overrides)
     job.updated_at = datetime.now(timezone.utc).isoformat()
+    # The estimate goes in with the requeue, before the queue is woken: a claim must never race a second write to this row.
+    if gcode_estimate is not None:
+        _store_gcode_estimate(job, gcode_estimate)
+    queue_cfg = await session.get(QueueConfig, 1)
+    estimate = not gcode_job and queue_cfg is not None and queue_cfg.estimates_enabled
+    if estimate:
+        job.estimate_token = (job.estimate_token or 0) + 1
+        job.estimate_status = EstimateStatus.PENDING
     await session.commit()
     await session.refresh(job)
     _jobs.queue_engine.wake()
-
-    if gcode_job and uploaded_file is not None:
-        _apply_gcode_estimate(job, uploaded_file)
-        await session.commit()
-        return _to_dict(job)
-
-    queue_cfg = await session.get(QueueConfig, 1)
-    estimates_enabled = queue_cfg is not None and queue_cfg.estimates_enabled
-    if estimates_enabled:
-        job.estimate_token = (job.estimate_token or 0) + 1
-        job.estimate_status = EstimateStatus.PENDING
-        await session.commit()
+    if estimate:
         _jobs.queue_engine.spawn_estimate(job.id)
 
     return _to_dict(job)
@@ -458,6 +458,7 @@ async def verify_slice(
         # slices (lowest priority) rather than queue_engine._executor directly —
         # that pool is also what upload_file/start_print depend on, and a
         # debug-only test-slice can block for minutes.
+        await session.commit()                     # give the connection back: the slice can take minutes
         await _jobs.queue_engine.run_verify_slice(req, output_dir)
         return {"ok": True, "error": None}
     except SliceError as exc:
@@ -466,7 +467,7 @@ async def verify_slice(
         logger.exception("Unexpected error in verify-slice for job %s", job_id)
         return {"ok": False, "error": f"Unexpected error: {exc}"}
     finally:
-        shutil.rmtree(output_dir, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, output_dir, ignore_errors=True)
 
 
 _MANUAL_COMPLETE_TERMINAL_STATUSES = {JobStatus.COMPLETE, JobStatus.CANCELLED, JobStatus.FAILED}
@@ -532,15 +533,15 @@ async def complete_job_manually(
     # completing (and double-counting counters + inventory) the same job twice.
     if job_id in _jobs._manual_complete_in_flight:
         raise HTTPException(409, f"Job {job_id} is already being manually completed")
-    _jobs._manual_complete_in_flight.add(job_id)
-
-    req = _build_slice_request(job, config, printer, uploaded_file, resolution.profile, resolution.provider_id)
+    req = _build_slice_request(job, config, printer, uploaded_file, resolution.profile, resolution.provider_id)   # may refuse (422)
+    _jobs._manual_complete_in_flight.add(job_id)      # from here only the `finally` below releases it
     output_dir = _jobs.queue_engine._slicer._data_dir / "gcode_manual_complete" / str(job_id)
     try:
+        await session.commit()                     # give the connection back: the slice can take minutes
         gcode_path = await _jobs.queue_engine.run_verify_slice(req, output_dir)
         # Parse before the `finally` cleanup below removes output_dir - the gcode
         # file must be read while it still exists.
-        est = _jobs.get_format_provider(req.provider_id).parse_estimates(gcode_path)
+        est = await asyncio.to_thread(_jobs.get_format_provider(req.provider_id).parse_estimates, gcode_path)
         grams, secs, extruder_grams = est.grams, est.seconds, est.per_extruder_grams
     except SliceError as exc:
         raise HTTPException(422, f"Slicing failed: {exc}")
@@ -549,7 +550,7 @@ async def complete_job_manually(
         raise HTTPException(422, f"Slicing failed: Unexpected error: {exc}")
     finally:
         _jobs._manual_complete_in_flight.discard(job_id)
-        shutil.rmtree(output_dir, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, output_dir, ignore_errors=True)
 
     # Re-check after the (slow) slice: the job may have been cancelled or completed
     # by the queue engine / a real print finishing while we were slicing.
@@ -898,7 +899,7 @@ async def report_job_results(job_id: JobId, body: JobResultsBody, session: Async
         recorded = await print_results.record_and_restore(
             session, job, printer_id, {r.project_item_id: r.quantity_failed for r in body.results})
     await session.commit()                 # the results are in before any repacking
-    requeued = await print_results.requeue_reported(session, job, recorded["requeue"])
+    requeued = await print_results.requeue_reported(session, job)
     _jobs.queue_engine.wake()
     return {"ok": True, **requeued, "held": recorded["held"] + requeued["held"]}
 

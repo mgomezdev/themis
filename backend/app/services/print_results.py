@@ -155,13 +155,12 @@ async def _job_requeue_lock(job_id: int) -> AsyncIterator[None]:
             _requeue_locks[job_id] = (lock, users - 1)
 
 
-async def requeue_reported(session: AsyncSession, job: Job, requeue: dict[int, int] | None = None, *,
+async def requeue_reported(session: AsyncSession, job: Job, *,
                            hold_when_unready: bool = True) -> dict:
     """After the results are committed: pack each failed part set anew, one pack at a time. A pack that can't be built (no
     builder, a missing model, a provider error) holds its parts for a person instead of losing them; the error is returned.
 
-    What is repacked is what the job's failure rows still have `requeue_pending` (committed with the results), not `requeue`
-    (kept for the callers' signature): each pack's jobs, their configs and the decrement of its parts commit together
+    What is repacked is what the job's failure rows still have `requeue_pending` (committed with the results): each pack's jobs, their configs and the decrement of its parts commit together
     (GH #227), the decrement being a conditional claim, so an interruption or a concurrent repack never queues the same parts
     twice and leaves exactly the unpacked remainder pending. `hold_when_unready=False` (the startup sweep) leaves the parts
     pending, rather than holding them, while the project builder is not ready yet."""

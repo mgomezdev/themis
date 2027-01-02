@@ -8,6 +8,7 @@ module defines, and the collaborators tests replace there, are read as `_qe.<nam
 from __future__ import annotations
 import asyncio
 import os
+from pathlib import Path
 from typing import Any, Mapping, cast
 from sqlalchemy import and_, delete, select, update
 from sqlalchemy.engine import CursorResult
@@ -20,6 +21,7 @@ from ...models import (
     Printer,
     QueueConfig,
 )
+from ..local_files import remove_files
 from .. import completion_events, job_details, print_record, print_snapshot, print_start, schedules
 from ...eventing.hub import hub as event_hub
 from .. import filament_matching, power_budget, printer_holds
@@ -223,8 +225,7 @@ class PrintingMixin(EngineContract):
         if client.file_upload_supported:
             upload_error_msg = None
             try:
-                with open(gcode_path, "rb") as fh:
-                    data = fh.read()
+                data = await asyncio.to_thread(Path(gcode_path).read_bytes)
                 upload_ok = await loop.run_in_executor(
                     self._executor, client.upload_file, data, gcode_filename
                 )
@@ -297,15 +298,14 @@ class PrintingMixin(EngineContract):
         printer = await session.get(Printer, printer_id) if printer_id is not None else None
         return printer.plugin_id if printer is not None else None
 
-    async def _cleanup_gcode(self, session: AsyncSession, job_id: JobId, printer_id: PrinterId) -> None:
+    async def _drop_gcode(self, session: AsyncSession, job_id: JobId, printer_id: PrinterId) -> list[str]:
+        """Delete the job's G-code row in the caller's transaction; returns its file for `remove_files` after the commit."""
         gcode_result = await session.execute(select(GcodeFile).where(GcodeFile.job_id == job_id, GcodeFile.printer_id == printer_id))
         gcode = gcode_result.scalar_one_or_none()
-        if gcode:
-            try:
-                os.remove(gcode.path)
-            except OSError:
-                pass
-            await session.delete(gcode)
+        if gcode is None:
+            return []
+        await session.delete(gcode)
+        return [gcode.path]
 
     async def _hold_plate_gate(self, session: AsyncSession, printer_id: PrinterId) -> Printer | None:
         """The printer must not auto-claim the next job onto an uncleared plate: set from the start of a print, and again at its end
@@ -393,7 +393,7 @@ class PrintingMixin(EngineContract):
             job = await session.get(Job, job_id)
             assert job is not None  # the claim above just matched this row
             printer = await self._hold_plate_gate(session, printer_id)
-            await self._cleanup_gcode(session, job_id, printer_id)
+            used_gcode = await self._drop_gcode(session, job_id, printer_id)
             reported: dict[str, Any] = {"print_end_time": now, "result": "success"}
             job.printed_seconds = completion_events.printed_seconds(printer_id)
             if job.best_seconds is not None:
@@ -405,6 +405,7 @@ class PrintingMixin(EngineContract):
             await completion_events.enqueue_job_complete(session, job, printer_id, source="queue", origin=origin or "core",
                                                          loaded_filaments=printer.loaded_filaments if printer else None)
             await session.commit()
+        await remove_files(used_gcode)
         event_hub.wake()
         return True
 
@@ -419,7 +420,7 @@ class PrintingMixin(EngineContract):
                                                   deduction_skipped=True))
             if rows_affected(claim) == 0:
                 return False
-            await self._cleanup_gcode(session, job_id, printer_id)
+            used_gcode = await self._drop_gcode(session, job_id, printer_id)
             await job_details.set_details(session, job_id, origin or "core",
                                           {"print_end_time": now, "result": "failure", "failure_reason": reason, **(details or {})})
             await session.execute(delete(JobDetail).where(JobDetail.job_id == job_id, JobDetail.field == "blocked_reason"))
@@ -427,6 +428,7 @@ class PrintingMixin(EngineContract):
             await completion_events.enqueue_attempt_ended(session, job_id, printer_id, result="failed", origin=origin or "core",
                                                           loaded_filaments=printer.loaded_filaments if printer else None)
             await session.commit()
+        await remove_files(used_gcode)
         event_hub.wake()
         _qe.logger.warning("Job %s → failed on printer %s: %s", job_id, printer_id, reason)
         await self._pause_failing_printer(printer_id)

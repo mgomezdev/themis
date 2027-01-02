@@ -175,3 +175,23 @@ async def test_on_print_complete_sets_gate_in_manager_and_db_then_notifies():
     assert calls[1] == ("plate_clear_required", {"printer_id": 1})
     assert calls[2][1]["awaiting_plate_clear"] is True
     await engine.dispose()
+
+
+async def test_a_plate_clear_and_a_finished_print_never_leave_memory_and_database_apart(session_factory, create_printer):
+    """The gate is two writes (memory, database). A plate clear in progress holds the start lock: the completion waits for it, then
+    sets both again, so the plate that just finished is held whichever came first."""
+    import asyncio
+    from app.models import Printer
+    from app.services import print_start
+    printer_id = await create_printer()
+    mgr = PrinterManager()
+    mgr.set_session_factory(session_factory)
+    async with print_start.lock_for(printer_id), session_factory() as s:
+        done = asyncio.create_task(mgr.on_print_complete(printer_id, vendor_state=None))
+        await asyncio.sleep(0.05)
+        assert mgr.is_awaiting_plate_clear(printer_id) and not done.done()                # held at once, saved after the clear
+        await print_start.release_plate(s, mgr, printer_id)
+    await done
+    async with session_factory() as s:
+        assert (await s.get(Printer, printer_id)).awaiting_plate_clear is True
+    assert mgr.is_awaiting_plate_clear(printer_id)

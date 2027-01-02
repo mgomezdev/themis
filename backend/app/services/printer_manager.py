@@ -379,10 +379,14 @@ class PrinterManager:
             logger.exception("Alarm update failed for printer %s", printer_id)
 
     async def on_print_complete(self, printer_id: PrinterId, vendor_state: object) -> None:
-        self.set_awaiting_plate_clear(printer_id, True)
+        from . import print_start
+        self.set_awaiting_plate_clear(printer_id, True)          # at once, before any await: nothing may start onto this plate
         if self._session_factory:
-            async with self._session_factory() as session:
+            # Under the start lock, which a plate clear holds too: one landing between the two writes would leave the database
+            # saying "held" and memory "clear".
+            async with print_start.lock_for(printer_id), self._session_factory() as session:
                 from ..models import Printer
+                self.set_awaiting_plate_clear(printer_id, True)
                 printer = await session.get(Printer, printer_id)
                 if printer:
                     printer.awaiting_plate_clear = True

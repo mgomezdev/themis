@@ -355,7 +355,7 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
     async def start(self) -> None:
         # Sweep stale estimate gcode from a prior run so we don't serve stale data.
         estimate_gcode_dir = self._slicer._data_dir / "gcode_estimates"
-        shutil.rmtree(estimate_gcode_dir, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, estimate_gcode_dir, ignore_errors=True)
 
         # slicing and uploading are non-resumable transient states — reset them to
         # queued immediately so they re-enter the queue on this boot.
@@ -413,6 +413,9 @@ class QueueEngine(EstimatesMixin, LivenessMixin, SlicingMixin, PrintingMixin, Ev
         if self._slice_worker_task:
             self._slice_worker_task.cancel()
             await asyncio.gather(self._slice_worker_task, return_exceptions=True)
+        while not self._slice_queue.empty():                 # slices nobody will run now: close them, or Python warns they were never awaited
+            self._slice_queue.get_nowait()[2].close()
+            self._slice_queue.task_done()
         for t in list(self._estimate_tasks) + list(self._pool_tasks):
             t.cancel()
         if self._pool_tasks:
