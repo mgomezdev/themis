@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useResource, type LoadStatus } from './resource';
 import type { LoadedFilament } from './printers';
 import type { Printer } from '../data/types';
@@ -166,5 +166,6 @@ export function useFleetRaw(): [FleetPrinter[], () => void, FleetLoad] {
 
 export function useFleetData(): [Printer[], () => void, FleetLoad] {
   const [raw, refetch, load] = useFleetRaw();
-  return [raw.map(toFleetPrinter), refetch, load];
+  const printers = useMemo(() => raw.map(toFleetPrinter), [raw]);
+  return [printers, refetch, load];
 }

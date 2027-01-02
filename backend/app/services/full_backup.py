@@ -44,6 +44,9 @@ logger = logging.getLogger("app")
 FORMAT = 1
 DB_NAME = "themis.db"
 PENDING_DIR = "restore-pending"
+MAX_FILES = 1_000_000               # a restore refuses an archive with more
+MAX_MANIFEST_BYTES = 64 * 1024 * 1024   # it lists every file left out for its size, so a big library makes a long one
+DISK_MARGIN_BYTES = 256 * 1024 * 1024  # left free on the data disk by an unpacked restore
 BACKUP_DIR = "backups"
 ARCHIVE_PREFIX = "themis-backup-"
 # Rebuildable or transient: never archived.
@@ -247,7 +250,11 @@ def holds_credentials(archive: Path) -> bool:
 def read_manifest(archive: Path) -> Manifest:
     try:
         with zipfile.ZipFile(archive) as z:
+            if z.getinfo("manifest.json").file_size > MAX_MANIFEST_BYTES:
+                raise BackupError("Not a Themis backup (the manifest is too large)")
             raw = json.loads(z.read("manifest.json"))
+    except BackupError:
+        raise
     except (zipfile.BadZipFile, KeyError, ValueError) as exc:
         raise BackupError("Not a Themis backup (no readable manifest)") from exc
     try:
@@ -266,6 +273,19 @@ def _safe_member(name: str) -> PurePosixPath:
     return p
 
 
+def _check_fits(infos: list[zipfile.ZipInfo], data_dir: Path) -> None:
+    """Refuse an archive before unpacking it: too many files, a path twice, or more data than the disk has room for. A real
+    backup can be very large, so the free space is the limit, not a fixed size. The declared sizes can be trusted for this:
+    `zipfile` never hands out more of a member than its declared size."""
+    if len(infos) > MAX_FILES:
+        raise BackupError(f"The backup holds more than {MAX_FILES:,} files")
+    if len({i.filename for i in infos}) != len(infos):
+        raise BackupError("The backup holds the same path twice")
+    need, free = sum(i.file_size for i in infos), shutil.disk_usage(data_dir).free - DISK_MARGIN_BYTES
+    if need > free:
+        raise BackupError(f"The backup unpacks to {need / 1e9:.1f} GB, more than the free space in the data folder")
+
+
 def stage_restore(archive: Path, data_dir: Path) -> Manifest:
     """Check `archive` and unpack it for the next start. Replaces any restore already pending."""
     manifest = read_manifest(archive)
@@ -278,9 +298,11 @@ def stage_restore(archive: Path, data_dir: Path) -> Manifest:
     staging = data_dir / f".{PENDING_DIR}.tmp"
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
+    root = staging.resolve()
     try:
         with zipfile.ZipFile(archive) as z:
             names = z.namelist()
+            _check_fits(z.infolist(), data_dir)
             if f"db/{DB_NAME}" not in names:
                 raise BackupError("The backup holds no database")
             for name in names:
@@ -288,6 +310,8 @@ def stage_restore(archive: Path, data_dir: Path) -> Manifest:
                     continue
                 rel = _safe_member(name)
                 target = staging.joinpath(*rel.parts)
+                if not target.resolve().is_relative_to(root):        # e.g. a backslash or drive letter, where those separate
+                    raise BackupError(f"The backup holds an unsafe path: {name!r}")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(name) as src, open(target, "wb") as out:
                     shutil.copyfileobj(src, out)

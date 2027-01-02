@@ -71,88 +71,47 @@ def _base_dict(j: Job) -> dict:
     }
 
 
-async def _needed_grams(j: Job, session: AsyncSession) -> float | None:
+def _needed_grams(j: Job, uploaded_file: UploadedFile | None) -> float | None:
     """Grams needed for the spool preflight check: the background test-slice
     estimate if we have one, else the 3MF-parsed plate estimate."""
-    needed_g = j.estimate_filament_grams
-    if needed_g is not None:
-        return needed_g
-    uploaded_file = await session.get(UploadedFile, j.uploaded_file_id)
+    if j.estimate_filament_grams is not None:
+        return j.estimate_filament_grams
     if uploaded_file is None:
         return None
-    plate = next(
-        (p for p in (uploaded_file.plates or []) if p.get("plate_number") == j.plate_number),
-        None,
-    )
+    plate = next((p for p in (uploaded_file.plates or []) if p.get("plate_number") == j.plate_number), None)
     return plate.get("filament_g") if plate else None
 
 
-async def _enrich(
-    j: Job, session: AsyncSession, spools_by_id: dict[str, InvSpool], targets: list[dict]
-) -> dict:
-    d = _base_dict(j)
-    cfg_result = await session.execute(
-        select(JobPrinterConfig).where(JobPrinterConfig.job_id == j.id)
-    )
-    configs = cfg_result.scalars().all()
-    d["materials"] = type_labels(configs)
-
-    needed_g = await _needed_grams(j, session)
-    eligible = []
-    low_stock_warning = None
-    for c in configs:
-        p = await session.get(Printer, c.printer_id)
-        if not p:
-            continue
-        eligible.append({"id": p.id, "name": p.name})
-        if low_stock_warning is None:
-            slot = _slot_for_config(c, p.loaded_filaments or [])
-            slot_ref = inventory_refs.slot_spool_ref(slot)
-            if slot_ref is not None:
-                spool = spools_by_id.get(slot_ref)
-                if spool is not None:
-                    low_stock_warning = check_spool_sufficiency(needed_g, spool)
-    d["eligible_printers"] = eligible
-    d["model_targets"] = targets
-    d["low_stock_warning"] = low_stock_warning
-    return d
-
-
 async def _active_jobs_enriched(session: AsyncSession) -> list[dict]:
-    """Fetch all active-status jobs and enrich each with materials, eligible
-    printers, and a low_stock_warning — batching the inventory lookup into a
-    single fetch_spools() call across every job/config in the list rather than
-    one per job (this endpoint is polled frequently by the frontend)."""
-    result = await session.execute(
-        select(Job)
-        .where(Job.status.in_(list(_ACTIVE_STATUSES)))
-        .order_by(Job.queue_position.asc())
-    )
-    jobs = result.scalars().all()
+    """All active-status jobs with materials, eligible printers and a low_stock_warning. This endpoint is polled by every open
+    screen, so each table (and the inventory) is read once for the whole list, never per job."""
+    jobs = (await session.execute(
+        select(Job).where(Job.status.in_(list(_ACTIVE_STATUSES))).order_by(Job.queue_position.asc()))).scalars().all()
+    job_ids = [j.id for j in jobs]
+    printers = {p.id: p for p in (await session.execute(select(Printer))).scalars()}
+    # A config whose printer is gone still counts towards `materials`, as the job's own record of what it asked for.
+    configs: dict[int, list[JobPrinterConfig]] = {}
+    slot_refs: dict[tuple[int, int], str] = {}                  # (job, printer) -> the spool in the slot that config would print from
+    for c in (await session.execute(select(JobPrinterConfig).where(JobPrinterConfig.job_id.in_(job_ids)))).scalars():
+        configs.setdefault(c.job_id, []).append(c)
+        if (p := printers.get(c.printer_id)) is not None:
+            ref = inventory_refs.slot_spool_ref(_slot_for_config(c, p.loaded_filaments or []))
+            if ref is not None:
+                slot_refs[c.job_id, c.printer_id] = ref
+    file_ids = {j.uploaded_file_id for j in jobs if j.estimate_filament_grams is None and j.uploaded_file_id is not None}
+    files = {f.id: f for f in (await session.execute(select(UploadedFile).where(UploadedFile.id.in_(file_ids)))).scalars()} if file_ids else {}
+    spools: dict[str, InvSpool] = await inventory_read.spools_by_ref("queue") if slot_refs else {}
+    targets = await target_dicts_by_job(session, job_ids)
 
-    # First pass: resolve each config's loaded-filament slot so we know whether
-    # an inventory lookup is needed at all, and collect the distinct spool ids.
-    spool_ids_needed: set[str] = set()
+    out = []
     for j in jobs:
-        cfg_result = await session.execute(
-            select(JobPrinterConfig).where(JobPrinterConfig.job_id == j.id)
-        )
-        for c in cfg_result.scalars().all():
-            p = await session.get(Printer, c.printer_id)
-            if not p:
-                continue
-            slot = _slot_for_config(c, p.loaded_filaments or [])
-            slot_ref = inventory_refs.slot_spool_ref(slot)
-            if slot_ref is not None:
-                spool_ids_needed.add(slot_ref)
-
-    spools_by_id: dict[str, InvSpool] = {}
-    if spool_ids_needed:
-        spools_by_id = await inventory_read.spools_by_ref("queue")
-
-    # Second pass: build the enriched dicts using the precomputed spool lookup.
-    targets_by_job = await target_dicts_by_job(session, [j.id for j in jobs])
-    out = [await _enrich(j, session, spools_by_id, targets_by_job[j.id]) for j in jobs]
+        mine = configs.get(j.id, [])
+        eligible = [p for c in mine if (p := printers.get(c.printer_id)) is not None]
+        needed_g = _needed_grams(j, files.get(j.uploaded_file_id) if j.uploaded_file_id is not None else None)
+        refs = (slot_refs.get((j.id, p.id)) for p in eligible)
+        warnings = (check_spool_sufficiency(needed_g, spools[ref]) for ref in refs if ref in spools)
+        out.append({**_base_dict(j), "materials": type_labels(mine), "eligible_printers": [{"id": p.id, "name": p.name} for p in eligible],
+                    "model_targets": targets[j.id], "low_stock_warning": next((w for w in warnings if w is not None), None)})
     await plate_counts.add_places(session, jobs, out)
     return out
 
@@ -198,8 +157,9 @@ async def reorder_queue(
 ) -> list[dict]:
     """Set explicit queue positions for one or more active jobs. Returns the full updated queue."""
     now = datetime.now(timezone.utc).isoformat()
+    jobs = {j.id: j for j in (await session.execute(select(Job).where(Job.id.in_([u.job_id for u in body.positions])))).scalars()}
     for update in body.positions:
-        job = await session.get(Job, update.job_id)
+        job = jobs.get(update.job_id)
         if job is None:
             raise HTTPException(404, f"Job {update.job_id} not found")
         if job.status not in _ACTIVE_STATUSES:

@@ -1,9 +1,9 @@
 import type { FilamentAsk } from '../lib/filamentAsk';
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useResource, type LoadStatus } from './resource';
 import { api, makeRequest, openLiveSocket, statusAndText, uploadForm, withKeyParam } from './client';
 import { parseWsMessage } from './wsMessages';
-import type { Refine, Schemas } from './schemaTypes';
+import type { Refine, RequestSchemas, Schemas } from './schemaTypes';
 import type { Closeout, PlateResults } from './printers';
 import type { FileId, JobId, OrderId, PrinterId, ProjectId, ProjectItemId } from './ids';
 
@@ -229,13 +229,24 @@ export async function checkOverrides(body: {
 
 export type QueueConfig = Schemas['QueueConfigOut'];
 
-export async function getQueueConfig(): Promise<QueueConfig> {
-  return request(api.GET('/api/v1/settings/queue'));
+let _configRead: Promise<QueueConfig> | null = null;
+
+/** The queue settings. Callers that ask while a read is under way share it (Settings → Print defaults has a section per setting). */
+export function getQueueConfig(): Promise<QueueConfig> {
+  if (_configRead) return _configRead;
+  const read: Promise<QueueConfig> = request<QueueConfig>(api.GET('/api/v1/settings/queue'))
+    .finally(() => { if (_configRead === read) _configRead = null; });
+  _configRead = read;
+  return read;
 }
 
-export async function saveQueueConfig(body: Partial<QueueConfig>): Promise<QueueConfig> {
-  return request(api.PUT('/api/v1/settings/queue', { body }));
+/** Save some queue settings. A read still under way may predate the save, so nobody joins it once the save is done. */
+async function putQueueConfig(body: RequestSchemas['QueueConfigIn']): Promise<QueueConfig> {
+  try { return await request<QueueConfig>(api.PUT('/api/v1/settings/queue', { body })); }
+  finally { _configRead = null; }
 }
+
+export const saveQueueConfig = (body: Partial<QueueConfig>): Promise<QueueConfig> => putQueueConfig(body);
 
 /** BIZ-414: when Themis puts a printer on hold by itself. `hold_alarm_severity: 'off'` switches alarm holds off. */
 export interface HoldSettingsIn {
@@ -245,9 +256,7 @@ export interface HoldSettingsIn {
   hold_on_external_use?: boolean;
 }
 
-export async function saveHoldSettings(body: HoldSettingsIn): Promise<QueueConfig> {
-  return request(api.PUT('/api/v1/settings/queue', { body }));
-}
+export const saveHoldSettings = (body: HoldSettingsIn): Promise<QueueConfig> => putQueueConfig(body);
 
 export interface PowerBudgetIn {
   max_heating_printers?: number;
@@ -255,9 +264,7 @@ export interface PowerBudgetIn {
   heating_timeout_minutes?: number;
 }
 
-export async function savePowerBudget(body: PowerBudgetIn): Promise<QueueConfig> {
-  return request(api.PUT('/api/v1/settings/queue', { body }));
-}
+export const savePowerBudget = (body: PowerBudgetIn): Promise<QueueConfig> => putQueueConfig(body);
 
 export function useQueueConfig(): { config: QueueConfig | null; refetch: () => void; status: LoadStatus; error: string | null } {
   const { data: config, refetch, status, error } = useResource<QueueConfig | null>(getQueueConfig, null);
@@ -411,48 +418,44 @@ export function useQueue(): { jobs: ApiJob[]; refetch: () => void; status: LoadS
   return { jobs, refetch, status, error };
 }
 
-// Cache file plate metadata to avoid repeated fetches for the same file
+// File plate metadata, fetched once per file and shared: every reader re-renders when a file's plates arrive.
 const _plateCache = new Map<FileId, ApiPlate[]>();
 const _filenameCache = new Map<FileId, string>();
-const _plateCallbacks = new Map<FileId, Set<() => void>>();
+const _platesLoading = new Set<FileId>();
+const _plateListeners = new Set<() => void>();
+let _platesVersion = 0;
+
+function loadPlates(id: FileId) {
+  if (_plateCache.has(id) || _platesLoading.has(id)) return;
+  _platesLoading.add(id);
+  request<Schemas['FilePlatesOut']>(api.GET('/api/v1/files/{file_id}/plates', { params: { path: { file_id: id } } }))
+    .then(body => {
+      _plateCache.set(id, body.plates);
+      _filenameCache.set(id, body.filename);
+      _platesVersion++;
+      _plateListeners.forEach(l => l());
+    })
+    .catch(console.error)
+    .finally(() => _platesLoading.delete(id));      // a failed one is asked for again the next time the file is shown
+}
+
+function subscribePlates(l: () => void) {
+  _plateListeners.add(l);
+  return () => { _plateListeners.delete(l); };
+}
 
 export function useFilePlates(fileIds: FileId[]): {
   getPlate: (fileId: FileId, plateNumber: number) => ApiPlate | null;
   getFileName: (fileId: FileId) => string | null;
 } {
-  const [, setVersion] = useState(0);
+  const version = useSyncExternalStore(subscribePlates, () => _platesVersion);
 
-  useEffect(() => {
-    const unique = [...new Set(fileIds)].filter(id => !_plateCache.has(id));
-    if (unique.length === 0) return;
+  useEffect(() => { fileIds.forEach(loadPlates); }, [fileIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    unique.forEach(id => {
-      if (!_plateCallbacks.has(id)) {
-        _plateCallbacks.set(id, new Set());
-        request<Schemas['FilePlatesOut']>(api.GET('/api/v1/files/{file_id}/plates', { params: { path: { file_id: id } } }))
-          .then(body => {
-            _plateCache.set(id, body.plates);
-            _filenameCache.set(id, body.filename);
-            _plateCallbacks.get(id)?.forEach(cb => cb());
-            _plateCallbacks.delete(id);
-          })
-          .catch(console.error);
-      }
-    });
-
-    const bump = () => setVersion(v => v + 1);
-    unique.forEach(id => _plateCallbacks.get(id)?.add(bump));
-    return () => {
-      unique.forEach(id => _plateCallbacks.get(id)?.delete(bump));
-    };
-  }, [fileIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return {
-    getPlate: (fileId: FileId, plateNumber: number) => {
-      const plates = _plateCache.get(fileId);
-      if (!plates) return null;
-      return plates.find(p => p.plate_number === plateNumber) ?? null;
-    },
+  // New functions only when some file's plates arrived, so a memo that lists them recomputes then and not on every render.
+  return useMemo(() => ({
+    getPlate: (fileId: FileId, plateNumber: number) =>
+      _plateCache.get(fileId)?.find(p => p.plate_number === plateNumber) ?? null,
     getFileName: (fileId: FileId) => _filenameCache.get(fileId) ?? null,
-  };
+  }), [version]); // eslint-disable-line react-hooks/exhaustive-deps
 }

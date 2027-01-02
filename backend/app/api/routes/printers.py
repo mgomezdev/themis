@@ -24,9 +24,10 @@ from ..schemas.printers import (
 from ...database import get_session
 from ...models import ApiKey, GcodeFile, Job, JobModelTarget, JobPrinterConfig, Printer, PrinterModelSlicerProfile, UploadedFile, PrinterModelRecord
 from ...plugins import providers_of
-from ...services import catalog_service
+from ...services import catalog_service, credential_redaction
 from ...services.print_artifacts import required_output
 from ...services.library_scanner import is_presliced_file
+from ...services.local_files import remove_files
 from ...services.inventory import refs as inventory_refs
 from ...services.providers.slicing import Catalog, SlicingProvider, SlicingProviderError, default_compatible_presets, gcode_producer_for, get_slicing_provider, slicing_provider_for
 from ...services.providers.contract import ProviderError
@@ -249,6 +250,7 @@ async def _check_default_process(session: AsyncSession, printer: Printer, name: 
 
 def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = None) -> dict:
     live_client = printer_manager._clients.get(p.id)
+    connection, secrets_set = credential_redaction.public_view(p.connection_config or {}, p.plugin_id, p.printer_type)
     return {
         "id": p.id,
         "name": p.name,
@@ -260,7 +262,8 @@ def _to_dict(p: Printer, res: slicer_profiles.MachineProfileResolution | None = 
         "manufacturer_id": p.manufacturer_id,
         "model_id": p.model_id,
         "model_uuid": p.model_uuid,
-        "connection_config": p.connection_config,
+        "connection_config": connection,                  # never a credential: `secrets_set` names the saved ones
+        "secrets_set": secrets_set,
         "awaiting_plate_clear": p.awaiting_plate_clear,
         "orca_printer_profiles": p.orca_printer_profiles,
         "machine_profile_override": p.machine_profile_override,
@@ -596,6 +599,7 @@ async def rescan_profiles(session: AsyncSession = Depends(get_session)) -> dict:
 class TestConnectionRequest(BaseModel):
     printer_type: str
     connection_config: dict
+    printer_id: PrinterId | None = None        # a saved printer: its credentials stand in for the ones left out
 
 
 class DiscoverRequest(BaseModel):
@@ -687,16 +691,27 @@ async def discover_printers(body: DiscoverRequest, session: AsyncSession = Depen
     response_model=TestConnectionOut,
     response_model_exclude_unset=True,      # `error` is absent on success
     responses={
+        403: {"description": "`printer_id` was given without the `printers:write` scope"},
+        404: {"description": "Printer not found"},
         422: {"description": "Unknown printer_type"},
     },
-    dependencies=[Depends(require_scope("printers:read"))],
 )
-async def test_connection(body: TestConnectionRequest) -> dict:
+async def test_connection(body: TestConnectionRequest, key: ApiKey | None = Depends(require_scope("printers:read")),
+                          session: AsyncSession = Depends(get_session)) -> dict:
     """Attempt to connect with the given config and return `{ok: true}` or
-    `{ok: false, error: "..."}` with a human-readable hint about why it failed."""
+    `{ok: false, error: "..."}` with a human-readable hint about why it failed.
+    With `printer_id`, credentials left out are that printer's saved ones (needs `printers:write`)."""
     if client_class(body.printer_type) is None:
         raise HTTPException(422, f"Unknown printer_type: {body.printer_type!r}")
-    out = await printer_setup.test_unsaved(body.printer_type, body.connection_config)
+    config = body.connection_config
+    if body.printer_id is not None:
+        # The caller picks the address the saved credentials are sent to, which is what an edit of the printer can do too.
+        if "printers:write" not in (getattr(key, "scopes", None) or []):
+            raise HTTPException(403, "API key lacks required scope: printers:write (testing with a printer's saved credentials)")
+        printer = await _get_or_404(body.printer_id, session)
+        config = credential_redaction.keep_saved(printer.connection_config or {}, config, printer.plugin_id, printer.printer_type)
+        await session.commit()             # nothing stays open while the printer is contacted
+    out = await printer_setup.test_unsaved(body.printer_type, config)
     return {"ok": True} if out.ok else {"ok": False, "error": out.error}
 
 
@@ -820,7 +835,8 @@ async def update_printer(
     key: ApiKey | None = Depends(require_scope("printers:write")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Update one or more printer fields. Omitted fields are left unchanged.
+    """Update one or more printer fields. Omitted fields are left unchanged. `connection_config` replaces the saved one, except
+    that a saved credential it does not mention (see `secrets_set`) is kept; send a credential as "" to clear it.
     A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has
     `printers:control`; the binding is saved either way.
     `machine_profile_override` and `nozzle_variant` support explicit null to clear them."""
@@ -867,10 +883,13 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
         await session.refresh(printer)
     old_model_uuid = printer.model_uuid
     topology_contents_changed = False
+    connection: dict | None = None
     if "plugin_id" in body.model_fields_set and body.plugin_id != printer.plugin_id:
         raise HTTPException(409, "A printer belongs to one plugin; delete its binding before choosing another plugin")
     if body.connection_config is not None:
-        other = await printer_ownership.conflict(session, body.connection_config, printer.id)
+        connection = credential_redaction.keep_saved(printer.connection_config or {}, body.connection_config,
+                                                     printer.plugin_id, printer.printer_type)
+        other = await printer_ownership.conflict(session, connection, printer.id)
         if other is not None:
             raise HTTPException(409, printer_ownership.reason(other))
     if body.manufacturer_id is not None or body.model_id is not None:
@@ -901,14 +920,14 @@ async def _save_printer_edit(printer_id: PrinterId, body: PrinterUpdate, session
     retest = False
     nozzle_before = await slicer_profiles.fitted_nozzle(session, printer) if body.fit_nozzle else None
     refitted = body.fit_nozzle
-    if body.connection_config is not None and printer_setup.connection_changed(printer.connection_config, body.connection_config):
+    if connection is not None and printer_setup.connection_changed(printer.connection_config, connection):
         # only a real change to a field it connects with voids the confirmed setup; a per-print option is just stored (BIZ-369)
-        retest = printer_setup.connection_changed(printer.connection_config, body.connection_config,
+        retest = printer_setup.connection_changed(printer.connection_config, connection,
                                                   printer_setup.fields_for(printer))
         live = printer_manager._clients.get(printer.id)
         if retest and live is not None and getattr(live, "connected", False) is True and getattr(live, "is_printing", False) is True:
             raise HTTPException(409, "The printer is printing: change how Themis connects to it once the print is done")
-        printer.connection_config = printer_setup.strip_blank(body.connection_config)
+        printer.connection_config = printer_setup.strip_blank(connection)
         if retest:
             printer.configured, printer.config_error = False, None
         # Reserve ownership before any subsequent validation query can autoflush this edit.
@@ -1046,11 +1065,7 @@ async def delete_printer(
         .where(Job.id.in_([g.job_id for g in gcode_rows]), Job.status == JobStatus.SLICED)
         .values(status=JobStatus.QUEUED, assigned_printer_id=None, warning_held=False)
     )
-    for gcode in gcode_rows:
-        try:
-            os.remove(gcode.path)
-        except OSError:
-            pass
+    gcode_paths = [g.path for g in gcode_rows]          # deleted once the commit below has landed
     await session.execute(delete(GcodeFile).where(GcodeFile.printer_id == printer_id))
     await session.execute(delete(JobPrinterConfig).where(JobPrinterConfig.printer_id == printer_id))
     await session.execute(
@@ -1085,6 +1100,7 @@ async def delete_printer(
 
     await session.delete(printer)
     await session.commit()
+    await remove_files(gcode_paths)
     printer_manager.disconnect_printer(printer_id)
     printer_manager.forget_printer(printer_id)
     if printer_manager._on_state_broadcast is not None:   # its alarms went with it (FK cascade)

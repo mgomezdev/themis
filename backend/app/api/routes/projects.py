@@ -7,7 +7,7 @@ import secrets
 from datetime import datetime, timezone
 from collections.abc import Sequence
 from types import SimpleNamespace
-from typing import Optional, TypeVar, cast
+from typing import Optional, cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ._filament_ask import AskFields, ask_out
 from ..schemas.common import DeletedOut
-from ..schemas.literals import ItemKind, OrderType, PackRule
+from ..schemas.literals import ItemKind, OrderType, PackRule, PaymentStatus
 from ..schemas.projects import HeldPartOut, ProjectJobOut, ProjectOut
 from ...auth import require_scope
 from ...database import get_session
@@ -40,17 +40,6 @@ _PATCH_POINTS = (get_project_constructor, queue_engine, get_library_store, refre
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
-
-PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
-
-
-_PaymentStatus = TypeVar("_PaymentStatus", bound="str | None")
-
-
-def _validate_payment_status(v: _PaymentStatus) -> _PaymentStatus:
-    if v is not None and v not in PAYMENT_STATUSES:
-        raise ValueError(f"payment_status must be one of {sorted(PAYMENT_STATUSES)}")
-    return v
 
 
 def _now_iso() -> str:
@@ -82,16 +71,11 @@ class ProjectCreate(BaseModel):
     external_ref: Optional[str] = Field(default=None, min_length=1, max_length=255)
     amount_paid: Optional[float] = None
     price: Optional[float] = None
-    payment_status: str = "unpaid"
+    payment_status: PaymentStatus = "unpaid"
     # Staff/API-created projects default to "queued" (unchanged behavior); customer drafts
     # are created via the customer portal.
     stage: str = "queued"
     customer_id: Optional[CustomerId] = None
-
-    @field_validator("payment_status")
-    @classmethod
-    def _valid_payment_status(cls, v: str) -> str:
-        return _validate_payment_status(v)
 
     @field_validator("stage")
     @classmethod
@@ -112,13 +96,8 @@ class ProjectPatch(BaseModel):
     amount_paid: Optional[float] = None
     price: Optional[float] = None  # send null to clear
     price_visible: Optional[bool] = None  # show the quote (price, paid, balance) in the customer portal
-    payment_status: Optional[str] = None
+    payment_status: Optional[PaymentStatus] = None
     customer_id: Optional[CustomerId] = None  # send null to unassign
-
-    @field_validator("payment_status")
-    @classmethod
-    def _valid_payment_status(cls, v: Optional[str]) -> Optional[str]:
-        return _validate_payment_status(v)
 
 
 class ProjectShareOut(BaseModel):
@@ -279,15 +258,16 @@ def _link_dict(link: ProjectLink) -> dict:
     }
 
 
+async def _links_by_project(session: AsyncSession, project_ids: Sequence[ProjectId]) -> dict[ProjectId, list[dict]]:
+    out: dict[ProjectId, list[dict]] = {i: [] for i in project_ids}
+    for link in (await session.execute(select(ProjectLink).where(ProjectLink.project_id.in_(project_ids))
+                                       .order_by(ProjectLink.sort_order, ProjectLink.id))).scalars():
+        out[link.project_id].append(_link_dict(link))
+    return out
+
+
 async def _load_links(session: AsyncSession, project_id: ProjectId) -> list[dict]:
-    rows = (
-        await session.execute(
-            select(ProjectLink)
-            .where(ProjectLink.project_id == project_id)
-            .order_by(ProjectLink.sort_order, ProjectLink.id)
-        )
-    ).scalars().all()
-    return [_link_dict(lnk) for lnk in rows]
+    return (await _links_by_project(session, [project_id]))[project_id]
 
 
 def _part_dict(part: ProjectPart, library_part: Part | None = None) -> dict:
@@ -305,16 +285,17 @@ def _part_dict(part: ProjectPart, library_part: Part | None = None) -> dict:
     }
 
 
+async def _parts_by_project(session: AsyncSession, project_ids: Sequence[ProjectId]) -> dict[ProjectId, list[dict]]:
+    out: dict[ProjectId, list[dict]] = {i: [] for i in project_ids}
+    for part, library_part in (await session.execute(
+            select(ProjectPart, Part).outerjoin(Part, Part.id == ProjectPart.library_part_id)
+            .where(ProjectPart.project_id.in_(project_ids)).order_by(ProjectPart.sort_order, ProjectPart.id))).all():
+        out[part.project_id].append(_part_dict(part, library_part))
+    return out
+
+
 async def _load_parts(session: AsyncSession, project_id: ProjectId) -> list[dict]:
-    rows = (
-        await session.execute(
-            select(ProjectPart, Part)
-            .outerjoin(Part, Part.id == ProjectPart.library_part_id)
-            .where(ProjectPart.project_id == project_id)
-            .order_by(ProjectPart.sort_order, ProjectPart.id)
-        )
-    ).all()
-    return [_part_dict(p, library_part) for p, library_part in rows]
+    return (await _parts_by_project(session, [project_id]))[project_id]
 
 
 async def _copies_in_progress(session: AsyncSession, project_id: ProjectId) -> dict[int, int]:
@@ -347,22 +328,24 @@ async def _remaining_items(session: AsyncSession, project_id: ProjectId, items: 
     return out
 
 
+async def _items_by_project(session: AsyncSession, project_ids: Sequence[ProjectId]) -> dict[ProjectId, list[dict]]:
+    """Each project's items, in a fixed number of queries however many projects and items there are."""
+    out: dict[ProjectId, list[dict]] = {i: [] for i in project_ids}
+    rows = (await session.execute(
+        select(ProjectItem, Part, UploadedFile.original_filename)
+        .outerjoin(Part, Part.id == ProjectItem.library_part_id)
+        .outerjoin(UploadedFile, UploadedFile.id == ProjectItem.file_id)
+        .where(ProjectItem.project_id.in_(project_ids))
+        .order_by(ProjectItem.sort_order, ProjectItem.id))).all()
+    in_progress = await plate_counts.copies(session, Job.project_id.in_(project_ids), plate_counts.under_way())
+    for item, library_part, file_name in rows:
+        name = file_name if file_name is not None else f"[file {item.file_id}]"
+        out[item.project_id].append(_item_dict(item, name, library_part, in_progress.get(item.id, 0)))
+    return out
+
+
 async def _load_items(session: AsyncSession, project_id: ProjectId) -> list[dict]:
-    rows = (
-        await session.execute(
-            select(ProjectItem, Part)
-            .outerjoin(Part, Part.id == ProjectItem.library_part_id)
-            .where(ProjectItem.project_id == project_id)
-            .order_by(ProjectItem.sort_order, ProjectItem.id)
-        )
-    ).all()
-    in_progress = await _copies_in_progress(session, project_id)
-    result = []
-    for item, library_part in rows:
-        f = await session.get(UploadedFile, item.file_id)
-        fname = f.original_filename if f else f"[file {item.file_id}]"
-        result.append(_item_dict(item, fname, library_part, in_progress.get(item.id, 0)))
-    return result
+    return (await _items_by_project(session, [project_id]))[project_id]
 
 
 _TERMINAL = {JobStatus.COMPLETE, JobStatus.FAILED, JobStatus.CANCELLED}
@@ -415,17 +398,31 @@ def _project_progress(job_rows: Sequence[Job]) -> dict:
     }
 
 
-async def _project_dict(project: Project, session: AsyncSession, costs: dict | None = None) -> dict:
-    items = await _load_items(session, project.id)
-    links = await _load_links(session, project.id)
-    parts = await _load_parts(session, project.id)
+async def _project_dicts(session: AsyncSession, projects: Sequence[Project]) -> list[dict]:
+    """The projects as the API returns them. Every table is read once for the whole list, never per project or item."""
+    ids = [p.id for p in projects]
+    if not ids:
+        return []
+    items, links = await _items_by_project(session, ids), await _links_by_project(session, ids)
+    parts = await _parts_by_project(session, ids)
+    jobs: dict[ProjectId, list[Job]] = {i: [] for i in ids}
+    for j in (await session.execute(select(Job).where(Job.project_id.in_(ids)))).scalars():
+        if j.project_id is not None:
+            jobs[j.project_id].append(j)
+    costs = await job_costs.costs_by_project(session, ids, jobs)
+    customer_ids = {p.customer_id for p in projects if p.customer_id is not None}
+    customers = {c.id: c.display_name for c in (await session.execute(
+        select(Customer).where(Customer.id.in_(customer_ids)))).scalars()} if customer_ids else {}
+    return [_project_out(p, items[p.id], links[p.id], parts[p.id], jobs[p.id], costs[p.id],
+                         customers.get(p.customer_id) if p.customer_id is not None else None) for p in projects]
 
-    job_rows = (await session.execute(
-        select(Job).where(Job.project_id == project.id)
-    )).scalars().all()
-    progress = _project_progress(job_rows)
-    customer = await session.get(Customer, project.customer_id) if project.customer_id else None
 
+async def _project_dict(project: Project, session: AsyncSession) -> dict:
+    return (await _project_dicts(session, [project]))[0]
+
+
+def _project_out(project: Project, items: list[dict], links: list[dict], parts: list[dict], jobs: Sequence[Job], costs: dict,
+                 customer_name: str | None) -> dict:
     return {
         "id": project.id,
         "name": project.name,
@@ -447,16 +444,15 @@ async def _project_dict(project: Project, session: AsyncSession, costs: dict | N
         "quote_accepted_at": project.quote_accepted_at,
         "stage": project.stage,
         "customer_id": project.customer_id,
-        "customer_name": customer.display_name if customer else None,
+        "customer_name": customer_name,
         "created_at": project.created_at,
         "updated_at": project.updated_at,
         "items": items,
         "links": links,
         "parts": parts,
         # Filament + machine + labour + parts (see services/job_costs.py); rates are the current settings.
-        "costs": costs if costs is not None else
-                 (await job_costs.costs_by_project(session, [project.id], {project.id: list(job_rows)}))[project.id],
-        **progress,
+        "costs": costs,
+        **_project_progress(jobs),
         **project_progress.item_progress(items),
     }
 
@@ -493,15 +489,7 @@ async def list_projects(
     if external_ref is not None:
         q = q.where(Project.external_ref == external_ref)
     rows = (await session.execute(q)).scalars().all()
-    # Costs for every listed project in a constant number of queries (not 4 per project).
-    ids = [p.id for p in rows]
-    jobs_by_project: dict[ProjectId, list[Job]] = {i: [] for i in ids}
-    if ids:
-        for j in (await session.execute(select(Job).where(Job.project_id.in_(ids)))).scalars().all():
-            if j.project_id is not None:
-                jobs_by_project[j.project_id].append(j)
-    costs = await job_costs.costs_by_project(session, ids, jobs_by_project)
-    return [await _project_dict(p, session, costs[p.id]) for p in rows]
+    return await _project_dicts(session, rows)
 
 
 async def _remember(factory: async_sessionmaker[AsyncSession], scope: str, key: str, status_code: int, result: dict) -> None:

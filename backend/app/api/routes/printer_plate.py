@@ -186,12 +186,12 @@ async def plate_cleared(
         job, recorded, assumed = await _save_plate_clear(printer_id, body, key, session)
     outcome: dict = {}
     if recorded and job is not None:
-        requeued = await print_results.requeue_reported(session, job, recorded["requeue"])
+        requeued = await print_results.requeue_reported(session, job)
         outcome = {**requeued, "held": recorded["held"] + requeued["held"]}
     for a in assumed:                      # a plate counted as failed by default: its parts are packed again
         source_job = await session.get(Job, a["job_id"]) if a["requeue"] else None
         if source_job is not None:
-            again = await print_results.requeue_reported(session, source_job, a["requeue"])
+            again = await print_results.requeue_reported(session, source_job)
             a["requeued_job_ids"] = again["requeued_job_ids"]
             for field in ("held", "requeue_errors"):        # a repack that could not be built holds the parts for a person
                 if again.get(field):

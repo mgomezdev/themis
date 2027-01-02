@@ -9,7 +9,6 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from app.api.routes.maintenance import VALID_TRIGGER_TYPES
-from app.api.routes.projects import PAYMENT_STATUSES
 from app.api.schemas import literals as lit
 from app.api.schemas.plugins import PluginsOut
 from app.main import app
@@ -26,7 +25,7 @@ def _vals(alias) -> set[str]:
 
 def test_aliases_equal_the_constants_they_mirror():
     assert _vals(lit.ProjectStage) == set(PROJECT_STAGES)
-    assert _vals(lit.PaymentStatus) == set(PAYMENT_STATUSES)
+    assert _vals(lit.PaymentStatus) == {"unpaid", "partial", "paid"}
     assert _vals(lit.PaymentMethod) == set(PAYMENT_METHODS)
     assert _vals(lit.TriggerType) == set(VALID_TRIGGER_TYPES)
     assert _vals(lit.EligibilitySource) == set(SOURCES)

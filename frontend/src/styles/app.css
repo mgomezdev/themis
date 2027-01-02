@@ -1185,6 +1185,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
    (`.muted`, `.btn`, ...) when both are on one element. */
 .wrap { flex-wrap: wrap; }
 .grow { flex: 1; }
+.grow-wide { flex: 1 1 220px; min-width: 0; }   /* in a .wrap row: takes a line of its own before it gets too narrow to use */
 .min-0 { min-width: 0; }
 .shrink-0 { flex-shrink: 0; }
 .w-full { width: 100%; }

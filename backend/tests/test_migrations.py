@@ -370,7 +370,8 @@ async def test_rollback_last_undoes_only_the_newest_migration(monkeypatch):
     from app.migrations import runner
 
     chain = _MIGRATIONS[: max(i for i, m in enumerate(_MIGRATIONS) if hasattr(m, "down") and not getattr(m, "data_only", False)
-                                                              and not getattr(m, "reshapes_schema", False)) + 1]
+                                                              and not getattr(m, "reshapes_schema", False)
+                                                              and not getattr(m, "indexes_only", False)) + 1]
     monkeypatch.setattr(runner, "_MIGRATIONS", chain)
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")

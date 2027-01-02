@@ -14,7 +14,8 @@ from .inventory import refs as inventory_refs
 from .printer_client_factory import create_client
 from .printer_events import AlarmsReported, FilamentsChanged, PrinterStateChanged, PrintCompleted
 from .printer_identity import dormant_reason
-from ..ids import PrinterId
+from ..enums import JobStatus
+from ..ids import JobId, PrinterId
 
 logger = logging.getLogger(__name__)
 
@@ -379,16 +380,26 @@ class PrinterManager:
             logger.exception("Alarm update failed for printer %s", printer_id)
 
     async def on_print_complete(self, printer_id: PrinterId, vendor_state: object) -> None:
-        self.set_awaiting_plate_clear(printer_id, True)
+        from . import print_start
+        job_id: JobId | None = None
+        self.set_awaiting_plate_clear(printer_id, True)          # at once, before any await: nothing may start onto this plate
         if self._session_factory:
+            # Which job finished is settled now: by the time the lock is free, the printer can be on the next one.
             async with self._session_factory() as session:
+                from ..models import Job
+                job_id = (await session.execute(select(Job.id).where(Job.status == JobStatus.PRINTING, Job.assigned_printer_id == printer_id)
+                                                .limit(1))).scalar_one_or_none()
+            # Under the start lock, which a plate clear holds too: one landing between the two writes would leave the database
+            # saying "held" and memory "clear".
+            async with print_start.lock_for(printer_id), self._session_factory() as session:
                 from ..models import Printer
+                self.set_awaiting_plate_clear(printer_id, True)
                 printer = await session.get(Printer, printer_id)
                 if printer:
                     printer.awaiting_plate_clear = True
                     await session.commit()
-        if self._on_job_complete:
-            await self._on_job_complete(printer_id)
+        if self._on_job_complete and job_id is not None:
+            await self._on_job_complete(printer_id, job_id)
         if self._on_state_broadcast:
             normalized = self.get_normalized_state(printer_id)
             await self._on_state_broadcast("plate_clear_required", {"printer_id": printer_id})

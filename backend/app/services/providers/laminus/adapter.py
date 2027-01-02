@@ -152,7 +152,8 @@ class LaminusSlicingProvider(SlicingProvider):
 
     def health(self, timeout: float | None = None) -> dict:
         try:
-            return self._client(timeout).health()
+            with self._client(timeout) as client:
+                return client.health()
         except SidecarNotReady as e:
             raise SlicingProviderNotReady(str(e)) from e
         except SidecarError as e:
@@ -160,31 +161,36 @@ class LaminusSlicingProvider(SlicingProvider):
 
     def engine_versions(self, timeout: float | None = None) -> dict:
         try:
-            return self._client(timeout).slicer_versions()
+            with self._client(timeout) as client:
+                return client.slicer_versions()
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
     def catalog_health(self, timeout: float = 5.0) -> dict:
         try:
-            return self._client().catalog_state(timeout)
+            with self._client() as client:
+                return client.catalog_state(timeout)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
     def request_catalog_rebuild(self, timeout: float = 10.0) -> None:
         try:
-            self._client().request_catalog_rebuild(timeout)
+            with self._client() as client:
+                client.request_catalog_rebuild(timeout)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
     def get_catalog(self) -> Catalog:
         try:
-            return catalog_from_legacy(self._client().get_catalog())
+            with self._client() as client:
+                return catalog_from_legacy(client.get_catalog())
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
     def suggest_machines(self, manufacturer: str, model: str, model_key: str | None = None) -> list[MachineCandidate]:
         try:
-            raw = self._client(15).suggest_machines(manufacturer, model, model_key)
+            with self._client(15) as client:
+                raw = client.suggest_machines(manufacturer, model, model_key)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
         return [MachineCandidate(name=c.get("name") or "", nozzle_diameter_mm=c.get("nozzle_diameter_mm"),
@@ -194,7 +200,8 @@ class LaminusSlicingProvider(SlicingProvider):
 
     def nozzle_variants(self, manufacturer: str, model: str, model_key: str | None = None) -> list[NozzleVariantOption]:
         try:
-            raw = self._client(15).model_variants(manufacturer, model, model_key)
+            with self._client(15) as client:
+                raw = client.model_variants(manufacturer, model, model_key)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
         return [NozzleVariantOption(name=v.get("name") or "", nozzle_diameter_mm=v.get("nozzle_diameter_mm"),
@@ -227,7 +234,8 @@ class LaminusSlicingProvider(SlicingProvider):
     def machine_presets(self, machine_ref: str, kind: str, timeout: float = 15) -> list[dict]:
         """Laminus's own compatibility answer for one machine (BIZ-293); raw preset dicts."""
         try:
-            return self._client(timeout).machine_presets(machine_ref, kind, timeout=timeout)
+            with self._client(timeout) as client:
+                return client.machine_presets(machine_ref, kind, timeout=timeout)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
@@ -235,26 +243,27 @@ class LaminusSlicingProvider(SlicingProvider):
         self, machine_ref: str, process_ref: str, filament_refs: list[str], timeout: float | None = None,
     ) -> dict:
         try:
-            return self._client(timeout).get_merged_config(machine_ref, process_ref, filament_refs)
+            with self._client(timeout) as client:
+                return client.get_merged_config(machine_ref, process_ref, filament_refs)
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e
 
     def slice(self, spec: SliceSpec, output_dir: Path, *, should_stop: "Callable[[], bool] | None" = None) -> str:
         """`should_stop` (Laminus only) is checked between status polls; the wait then ends with a `SidecarCancelled` cause."""
-        client = self._client()
         try:
-            if spec.prepared:
-                job_id = client.slice_prepared(spec.source_file, spec.plate, export_3mf=spec.export_3mf,
-                                               slicer_version=spec.engine_version)
-            else:
-                job_id = client.slice_start(
-                    spec.source_file, spec.machine_ref, spec.process_ref, spec.filament_refs,
-                    spec.plate, export_3mf=spec.export_3mf,
-                    extra_config=spec.extra_config or None, slicer_version=spec.engine_version,
-                )
-            status = client.poll_status(job_id, timeout=self._poll_timeout_s, should_stop=should_stop)
-            path = str(client.download(job_id, output_dir / status["artifact"]["name"]))
-            spec.warnings.extend(str(w) for w in status.get("warnings") or [])
-            return path
+            with self._client() as client:
+                if spec.prepared:
+                    job_id = client.slice_prepared(spec.source_file, spec.plate, export_3mf=spec.export_3mf,
+                                                   slicer_version=spec.engine_version)
+                else:
+                    job_id = client.slice_start(
+                        spec.source_file, spec.machine_ref, spec.process_ref, spec.filament_refs,
+                        spec.plate, export_3mf=spec.export_3mf,
+                        extra_config=spec.extra_config or None, slicer_version=spec.engine_version,
+                    )
+                status = client.poll_status(job_id, timeout=self._poll_timeout_s, should_stop=should_stop)
+                path = str(client.download(job_id, output_dir / status["artifact"]["name"]))
+                spec.warnings.extend(str(w) for w in status.get("warnings") or [])
+                return path
         except SidecarError as e:
             raise SlicingProviderError(str(e)) from e

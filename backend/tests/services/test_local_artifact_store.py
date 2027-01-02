@@ -160,7 +160,7 @@ def test_emptied_folders_disappear_but_root_stays(store, root):
 def test_io_failure_is_mapped_to_store_error(store, root, monkeypatch):
     def deny(*a, **k):
         raise PermissionError(errno.EACCES, "denied")
-    monkeypatch.setattr(mod.tempfile, "mkstemp", deny)
+    monkeypatch.setattr(mod.os, "open", deny)
     with pytest.raises(ArtifactStoreError):
         store.put("p/x.3mf", io.BytesIO(b"1"))
 

@@ -125,11 +125,18 @@ class ModelTargetInput(AskFields, OverrideFields):
         return entries
 
 
-def _apply_gcode_estimate(job: Job, uploaded_file: UploadedFile) -> None:
-    """A .gcode job needs no background test-slice: its estimate is already in the file's header."""
-    est = with_local_path(get_library_store(), uploaded_file.relative_path,
-                          lambda path: get_format_provider().parse_estimates(path, job.plate_number),
-                          PlateEstimate(grams=None, seconds=None))
+async def _read_gcode_estimate(uploaded_file: UploadedFile | None, plate_number: int) -> PlateEstimate | None:
+    """A pre-sliced job needs no background test-slice: its estimate is already in the file's header. None for a model file.
+    Reads the file off the event loop; call it before the request's first write, so no write lock waits on the disk."""
+    if uploaded_file is None or not is_presliced_file(uploaded_file):
+        return None
+    key = uploaded_file.relative_path
+    return await asyncio.to_thread(
+        with_local_path, get_library_store(), key, lambda path: get_format_provider().parse_estimates(path, plate_number),
+        PlateEstimate(grams=None, seconds=None))
+
+
+def _store_gcode_estimate(job: Job, est: PlateEstimate) -> None:
     grams, secs, per_extruder = est.grams, est.seconds, est.per_extruder_grams
     if grams is None and secs is None:
         job.estimate_status = None
@@ -480,6 +487,7 @@ async def create_job(
     if body.customer_id is not None and await session.get(Customer, body.customer_id) is None:
         raise HTTPException(404, f"Customer {body.customer_id} not found")
     now = datetime.now(timezone.utc).isoformat()
+    gcode_estimate = await _read_gcode_estimate(uploaded_file, body.plate_number)
     pos = await _next_queue_position(session)
 
     job = Job(
@@ -534,23 +542,21 @@ async def create_job(
     await session.flush()
     await model_targets.materialize_job(session, job.id)
 
+    # The estimate goes in with the job, before the queue is woken: a claim must never race a second write to this row.
+    if gcode_estimate is not None:
+        _store_gcode_estimate(job, gcode_estimate)
+    staged = bool(session.info.get("slicer_transaction"))
+    queue_cfg = await session.get(QueueConfig, 1)
+    estimate = gcode_estimate is None and not staged and queue_cfg is not None and queue_cfg.estimates_enabled
+    if estimate:
+        job.estimate_token = (job.estimate_token or 0) + 1
+        job.estimate_status = EstimateStatus.PENDING
     await session.commit()
     await session.refresh(job)
 
-    if not session.info.get("slicer_transaction"):
+    if not staged:
         queue_engine.wake()
-
-    if is_presliced_file(uploaded_file):
-        _apply_gcode_estimate(job, uploaded_file)
-        await session.commit()
-        return _to_dict(job)
-
-    queue_cfg = await session.get(QueueConfig, 1)
-    estimates_enabled = queue_cfg is not None and queue_cfg.estimates_enabled
-    if estimates_enabled and not session.info.get("slicer_transaction"):
-        job.estimate_token = (job.estimate_token or 0) + 1
-        job.estimate_status = EstimateStatus.PENDING
-        await session.commit()
+    if estimate:
         queue_engine.spawn_estimate(job.id)
 
     return _to_dict(job)
@@ -684,12 +690,15 @@ async def list_jobs(session: AsyncSession = Depends(get_session)) -> list[dict]:
     return out
 
 
+MAX_HISTORY = 1000
+
+
 @router.get("/history", summary="List job history", response_model=list[JobHistoryOut], response_model_exclude_unset=True,
             dependencies=[Depends(require_scope("jobs:read"))])
 async def list_history(
     status: str = "complete,cancelled,failed",
     project_id: Optional[int] = None,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=MAX_HISTORY),
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     """Completed/cancelled/failed jobs enriched with file name, printer name, and project name.
@@ -822,6 +831,8 @@ async def get_job_details(
         select(JobPrinterConfig).where(JobPrinterConfig.job_id == job_id)
     )
     configs = result.scalars().all()
+    printers = {p.id: p for p in (await session.execute(
+        select(Printer).where(Printer.id.in_([c.printer_id for c in configs])))).scalars()}
 
     # Resolve each config's loaded-filament slot up front so we know whether a
     # inventory lookup is needed at all, and so we only ever fetch spools once.
@@ -829,7 +840,7 @@ async def get_job_details(
     spool_ids_needed: set[str] = set()
     conflicts_by_printer: dict[int, set[int]] = {}                  # one provider read per printer, not per config
     for cfg in configs:
-        p = await session.get(Printer, cfg.printer_id)
+        p = printers.get(cfg.printer_id)
         loaded = (p.loaded_filaments if p else None) or []
         if p and p.id not in conflicts_by_printer:
             conflicts_by_printer[p.id] = await filament_matching.conflicts_for(loaded)

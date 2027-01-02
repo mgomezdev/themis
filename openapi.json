@@ -1556,7 +1556,7 @@
           "printers"
         ],
         "summary": "Test printer connection",
-        "description": "Attempt to connect with the given config and return `{ok: true}` or\n`{ok: false, error: \"...\"}` with a human-readable hint about why it failed.",
+        "description": "Attempt to connect with the given config and return `{ok: true}` or\n`{ok: false, error: \"...\"}` with a human-readable hint about why it failed.\nWith `printer_id`, credentials left out are that printer's saved ones (needs `printers:write`).",
         "operationId": "test_connection_api_v1_printers_test_connection_post",
         "requestBody": {
           "content": {
@@ -1578,6 +1578,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "`printer_id` was given without the `printers:write` scope"
+          },
+          "404": {
+            "description": "Printer not found"
           },
           "422": {
             "description": "Unknown printer_type"
@@ -1731,7 +1737,7 @@
           "printers"
         ],
         "summary": "Update printer",
-        "description": "Update one or more printer fields. Omitted fields are left unchanged.\nA spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has\n`printers:control`; the binding is saved either way.\n`machine_profile_override` and `nozzle_variant` support explicit null to clear them.",
+        "description": "Update one or more printer fields. Omitted fields are left unchanged. `connection_config` replaces the saved one, except\nthat a saved credential it does not mention (see `secrets_set`) is kept; send a credential as \"\" to clear it.\nA spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has\n`printers:control`; the binding is saved either way.\n`machine_profile_override` and `nozzle_variant` support explicit null to clear them.",
         "operationId": "update_printer_api_v1_printers__printer_id__patch",
         "parameters": [
           {
@@ -7023,6 +7029,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
               "default": 100,
               "title": "Limit"
             }
@@ -12010,6 +12018,9 @@
           },
           "400": {
             "description": "Invalid or unsupported backup file"
+          },
+          "413": {
+            "description": "The file is too large to be a fleet backup"
           },
           "422": {
             "description": "Validation Error",
@@ -28482,6 +28493,11 @@
           },
           "payment_status": {
             "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ],
             "title": "Payment Status",
             "default": "unpaid"
           }
@@ -28922,7 +28938,12 @@
           "payment_status": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "unpaid",
+                  "partial",
+                  "paid"
+                ]
               },
               {
                 "type": "null"
@@ -33773,6 +33794,13 @@
             "type": "object",
             "title": "Connection Config"
           },
+          "secrets_set": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secrets Set"
+          },
           "awaiting_plate_clear": {
             "type": "boolean",
             "title": "Awaiting Plate Clear"
@@ -34103,6 +34131,7 @@
           "model_id",
           "model_uuid",
           "connection_config",
+          "secrets_set",
           "awaiting_plate_clear",
           "orca_printer_profiles",
           "machine_profile_override",
@@ -34840,6 +34869,13 @@
             "type": "object",
             "title": "Connection Config"
           },
+          "secrets_set": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secrets Set"
+          },
           "awaiting_plate_clear": {
             "type": "boolean",
             "title": "Awaiting Plate Clear"
@@ -35177,6 +35213,7 @@
           "model_id",
           "model_uuid",
           "connection_config",
+          "secrets_set",
           "awaiting_plate_clear",
           "orca_printer_profiles",
           "machine_profile_override",
@@ -35451,6 +35488,11 @@
           },
           "payment_status": {
             "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ],
             "title": "Payment Status",
             "default": "unpaid"
           },
@@ -37001,7 +37043,12 @@
           "payment_status": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "unpaid",
+                  "partial",
+                  "paid"
+                ]
               },
               {
                 "type": "null"
@@ -38063,7 +38110,7 @@
           "low_stock_warning"
         ],
         "title": "QueueJobOut",
-        "description": "An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."
+        "description": "An active job (`queue._active_jobs_enriched`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."
       },
       "QueuePoolOut": {
         "properties": {
@@ -41043,6 +41090,18 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Connection Config"
+          },
+          "printer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "x-id-kind": "printer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printer Id"
           }
         },
         "type": "object",

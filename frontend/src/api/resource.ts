@@ -7,7 +7,8 @@ export type LoadStatus = 'loading' | 'ready' | 'error';
 
 export interface Resource<T> {
   data: T;
-  /** Local patch (e.g. a WebSocket frame merged over the rows) without a refetch. */
+  /** Local patch (e.g. a WebSocket frame merged over the rows) without a refetch. One made as a function while a request is
+   *  in flight is applied again over its answer, which the server may have read before the change. */
   setData: React.Dispatch<React.SetStateAction<T>>;
   /** `loading` only until the first answer; a failed refetch after that is `error` with the last data kept. */
   status: LoadStatus;
@@ -29,12 +30,18 @@ function message(err: unknown): string {
 /**
  * Loads `load()` on mount, whenever a value in `deps` changes, on `refetch()` and on `requestResync()`.
  * A response that arrives after a newer request started (or after unmount) is dropped, so a slow old answer can
- * never overwrite a newer one.
+ * never overwrite a newer one. The same holds for a live frame: a patch made through `setData` while a request is in flight
+ * is replayed over that request's answer.
  * `status` is `loading` only until the first answer: a later reload (deps change, refetch) keeps `ready` and the old data on
  * screen until the new answer replaces it, as the hand-rolled hooks did.
  */
 export function useResource<T>(load: () => Promise<T>, initial: T, deps: readonly unknown[] = []): Resource<T> {
-  const [data, setData] = useState<T>(initial);
+  const [data, setState] = useState<T>(initial);
+  const inFlight = useRef<((prev: T) => T)[] | null>(null);      // patches made since the current request started; null = none running
+  const setData = useCallback((update: React.SetStateAction<T>) => {
+    if (typeof update === 'function') inFlight.current?.push(update as (prev: T) => T);
+    setState(update);
+  }, []);
   const [status, setStatus] = useState<LoadStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -44,10 +51,18 @@ export function useResource<T>(load: () => Promise<T>, initial: T, deps: readonl
 
   useEffect(() => {
     let current = true;
+    const patches: ((prev: T) => T)[] = [];
+    inFlight.current = patches;
     loadRef.current().then(
-      d => { if (!current) return; setData(d); setError(null); setStatus('ready'); },
+      d => {
+        if (!current) return;
+        inFlight.current = null;
+        setState(patches.reduce((rows, patch) => patch(rows), d));
+        setError(null); setStatus('ready');
+      },
       (err: unknown) => {
         if (!current) return;
+        inFlight.current = null;
         console.error(err);
         setError(message(err));
         setStatus('error');

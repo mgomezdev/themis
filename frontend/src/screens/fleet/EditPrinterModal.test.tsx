@@ -114,3 +114,23 @@ describe('EditPrinterModal type', () => {
     await waitFor(() => expect(shown()).toBe('bambu'));
   });
 });
+
+describe('EditPrinterModal credentials', () => {
+  it('tests with the saved credential by naming the printer, and saves without it', async () => {
+    const IP = { name: 'ip_address', label: 'IP Address', field_type: 'text' as const, required: true, default: null, placeholder: '', help_text: '', quick_add: false };
+    const type = { plugin_id: 'snapmaker', connection_fields: [IP, { ...IP, name: 'token', label: 'Token', field_type: 'password' as const }] } as unknown as PrinterType;
+    const fallback = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => /\/printers\/7$/.test(url as string) && !init?.method
+      ? Promise.resolve(new Response(JSON.stringify(apiPrinter({ id: asPrinterId(7), name: 'lava', connection_config: { ip_address: '10.0.0.7' }, secrets_set: ['token'] }))))
+      : /test-connection$/.test(url as string) ? Promise.resolve(new Response('{"ok":true,"error":null}')) : fallback(url, init));
+    render(<EditPrinterModal printer={CARD} printerTypes={[type]} onSaved={() => {}} onDeleted={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByLabelText(/Token/)).toHaveAttribute('placeholder', expect.stringMatching(/^Saved/)));
+
+    fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
+    await screen.findByText('Connected');
+    const test = vi.mocked(fetch).mock.calls.find(c => /test-connection$/.test(c[0] as string))!;
+    expect(jsonBodyOf(test[1])).toEqual({ printer_type: 'snapmaker', connection_config: { ip_address: '10.0.0.7' }, printer_id: 7 });
+    await save();
+    expect(await patched()).toMatchObject({ connection_config: { ip_address: '10.0.0.7' } });
+  });
+});

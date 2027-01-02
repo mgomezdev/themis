@@ -347,3 +347,64 @@ def test_an_older_archive_with_credentials_is_flagged(tmp_path):
     assert not full_backup.holds_credentials(archive("new.zip", False))
     (tmp_path / "junk.zip").write_bytes(b"not a zip")
     assert not full_backup.holds_credentials(tmp_path / "junk.zip")
+
+
+# --- an archive that would not fit is refused before it is unpacked (third-party review, Jan 2027) ----------------------
+
+def _good(**more: bytes) -> dict[str, bytes]:
+    return {"manifest.json": _manifest(), "db/themis.db": b"x" * 1000, **more}
+
+
+@pytest.mark.parametrize("limit, message", [("files", "more than 1 files"), ("disk", "free space"), ("manifest", "manifest is too large")])
+def test_an_archive_over_a_limit_is_refused_before_anything_is_written(tmp_path, monkeypatch, limit, message):
+    archive = _zip(tmp_path / "big.zip", _good())
+    if limit == "files":
+        monkeypatch.setattr(full_backup, "MAX_FILES", 1)
+    elif limit == "manifest":
+        monkeypatch.setattr(full_backup, "MAX_MANIFEST_BYTES", 10)
+    else:
+        free = full_backup.DISK_MARGIN_BYTES + 500
+        monkeypatch.setattr(full_backup.shutil, "disk_usage", lambda _: type("Usage", (), {"free": free})())
+    data = tmp_path / "data"
+    data.mkdir()
+    written = []
+    monkeypatch.setattr(full_backup.shutil, "copyfileobj", lambda *a, **k: written.append(a))
+    with pytest.raises(full_backup.BackupError, match=message):
+        full_backup.stage_restore(archive, data)
+    assert written == [] and full_backup.pending_restore(data) is None
+
+
+def test_an_archive_with_one_path_twice_is_refused(tmp_path):
+    archive = _zip(tmp_path / "twice.zip", _good())
+    with zipfile.ZipFile(archive, "a") as z, pytest.warns(UserWarning, match="Duplicate"):
+        z.writestr("db/themis.db", b"another")
+    with pytest.raises(full_backup.BackupError, match="same path twice"):
+        full_backup.stage_restore(archive, tmp_path)
+
+
+async def test_a_backup_that_leaves_out_a_great_many_files_can_still_be_restored(tmp_path, session_factory, install, monkeypatch):
+    """Its manifest names every file that was left out, which used to grow past what a restore accepts."""
+    data, library = install
+    names = [library / f"{'n' * 200}{i}.stl" for i in range(6000)]
+    real = full_backup._walk
+    monkeypatch.setattr(full_backup, "_walk", lambda root: [*real(root), *(names if root == library else [])])
+    stat = Path.stat
+
+    def big(self, **kw):
+        return stat(library / "big.stl") if self.name.startswith("nnn") else stat(self, **kw)
+    monkeypatch.setattr(Path, "stat", big)
+    archive = tmp_path / "a.zip"
+    full_backup.create_archive(archive, full_backup.BackupOptions(max_file_mb=1), db_path=_db_of(session_factory), data_dir=data,
+                               library_dir=library)
+    assert zipfile.ZipFile(archive).getinfo("manifest.json").file_size > 1024 * 1024
+    assert len(full_backup.read_manifest(archive).skipped) == 6001
+
+
+def test_a_path_that_lands_outside_the_staging_folder_is_refused(tmp_path, monkeypatch):
+    """The last check, for a name the first one doesn't see through (a separator only the other system knows): the real target."""
+    from pathlib import PurePosixPath
+    archive = _zip(tmp_path / "bad.zip", _good(**{"data/evil": b"x"}))
+    monkeypatch.setattr(full_backup, "_safe_member", lambda n: PurePosixPath("../evil" if n == "data/evil" else n))
+    with pytest.raises(full_backup.BackupError, match="unsafe path: 'data/evil'"):
+        full_backup.stage_restore(archive, tmp_path)
+    assert not (tmp_path / "evil").exists() and full_backup.pending_restore(tmp_path) is None

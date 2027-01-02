@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useQueue } from './queue';
+import { getQueueConfig, saveQueueConfig, useFilePlates, useQueue } from './queue';
+import { asFileId } from './ids';
 import { useFleetData } from './fleet';
 import { useOrders } from './orders';
 import { Reply, stubFetch } from '../test/fetchStub';
@@ -278,5 +279,71 @@ describe('useOrders', () => {
     const live = sock();
     unmount();
     expect(live!.closed).toBe(true);
+  });
+});
+
+describe('useFilePlates', () => {
+  it('asks again for a file whose plates failed to load, and hands out new getters only when plates arrive', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail = true;
+    const { to } = stubFetch({ 'GET /api/v1/files/901/plates': () => (fail ? new Reply(500) : { filename: 'a.3mf', plates: [{ plate_number: 1 }] }),
+      'GET /api/v1/files/902/plates': { filename: 'b.3mf', plates: [] } });
+    const { result, rerender } = renderHook(({ ids }: { ids: number[] }) => useFilePlates(ids.map(asFileId)), { initialProps: { ids: [901] } });
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    const before = result.current;
+    rerender({ ids: [901] });
+    expect(result.current).toBe(before);
+
+    fail = false;
+    rerender({ ids: [901, 902] });
+    await waitFor(() => expect(result.current.getFileName(asFileId(901))).toBe('a.3mf'));
+    expect(result.current.getPlate(asFileId(901), 1)).toEqual({ plate_number: 1 });
+    expect(to('GET', '/api/v1/files/901/plates')).toHaveLength(2);
+    expect(result.current).not.toBe(before);
+  });
+});
+
+describe('getQueueConfig', () => {
+  it('is one request however many ask at once, but never joins a read that a save may have overtaken', async () => {
+    let interval = 5;
+    let hold: Promise<void> | null = null;
+    const { to } = stubFetch({
+      'GET /api/v1/settings/queue': async () => { const read = interval; await hold; return { check_interval_minutes: read }; },
+      'PUT /api/v1/settings/queue': (c: { body: { check_interval_minutes: number } }) => { interval = c.body.check_interval_minutes; return {}; } });
+    await Promise.all([getQueueConfig(), getQueueConfig(), getQueueConfig()]);
+    expect(to('GET', '/api/v1/settings/queue')).toHaveLength(1);
+
+    let answerEarly = () => {};
+    hold = new Promise<void>(r => { answerEarly = r; });
+    const early = getQueueConfig();                                    // read before the save, answered after it
+    await saveQueueConfig({ check_interval_minutes: 9 });
+    hold = null;
+    expect((await getQueueConfig()).check_interval_minutes).toBe(9);
+    answerEarly();
+    expect((await early).check_interval_minutes).toBe(5);
+    expect(to('GET', '/api/v1/settings/queue')).toHaveLength(3);
+  });
+});
+
+describe('fewer requests and renders', () => {
+  it('a burst of job updates is one orders refetch', async () => {
+    const api = stubFetch({ 'GET /api/v1/orders': [] });
+    renderHook(() => useOrders());
+    await waitFor(() => expect(api.to('GET', '/api/v1/orders')).toHaveLength(1));
+    const timers = watchTimers();
+    act(() => { for (let i = 0; i < 5; i++) sock()!.send({ type: 'job_update', data: { id: i } }); });
+    const due = timers.mock.calls.filter(([, ms]) => ms === 500);
+    expect(due).toHaveLength(1);
+    act(() => (due[0]![0] as () => void)());
+    await waitFor(() => expect(api.to('GET', '/api/v1/orders')).toHaveLength(2));
+  });
+
+  it('useFleetData hands out the same list until the fleet changes', async () => {
+    stubFetch({ 'GET /api/v1/fleet': [{ id: 1, name: 'A', printer_type: 'bambu', connected: true, loaded_filaments: [] }] });
+    const { result, rerender } = renderHook(() => useFleetData());
+    await waitFor(() => expect(result.current[0]).toHaveLength(1));
+    const before = result.current[0];
+    rerender();
+    expect(result.current[0]).toBe(before);
   });
 });

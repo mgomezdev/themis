@@ -129,7 +129,8 @@ export function JobDetailScreen() {
 
   const [job, setJob] = useState<ApiJobDetails | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);     // no job to show
+  const [actionError, setActionError] = useState<string | null>(null);   // shown above the job, which stays on screen
   const [projectName, setProjectName] = useState<string | null>(null);
   const patch = (update: Partial<ApiJobDetails>) => setJob(prev => (prev ? { ...prev, ...update } : prev));
 
@@ -139,7 +140,7 @@ export function JobDetailScreen() {
     setLoading(true);
     getJobDetails(jobId)
       .then(d => { if (alive) { setJob(d); setLoading(false); } })
-      .catch(e => { if (alive) { setError(String(e)); setLoading(false); } });
+      .catch(e => { if (alive) { setLoadError(String(e)); setLoading(false); } });
     return () => { alive = false; };
   }, [jobId]);
 
@@ -155,11 +156,11 @@ export function JobDetailScreen() {
 
   if (loading) return <div className="tiny muted list-loading" role="status">Loading…</div>;
 
-  if (error || !job) {
+  if (!job) {
     return (
       <div className="col gap-3">
         {back}
-        <div className="notice err">{error ?? 'Job not found'}</div>
+        <div className="notice err">{loadError ?? 'Job not found'}</div>
       </div>
     );
   }
@@ -167,7 +168,7 @@ export function JobDetailScreen() {
   return (
     <div className="col gap-4">
       {back}
-      {error && <div className="notice err">{error}</div>}
+      {actionError && <div className="notice err" role="alert">{actionError}</div>}
 
       <div className="layout-main-sidebar jd-layout">
         <div className="col gap-4">
@@ -205,7 +206,7 @@ export function JobDetailScreen() {
           <EstimateCard job={job} />
           <ActualCard job={job} />
           <StartTimeCard job={job} onSaved={notBefore => patch({ not_before: notBefore })} />
-          <CostCard job={job} onSaved={cost => patch({ filament_cost: cost })} onError={setError} />
+          <CostCard job={job} onSaved={cost => patch({ filament_cost: cost })} onError={setActionError} />
 
           {job.plate_closeout?.snapshot === true && (
             <div className="card jd-card">
@@ -225,7 +226,7 @@ export function JobDetailScreen() {
           <JobActions job={job} onJobChanged={next => setJob(prev => ({ ...next,
             // an action's reply carries no plate place: keep the one the page loaded with
             project_plate_number: next.project_plate_number ?? prev?.project_plate_number ?? null,
-            project_plate_count: next.project_plate_count ?? prev?.project_plate_count ?? null }))} onError={setError} />
+            project_plate_count: next.project_plate_count ?? prev?.project_plate_count ?? null }))} onError={setActionError} />
 
           <div className="card jd-side-card">
             <div className="tag-key jd-side-title">Timeline</div>
@@ -244,7 +245,7 @@ export function JobDetailScreen() {
               onChanged={updated => {
                 patch({ project_id: updated.project_id, order_id: updated.order_id });
                 // the plate's place in its project changes with the project: only the details read carries it
-                getJobDetails(job.id).then(setJob).catch(e => setError(String(e)));
+                getJobDetails(job.id).then(setJob).catch(e => setActionError(String(e)));
               }}
             />
           </div>

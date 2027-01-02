@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { POLL } from './quickAdd';
 import { DiscoverPrinters } from './DiscoverPrinters';
 import type { ConnectionField, DiscoveredPrinter } from '../api/printers';
 import { stubFetch, Reply, type Call } from '../test/fetchStub';
@@ -191,7 +192,7 @@ describe('DiscoverPrinters', () => {
     const conflict = found({ ...BAMBU, ip_in_use_by: { printer_id: asPrinterId(7), name: 'A1-Bay4', model: 'A1' } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(conflict, ELEGOO('192.168.7.40')), 'GET /api/v1/printers/types': TYPES,
-      'GET /api/v1/printers/7': saved(7, { connection_config: { ip_address: '192.168.7.20', access_code: 'secret' } }),
+      'GET /api/v1/printers/7': saved(7, { connection_config: { ip_address: '192.168.7.20' }, secrets_set: ['access_code'] }),
       'PATCH /api/v1/printers/7': saved(7),
     });
     render(<DiscoverPrinters />);
@@ -211,7 +212,7 @@ describe('DiscoverPrinters', () => {
     await user.type(ip, '192.168.7.99');
     await user.click(within(row).getByRole('button', { name: 'Save A1-Bay4' }));
     await waitFor(() => expect(calls.some(c => c.method === 'PATCH')).toBe(true));
-    expect(calls.find(c => c.method === 'PATCH')!.body).toEqual({ connection_config: { ip_address: '192.168.7.99', access_code: 'secret' } });
+    expect(calls.find(c => c.method === 'PATCH')!.body).toEqual({ connection_config: { ip_address: '192.168.7.99' } });   // the saved access code is left out, which keeps it
     expect((await within(row).findByRole('status')).textContent).toMatch(/A1-Bay4 is being re-tested at its new address/);
     expect(within(row).getByTestId('row-status').textContent).not.toMatch(/^Added/);          // this row was not added
     expect(within(row).getByRole('button', { name: 'Add 192.168.7.20' })).toBeTruthy();
@@ -223,7 +224,7 @@ describe('DiscoverPrinters', () => {
       added_printer: { printer_id: asPrinterId(5), name: 'Bay 2', configured: false, config_error: "Couldn't reach 192.168.7.20:8883" } });
     const { calls } = stubFetch({
       'POST /api/v1/printers/discover': result(added), 'GET /api/v1/printers/types': TYPES,
-      'GET /api/v1/printers/5': saved(5, { connection_config: { ip_address: '192.168.7.20', serial_number: '01P00A111111111', access_code: 'X' } }),
+      'GET /api/v1/printers/5': saved(5, { connection_config: { ip_address: '192.168.7.20', serial_number: '01P00A111111111' }, secrets_set: ['access_code'] }),
       'POST /api/v1/printers/5/test': { ok: true, error: null, configured: true, config_error: null },
     });
     render(<DiscoverPrinters />);
@@ -262,6 +263,27 @@ describe('DiscoverPrinters', () => {
     await waitFor(() => expect(within(section).getByTestId('row-status').textContent).toBe('Added · configured'));
     expect(calls.find(c => c.method === 'PATCH')!.body).toEqual({ connection_config: {
       ip_address: '192.168.7.20', serial_number: '01P00A111111111', use_ams: 1, access_code: 'ABCD1234' } });
+  });
+
+  it('stops asking about an added printer once the page is left', async () => {
+    const user = userEvent.setup();
+    const { calls } = stubFetch({
+      'POST /api/v1/printers/discover': result(ELEGOO('192.168.7.40')), 'GET /api/v1/printers/types': TYPES,
+      'POST /api/v1/printers': saved(9, { configured: false }), 'GET /api/v1/printers/9': saved(9, { configured: false }),
+    });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const { unmount } = render(<DiscoverPrinters />);
+    await openAndScan(user);
+    await user.click(await screen.findByRole('button', { name: 'Add 192.168.7.40' }));
+    const polls = () => calls.filter(c => c.method === 'GET' && c.url === '/api/v1/printers/9').length;
+    await waitFor(() => expect(polls()).toBe(1));
+    await act(async () => {});                                          // the wait before the next poll is now scheduled
+    const wait = timers.mock.calls.filter(([, ms]) => ms === POLL.intervalMs).pop()!;
+    unmount();
+    (wait[0] as () => void)();
+    await new Promise(r => setTimeout(r, 20));
+    expect(polls()).toBe(1);
+    timers.mockRestore();
   });
 
   it('the model is required when the scan did not match one', async () => {

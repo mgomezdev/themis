@@ -218,3 +218,42 @@ def test_camera_rtsp_url_returns_rtsps_url():
 def test_camera_mjpeg_url_is_none_for_bambu():
     client = _make_client()
     assert client.camera_mjpeg_url is None
+
+
+# --- snapshots between threads (third-party review, Jan 2027) -----------------------------------------------------------
+
+def test_a_partial_temperature_report_keeps_the_other_heaters():
+    client = _make_client()
+    client._handle_message({"print": {"nozzle_temper": 210.0, "bed_temper": 60.0}})
+    client._handle_message({"print": {"nozzle_temper": 215.0}})
+    assert client.state.temperatures == {"nozzle": 215.0, "bed": 60.0}
+
+
+def test_a_state_already_handed_to_another_thread_never_changes():
+    client = _make_client()
+    client._handle_message({"print": {"gcode_state": "RUNNING", "nozzle_temper": 210.0, "mc_percent": 10}})
+    held = client.state
+    client._handle_message({"print": {"gcode_state": "FINISH", "nozzle_temper": 40.0, "mc_percent": 100}})
+    client._on_disconnect(None, None, 1)
+    assert (held.state, held.progress, held.temperatures) == ("RUNNING", 10, {"nozzle": 210.0})
+    assert (client.state.state, client.state.progress, client.connected) == ("FINISH", 100, False)
+
+
+def test_disconnecting_ends_a_topology_read_that_waits_for_the_printer():
+    import threading
+    import time
+    client, failed = _connected_client(), []
+
+    def read():
+        try:
+            client.refresh_topology({"fitted_nozzle_mm": 0.4})
+        except ValueError as exc:
+            failed.append(str(exc))
+    reader = threading.Thread(target=read, daemon=True)
+    started = time.monotonic()
+    reader.start()
+    while not client._client.publish.called and time.monotonic() - started < 2:          # it has asked, and now waits
+        time.sleep(0.01)
+    client.disconnect()
+    reader.join(2)                                                                        # left alone it would take 5 s
+    assert not reader.is_alive() and failed == ["No complete topology report received"]

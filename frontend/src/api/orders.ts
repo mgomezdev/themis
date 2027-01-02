@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useResource, type LoadStatus } from './resource';
-import { api, makeRequest, openLiveSocket, statusAndText } from './client';
+import { api, coalesced, makeRequest, openLiveSocket, statusAndText } from './client';
 import { parseWsMessage } from './wsMessages';
 import type { Refine, Schemas } from './schemaTypes';
 import type { OrderId } from './ids';
@@ -82,13 +82,17 @@ export async function deleteOrder(id: OrderId): Promise<void> {
 export function useOrders(): { orders: ApiOrder[]; refetch: () => void; status: LoadStatus; error: string | null } {
   const { data: orders, refetch, status, error } = useResource<ApiOrder[]>(getOrders, []);
 
-  useEffect(() => openLiveSocket((e) => {
-    try {
-      const msg = parseWsMessage(e);
-      // Order progress is derived server-side, so refetch rather than patch locally.
-      if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) refetch();
-    } catch { /* ignore malformed frames */ }
-  }, refetch), [refetch]);   // and once more after a reconnect, for whatever changed while the socket was down
+  useEffect(() => {
+    // Order progress is derived server-side, so refetch rather than patch locally; a burst of frames is one refetch.
+    const soon = coalesced(refetch, 500);
+    const close = openLiveSocket((e) => {
+      try {
+        const msg = parseWsMessage(e);
+        if (msg && (msg.type === 'job_update' || msg.type === 'queue_update')) soon.call();
+      } catch { /* ignore malformed frames */ }
+    }, refetch);
+    return () => { soon.cancel(); close(); };
+  }, [refetch]);   // and once more after a reconnect, for whatever changed while the socket was down
 
   return { orders, refetch, status, error };
 }

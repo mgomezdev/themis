@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { jsonBodyOf } from '../test/requestBody';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
@@ -217,5 +217,52 @@ describe('CustomerDetailScreen', () => {
     expect(jsonBodyOf(init)).toEqual({
       name: 'Acme Corp', email: 'ops@acme.test', phone: '555-9999', company: 'Acme Inc', notes: '',
     });
+  });
+});
+
+describe('CustomerDetailScreen portal password', () => {
+  const patches = () => fetchMock.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => jsonBodyOf(i));
+
+  it('is typed into a hidden box, never window.prompt, and Enter saves it alone', async () => {
+    const prompt = vi.spyOn(window, 'prompt');
+    renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Set password' }));
+    const box = screen.getByLabelText(/^Portal password for/);
+    expect(box).toHaveAttribute('type', 'password');
+    await userEvent.type(box, 'hunter22{Enter}');
+
+    await waitFor(() => expect(patches()).toEqual([{ password: 'hunter22' }]));
+    await waitFor(() => expect(screen.queryByLabelText(/^Portal password for/)).toBeNull());
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('keeps the box open with what was typed when the save fails', async () => {
+    renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Set password' }));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{"detail":"Too short"}', { status: 422 })));
+    await userEvent.type(screen.getByLabelText(/^Portal password for/), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Save password' }));
+    await waitFor(() => expect(screen.getByText(/Too short|422/)).toBeTruthy());
+    expect(screen.getByLabelText(/^Portal password for/)).toHaveValue('x');
+  });
+});
+
+describe('CustomerDetailScreen reloads', () => {
+  it('ignores a slow old answer that arrives after a newer one', async () => {
+    renderScreen();
+    await screen.findByRole('button', { name: 'Disable' });
+    const answers: ((c: object) => void)[] = [];
+    const usual = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url, init) => (!init?.method || init.method === 'GET') && url.endsWith('/customers/7')
+      ? new Promise<Response>(r => answers.push(c => r(new Response(JSON.stringify({ ...CUSTOMER, ...c }), { status: 200 }))))
+      : usual(url, init));
+    await userEvent.click(screen.getByRole('button', { name: 'Disable' }));          // each save reloads the customer
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(() => { answers[1]!({ enabled: false }); return Promise.resolve(); });
+    expect(await screen.findByRole('button', { name: 'Enable' })).toBeTruthy();
+    await act(() => { answers[0]!({ enabled: true }); return Promise.resolve(); });
+    expect(screen.getByRole('button', { name: 'Enable' })).toBeTruthy();
   });
 });

@@ -24,6 +24,7 @@ from ...models import (
     UploadedFile,
 )
 from ..artifact_store import ArtifactError
+from ..local_files import remove_files
 from ..library_store import is_history_key
 from ..library_scanner import (
     fresh_content_hash, is_presliced_file, presliced_suffix, refresh_content_hash,
@@ -237,14 +238,14 @@ class SlicingMixin(EngineContract):
                         async with self._factory() as s:
                             j = await s.get(Job, job_id)
                             if j is None or j.status == JobStatus.CANCELLED or token.cancelled:
-                                if not fut.cancelled():
-                                    fut.cancel()
+                                if not fut.done():      # not `fut.cancel()`: the waiter would take that for its own cancellation
+                                    fut.set_exception(SliceCancelled("cancelled while waiting to slice"))
                                 return
                         result = await asyncio.to_thread(self._slicer.slice, req, None, token)
-                        if not fut.cancelled():
+                        if not fut.done():
                             fut.set_result(result)
                     except Exception as exc:
-                        if not fut.cancelled():
+                        if not fut.done():
                             fut.set_exception(exc)
 
                 await self._slice_queue.put((0, next(self._slice_seq), _do_prod_slice()))
@@ -284,6 +285,8 @@ class SlicingMixin(EngineContract):
         except Exception:      # noqa: BLE001 - the plate map is optional: a provider bug must never strand the slice
             _qe.logger.exception("Reading the plate objects of job %s failed", job_id)
             plate_objects = None
+        est = await asyncio.to_thread(       # before the write below: a parse never holds the database's write lock
+            _qe.get_format_provider(req.provider_id if req is not None else None).parse_estimates, gcode_path, plate_number)
         # Store gcode record; park as "sliced" if the printer isn't ready to receive.
         async with self._factory() as session:
             # A write before the read: it locks out a cancel until this commits, so one landing now can't be overwritten.
@@ -293,12 +296,8 @@ class SlicingMixin(EngineContract):
             if job is None or not rows_affected(claim):
                 # No GcodeFile row will exist to reference this artifact — nothing
                 # else will ever clean it up, so remove it here.
-                try:
-                    os.remove(gcode_path)
-                except OSError:
-                    pass
+                await remove_files([gcode_path])
                 return
-            est = _qe.get_format_provider(req.provider_id if req is not None else None).parse_estimates(gcode_path, plate_number)
             grams, secs, extruder_grams = est.grams, est.seconds, est.per_extruder_grams
             gcode_rec = GcodeFile(
                 job_id=job_id, printer_id=printer_id, path=gcode_path,
@@ -563,12 +562,10 @@ class SlicingMixin(EngineContract):
             )
             gcode = gcode_result.scalar_one_or_none()
             if gcode:
-                try:
-                    os.remove(gcode.path)
-                except OSError:
-                    pass
                 await session.delete(gcode)
             await session.commit()
+        if gcode is not None:
+            await remove_files([gcode.path])
         if cancelled:
             return
         await self._pool_plate_dropped(job_id, printer_id)

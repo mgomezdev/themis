@@ -22,6 +22,7 @@ from ..library_scanner import (
 )
 from .. import gcode_eligibility, model_targets, part_waivers
 from .. import completion_events, job_details
+from ..local_files import remove_files
 from ...eventing.hub import hub as event_hub
 from .. import filament_matching, filament_tuple, printer_holds
 
@@ -164,12 +165,13 @@ class LivenessMixin(EngineContract):
                 completed_at=None, block_reason=None, updated_at=now))
             if rows_affected(claim) == 0:
                 return False                                   # a late completion won: nothing to requeue
-            await self._cleanup_gcode(session, job_id, printer_id)
+            used_gcode = await self._drop_gcode(session, job_id, printer_id)
             await job_details.set_details(session, job_id, "core", {"last_failure": {"reason": reason, "printer_id": printer_id, "at": now}})
             printer = await session.get(Printer, printer_id)
             await completion_events.enqueue_attempt_ended(session, job_id, printer_id, result="requeued", origin="core",
                                                           loaded_filaments=printer.loaded_filaments if printer else None)
             await session.commit()
+        await remove_files(used_gcode)
         event_hub.wake()
         await self._broadcast_job(job_id)
         await self._publish_job_event("job.failed", job_id, printer_id, "core", {"reason": reason, "phase": "print"},
@@ -184,8 +186,9 @@ class LivenessMixin(EngineContract):
                 status=JobStatus.QUEUED, assigned_printer_id=None, updated_at=_qe._now()))
             if rows_affected(claim) == 0:
                 return
-            await self._cleanup_gcode(session, job_id, printer_id)
+            parked_gcode = await self._drop_gcode(session, job_id, printer_id)
             await session.commit()
+        await remove_files(parked_gcode)
         await self._broadcast_job(job_id)
 
     # --- a job nothing in the fleet could ever take is blocked: waiting cannot fix it --------------------------------------

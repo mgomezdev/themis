@@ -426,3 +426,17 @@ def test_the_snapmaker_u1_offers_skip_objects_once_its_printer_reports_exclude_o
     server.exclude_objects = [label.upper() for label in LABELS]
     c._on_ws_message(None, fm.status_frame(print_stats={"state": "printing"}, exclude_object=server.exclude_object_status()))
     assert c.get_capabilities().skip_objects is True
+
+
+def test_the_printer_state_is_read_from_a_copy_that_a_later_report_cannot_change(monkeypatch):
+    from app.plugins._protocols.moonraker import client as module
+    c = ready(client(toolheads=2))
+    c._apply_status({"extruder": {"temperature": 200.0, "target": 210.0}})
+    real = module.serialize_moonraker
+
+    def report_meanwhile(state, *args):
+        c._apply_status({"extruder": {"temperature": 20.0, "target": 0.0}})
+        return real(state, *args)
+    monkeypatch.setattr(module, "serialize_moonraker", report_meanwhile)
+    assert c.serialize_state(1)["temperatures"]["extruders"][0]["temp"] == 200.0
+    assert c.state.extruder_temps[0] == 20.0

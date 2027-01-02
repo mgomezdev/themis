@@ -626,6 +626,7 @@ export interface paths {
          * Test printer connection
          * @description Attempt to connect with the given config and return `{ok: true}` or
          *     `{ok: false, error: "..."}` with a human-readable hint about why it failed.
+         *     With `printer_id`, credentials left out are that printer's saved ones (needs `printers:write`).
          */
         post: operations["test_connection_api_v1_printers_test_connection_post"];
         delete?: never;
@@ -673,7 +674,8 @@ export interface paths {
         head?: never;
         /**
          * Update printer
-         * @description Update one or more printer fields. Omitted fields are left unchanged.
+         * @description Update one or more printer fields. Omitted fields are left unchanged. `connection_config` replaces the saved one, except
+         *     that a saved credential it does not mention (see `secrets_set`) is kept; send a credential as "" to clear it.
          *     A spool newly bound to a slot is also set on the printer, when it can be (`slot_writes` says what came of it) and the key has
          *     `printers:control`; the binding is saved either way.
          *     `machine_profile_override` and `nozzle_variant` support explicit null to clear them.
@@ -9104,8 +9106,9 @@ export interface components {
             /**
              * Payment Status
              * @default unpaid
+             * @enum {string}
              */
-            payment_status: string;
+            payment_status: "unpaid" | "partial" | "paid";
         };
         /** OrderJobOut */
         OrderJobOut: {
@@ -9222,7 +9225,7 @@ export interface components {
             /** Amount Paid */
             amount_paid?: number | null;
             /** Payment Status */
-            payment_status?: string | null;
+            payment_status?: ("unpaid" | "partial" | "paid") | null;
         };
         /** OriginOut */
         OriginOut: {
@@ -10695,6 +10698,8 @@ export interface components {
             connection_config: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+            /** Secrets Set */
+            secrets_set: string[];
             /** Awaiting Plate Clear */
             awaiting_plate_clear: boolean;
             /** Orca Printer Profiles */
@@ -10957,6 +10962,8 @@ export interface components {
             connection_config: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+            /** Secrets Set */
+            secrets_set: string[];
             /** Awaiting Plate Clear */
             awaiting_plate_clear: boolean;
             /** Orca Printer Profiles */
@@ -11105,8 +11112,9 @@ export interface components {
             /**
              * Payment Status
              * @default unpaid
+             * @enum {string}
              */
-            payment_status: string;
+            payment_status: "unpaid" | "partial" | "paid";
             /**
              * Stage
              * @default queued
@@ -11499,7 +11507,7 @@ export interface components {
             /** Price Visible */
             price_visible?: boolean | null;
             /** Payment Status */
-            payment_status?: string | null;
+            payment_status?: ("unpaid" | "partial" | "paid") | null;
             /** Customer Id */
             customer_id?: CustomerId | null;
         };
@@ -11713,7 +11721,7 @@ export interface components {
         };
         /**
          * QueueJobOut
-         * @description An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning.
+         * @description An active job (`queue._active_jobs_enriched`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning.
          */
         QueueJobOut: {
             /** Id */
@@ -12720,6 +12728,8 @@ export interface components {
             connection_config: {
                 [key: string]: unknown;
             };
+            /** Printer Id */
+            printer_id?: PrinterId | null;
         };
         /** TestPrintOut */
         TestPrintOut: {
@@ -14567,6 +14577,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TestConnectionOut"];
                 };
+            };
+            /** @description `printer_id` was given without the `printers:write` scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Printer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unknown printer_type */
             422: {
@@ -22825,6 +22849,13 @@ export interface operations {
             };
             /** @description Invalid or unsupported backup file */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is too large to be a fleet backup */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -312,10 +312,88 @@ async def test_upload_stores_the_thumbnail_as_a_filecache_key_and_serves_it(clie
     assert listed[0]["thumbnail_url"] == f"/api/v1/files/{file_id}/thumbnails/plate_1.png"
 
 
-def test_gcode_estimate_of_a_missing_file_is_no_estimate(tmp_path):
+async def test_gcode_estimate_of_a_missing_file_is_no_estimate(tmp_path):
     from types import SimpleNamespace
-    from app.api.routes.jobs import _apply_gcode_estimate
+    from app.api.routes.jobs import _read_gcode_estimate, _store_gcode_estimate
     job = SimpleNamespace(plate_number=1, estimate_status="stale")
     with patch("app.config.get_library_dir", return_value=tmp_path):
-        _apply_gcode_estimate(job, SimpleNamespace(relative_path="gone.gcode"))
+        est = await _read_gcode_estimate(SimpleNamespace(relative_path="gone.gcode", original_filename="gone.gcode"), 1)
+    assert est is not None
+    _store_gcode_estimate(job, est)
     assert job.estimate_status is None
+
+
+# ---- no write lock while a file is read (third-party review, Jan 2027) --------------------------------------------------
+
+async def test_other_writers_get_in_while_a_scan_or_an_upload_parses_a_file(client, tmp_path, session_factory, monkeypatch):
+    """Parsing a big library takes minutes; an open write transaction would block every other save in Themis meanwhile."""
+    import sqlite3
+    monkeypatch.setenv("THEMIS_LIBRARY_DIR", str(tmp_path / "library"))
+    monkeypatch.setenv("THEMIS_DATA_DIR", str(tmp_path / "data"))
+    db, blocked, real = session_factory.kw["bind"].url.database, [], LibraryScanner._parse_local
+
+    def parse(path, thumbs):
+        con = sqlite3.connect(db, timeout=0.05)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.rollback()
+            blocked.append(False)
+        except sqlite3.OperationalError:
+            blocked.append(True)
+        finally:
+            con.close()
+        return real(path, thumbs)
+    monkeypatch.setattr(LibraryScanner, "_parse_local", staticmethod(parse))
+
+    library = tmp_path / "library"
+    library.mkdir()
+    for n in range(3):
+        (library / f"{n}.3mf").write_bytes(_3mf(PNG + bytes([n])))
+    async with session_factory() as s:
+        assert (await LibraryScanner(s, library, tmp_path / "data" / "filecache").scan())["added"] == 3
+    (library / "1.3mf").write_bytes(_3mf(PNG + b"edited"))
+    async with session_factory() as s:
+        await LibraryScanner(s, library, tmp_path / "data" / "filecache").scan()
+    r = await client.post("/api/v1/files/upload", files={"file": ("new.3mf", _3mf(PNG + b"new"), "application/octet-stream")})
+    assert r.status_code in (200, 201), r.text
+    assert blocked == [False] * 5
+
+
+# ---- scans and uploads at the same time (third-party review, Jan 2027) ------------------------------------------------
+
+async def _paths(session_factory) -> list[str]:
+    async with session_factory() as s:
+        return sorted((await s.execute(select(UploadedFile.relative_path))).scalars())
+
+
+async def test_two_scans_at_once_add_each_file_once(session_factory, tmp_path):
+    import asyncio
+    lib, cache = InMemoryArtifactStore(), InMemoryArtifactStore()
+    for i in range(3):
+        lib.put(f"m{i}.3mf", io.BytesIO(_3mf(PNG + str(i).encode())))
+
+    async def one() -> dict:
+        async with session_factory() as s:
+            return await _scanner(s, lib, cache, tmp_path).scan()
+    added = sorted(r["added"] for r in await asyncio.gather(one(), one()))
+    assert await _paths(session_factory) == ["m0.3mf", "m1.3mf", "m2.3mf"] and added == [0, 3]
+
+
+async def test_a_file_an_upload_adds_during_the_scan_is_not_added_again(session_factory, tmp_path):
+    import sqlite3
+    lib, cache = InMemoryArtifactStore(), InMemoryArtifactStore()
+    lib.put("new.3mf", io.BytesIO(_3mf()))
+    async with session_factory() as s:
+        scanner = _scanner(s, lib, cache, tmp_path)
+        read = scanner.read_plates
+
+        def upload_meanwhile(key):
+            con = sqlite3.connect(session_factory.kw["bind"].url.database)
+            con.execute("INSERT INTO uploaded_files (original_filename, stored_path, relative_path, folder, size_bytes, content_hash, mtime, missing, "
+                        "removed, plates, uploaded_at) VALUES ('new.3mf', '', 'new.3mf', '/', 1, 'h', 1.0, 0, 0, '[]', 't')")
+            con.commit()
+            con.close()
+            return read(key)
+        with patch.object(scanner, "read_plates", upload_meanwhile):
+            assert (await scanner.scan())["added"] == 0
+    assert await _paths(session_factory) == ["new.3mf"]

@@ -159,7 +159,7 @@ export function parseFrame(e: MessageEvent): unknown {
 }
 
 /** Opens an authenticated /ws connection (key carried as ?key=, the one endpoint that can't take
- *  a header). Shared by every hook that opens its own /ws socket (queue/orders/fleet). */
+ *  a header). Live data goes through `openLiveSocket`, which shares one. */
 export function openAuthedWebSocket(): WebSocket {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const key = getApiKey();
@@ -169,14 +169,21 @@ export function openAuthedWebSocket(): WebSocket {
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
 
-/** A live-data /ws connection that survives the server going away (restart, deploy, network blip).
- *  Messages go to `onMessage`; when the socket drops it reconnects with 1 s, 2 s, 4 s ... (max 30 s)
- *  back-off, and once a retried connection is open calls `onReconnect` so the caller can refetch whatever it
- *  missed. Returns a function that closes the socket for good. */
-export function openLiveSocket(onMessage: (e: MessageEvent) => void, onReconnect?: () => void): () => void {
+interface LiveListener { onMessage: (e: MessageEvent) => void; onReconnect?: () => void }
+
+/** The tab's one /ws connection while anything listens: it opens with the first listener and closes with the last. */
+let live: { listeners: Set<LiveListener>; close: () => void } | null = null;
+
+function tell(listeners: Set<LiveListener>, fn: (l: LiveListener) => void) {
+  for (const l of [...listeners]) {
+    try { fn(l); } catch (err) { console.error(err); }      // one listener's bug must not keep the frame from the others
+  }
+}
+
+function connectLive(listeners: Set<LiveListener>): () => void {
   let ws: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let closedByCaller = false;
+  let closed = false;
   let attempts = 0;
   let delay = RECONNECT_MIN_MS;
 
@@ -184,13 +191,13 @@ export function openLiveSocket(onMessage: (e: MessageEvent) => void, onReconnect
     const socket = openAuthedWebSocket();
     const isRetry = attempts++ > 0;   // anything after the first attempt may have missed events, even if the first never opened
     ws = socket;
-    socket.onmessage = onMessage;
+    socket.onmessage = e => { if (!closed) tell(listeners, l => l.onMessage(e)); };
     socket.onopen = () => {
       delay = RECONNECT_MIN_MS;
-      if (isRetry) onReconnect?.();
+      if (isRetry && !closed) tell(listeners, l => l.onReconnect?.());
     };
     socket.onclose = () => {
-      if (closedByCaller) return;
+      if (closed) return;
       timer = setTimeout(connect, delay);
       delay = Math.min(delay * 2, RECONNECT_MAX_MS);
     };
@@ -198,8 +205,39 @@ export function openLiveSocket(onMessage: (e: MessageEvent) => void, onReconnect
   connect();
 
   return () => {
-    closedByCaller = true;
+    closed = true;
     if (timer) clearTimeout(timer);
     ws?.close();
+  };
+}
+
+/** Listens to the live-data /ws connection, which every listener in the tab shares and which survives the server going away
+ *  (restart, deploy, network blip). Messages go to `onMessage`; when the socket drops it reconnects with 1 s, 2 s, 4 s ...
+ *  (max 30 s) back-off, and once a retried connection is open calls `onReconnect` so the caller can refetch whatever it
+ *  missed. Returns a function that stops listening. */
+export function openLiveSocket(onMessage: (e: MessageEvent) => void, onReconnect?: () => void): () => void {
+  const listener: LiveListener = { onMessage, ...(onReconnect ? { onReconnect } : {}) };
+  if (!live) {
+    const listeners = new Set([listener]);
+    live = { listeners, close: connectLive(listeners) };
+  } else {
+    live.listeners.add(listener);
+  }
+  const mine = live;
+  return () => {
+    mine.listeners.delete(listener);
+    if (mine.listeners.size === 0 && live === mine) {
+      live = null;
+      mine.close();
+    }
+  };
+}
+
+/** `fn`, at most once per `ms` however often it is asked for (a burst of live frames becomes one refetch at its end). */
+export function coalesced(fn: () => void, ms: number): { call: () => void; cancel: () => void } {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return {
+    call: () => { timer ??= setTimeout(() => { timer = null; fn(); }, ms); },
+    cancel: () => { if (timer) { clearTimeout(timer); timer = null; } },
   };
 }

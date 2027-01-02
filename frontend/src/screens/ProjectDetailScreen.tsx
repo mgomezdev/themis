@@ -1,5 +1,5 @@
 import { describeAsk } from '../lib/filamentAsk';
-import { Fragment, useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icons } from '../components/icons';
 import { ItemProgress } from '../components/ItemProgress';
@@ -47,6 +47,9 @@ export function ProjectDetailScreen() {
   const navigate = useNavigate();
 
   const [project, setProject] = useState<Project | null>(null);
+  // Count what was asked for (a reload, or a save whose reply is the project): an answer older than the newest one is dropped.
+  const projectReads = useRef(0);
+  const jobReads = useRef(0);
   const [jobs, setJobs] = useState<ProjectJob[]>([]);
   const [linking, setLinking] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -84,38 +87,43 @@ export function ProjectDetailScreen() {
     catch (e) { setStageError(e instanceof Error ? e.message : String(e)); }
   }
 
+  function showSaved(p: Project) {
+    projectReads.current++;
+    setProject(p);
+  }
+
   async function handleCustomerChange(value: string) {
     if (!project) return;
     setStageError('');
-    try { setProject(await patchProject(project.id, { customer_id: value ? asCustomerId(Number(value)) : null })); }
+    try { showSaved(await patchProject(project.id, { customer_id: value ? asCustomerId(Number(value)) : null })); }
     catch (e) { setStageError(e instanceof Error ? e.message : String(e)); }
   }
 
   async function handlePriceVisible(visible: boolean) {
     if (!project) return;
     setStageError('');
-    try { setProject(await patchProject(project.id, { price_visible: visible })); }
+    try { showSaved(await patchProject(project.id, { price_visible: visible })); }
     catch (e) { setStageError(e instanceof Error ? e.message : String(e)); }
   }
 
   const reload = useCallback(() => {
     if (!projectId) return;
-    getProject(projectId).then(setProject).catch(console.error);
-    getProjectJobs(projectId).then(setJobs).catch(console.error);
+    const mine = ++projectReads.current;
+    const mineJobs = ++jobReads.current;
+    getProject(projectId).then(p => { if (mine === projectReads.current) setProject(p); }).catch(console.error);
+    getProjectJobs(projectId).then(js => { if (mineJobs === jobReads.current) setJobs(js); }).catch(console.error);
   }, [projectId]);
 
   useEffect(() => { reload(); }, [reload]);
 
   // Breadcrumbs end with the customer (linked when it's a customer account) and the project name.
-  // Ignore a still-loaded previous project while navigating between projects in place.
-  const current = project?.id === projectId ? project : null;
-  const customerCrumb: Crumb | null = !current ? null
-    : current.customer_id != null && current.customer_name
-      ? { label: current.customer_name, to: `/customers/${current.customer_id}` }
-      : current.customer || null;
+  const customerCrumb: Crumb | null = !project ? null
+    : project.customer_id != null && project.customer_name
+      ? { label: project.customer_name, to: `/customers/${project.customer_id}` }
+      : project.customer || null;
   useTopbarOverride(
-    current?.name,
-    current ? ['Workshop', { label: 'Projects', to: '/projects' }, ...(customerCrumb ? [customerCrumb] : [])] : undefined,
+    project?.name,
+    project ? ['Workshop', { label: 'Projects', to: '/projects' }, ...(customerCrumb ? [customerCrumb] : [])] : undefined,
   );
 
   const loadShare = useCallback(() => {
@@ -124,11 +132,8 @@ export function ProjectDetailScreen() {
   }, [projectId]);
 
   function toggleShare() {
-    setShowShare(v => {
-      const next = !v;
-      if (next) loadShare();
-      return next;
-    });
+    if (!showShare) loadShare();
+    setShowShare(!showShare);
   }
 
   async function handleCreateOrRegenerateShare() {

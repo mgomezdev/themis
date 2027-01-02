@@ -910,6 +910,7 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
                 .limit(1)
             )
         ).first()
+        old_key: str | None = None
         if active is None:
             old_file = await session.get(UploadedFile, proj.result_file_id)
             # Never delete a file the slicing cache still relies on (a reusable pack, or one with cached slices).
@@ -917,10 +918,12 @@ async def _generate_project(project_id: ProjectId, body: GenerateRequest, sessio
                     select(SlicedVersion.id).where(SlicedVersion.source_file_id == old_file.id).limit(1))).first()):
                 old_file = None
             if old_file:
-                await asyncio.to_thread(library.delete, old_file.relative_path, missing_ok=True)
+                old_key = old_file.relative_path
                 await session.delete(old_file)
         proj.result_file_id = None
         await session.commit()
+        if old_key is not None:                    # only now: a failed commit must not leave a row without its file
+            await asyncio.to_thread(library.delete, old_key, missing_ok=True)
 
     jobs_out, files_out = await _queue_packs(session, proj, packs, constructor, on_pack_jobs=on_pack_jobs,
                                              allow_cached=body.allow_cached, save_slice=True)

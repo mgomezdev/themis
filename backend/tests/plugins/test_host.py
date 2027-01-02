@@ -341,3 +341,13 @@ async def test_reloads_never_run_their_rebuild_phases_concurrently(host, monkeyp
     await asyncio.gather(*(host.update_config("dummy_one", settings={"url": f"http://n{i}.test"}) for i in range(4)))
 
     assert peak == 1
+
+
+async def test_a_state_patch_is_not_dropped_because_the_plugin_is_healthy(host, session_factory):
+    """Two "ok" records in a row are skipped as the same news; anything else in the patch is news."""
+    await host.start()
+    await host.update_config("dummy_one", enabled=True)
+    await host._record("dummy_one", last_error=None, last_ok_at="t1")
+    await host._record("dummy_one", last_error=None, last_ok_at="t2", cursor="abc")
+    state = await _state(session_factory)
+    assert (state["cursor"], state["last_ok_at"]) == ("abc", "t2")

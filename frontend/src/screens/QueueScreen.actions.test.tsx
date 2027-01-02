@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -252,5 +252,39 @@ describe('QueueScreen - removing a job from its card', () => {
 
     await waitFor(() => expect(alertText()).toMatch(/Failed to cancel job #9/));
     expect(screen.getByText('Plate 2')).toBeTruthy();
+  });
+});
+
+describe('QueueScreen - moving to another job', () => {
+  it('starts that job\'s panel afresh: an open test slice does not follow along', async () => {
+    const api = open([QUEUED, OTHER], { 'GET /api/v1/jobs/8/details': { ...QUEUED, printer_configs: [{ printer_id: 1, printer_name: 'Alpha' }] } });
+    await select(1);
+    await userEvent.click(screen.getByRole('button', { name: /verify slicing/i }));
+    await screen.findByText(/Alpha/);
+
+    await select(2);
+
+    expect(screen.queryByText(/Alpha/)).toBeNull();
+    expect(api.calls.some(c => c.url === '/api/v1/jobs/9/details')).toBe(false);
+  });
+});
+
+describe('QueueScreen - print pools', () => {
+  it('are read straight away, then once for a burst of queue changes', async () => {
+    const sockets: { onmessage: ((e: { data: string }) => void) | null }[] = [];
+    const api = open([QUEUED, OTHER], { 'GET /api/v1/queue/pools': [] });
+    vi.stubGlobal('WebSocket', FakeWS);
+    cleanup();
+    vi.stubGlobal('WebSocket', class { onmessage = null; constructor() { sockets.push(this); } close() {} });
+    render(<MemoryRouter><QueueScreen /></MemoryRouter>);
+    await screen.findByText('Plate 1');
+    const reads = () => api.calls.filter(c => c.url === '/api/v1/queue/pools').length;
+    await new Promise(r => setTimeout(r, 700));
+    const before = reads();
+
+    act(() => { for (const p of [5, 6, 7]) sockets[0]!.onmessage!({ data: JSON.stringify({ type: 'job_update', data: { id: 8, status: 'queued', queue_position: p } }) }); });
+    act(() => sockets[0]!.onmessage!({ data: JSON.stringify({ type: 'job_update', data: { id: 9, status: 'queued', queue_position: 9 } }) }));
+    expect(reads()).toBe(before);
+    await waitFor(() => expect(reads()).toBe(before + 1));
   });
 });

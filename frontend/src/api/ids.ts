@@ -19,6 +19,13 @@ export type PaymentId = Brand<'PaymentId'>;
 export type TagId = Brand<'TagId'>;
 export type PartId = Brand<'PartId'>;
 
+/** The row id in a URL part or query value, or null when it isn't one (`parseInt` would read "12abc" as 12). */
+export function parsePositiveId(text: string | null | undefined): number | null {
+  if (!text || !/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 export const asPrinterId = (n: number): PrinterId => n as PrinterId;
 export const asJobId = (n: number): JobId => n as JobId;
 export const asProjectId = (n: number): ProjectId => n as ProjectId;

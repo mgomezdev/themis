@@ -484,3 +484,14 @@ describe('JobDetailScreen — name and reprint', () => {
     expect(screen.queryByRole('button', { name: /Reprint/ })).toBeNull();
   });
 });
+
+describe('JobDetailScreen - a failed action', () => {
+  it('says what failed above the job instead of replacing the page', async () => {
+    vi.mocked(queueApi.getJobDetails).mockResolvedValue({ ...BASE_JOB, status: 'blocked' });
+    vi.mocked(queueApi.unblockJob).mockRejectedValue(new Error('409 busy'));
+    renderJobDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /unblock/i }));
+    expect(await screen.findByText(/Unblock failed: 409 busy/)).toBeTruthy();
+    expect(screen.getByText('Job #5')).toBeTruthy();
+  });
+});

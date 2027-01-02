@@ -77,7 +77,7 @@ function WallTile({ printer: p, live }: { printer: Printer; live: boolean }) {
         {asLive
           ? <LiveFeed printer={p} onFail={() => setLiveFailed(true)} />
           : <VideoTile live={p.status !== 'offline'} printerId={p.id} status={p.status} noSnapshotsWhileIdle={p.noSnapshotsWhileIdle}
-                       intervalMs={SNAPSHOT_MS + (Number(p.id) % 10) * 130} />}   /* staggered so 40 tiles don't all tick at once */
+                       intervalMs={SNAPSHOT_MS + (Number(p.id) % 10) * 130} />}   {/* staggered so 40 tiles don't all tick at once */}
         <div style={{ position: 'absolute', top: 6, left: 6, right: 6, display: 'flex', justifyContent: 'space-between',
                       gap: 6, zIndex: 4, pointerEvents: 'none' }}>
           <span className="tiny wall-tile-name-overlay" style={{ background: 'var(--scrim)', color: 'var(--text-1)', borderRadius: 4, padding: '1px 6px',

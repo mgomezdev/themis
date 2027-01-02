@@ -83,7 +83,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from .database import DB_PATH
     from .services import backup_schedule, full_backup
     try:                                   # BIZ-415: a staged restore goes in before the database is opened (then migrated)
-        full_backup.apply_pending_restore(db_path=DB_PATH, data_dir=_cfg._resolve_data_dir(),
+        full_backup.apply_pending_restore(db_path=DB_PATH, data_dir=_cfg.get_app_data_dir(),
                                           library_dir=_cfg.get_library_dir())
     except Exception:
         logging.getLogger("app").exception("Applying the staged backup failed; starting with the current database")
@@ -102,7 +102,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     (_config.get_library_dir() / "Job Uploads").mkdir(parents=True, exist_ok=True)
     async with SessionLocal() as _s:
         await migrate_legacy_uploads(
-            _s, _config._resolve_data_dir(), _config.get_library_dir(), _config.get_filecache_dir())
+            _s, _config.get_app_data_dir(), _config.get_library_dir(), _config.get_filecache_dir())
         from .services.library_store import get_filecache_store, get_library_store
         try:   # BIZ-441: earlier versions' pack 3MFs, saved slices and closeout snapshots -> the job history store, before the scan
             from .services import job_history as _job_history
@@ -194,7 +194,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         warm_task = asyncio.create_task(catalog_service.warm(), name="catalog-warm")
 
     backup_task = asyncio.create_task(backup_schedule.loop(
-        SessionLocal, db_path=DB_PATH, data_dir=_cfg._resolve_data_dir(), library_dir=_cfg.get_library_dir()),
+        SessionLocal, db_path=DB_PATH, data_dir=_cfg.get_app_data_dir(), library_dir=_cfg.get_library_dir()),
         name="backup-schedule")
 
     yield

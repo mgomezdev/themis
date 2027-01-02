@@ -30,11 +30,15 @@ import { FacetGroup, FilterCard } from './files/FilterCard';
 import { FileDetailPanel, FileThumb } from './files/FileDetailPanel';
 import { versionSummary } from './files/palette';
 import { DeleteVersionsDialog, FolderPicker } from './files/dialogs';
-import type { FileId, TagId } from '../api/ids';
+import { runPool } from '../components/quickAdd';
+import { parsePositiveId, type FileId, type TagId } from '../api/ids';
 
 // -------------------------------------------------------------------------
 // helpers
 // -------------------------------------------------------------------------
+
+/** Files deleted at a time in a bulk delete. */
+const BULK_LIMIT = 4;
 
 // Empty root for the folder tree before /dirs resolves.
 const EMPTY_TREE: FolderNode = { name: 'All files', path: '', count: 0, others: 0, children: {} };
@@ -65,7 +69,7 @@ export function FilesScreen() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const fileParam = searchParams.get('file') ?? '';
-  const linkedFileId = /^\d+$/.test(fileParam) && Number.isSafeInteger(Number(fileParam)) && Number(fileParam) > 0 ? Number(fileParam) : null;
+  const linkedFileId = parsePositiveId(fileParam);
   const [tab, setTab] = useState<FilesTab>('library');
   const [currentFolder, setCurrentFolder] = useState('');
   const [activeTags, setActiveTags] = useState<string[]>([]);
@@ -259,6 +263,7 @@ export function FilesScreen() {
     const ids = movePicker?.ids ?? [];
     const failed: string[] = [];
     let ok = 0;
+    // One at a time: two files with the same name moving into one folder at once could both find the name free.
     for (const id of ids) {
       const f = files.find(x => x.id === id);
       if (f && f.folder === folder) continue; // already in the destination
@@ -279,13 +284,13 @@ export function FilesScreen() {
     const skipped: string[] = [];                                // with the server's reason
     const withVersions: string[] = [];
     let ok = 0;
-    for (const id of ids) {
-      try {
-        const res = await deleteFile(id);
-        if ('needsChoice' in res) withVersions.push(nameOf(id)); else ok++;
-      }
-      catch (err) { skipped.push(`${nameOf(id)}: ${err instanceof Error ? err.message : String(err)}`); }
-    }
+    const results = await runPool(ids, BULK_LIMIT, id => deleteFile(id));
+    results.forEach((r, i) => {
+      const name = nameOf(ids[i]!);
+      if (r.status === 'rejected') skipped.push(`${name}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+      else if ('needsChoice' in r.value) withVersions.push(name);
+      else ok++;
+    });
     clearSelection();
     setSelected(null);
     refetch();

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './client';
+import { sharedPoll } from './sharedPoll';
 import type { Refine, Schemas } from './schemaTypes';
 
 export interface OrcaMachine {
@@ -48,7 +49,13 @@ export type OrcaCatalogStatus = Refine<Schemas['CatalogStatusOut'], {
 }>;
 
 export const getOrcaCatalogStatus = (): Promise<OrcaCatalogStatus> =>
-  apiFetch('/api/v1/laminus/catalog/status').then(r => r.json());
+  apiFetch('/api/v1/laminus/catalog/status').then(r => {
+    if (!r.ok) throw new Error(`${r.status}`);
+    return r.json();
+  });
+
+/** Laminus's status, polled once for the status strip, the sidebar chip and the queue's banner together. */
+export const { usePoll: useLaminusStatus } = sharedPoll(getOrcaCatalogStatus, 30_000);
 
 export function useOrcaCatalog() {
   const [catalog, setCatalog] = useState<OrcaCatalog | null>(null);

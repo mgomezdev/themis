@@ -1,15 +1,16 @@
 import React, { Suspense, useMemo, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { TopbarOverrideContext, type Crumb, type TopbarOverride } from './components/topbarOverride';
 import { Icons } from './components/icons';
-import { ResyncButton } from './components/ui';
+import { Empty, ResyncButton } from './components/ui';
 import { SearchModal } from './components/SearchModal';
 import { useQueue, useQueueConfig } from './api/queue';
 import { useFleetData } from './api/fleet';
 import { AuthGate } from './auth/AuthGate';
-import { apiFetch } from './api/client';
+import { useLaminusStatus } from './api/orca';
+import { parsePositiveId } from './api/ids';
 import { getSession, type Role } from './auth/session';
 import { CAP, useInventory } from './api/inventory';
 import { InventoryBanner } from './components/InventoryBanner';
@@ -54,6 +55,17 @@ function ScreenLoading() {
   return <div className="muted small list-loading" role="status">Loading…</div>;
 }
 
+/** A screen about one row (`:id`). An id that isn't one says so instead of loading forever, and another id is a fresh screen: nothing
+ *  typed, loaded or still on its way for the last one can show under the next. `keep` leaves the screen's state alone across ids (the
+ *  Builder moves from /projects/new to the project it just created). */
+function ById({ keep = false, children }: { keep?: boolean; children: React.ReactNode }) {
+  const { id } = useParams();
+  if (id !== undefined && parsePositiveId(id) === null) {
+    return <Empty title="Nothing here" sub="This address doesn't lead to anything. Pick it from its list instead." icon={Icons.search} />;
+  }
+  return <React.Fragment key={keep ? undefined : id}>{children}</React.Fragment>;
+}
+
 type SvcStatus = 'up' | 'down' | 'unconfigured';
 
 function ServiceBubble({ name, status }: { name: string; status: SvcStatus }) {
@@ -66,27 +78,11 @@ function ServiceBubble({ name, status }: { name: string; status: SvcStatus }) {
   );
 }
 
-function useServicesHealth() {
-  const [laminusStatus, setLaminusStatus] = useState<SvcStatus>('unconfigured');
-
-  useEffect(() => {
-    let alive = true;
-    function poll() {
-      apiFetch('/api/v1/laminus/catalog/status')
-        .then(r => r.ok ? r.json() : Promise.reject(new Error('laminus catalog status unavailable')))
-        .then((d: { laminus_configured: boolean; laminus: unknown }) => {
-          if (!alive) return;
-          if (!d.laminus_configured) setLaminusStatus('unconfigured');
-          else setLaminusStatus(d.laminus !== null ? 'up' : 'down');
-        })
-        .catch(() => { if (alive) setLaminusStatus('down'); });
-    }
-    poll();
-    const id = setInterval(poll, 30000);
-    return () => { alive = false; clearInterval(id); };
-  }, []);
-
-  return { laminusStatus };
+function useServicesHealth(): { laminusStatus: SvcStatus } {
+  const { data, failed } = useLaminusStatus();
+  if (failed) return { laminusStatus: 'down' };
+  if (!data?.laminus_configured) return { laminusStatus: 'unconfigured' };
+  return { laminusStatus: data.laminus !== null ? 'up' : 'down' };
 }
 
 const BOTTOM_NAV_ITEMS = [
@@ -197,6 +193,7 @@ function AppShell() {
     '/queue/new':  { title: 'New job',           crumbs: ['Workshop', 'Job queue'] },
     '/fleet':      { title: 'Fleet',             crumbs: ['Workshop'],
                      actions: <ResyncButton /> },
+    '/fleet/console': { title: 'Printer',         crumbs: ['Workshop', { label: 'Fleet', to: '/fleet' }] },
     '/orders':     { title: 'Orders',            crumbs: ['Workshop'],
                      actions: <button className="btn primary sm" onClick={() => navigate('/orders/new')}>{Icons.plus} New order</button> },
     '/orders/new': { title: 'New order',         crumbs: ['Workshop', 'Orders'] },
@@ -230,6 +227,8 @@ function AppShell() {
     ? '/settings'                       // every settings sub-page shares one top-bar config
     : segments[0] === 'plugins'
     ? '/settings'                       // plugin pages are settings pages too
+    : segments[0] === 'fleet' && segments[2] === 'console'
+    ? '/fleet/console'
     : segments[0] === 'orders' && segments[2] === 'edit'
     ? '/orders/edit'
     : segments[0] === 'jobs' && segments[2] === 'edit'
@@ -274,22 +273,22 @@ function AppShell() {
             <Route path="/fleet/:id/console" element={<PrinterConsoleScreen />} />
             <Route path="/orders"       element={<OrdersScreen />} />
             <Route path="/orders/new"   element={<NewOrderScreen />} />
-            <Route path="/orders/:id/edit" element={<NewOrderScreen />} />
-            <Route path="/jobs/:id"        element={<JobDetailScreen />} />
-            <Route path="/jobs/:id/edit"   element={<EditJobScreen />} />
+            <Route path="/orders/:id/edit" element={<ById><NewOrderScreen /></ById>} />
+            <Route path="/jobs/:id"        element={<ById><JobDetailScreen /></ById>} />
+            <Route path="/jobs/:id/edit"   element={<ById><EditJobScreen /></ById>} />
             <Route path="/files"           element={<FilesScreen />} />
             <Route path="/parts"           element={<PartsScreen />} />
-            <Route path="/parts/:id"       element={<PartDetailScreen />} />
+            <Route path="/parts/:id"       element={<ById><PartDetailScreen /></ById>} />
             <Route path="/printer-files"   element={<PrinterFilesScreen />} />
             <Route path="/recordings"      element={<RecordingsScreen />} />
             <Route path="/alarms"          element={<AlarmsScreen />} />
             <Route path="/wall"            element={<CameraWallScreen />} />
             <Route path="/projects"            element={<ProjectsScreen />} />
-            <Route path="/projects/new"        element={<ProjectBuilderScreen />} />
-            <Route path="/projects/:id"        element={<ProjectDetailScreen />} />
-            <Route path="/projects/:id/edit"   element={<ProjectBuilderScreen />} />
+            <Route path="/projects/new"        element={<ById keep><ProjectBuilderScreen /></ById>} />
+            <Route path="/projects/:id"        element={<ById><ProjectDetailScreen /></ById>} />
+            <Route path="/projects/:id/edit"   element={<ById keep><ProjectBuilderScreen /></ById>} />
             <Route path="/customers"      element={<CustomersScreen />} />
-            <Route path="/customers/:id"  element={<CustomerDetailScreen />} />
+            <Route path="/customers/:id"  element={<ById><CustomerDetailScreen /></ById>} />
             <Route path="/history"        element={<HistoryScreen />} />
             <Route path="/analytics"      element={<AnalyticsScreen />} />
             <Route path="/library"        element={<FilamentLibraryScreen />} />

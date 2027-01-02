@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openLiveSocket } from './client';
+import { coalesced, openLiveSocket as listen } from './client';
 
 /** Records every socket the code under test opens so a test can drive open/close/message by hand. */
 class FakeWS {
@@ -13,6 +13,9 @@ class FakeWS {
   open() { this.onopen?.(); }
   drop() { this.onclose?.(); }
 }
+/** Every listener a test adds is removed after it: they share one connection per tab. */
+const closers: (() => void)[] = [];
+const openLiveSocket: typeof listen = (...args) => { const close = listen(...args); closers.push(close); return close; };
 const last = () => FakeWS.instances[FakeWS.instances.length - 1];
 
 beforeEach(() => {
@@ -21,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeWS);
   vi.useFakeTimers();
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { closers.splice(0).forEach(close => close()); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('openLiveSocket', () => {
   it('connects to /ws with the API key and hands messages to the listener', () => {
@@ -119,5 +122,57 @@ describe('openLiveSocket', () => {
     expect(socket!.closed).toBe(true);
     expect(FakeWS.instances).toHaveLength(1);
     expect(onReconnect).not.toHaveBeenCalled();
+  });
+
+  it('shares one connection between listeners, and closes it with the last one', () => {
+    const a = vi.fn(), b = vi.fn(), resyncB = vi.fn();
+    const closeA = openLiveSocket(a);
+    const closeB = openLiveSocket(b, resyncB);
+    expect(FakeWS.instances).toHaveLength(1);
+
+    const frame = { data: '{}' } as MessageEvent;
+    last()!.onmessage!(frame);
+    expect(a).toHaveBeenCalledWith(frame);
+    expect(b).toHaveBeenCalledWith(frame);
+
+    closeA();
+    last()!.onmessage!(frame);
+    expect(a).toHaveBeenCalledTimes(1);                              // gone, while the other still listens
+    expect(b).toHaveBeenCalledTimes(2);
+    expect(last()!.closed).toBe(false);
+    last()!.open(); last()!.drop(); vi.advanceTimersByTime(1000); last()!.open();
+    expect(resyncB).toHaveBeenCalledTimes(1);
+
+    closeB();
+    expect(last()!.closed).toBe(true);
+    openLiveSocket(a);                                               // the next listener gets a new connection
+    expect(FakeWS.instances).toHaveLength(3);
+  });
+
+  it('one listener throwing does not keep the frame from the others', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const good = vi.fn();
+    openLiveSocket(() => { throw new Error('boom'); });
+    openLiveSocket(good);
+
+    last()!.onmessage!({ data: '{}' } as MessageEvent);
+
+    expect(good).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('coalesced', () => {
+  it('turns a burst into one call at its end, and cancel drops a pending one', () => {
+    const fn = vi.fn();
+    const soon = coalesced(fn, 500);
+    soon.call(); soon.call(); soon.call();
+    expect(fn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    soon.call();
+    soon.cancel();
+    vi.advanceTimersByTime(500);
+    expect(fn).toHaveBeenCalledTimes(1);
   });
 });

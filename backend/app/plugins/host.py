@@ -546,6 +546,11 @@ class PluginHost:
                     out.append((m.id, sub))
         return out
 
+    def is_subscribed(self, plugin_id: str, sub: EventSubscription) -> bool:
+        """Whether one plugin's own subscription is live (what `event_subscriptions` lists, without going through every plugin)."""
+        inst = self._instances.get(plugin_id)
+        return inst is not None and self._is_enabled(plugin_id) and inspect.iscoroutinefunction(getattr(inst, sub.handler, None))
+
     def broken_subscriptions(self) -> list[dict[str, Any]]:
         """Subscriptions of running plugins whose handler is missing or not `async` (reported to operators, never delivered to)."""
         out = []
@@ -631,9 +636,9 @@ class PluginHost:
             cfg = self._configs.get(plugin_id)
             if cfg is None or self._session_factory is None:
                 return
-            if patch.get("last_error") is None and cfg.state.get("last_error") is None and "last_ok_at" in patch \
-                    and "last_ok_at" in cfg.state:
-                return
+            if patch.keys() <= {"last_error", "last_ok_at"} and patch.get("last_error") is None \
+                    and cfg.state.get("last_error") is None and "last_ok_at" in patch and "last_ok_at" in cfg.state:
+                return                                                   # nothing but a fresher "ok"
             new_state = {**cfg.state, **patch}
             if new_state == cfg.state:
                 return
@@ -680,7 +685,8 @@ class PluginHost:
                     else:
                         new_secrets[k] = v
                 try:
-                    manifest.settings_model(**{**new_settings, **new_secrets})        # validate before persisting
+                    # validate before persisting: what the plugin would run with (defaults filled in), as the rebuild below does
+                    manifest.settings_model(**{**self.effective_settings(plugin_id, new_settings), **new_secrets})
                 except ValidationError as e:
                     raise PluginError(self._describe(e)) from None
                 row.settings, row.secrets = new_settings, new_secrets

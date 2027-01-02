@@ -425,7 +425,9 @@ async def test_a_delivery_whose_subscriber_stays_unavailable_for_a_week_goes_dea
     assert "unavailable" in d.last_error
 
 
-async def test_purge_drops_old_finished_events_but_keeps_pending_and_recent_dead_ones(hub, session_factory):
+@pytest.mark.parametrize("batch", [500, 1])         # how many go per transaction must not change what goes
+async def test_purge_drops_old_finished_events_but_keeps_pending_and_recent_dead_ones(hub, session_factory, monkeypatch, batch):
+    monkeypatch.setattr(hubmod, "PURGE_BATCH", batch)
     # This test builds historical delivery states directly. Automatic delivery would turn
     # the old pending row into a delivered row before the explicit purge under test.
     await _stop_dispatching(hub)

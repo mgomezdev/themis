@@ -150,3 +150,12 @@ describe('CameraWallScreen', () => {
     expect((screen.getByLabelText<HTMLSelectElement>('Columns')).value).toBe('4');
   });
 });
+
+describe('CameraWallScreen markup', () => {
+  it('shows no source comment on a snapshot tile', async () => {
+    savePrefs(0);
+    show();
+    const tile = (await screen.findAllByTestId('wall-tile'))[0]!;
+    expect(tile.textContent).not.toMatch(/staggered|\/\*/);
+  });
+});

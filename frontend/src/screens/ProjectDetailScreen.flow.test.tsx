@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -723,5 +723,27 @@ describe('ProjectDetailScreen - printed versus sliced', () => {
     await ready();
     expect(screen.getByText(/Printed:\s*10\.0 g \/ 30m/)).toBeTruthy();
     expect(screen.getByText(/Sliced, not printed:\s*20\.0 g \/ 1h/)).toBeTruthy();
+  });
+});
+
+describe('ProjectDetailScreen - answers out of order', () => {
+  it('a reload asked for before a save does not put the old value back', async () => {
+    let release = () => {};
+    let held: Promise<void> | null = null;
+    const priced = { price: 50, customer_id: 3, customer_name: 'Acme' };
+    open({
+      'GET /api/v1/projects/42': async () => { await held; return project({ ...priced, price_visible: false }); },
+      'POST /api/v1/projects/42/promote': {},
+      'PATCH /api/v1/projects/42': project({ ...priced, price_visible: true }),
+    });
+    await ready();
+    held = new Promise<void>(r => { release = r; });
+    await userEvent.click(button('Promote to Queued'));                    // reloads; that answer is held back
+    await userEvent.click(screen.getByLabelText(/Show price to customer/));
+    await waitFor(() => expect(screen.getByLabelText(/Show price to customer/)).toBeChecked());
+
+    release();
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(screen.getByLabelText(/Show price to customer/)).toBeChecked();
   });
 });

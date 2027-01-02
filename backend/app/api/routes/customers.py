@@ -8,6 +8,7 @@ from typing import Sequence
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...auth import require_scope
@@ -76,6 +77,17 @@ def _check_contact(name: str, email: str | None, phone: str | None, company: str
         raise HTTPException(422, "A customer needs an email or a phone number")
     if not (name or company):
         raise HTTPException(422, "A customer needs a name or a company")
+
+
+async def _save(session: AsyncSession) -> None:
+    """Commit. Another request can take the same email between `_email_taken` and here: the unique index then refuses this one."""
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        if "email" in str(exc.orig):
+            raise HTTPException(409, "Email already in use") from exc
+        raise
 
 
 async def _email_taken(session: AsyncSession, email: str, exclude_id: int | None = None) -> bool:
@@ -386,7 +398,7 @@ async def create_customer(body: CustomerCreate, session: AsyncSession = Depends(
                  password_hash=password_hash, enabled=True, created_at=_now(),
                  phone=phone, company=company, notes=_clean(body.notes))
     session.add(c)
-    await session.commit()
+    await _save(session)
     await session.refresh(c)
     return _to_dict(c)
 
@@ -419,7 +431,7 @@ async def update_customer(customer_id: CustomerId, body: CustomerPatch,
         if field in body.model_fields_set:
             setattr(c, field, _clean(getattr(body, field)))
     _check_contact(c.name, c.email, c.phone, c.company)
-    await session.commit()
+    await _save(session)
     await session.refresh(c)
     return _to_dict(c)
 

@@ -622,6 +622,9 @@ databases both carry an empty unused table. It used to be a concurrency guard fo
 
 ## Migrations
 
+Indexes on the columns the queue, project, library and customer pages filter and join on are v109 (`v109_core_indexes.py`, not declared in
+`models.py`), with a unique index on `lower(customers.email)` (plain, not unique, on an install that already holds two emails differing in case).
+
 See `backend/app/migrations/` for versioned migration files. `runner.py` applies pending migrations
 at startup — **not** `Base.metadata.create_all()`, which is never called in production (only in test
 fixtures). To add a column or table:

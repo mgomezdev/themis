@@ -335,7 +335,7 @@ class JobFieldOut(ApiModel):
 
 
 class QueueJobOut(ApiModel):
-    """An active job (`queue._enrich`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."""
+    """An active job (`queue._active_jobs_enriched`): fewer job keys than `JobOut` (no `overrides`, actuals or cost), plus its materials, eligible printers and low-stock warning."""
     id: JobId
     name: str | None
     uploaded_file_id: FileId
